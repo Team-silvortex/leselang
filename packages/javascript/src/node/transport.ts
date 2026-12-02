@@ -207,7 +207,20 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       let timer: ReturnType<typeof setTimeout> | undefined;
       let terminal = false, report: string | undefined;
       let pending: { readonly challenge: string; readonly serial: number } | null = null;
-      let stdoutBytes = 0, stderrBytes = 0, lastSerial = 0, buffer = Buffer.alloc(0);
+      let stdoutBytes = 0, stderrBytes = 0, lastSerial = 0;
+      let buffer = Buffer.alloc(0), buffered = 0;
+      // Only descriptions and split frames need storage beyond the current pipe chunk.
+      function append(part: Buffer): void {
+        const length = buffered + part.length;
+        if (length > buffer.length) {
+          const capacity = Math.max(length, Math.min(FRAME_LIMIT, buffer.length * 2));
+          const grown = Buffer.allocUnsafe(capacity);
+          buffer.copy(grown, 0, 0, buffered);
+          buffer = grown;
+        }
+        part.copy(buffer, buffered);
+        buffered = length;
+      }
       const stderrDecoder = new TextDecoder("utf-8", { fatal: true });
       const current: ActiveWorker = {
         scope: run?.scope,
@@ -301,21 +314,24 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         try {
           stdoutBytes += chunk.length;
           if (stdoutBytes > (mode === "--describe" ? CATALOG_LIMIT : OUTPUT_LIMIT)) throw failure("node_worker_output_limit");
-          if (mode === "--describe") { buffer = Buffer.concat([buffer, chunk]); return; }
-          if (terminal && chunk.length) throw failure("node_worker_after_terminal");
+          if (mode === "--describe") { append(chunk); return; }
           let start = 0;
-          for (let end = 0; end < chunk.length; end++) {
-            if (chunk[end] !== 10) continue;
-            const part = chunk.subarray(start, end + 1);
-            if (buffer.length + part.length > FRAME_LIMIT) throw failure("node_worker_frame_limit");
-            const line = Buffer.concat([buffer, part]); buffer = Buffer.alloc(0);
-            frame(line);
-            start = end + 1;
+          while (start < chunk.length) {
+            if (terminal) throw failure("node_worker_after_terminal");
+            const lf = chunk.indexOf(10, start);
+            const end = lf < 0 ? chunk.length : lf + 1;
+            const part = chunk.subarray(start, end);
+            if (buffered + part.length > FRAME_LIMIT) throw failure("node_worker_frame_limit");
+            if (lf < 0) { append(part); break; }
+            if (buffered) {
+              append(part);
+              frame(buffer.subarray(0, buffered));
+              buffered = 0;
+            } else {
+              frame(part);
+            }
+            start = end;
           }
-          const remainder = chunk.subarray(start);
-          if (terminal && remainder.length) throw failure("node_worker_after_terminal");
-          if (buffer.length + remainder.length > FRAME_LIMIT) throw failure("node_worker_frame_limit");
-          buffer = Buffer.concat([buffer, remainder]);
         } catch (caught) { current.fail(caught); }
       });
       child.stderr.on("data", (chunk) => {
@@ -347,10 +363,11 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           if (exitSignal || code !== 0) throw failure("node_worker_exit_failed");
           stderrDecoder.decode();
           if (mode === "--describe") {
-            decodeWorkerJson(buffer);
-            resolve(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+            const description = buffer.subarray(0, buffered);
+            decodeWorkerJson(description);
+            resolve(new TextDecoder("utf-8", { fatal: true }).decode(description));
           } else {
-            if (pending || buffer.length || !terminal || typeof report !== "string") throw failure("node_worker_incomplete_result");
+            if (pending || buffered || !terminal || typeof report !== "string") throw failure("node_worker_incomplete_result");
             if (clock && closeAt !== undefined) onProfile!(clock.finish(closeAt, lastSerial));
             resolve(report);
           }

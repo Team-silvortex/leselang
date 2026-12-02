@@ -131,3 +131,47 @@ took 0.247 ms and 0.265 ms. Local VM drive took 0.194 ms and 0.232 ms.
 Successful publication closed in a median 0.30 ms and 0.23 ms after the
 terminal frame. For the two explicit cancellations, the corresponding
 shutdown medians were 0.34–0.38 ms in Node and 16.26–17.24 ms in C#.
+
+## Paired protocol measurements, 2026-12-02
+
+On the same Apple M2, we compared Release builds of `1122a92` and the working
+tree with the transport changes. Each task still launched a fresh worker.
+For each host we ran the two builds back-to-back with the same fixture order,
+reversing their order on alternate rounds. After three warm-up pairs, each
+build ran 30 measured rounds. A separate pass used ordinary workers and a
+third pass repeated that ordinary comparison.
+[Environment, binary fingerprints and results](baselines/2026-12-02-macos-arm64/summary.json)
+
+| Before → after | Node | C# |
+| --- | ---: | ---: |
+| Mean round trip including handler (µs) | 96.69 → 77.42 | 131.16 → 79.50 |
+| Mean round trip excluding handler (µs) | 80.05 → 61.61 | 127.51 → 75.75 |
+| Ordinary 15-case suite p50 (ms) | 208.77 → 200.84 | 998.03 → 963.87 |
+| Repeat ordinary suite p50 (ms) | 204.72 → 194.47 | 885.18 → 890.27 |
+
+Each host and build contributed 12,690 completed exchanges. The candidate
+had a lower mean RTT in all 30 paired rounds for both hosts. The worker
+reused the open random device on macOS, read fresh challenge bytes for every
+request, and moved the validated reply out of its envelope. Node scanned
+for LF in each incoming chunk and passed complete frames directly to the
+decoder. The C# GUI peer switched from per-byte asynchronous reads to the
+scalar host's block reader and sent each reply and its LF in one write.
+[Profile samples](baselines/2026-12-02-macos-arm64/profile.ndjson.gz)
+
+Node's ordinary suite median improved in both passes. C#'s median moved in
+opposite directions, and synchronous process creation still took 67.2% of
+its profiled suite time. Ordinary suite p95 rose for both hosts in the first
+pass and fell for both on repeat. These samples establish a repeatable
+per-exchange improvement. Whole-suite tail latency varied across runs.
+[Ordinary samples](baselines/2026-12-02-macos-arm64/control.ndjson.gz) ·
+[Repeat samples](baselines/2026-12-02-macos-arm64/control-repeat.ndjson.gz)
+
+Build each checkout with `sh scripts/check.sh benchmark-registered-gui --warmup 0 --samples 1`.
+The paired driver takes the two built checkout paths and uses the candidate's
+fixture for both. Run it once with the default modes and once with `control`
+to repeat the ordinary comparison.
+
+```sh
+node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs BEFORE_CHECKOUT AFTER_CHECKOUT
+node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs BEFORE_CHECKOUT AFTER_CHECKOUT control
+```

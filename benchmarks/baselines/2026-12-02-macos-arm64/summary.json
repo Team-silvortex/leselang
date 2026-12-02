@@ -1,0 +1,268 @@
+{
+  "revision_before": "1122a926b1aa80973dc526dc17180d39ff1fa577",
+  "candidate": "working tree based on 1122a926b1aa80973dc526dc17180d39ff1fa577",
+  "environment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "cpu": "Apple M2",
+    "logical_cpus": 8,
+    "memory_bytes": 17179869184,
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "dotnet_sdk": "10.0.201",
+    "dotnet_runtimes": [
+      "Microsoft.NETCore.App 10.0.5"
+    ]
+  },
+  "inputs_sha256": {
+    "fixtures/registered-gui/publication.json": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+    "fixtures/host-semantics/javascript-publish-article.lese": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+    "fixtures/host-semantics/javascript-read-draft.lese": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+    "fixtures/host-semantics/javascript-read-publication.lese": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc"
+  },
+  "artifacts_sha256": {
+    "before": {
+      "target/release/leselang-agent-worker": "ffff5a6e7e5106fee2ee9787944dbf05e63745bf6cab8fa4e825f3d02d367c99",
+      "consumer/javascript/agent/registered-gui.mjs": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+      "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.dll": "c699e26baa79984f2dd9112e6a50053721d24a1e42f4898e14638326f6e03536",
+      "packages/javascript/dist (*.js)": "54dd5b286264b86d7da1725f8b5f6b012e368dfba5b6349b6e748fd10ed32bcc",
+      "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Operations.dll": "2a0f5b5a6277013728b8aea1c333f75495ed441dfda93be589cafbad79fa7989"
+    },
+    "after": {
+      "target/release/leselang-agent-worker": "a6d7543ebe37e77dff9bcee57ec36a4b396941a0c80e6c055fc8a583368499f9",
+      "consumer/javascript/agent/registered-gui.mjs": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+      "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.dll": "5a695c47816377f4de170988fd34b5bc87eda85e79fcfefc49c0afb7dceace35",
+      "packages/javascript/dist (*.js)": "bcffa7743b6f6e53621d883a793b14147adb45c30d802bf4b42950233359213b",
+      "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Operations.dll": "ec42d3e1c96aebfb48e7f8309aa898a56fd6015b366486e61dc0920f3f3d66a4"
+    }
+  },
+  "samples_sha256_uncompressed": {
+    "profile": "71ca89c5492b48e9321375fb820d9ce28f8abcf563d03cd0b17bb0c7d882596d",
+    "control": "07b15ec83b0bd16f88e133fd84912a512f3b999bb5a94df0213ddd86a777d407",
+    "control-repeat": "c2b82fe31adcfe4e911a739ce835d931a555e2e175fb574fc979cbe889d585b7"
+  },
+  "configuration": {
+    "warmup_pairs": 3,
+    "measured_pairs": 30,
+    "fixture_cases": 15,
+    "worker_sessions_per_consumer_round": 45,
+    "order": "back-to-back per host, alternating builds and hosts per round, cyclic fixture order"
+  },
+  "results": {
+    "profile": {
+      "node": {
+        "before": {
+          "completed_exchanges": 12690,
+          "mean_rtt_ns": 96692.54609929078,
+          "mean_protocol_excluding_handler_ns": 80051.24838455477,
+          "synchronous_spawn_percent": 7.606029598433203,
+          "suite_ns": {
+            "p50": 204719396.0,
+            "p95": 209112083
+          },
+          "round_mean_rtt_ns": {
+            "p50": 97113.17848699764,
+            "p95": 98963.13475177305
+          }
+        },
+        "after": {
+          "completed_exchanges": 12690,
+          "mean_rtt_ns": 77424.57628053585,
+          "mean_protocol_excluding_handler_ns": 61605.70929866036,
+          "synchronous_spawn_percent": 7.819674267298736,
+          "suite_ns": {
+            "p50": 194646291.5,
+            "p95": 199089333
+          },
+          "round_mean_rtt_ns": {
+            "p50": 77578.05910165484,
+            "p95": 80092.68557919622
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 30,
+            "median_change_percent": -4.875558203937974
+          },
+          "round_mean_rtt_ns": {
+            "faster_rounds": 30,
+            "median_change_percent": -19.896091656344606
+          }
+        }
+      },
+      "dotnet": {
+        "before": {
+          "completed_exchanges": 12690,
+          "mean_rtt_ns": 131155.14302600472,
+          "mean_protocol_excluding_handler_ns": 127507.25602836879,
+          "synchronous_spawn_percent": 66.21848836568667,
+          "suite_ns": {
+            "p50": 896971292.0,
+            "p95": 1143375041
+          },
+          "round_mean_rtt_ns": {
+            "p50": 131890.06028368796,
+            "p95": 144268.7281323877
+          }
+        },
+        "after": {
+          "completed_exchanges": 12690,
+          "mean_rtt_ns": 79496.77289204097,
+          "mean_protocol_excluding_handler_ns": 75754.11883372735,
+          "synchronous_spawn_percent": 67.24540537378735,
+          "suite_ns": {
+            "p50": 838222708.0,
+            "p95": 1033019583
+          },
+          "round_mean_rtt_ns": {
+            "p50": 78786.98463356974,
+            "p95": 91692.58156028368
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 17,
+            "median_change_percent": -5.4316964040654785
+          },
+          "round_mean_rtt_ns": {
+            "faster_rounds": 30,
+            "median_change_percent": -39.32146677231653
+          }
+        }
+      }
+    },
+    "control": {
+      "node": {
+        "before": {
+          "suite_ns": {
+            "p50": 208765625.0,
+            "p95": 442316042
+          },
+          "publish_primary_ns": {
+            "p50": 4477020.5,
+            "p95": 9723291
+          }
+        },
+        "after": {
+          "suite_ns": {
+            "p50": 200841583.5,
+            "p95": 474437291
+          },
+          "publish_primary_ns": {
+            "p50": 4146688.0,
+            "p95": 14072000
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 24,
+            "median_change_percent": -4.751641633676068
+          },
+          "publish_primary_ns": {
+            "faster_rounds": 23,
+            "median_change_percent": -7.399608117619877
+          }
+        }
+      },
+      "dotnet": {
+        "before": {
+          "suite_ns": {
+            "p50": 998028750.5,
+            "p95": 1325674625
+          },
+          "publish_primary_ns": {
+            "p50": 20400187.0,
+            "p95": 54007541
+          }
+        },
+        "after": {
+          "suite_ns": {
+            "p50": 963872708.5,
+            "p95": 1566371750
+          },
+          "publish_primary_ns": {
+            "p50": 20451208.5,
+            "p95": 54615416
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 19,
+            "median_change_percent": -2.888679696709845
+          },
+          "publish_primary_ns": {
+            "faster_rounds": 17,
+            "median_change_percent": -3.4049786481322286
+          }
+        }
+      }
+    },
+    "control-repeat": {
+      "node": {
+        "before": {
+          "suite_ns": {
+            "p50": 204718687.5,
+            "p95": 225184041
+          },
+          "publish_primary_ns": {
+            "p50": 4374875.0,
+            "p95": 9830791
+          }
+        },
+        "after": {
+          "suite_ns": {
+            "p50": 194468312.0,
+            "p95": 216089333
+          },
+          "publish_primary_ns": {
+            "p50": 3898812.5,
+            "p95": 9434708
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 27,
+            "median_change_percent": -5.16972791518781
+          },
+          "publish_primary_ns": {
+            "faster_rounds": 26,
+            "median_change_percent": -7.239359682987284
+          }
+        }
+      },
+      "dotnet": {
+        "before": {
+          "suite_ns": {
+            "p50": 885181917.0,
+            "p95": 1342189375
+          },
+          "publish_primary_ns": {
+            "p50": 18352104.5,
+            "p95": 49323459
+          }
+        },
+        "after": {
+          "suite_ns": {
+            "p50": 890272541.5,
+            "p95": 1289697917
+          },
+          "publish_primary_ns": {
+            "p50": 17890729.5,
+            "p95": 52789458
+          }
+        },
+        "paired": {
+          "suite_ns": {
+            "faster_rounds": 16,
+            "median_change_percent": -2.186672416647817
+          },
+          "publish_primary_ns": {
+            "faster_rounds": 14,
+            "median_change_percent": 2.9254056475712553
+          }
+        }
+      }
+    }
+  }
+}

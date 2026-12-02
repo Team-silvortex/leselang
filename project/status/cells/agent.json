@@ -259,6 +259,56 @@
       ]
     },
     {
+      "id": "agent/workflow/routed-execution",
+      "architecture": "agent",
+      "module": "workflow",
+      "function": "routed-execution",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "One workflow session routes uniquely owned tasks across compatible registered hosts. A verified result crosses between two offline browser documents as a literal input, and a failed source task stops the destination before dispatch.",
+      "dependencies": [
+        "agent/workflow/verified-result-binding",
+        "hosts/wasm/registered-transport"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/agent/routed-workflow-host.ts",
+          "anchor": "export function createRoutedWorkflowHost("
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/routed-workflow-host.test.mjs",
+          "anchor": "the owner can refuse a semantically valid report before the downstream host receives a task"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/workflow-acceptance.mjs",
+          "anchor": "export async function runPageWorkflow("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-02 — Verified ticket transfer between offline pages",
+          "date": "2026-12-02",
+          "version": "Chrome 158.0.8127.107, registered worker protocol 3",
+          "platform": "macOS arm64, headless Chrome, two sandboxed documents in one offline file"
+        }
+      ],
+      "next_action": "Exercise two successive verified transfers and the source-page verification failure after any changes to routing or page pairing.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/browser/workflow-acceptance.mjs",
+      "acceptance_criteria": [
+        "The numbers from two distinct verified queue calls reach the draft page as concrete arguments and are saved once each.",
+        "After a stalled display the queue retains one call and the draft receives zero input events and zero save clicks.",
+        "Catalog drift, ambiguous task ownership and substituted execution evidence block routed execution or verification."
+      ]
+    },
+    {
       "id": "agent/workflow/conditional-execution",
       "architecture": "agent",
       "module": "workflow",

@@ -1,0 +1,23 @@
+[package]
+name = "leselang-registered-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Browser WebAssembly adapter for the LeseLang registered GUI runtime"
+
+[lib]
+crate-type = ["cdylib"]
+
+[workspace]
+
+[dependencies]
+leselang-registered-host = { path = "../registered" }
+serde_json = "=1.0.150"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

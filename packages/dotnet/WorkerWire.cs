@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -18,36 +19,45 @@ internal sealed class WorkerWire(Stream input)
 
     internal async Task<bool> PeekAsync(CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (offset < end) return true;
         offset = 0;
         end = await input.ReadAsync(buffer, token).ConfigureAwait(false);
         return end != 0;
     }
 
-    internal async Task<byte[]> ReadFrameAsync(CancellationToken token)
+    internal async Task<ReadOnlyMemory<byte>> ReadFrameAsync(CancellationToken token)
     {
-        using var frame = new MemoryStream();
+        ArrayBufferWriter<byte>? fragments = null;
         while (await PeekAsync(token).ConfigureAwait(false))
         {
             int lf = Array.IndexOf(buffer, (byte)'\n', offset, end - offset);
-            int count = (lf < 0 ? end : lf + 1) - offset;
-            if (frame.Length + count > FrameLimit) throw new InvalidDataException("Oversized worker frame");
-            frame.Write(buffer, offset, count);
-            offset += count;
-            if (lf >= 0) return frame.ToArray();
+            int start = offset;
+            offset = lf < 0 ? end : lf + 1;
+            int count = offset - start;
+            int length = (fragments?.WrittenCount ?? 0) + count;
+            if (length > FrameLimit || (length == FrameLimit && lf < 0))
+                throw new InvalidDataException("Oversized worker frame");
+            // The v4 carrier starts reading the next frame while dispatch still owns this one.
+            if (lf >= 0 && fragments is null) return buffer.AsSpan(start, count).ToArray();
+            fragments ??= new ArrayBufferWriter<byte>(count);
+            fragments.Write(buffer.AsSpan(start, count));
+            if (lf >= 0) return fragments.WrittenMemory;
         }
         throw new EndOfStreamException("Worker closed without a complete frame");
     }
 
-    internal static JsonDocument Parse(byte[] bytes)
+    internal static JsonDocument Parse(ReadOnlyMemory<byte> bytes)
     {
-        Utf8.GetCharCount(bytes);
+        Utf8.GetCharCount(bytes.Span);
         return JsonDocument.Parse(bytes, StrictJson);
     }
 
-    internal static byte[] Encode(object value, int limit)
+    internal static byte[] Encode(object value, int limit) => Encode(value, limit, OutputJson);
+
+    private static byte[] Encode(object value, int limit, JsonSerializerOptions? options)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, OutputJson);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, options);
         if (bytes.Length + 1 > limit) throw new InvalidDataException("Oversized worker input");
         Array.Resize(ref bytes, bytes.Length + 1);
         bytes[^1] = (byte)'\n';
@@ -60,6 +70,15 @@ internal sealed class WorkerWire(Stream input)
         // record before waiting for the corresponding worker output.
         await stdin.WriteAsync(frame, token).ConfigureAwait(false);
         await stdin.FlushAsync(token).ConfigureAwait(false);
+    }
+
+    // GUI v3 uses the default JSON encoder. Scalar v4 uses OutputJson for its wire-size budget.
+    internal static Task WriteFrameAsync(Stream output, object value, int limit, CancellationToken token) =>
+        SendAsync(output, Encode(value, limit, null), token);
+
+    internal async Task RequireEndAsync(CancellationToken token)
+    {
+        if (await PeekAsync(token).ConfigureAwait(false)) throw new InvalidDataException("Output after the terminal report");
     }
 
     internal static void Fields(JsonElement value, params ReadOnlySpan<string> names)

@@ -225,11 +225,14 @@ registration, replacement and mutation gates.
 | `cancel(scope)` | Request cancellation of that exact execution and arrange for its pending execution Promise to settle. |
 | `close(endpoint)` | Retire the endpoint's transport resources and settle pending work. |
 
-`run` is a `RegisteredAgentRun` containing a readonly `scope`, `source`,
-`arguments` and `onRequest(request)` callback. The scope carries the exact
-endpoint and execution identity. Source and literal arguments remain separate;
-the transport must not interpolate arguments into source. Calls to `onRequest`
-are handled by that run's Bridge, and replies are delivered through `reply`.
+`createRegisteredAgentHost` supplies the admitted `task` ID alongside the
+readonly `scope`, `source`, `arguments`, optional `inputMode` and
+`onRequest(request)` callback. The public `RegisteredAgentRun` type keeps
+`task` optional for existing transport callers. The [Wasm transport](javascript-sdk.md#embed-the-registered-runtime-in-a-web-page)
+requires that ID and checks the source and inputs against the declared task.
+The scope identifies the exact endpoint and execution. Source and literal
+arguments travel separately. Each Bridge handles its run's requests and
+delivers responses through `reply`.
 
 The transport must enforce its own bounds, deadlines, message correlation and
 authentic endpoint routing. An aborted signal or a requested cancellation is

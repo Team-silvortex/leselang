@@ -24,6 +24,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
     assert.deepEqual(packed.files.map((entry) => entry.path).sort(), [
       "LICENSE", "README.md",
       "dist/agent/data.d.ts", "dist/agent/data.js", "dist/agent/session.d.ts", "dist/agent/session.js",
+      "dist/agent/routed-workflow-host.d.ts", "dist/agent/routed-workflow-host.js",
       "dist/agent/registered-evidence.d.ts", "dist/agent/registered-evidence.js",
       "dist/agent/registered-host.d.ts", "dist/agent/registered-host.js",
       "dist/agent/registered-application.d.ts", "dist/agent/registered-application.js",
@@ -31,6 +32,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
       "dist/bridge.d.ts", "dist/bridge.js",
       "dist/index.d.ts", "dist/index.js",
       "dist/dom/index.d.ts", "dist/dom/index.js", "dist/dom/controls.d.ts", "dist/dom/controls.js",
+      "dist/wasm/index.d.ts", "dist/wasm/index.js",
       "dist/verification.d.ts", "dist/verification.js",
       "dist/node/index.d.ts", "dist/node/index.js", "dist/node/transport.d.ts", "dist/node/transport.js",
       "dist/node/worker-profile.d.ts", "dist/node/worker-profile.js",
@@ -56,9 +58,13 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
     await writeFile(join(directory, "consumer.mjs"), `
 import assert from "node:assert/strict";
 import { createNodeAgentTransport } from "@leselang/bridge/node";
+import { createWasmTransport } from "@leselang/bridge/wasm";
 import { createDomButtonControl, createDomTextControl } from "@leselang/bridge/dom";
-import { Bridge, AgentSession, AgentWorkflowSession, createRegisteredApplication, createDynamicRegisteredApplication, defineSemanticCatalog, prepareSemanticCatalog, createSemanticProvider, createModelProvider, createModelWorkflowProvider, prepareSemanticWorkflow } from "@leselang/bridge";
+import { Bridge, AgentSession, AgentWorkflowSession, createRoutedWorkflowHost, createRegisteredApplication, createDynamicRegisteredApplication, defineSemanticCatalog, prepareSemanticCatalog, createSemanticProvider, createModelProvider, createModelWorkflowProvider, prepareSemanticWorkflow } from "@leselang/bridge";
 assert.equal(typeof createNodeAgentTransport, "function");
+assert.equal(typeof createWasmTransport, "function");
+assert.equal(typeof createRoutedWorkflowHost, "function");
+assert.equal(Object.hasOwn(await import("@leselang/bridge"), "createWasmTransport"), false);
 assert.equal(typeof createDomButtonControl, "function");
 assert.equal(typeof createDomTextControl, "function");
 assert.equal(typeof globalThis.document, "undefined", "the optional DOM entry can be imported during server rendering");
@@ -286,7 +292,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   type AgentProvider, type AgentHost, type AgentOutcome, type WorkflowPlan,
   prepareSemanticCatalog, createSemanticProvider, type SemanticCatalog, type SemanticTaskInfo,
   type PreparedSemanticTask, type SemanticProviderOptions, type SemanticReportOptions, createModelProvider,
-  type ModelProviderOptions, type ModelRequest, AgentWorkflowSession, createModelWorkflowProvider,
+  type ModelProviderOptions, type ModelRequest, AgentWorkflowSession, createModelWorkflowProvider, createRoutedWorkflowHost,
   type AgentWorkflowProvider, type AgentWorkflowPlan, type AgentWorkflowOutcome, type AgentWorkflowState, type AgentWorkflowSessionOptions, prepareSemanticWorkflow, type SemanticWorkflowStep,
   type WorkflowResultReference, type WorkflowResultFormat, type AgentWorkflowBinding, type ModelWorkflowProviderOptions,
   type WorkflowResultRequirement, type AgentWorkflowRequirement, type AgentWorkflowRequirementOutcome,
@@ -294,6 +300,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
 import { createNodeAgentTransport, createNodeOperationHost, type NodeAgentTransportOptions, type NodeOperationHostOptions } from "@leselang/bridge/node";
+import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
 import type { OperationRegistry } from "@leselang/bridge/operations";
 import { defineSemanticCatalog, defineRegisteredTask, defineRegisteredTaskV3, type RegisteredTaskDefinition, type RegisteredTaskDefinitionV3, type RegisteredTaskStep,
   type SemanticDescription, type SemanticDescriptionV1, type SemanticDescriptionV2, type SemanticDescriptionV3,
@@ -385,6 +392,16 @@ const nodeOptions: NodeAgentTransportOptions = {
 };
 const nodeTransport: RegisteredAgentTransport = createNodeAgentTransport(nodeOptions);
 void nodeTransport;
+declare const endpointHosts: readonly AgentHost[];
+const routedHost: AgentHost = createRoutedWorkflowHost(endpointHosts);
+void routedHost;
+declare const wasmModule: WebAssembly.Module;
+declare const registeredSemantics: SemanticDescription;
+const wasmOptions: WasmTransportOptions = { semantics: registeredSemantics };
+const wasmTransport: RegisteredAgentTransport = createWasmTransport(wasmModule, wasmOptions);
+// @ts-expect-error the host supplies typed semantic declarations
+const invalidWasmOptions: WasmTransportOptions = { semantics: "{}" };
+void wasmTransport; void invalidWasmOptions;
 declare const registry: OperationRegistry;
 const operationOptions = { executable: "/trusted/worker", registry, grants: () => [] };
 createNodeOperationHost({ ...operationOptions, verify({ report }) {

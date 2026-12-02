@@ -33,6 +33,23 @@ protocol, fault timing and expected values are in the
 The opt-in [registered GUI benchmark](../benchmarks/README.md) times the same
 verified cases in Release builds and saves per-case samples for later comparison.
 
+Run `sh scripts/check.sh browser-consumer` for the independent browser page.
+It exercises real DOM bindings through a local worker and reads back the saved
+title and count in headless Chromium for success and post-write verification
+failure. [Setup and interactive example](../consumer/javascript/browser/README.md)
+
+Run `sh scripts/check.sh browser-wasm` to compare those same cases with the
+Rust compiler and VM embedded in the page. The offline cases open the HTML
+file after the relay shuts down, with browser networking and caching disabled
+before navigation. The check compares generated programs, complete Rust
+reports and fresh DOM state for both outcomes. In the second application, the
+same agent uses the queue's own catalog to advance a ticket and read it back,
+and detects a stale display after a committed call. The two-page workflow runs
+twice in the same pair of documents and binds two distinct numbers. With a
+stalled display the test checks the failed queue step and counts zero draft
+input events and zero save clicks. [Build prerequisites and offline
+example](../consumer/javascript/browser/README.md#open-the-standalone-file-offline)
+
 ## Commands And Scope
 
 Fetch the pinned dependencies once, then validate the language and consumer
@@ -80,7 +97,10 @@ both default text and opt-in JSON for syntax, compilation, input, usage and
 runtime failures; preserve stdout and previously delivered Effects. Test
 Unicode scalar columns, UTF-8 byte spans and absent runtime locations without
 turning diagnostic messages into a parsing contract. Verify the API from the
-independent Consumer as well as the CLI. Dotted host operation names are exact
+independent Consumer as well as the CLI. Effect trace checks cover actual call
+sites inside reused helpers, multi-line calls and partial dispatch failures.
+A failure on a later poll must not inherit a preceding Effect's location.
+Dotted host operation names are exact
 catalog keys, so parser admission must remain consistent with registration,
 including names with more than two segments.
 

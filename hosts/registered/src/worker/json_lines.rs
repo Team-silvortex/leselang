@@ -62,6 +62,12 @@ impl<'de> Deserialize<'de> for StrictValue {
     }
 }
 
+pub(super) fn parse_record(bytes: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice::<StrictValue>(bytes)
+        .map(|value| value.0)
+        .map_err(|_| "malformed JSON record".into())
+}
+
 pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, String> {
     let mut bytes = Vec::new();
     loop {
@@ -82,9 +88,7 @@ pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, Str
         bytes.extend_from_slice(&available[..length]);
         reader.consume(length);
         if complete {
-            return serde_json::from_slice::<StrictValue>(&bytes)
-                .map(|value| value.0)
-                .map_err(|_| "malformed JSON record".into());
+            return parse_record(&bytes);
         }
     }
 }
@@ -112,16 +116,33 @@ impl Correlation {
 pub fn challenge() -> Result<String, String> {
     let mut bytes = [0_u8; 32];
     fill_challenge(&mut bytes)?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(encode_challenge(&bytes))
+}
+
+fn encode_challenge(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut text = String::with_capacity(2 * bytes.len());
+    for &byte in bytes {
+        text.push(HEX[usize::from(byte >> 4)] as char);
+        text.push(HEX[usize::from(byte & 0x0f)] as char);
+    }
+    text
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn fill_challenge(bytes: &mut [u8; 32]) -> Result<(), &'static str> {
-    use std::io::Read;
+    use std::{fs::File, io::Read, sync::OnceLock};
 
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(bytes))
-        .map_err(|_| "cannot obtain operating-system request randomness")
+    static DEVICE: OnceLock<File> = OnceLock::new();
+    const ERROR: &str = "cannot obtain operating-system request randomness";
+    let mut device = match DEVICE.get() {
+        Some(file) => file,
+        None => {
+            let file = File::open("/dev/urandom").map_err(|_| ERROR)?;
+            DEVICE.get_or_init(|| file)
+        }
+    };
+    device.read_exact(bytes).map_err(|_| ERROR)
 }
 
 #[cfg(windows)]
@@ -159,6 +180,15 @@ fn fill_challenge(_: &mut [u8; 32]) -> Result<(), &'static str> {
 
 #[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
+    #[test]
+    fn challenge_encoding_preserves_each_nibble_including_leading_zeroes() {
+        let bytes = std::array::from_fn(|index| (index as u8).wrapping_mul(17));
+        assert_eq!(
+            super::encode_challenge(&bytes),
+            "00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f"
+        );
+    }
+
     #[test]
     fn os_challenges_are_fresh_and_match_the_wire_format() {
         let first = super::challenge().unwrap();

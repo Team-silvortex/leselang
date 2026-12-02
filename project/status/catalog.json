@@ -219,9 +219,18 @@
           ]
         },
         {
-          "id": "dom",
-          "owner": "packages/javascript DOM bindings",
+          "id": "wasm",
+          "owner": "hosts/wasm, packages/javascript/src/wasm and the independent browser Consumers",
           "functions": [
+            "registered-draft",
+            "registered-transport"
+          ]
+        },
+        {
+          "id": "dom",
+          "owner": "packages/javascript DOM bindings and independent browser Consumer",
+          "functions": [
+            "browser-consumer",
             "control-bindings",
             "dynamic-lifetime"
           ]
@@ -307,6 +316,7 @@
           "functions": [
             "conditional-execution",
             "plan-admission",
+            "routed-execution",
             "sequential-execution",
             "verified-result-binding"
           ]

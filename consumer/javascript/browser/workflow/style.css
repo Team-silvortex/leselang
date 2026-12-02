@@ -1,0 +1,18 @@
+:root { color-scheme: light; font: 1rem/1.5 "Instrument Sans", system-ui, sans-serif; color: #1e3835; background: #f8f7f2; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 75rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2.5rem); }
+header, .actions { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; }
+h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.7rem); }
+p { margin: .3rem 0; color: #495c59; }
+a { color: #245b50; }
+.actions { margin: 1.4rem 0; align-items: center; justify-content: start; }
+button { background: #285a4f; color: white; border: none; border-radius: .35rem; padding: .7rem 1.15rem; font: inherit; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+[data-status="failed"] { color: #983526; }
+section { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+iframe { width: 100%; height: 32rem; border: 1px solid #bfc9c2; border-radius: .5rem; background: white; }
+details { margin-top: 1.2rem; }
+summary { cursor: pointer; }
+pre { max-height: 25rem; overflow: auto; font: .85rem/1.5 "IBM Plex Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 45rem) { header { display: block; } section { grid-template-columns: 1fr; } }

@@ -8,6 +8,7 @@ internal static class ProtocolChecks
 {
     public static async Task RunAsync()
     {
+        await CheckBufferedFramesAsync();
         var worker = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "LeseLang.Consumer.exe" : "LeseLang.Consumer");
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var fenced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -39,6 +40,54 @@ internal static class ProtocolChecks
             Console.WriteLine("Passed exit-status check: identical report accepted on clean exit and rejected on nonzero exit.");
         }
         finally { directory.Delete(true); }
+    }
+
+    private static async Task CheckBufferedFramesAsync()
+    {
+        // The first pipe read contains a complete frame and part of the next.
+        // Split the UTF-8 character across the 4096-byte refill boundary.
+        const string first = "\"one\"\n";
+        string second = "\"" + new string('a', 4094 - first.Length) + "測\"\n";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(first + second + "{}\n"));
+        var reader = new WorkerWire(input);
+        var previous = await reader.ReadFrameAsync(default);
+        var lookahead = reader.PeekAsync(default);
+        if (!lookahead.IsCompletedSuccessfully || !await lookahead) throw new Exception("Buffered lookahead lost a byte");
+        using (var json = WorkerWire.Parse(await reader.ReadFrameAsync(default)))
+        {
+            if (json.RootElement.GetString() != second[1..^2]) throw new Exception("Fragmented UTF-8 frame changed");
+        }
+        if (!previous.Span.SequenceEqual("\"one\"\n"u8)) throw new Exception("Refill invalidated earlier frame");
+        try
+        {
+            await reader.RequireEndAsync(default);
+            throw new Exception("Accepted bytes following a terminal frame");
+        }
+        catch (InvalidDataException) { }
+        await reader.ReadFrameAsync(default);
+        await reader.RequireEndAsync(default);
+
+        const int limit = 512 * 1024;
+        var bytes = new byte[limit];
+        bytes[^1] = (byte)'\n';
+        using var boundary = new MemoryStream(bytes);
+        var exact = await new WorkerWire(boundary).ReadFrameAsync(default);
+        if (exact.Length != limit) throw new Exception("Failed to accept frame at limit including LF");
+        bytes[^1] = (byte)' ';
+        boundary.Position = 0;
+        try
+        {
+            await new WorkerWire(boundary).ReadFrameAsync(default);
+            throw new Exception("Accepted an unterminated frame at the byte limit");
+        }
+        catch (InvalidDataException) { }
+
+        try
+        {
+            using var ignored = WorkerWire.Parse(new byte[] { (byte)'"', 0xff, (byte)'"' });
+            throw new Exception("Accepted malformed UTF-8 inside a string");
+        }
+        catch (DecoderFallbackException) { }
     }
 
     private static async Task ExpectFailure(Task<OperationReport> pending)

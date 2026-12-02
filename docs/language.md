@@ -28,7 +28,7 @@ it is then available at `target/lean/leselang`.
 ```text
 leselang describe [--diagnostic-format text|json]
 leselang check FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--diagnostic-format text|json]
-leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--diagnostic-format text|json]
+leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--trace-effects] [--diagnostic-format text|json]
 leselang fmt FILE [--check] [--diagnostic-format text|json]
 leselang --help
 leselang --version
@@ -217,9 +217,8 @@ editing that must retain comments.
 
 The default `text` diagnostics retain file/line information and readable source
 excerpts where available. Select `--diagnostic-format json` for one JSON object
-per diagnostic line on standard error. Success still leaves standard error
-empty; this option does not change result values, `std.print` output, Fuel,
-permissions or Effect driving. `check` continues to invoke no host callbacks.
+per diagnostic line on standard error. Successful commands leave standard
+error empty by default. Use `run --trace-effects` to observe a successful run.
 
 After building the executable, these commands exercise successful checking,
 a compilation failure and a runtime failure respectively:
@@ -262,8 +261,9 @@ The version 1 diagnostic record has these fields:
 LF separates source lines, with CRLF advancing once at LF. Columns are neither
 UTF-16 offsets nor terminal display widths; an editor using another coordinate
 system must convert them against the original source. Invalid or unavailable
-locations have both `span` and `range` set to `null`. Runtime IR retains no
-source spans, so runtime records do not claim a failing source line.
+locations have both `span` and `range` set to `null`. Runtime error records
+have no location. The optional Effect trace identifies the source call when
+execution has reached a host request.
 Formatting diagnostics do not consume Fuel. Parser failures during `fmt` retain
 their syntax category and original source spans; a formatting difference is
 not reported as a syntax or type error.
@@ -276,6 +276,72 @@ appropriate to its destination. This schema describes diagnostic presentation,
 not an Effect transport, VM checkpoint or general stable FFI ABI. Rust hosts
 can use the same [public diagnostic views](embedding.md#structured-diagnostics)
 without depending on the CLI or its serialization.
+
+## Trace Host Effects
+
+Use `run --trace-effects` to see when the VM requests each host operation,
+when the host authorizes and dispatches it, and when the VM accepts the reply.
+For example, capture the trace while the two calls to `std.print` write
+`first` and `second` to the terminal.
+
+```sh
+target/lean/leselang run --diagnostic-format json --trace-effects --allow stdio examples/two_effects.lese 2>effects.jsonl
+cat effects.jsonl
+```
+
+Each trace line is a JSON object with `schema_version: 1`, `kind: "effect_trace"`,
+an `event` and the `fuel_remaining` at that boundary. The example produces ten
+records in order.
+
+| Event | When it appears |
+| --- | --- |
+| `session_started` | The CLI has started the session. |
+| `effect_requested` | Polling yielded an Effect. |
+| `effect_authorized` | The session authorized dispatch. |
+| `effect_dispatched` | Dispatch returned a reply for the VM. |
+| `effect_accepted` | The VM accepted the reply. |
+| `session_completed` | The VM completed and the CLI successfully handled its final output. |
+| `session_failed` | The run failed. The record includes the diagnostic `code` and the failing `stage` (`poll`, `authorize`, `dispatch`, `accept` or `output`). |
+
+The four `effect_*` events repeat for each request. Use `effect_index` to
+distinguish calls to the same `operation`. In this example both operations are
+`std.print`, with indices 1 and 2. A failure inside an Effect also carries
+these fields. Indices start over in each session.
+
+Each active Effect record also carries `path`, `path_truncated`, `span` and
+`range` using the diagnostic conventions above. The interval covers the
+entire host call in the original source. Calls inside a helper point into
+the helper definition. Repeated execution of one call has the same range
+and a different `effect_index`. Session boundaries outside an active Effect
+omit the location fields. Argument values, return values, source text and
+authorization tokens are omitted.
+
+Add `--fuel 15` to the command above to stop during the second dispatch.
+The first print is already visible. The `session_failed` trace record points
+to line 3, column 11 in `examples/two_effects.lese`, the start of the second
+`std.print`.
+
+To see what survives a failed run, print one line before a failing conversion.
+
+```sh
+printf '%s\n' 'fn main() = bind(done: std.print(message: "first"), body: parse_integer(value: "bad"))' |
+  target/lean/leselang run --diagnostic-format json --trace-effects --allow stdio - 2>failure.jsonl
+cat failure.jsonl
+```
+
+The run exits with status 1. Standard output still contains `first`. After the
+accepted print, `session_failed` reports the `poll` stage and the runtime
+diagnostic explains the conversion failure. Input and compilation errors,
+including a missing `--allow stdio` grant, precede session start and produce
+only the diagnostic. Diagnostics default to text. The commands above select
+JSON so an agent can parse every stderr line and distinguish trace records by
+`kind`.
+
+Trace writes are best effort. A trace write failure does not interrupt
+execution, so a file can end before the final event. To verify a side effect,
+inspect the host's output or read back its state. A failed host write may have
+already changed that state. Tracing neither retries nor rolls back the operation.
+See [host verification conditions](host-semantics.md).
 
 ## Expressions, Names And Helpers
 

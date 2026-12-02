@@ -56,6 +56,40 @@ that route manual and agent events through the same declared handlers. It handle
 per-invocation completion and lifecycle fencing while the application retains its
 own readers, business rules and semantic verification.
 
+## Embed the registered runtime in a web page
+
+Import `createWasmTransport` from the optional `@leselang/bridge/wasm` entry.
+Supply a compiled `hosts/wasm` module and a `SemanticDescription`. Write the
+tasks with `defineRegisteredTask` and register the corresponding DOM controls
+with `createRegisteredApplication`. The SDK validates the declarations against
+the module's own operation signatures. A single transport serves all tasks in
+that application's catalog.
+
+```js
+import { AgentSession, createRegisteredAgentHost, createSemanticProvider } from "@leselang/bridge";
+import { createWasmTransport } from "@leselang/bridge/wasm";
+
+// wasmBytes, application and semantics are supplied by the embedding page.
+const module = await WebAssembly.compile(wasmBytes);
+const host = createRegisteredAgentHost({
+  window: "ticket-desk", epoch: crypto.randomUUID(), application,
+  transport: createWasmTransport(module, { semantics }),
+  executionReports: "v1",
+  observations: { before: "objects_before", after: "objects_after" },
+});
+const agent = new AgentSession({ host, provider: createSemanticProvider() });
+const result = await agent.submit("task inspect_queue");
+```
+
+The host passes the selected task ID, arguments and generated source to the
+transport. It checks the plan against the same catalog before creating a fresh
+Wasm instance. JSPI lets Rust wait for the scoped DOM reply while retaining
+the pending Effect and Fuel. Each page owns its UI, registered handlers and
+application state. For example, the [queue declarations](../consumer/javascript/browser/queue/catalog.mjs)
+return an integer for an advance and a string for a read. The [standalone build](../consumer/javascript/browser/README.md)
+produces both standalone pages and a [two-page workflow](../consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
+that passes a verified ticket into the draft editor.
+
 ## Register An Application Adapter
 
 Import the public package entry in either JavaScript or TypeScript:
@@ -224,10 +258,10 @@ isolation, an undeclared task, committed failure without retry and a report
 that passes Rust's reference check but fails the application's stronger
 declared status condition.
 
-The Node consumer is a non-GUI acceptance test of the package and cross-process
-execution. It does not establish browser or WebView behavior. Keep the
-[native Tauri acceptance](typescript-host.md#bounds-and-verification) when
-changing the SDK's browser integration.
+The Node Consumer covers model and cross-process behavior. For DOM changes,
+run the [ordinary browser Consumer](../consumer/javascript/browser/README.md)
+and keep the [native Tauri acceptance](typescript-host.md#bounds-and-verification)
+for WebView-specific behavior.
 
 ## Recorded Acceptance
 

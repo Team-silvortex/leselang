@@ -12,7 +12,7 @@ pub use task::{
     PreparedTask, prepare_named_task, prepare_task, run_prepared_registered_task,
     run_prepared_registered_task_detailed,
 };
-pub use worker::main as worker_main;
+pub use worker::{main as worker_main, run_registered_v3};
 
 use leselang_vm::native::{
     LocalVm,

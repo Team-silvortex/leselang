@@ -6,7 +6,7 @@
 //! accept`; acceptance does not run the continuation. Requests and receipts are
 //! local, move-only handles, not durable or wire protocols.
 
-use std::{fmt, rc::Rc};
+use std::{borrow::Borrow, fmt, rc::Rc};
 
 pub use crate::native::core::host_protocol::ProtocolVersion;
 pub use crate::native::core::{Fuel, NamedParameter, ScalarType, ScalarTypeSet, ScalarValue};
@@ -31,7 +31,7 @@ use crate::native::{
         pure_evaluation::{PureEvaluationLimits, PureValue},
         source_call::{SourceCallHost, SourceCallLimits},
     },
-    syntax::{Diagnostic, parse},
+    syntax::{Diagnostic, Span, parse},
 };
 
 pub mod diagnostics;
@@ -40,11 +40,30 @@ mod entry_arguments;
 pub use entry_arguments::{EntryArgumentError, EntryParameter, bind_entry_arguments};
 
 mod environment;
-use environment::Env;
+use environment::{Env, SourceCompiler};
 
-type Node = ir::Computation<(), String, (), ()>;
-type Schema<'a> = OperationSchema<'a, String, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
-type Catalog<'a> = OperationCatalog<'a, String, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
+// Schemas and compiled calls share the operation name. Only the call carries
+// a source range; neither catalog identity nor authorization depends on it.
+#[derive(Clone)]
+struct OperationKey {
+    name: Rc<str>,
+    span: Option<Span>,
+}
+impl PartialEq for OperationKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+impl Borrow<str> for OperationKey {
+    fn borrow(&self) -> &str {
+        &self.name
+    }
+}
+
+type Node = ir::Computation<(), OperationKey, (), ()>;
+type Schema<'a> = OperationSchema<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
+type Catalog<'a> =
+    OperationCatalog<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
 type Callback<'a> = dyn Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, HostFailure> + 'a;
 
 /// Owned parameter metadata. Optional parameters are omitted, never defaulted.
@@ -109,7 +128,7 @@ impl Default for Limits {
 }
 
 struct Operation<'a> {
-    name: String,
+    name: Rc<str>,
     parameters: Vec<Parameter>,
     result: ScalarTypeSet,
     result_type: ScalarType,
@@ -118,6 +137,13 @@ struct Operation<'a> {
 }
 
 impl Operation<'_> {
+    fn key(&self) -> OperationKey {
+        OperationKey {
+            name: self.name.clone(),
+            span: None,
+        }
+    }
+
     fn borrowed_parameters(&self) -> Vec<NamedParameter<&str, ScalarTypeSet>> {
         self.parameters
             .iter()
@@ -132,7 +158,7 @@ impl Operation<'_> {
     fn with_schema<T>(&self, use_schema: impl FnOnce(&Schema<'_>) -> T) -> T {
         let parameters = self.borrowed_parameters();
         use_schema(&OperationSchema {
-            key: self.name.clone(),
+            key: self.key(),
             parameters: &parameters,
             result: self.result,
             required_capability: self.capability.clone(),
@@ -314,7 +340,7 @@ impl<'a> Host<'a> {
                 .operations
                 .iter()
                 .map(|operation| OperationDescription {
-                    name: operation.name.clone(),
+                    name: operation.name.to_string(),
                     parameters: operation
                         .parameters
                         .iter()
@@ -365,7 +391,7 @@ impl<'a> Host<'a> {
             .iter()
             .zip(&parameters)
             .map(|(op, params)| OperationSchema {
-                key: op.name.clone(),
+                key: op.key(),
                 parameters: params.as_slice(),
                 result: op.result,
                 required_capability: op.capability.clone(),
@@ -423,7 +449,7 @@ impl<'a> Host<'a> {
                     version: 1,
                     granted: &grants,
                 },
-                self,
+                &SourceCompiler(self),
             )
             .map_err(CompileError::Source)
         })?;
@@ -471,7 +497,7 @@ impl<'a> Host<'a> {
                     version: 1,
                     granted: &grants,
                 },
-                self,
+                &SourceCompiler(self),
             )
             .map_err(CompileError::Source)
         })?;
@@ -653,11 +679,17 @@ impl PartialEq for Identity {
 pub struct Request {
     identity: Identity,
     arguments: Arguments,
-    name: String,
+    name: Rc<str>,
+    source_span: Span,
 }
 impl Request {
     pub fn operation(&self) -> &str {
         &self.name
+    }
+    /// Half-open UTF-8 byte range of the host call in the original program.
+    /// Calls expanded from a helper identify the expression in its definition.
+    pub fn source_span(&self) -> Span {
+        self.source_span
     }
     pub fn arguments(&self) -> &Arguments {
         &self.arguments

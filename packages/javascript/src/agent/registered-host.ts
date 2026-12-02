@@ -21,6 +21,8 @@ export interface RegisteredAgentEndpoint {
 
 export interface RegisteredAgentRun {
   readonly scope: Readonly<Scope>;
+  /** Catalog task admitted by createRegisteredAgentHost. Required by the Wasm transport. */
+  readonly task?: string;
   readonly source: string;
   readonly arguments: Readonly<Record<string, string>>;
   readonly inputMode?: "named_strings";
@@ -283,7 +285,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         checkRun();
         checkBindings();
         const run: RegisteredAgentRun = Object.freeze({
-          scope: bridge.scope, source: prepared.plan.source, arguments: prepared.plan.arguments,
+          scope: bridge.scope, task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
           ...(prepared.plan.inputMode ? { inputMode: prepared.plan.inputMode } : {}),
           onRequest(request: unknown) {
             // This closure always retains its own bridge and stop function.

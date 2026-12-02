@@ -113,7 +113,7 @@ struct Pending {
     challenge: String,
 }
 
-fn deliver(pending: &Mutex<Option<Pending>>, value: Value) -> Result<Value, String> {
+fn deliver(pending: &Mutex<Option<Pending>>, mut value: Value) -> Result<Value, String> {
     let fields = value.as_object().ok_or("invalid worker reply envelope")?;
     if fields.len() != 4
         || !matches!(value["agent_worker_version"].as_u64(), Some(1..=4))
@@ -132,7 +132,7 @@ fn deliver(pending: &Mutex<Option<Pending>>, value: Value) -> Result<Value, Stri
             && Correlation::read(&value["reply"]).as_ref() == Some(&expected.correlation)
     }) {
         current.take();
-        Ok(value["reply"].clone())
+        Ok(value["reply"].take())
     } else {
         Err("unsolicited, duplicate or foreign worker reply".into())
     }
@@ -375,15 +375,41 @@ fn error_message(error: &str) -> String {
     error[..end].to_owned()
 }
 
+fn encode_report(report: &Value) -> Result<String, String> {
+    let raw = serde_json::to_string(report).map_err(|_| "worker report encoding failed")?;
+    if raw.len() > REPORT_LIMIT {
+        return Err("worker report exceeds 128 KiB".into());
+    }
+    Ok(raw)
+}
+
+/// Compile and run one v3 GUI start record using an in-process registered
+/// transport. All requests (including inventory reads) follow the same
+/// gateway and VM driver as a stdio run. The caller owns the exchange scope.
+pub fn run_registered_v3(
+    transport: &mut impl Transport,
+    start_json: &[u8],
+) -> Result<String, String> {
+    if start_json.len() >= START_LIMIT || !transport.is_live() {
+        return Err("invalid or closed registered run".into());
+    }
+    let start = json_lines::parse_record(start_json)?;
+    if start["agent_worker_version"].as_u64() != Some(3) {
+        return Err("unsupported registered start version".into());
+    }
+    let (scope, prepared) = admit_start(start, None)?;
+    let report = execute_admitted(transport, scope, prepared, 3, None)?;
+    if !transport.is_live() {
+        return Err("transport closed before report delivery".into());
+    }
+    encode_report(&report)
+}
+
 fn serve(profile: Option<GuiProfile>) -> Result<(), String> {
     let mut transport = StdioTransport::open();
     let mut terminal_started = false;
     let result = transport.serve(profile.as_ref()).and_then(|report| {
-        let report_json =
-            serde_json::to_string(&report).map_err(|_| "worker report encoding failed")?;
-        if report_json.len() > REPORT_LIMIT {
-            return Err("worker report exceeds 128 KiB".into());
-        }
+        let report_json = encode_report(&report)?;
         if !transport.is_live() {
             return Err("worker connection closed before report delivery".into());
         }
@@ -678,6 +704,35 @@ mod tests {
         fn is_live(&self) -> bool {
             self.live
         }
+    }
+
+    #[test]
+    fn in_process_v3_rejects_invalid_starts_before_any_page_request() {
+        let mut transport = EmptyRegistry {
+            live: true,
+            requests: 0,
+        };
+        let legacy = start("fn main() = 0", json!({})).to_string();
+        let mut value = start("fn main(text: string) = text", json!({"text":"a"}));
+        value["agent_worker_version"] = json!(3);
+        value["input_mode"] = json!("single_string");
+        let valid = value.to_string();
+        let duplicate = valid.replace(r#""text":"a""#, r#""text":"a","text":"b""#);
+        for bytes in [
+            legacy.as_bytes(),
+            duplicate.as_bytes(),
+            &vec![b' '; START_LIMIT],
+        ] {
+            assert!(run_registered_v3(&mut transport, bytes).is_err());
+        }
+        transport.live = false;
+        assert!(run_registered_v3(&mut transport, valid.as_bytes()).is_err());
+        assert_eq!(transport.requests, 0);
+        transport.live = true;
+        let report = run_registered_v3(&mut transport, valid.as_bytes()).unwrap();
+        let report: Value = serde_json::from_str(&report).unwrap();
+        assert_eq!(report["result"], json!({"type":"string","value":"a"}));
+        assert_eq!(transport.requests, 1);
     }
 
     #[test]

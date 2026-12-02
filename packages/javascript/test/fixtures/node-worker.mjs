@@ -11,6 +11,12 @@ const line = (value) => `${JSON.stringify(value)}\n`;
 function finish(bytes, code = 0) {
   process.stdout.write(bytes, () => process.exit(code));
 }
+function finishFragmented(text) {
+  const bytes = Buffer.from(text);
+  // Split the first multibyte character and make the remainder span pipe reads.
+  const split = bytes.indexOf(Buffer.from("雪")) + 1;
+  process.stdout.write(bytes.subarray(0, split), () => setImmediate(() => finish(bytes.subarray(split))));
+}
 function readLine() {
   return new Promise((resolve, reject) => {
     let pending = "";
@@ -27,7 +33,8 @@ function readLine() {
   });
 }
 if (command === "--describe") {
-  if (mode === "description_duplicate") finish('{"profile":"a","profile":"b"}');
+  if (mode === "fragmented") finishFragmented(JSON.stringify({ text: "雪".repeat(30000) }));
+  else if (mode === "description_duplicate") finish('{"profile":"a","profile":"b"}');
   else if (mode === "description_oversized") finish(" ".repeat(256 * 1024 + 1));
   else if (mode === "description_invalid_utf8") finish(Buffer.from([0xff]));
   else if (mode === "description_hang") setInterval(() => {}, 1000);
@@ -70,7 +77,9 @@ if (command === "--describe") {
     terminal.worker_profile = { compile_ns: 101, vm_local_ns: 250, exchange_ns: mode === "invalid_duration" ? -1 : 400,
       exchange_count: mode === "wrong_exchange_count" || mode === "report_nonzero" ? 0 : 1 };
   }
-  if (mode === "ignore_term") {
+  if (mode === "fragmented") {
+    finishFragmented(line({ ...terminal, report_json: "雪".repeat(30000) }));
+  } else if (mode === "ignore_term") {
     process.on("SIGTERM", () => {});
     process.stderr.write(`ready:${process.pid}\n`);
     setInterval(() => {}, 1000);

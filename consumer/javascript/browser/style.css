@@ -1,0 +1,49 @@
+:root {
+  color-scheme: light;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  color: #252b2a;
+  background: #f6f5f1;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 63rem; margin: 0 auto; padding: 2.5rem 1.5rem; }
+header { display: flex; align-items: baseline; gap: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid #cfcec8; color: #505957; }
+.wordmark { font-size: 1.2rem; color: #255646; font-weight: 750; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.75rem); line-height: 1.12; margin: 2.5rem 0 1.5rem; }
+h2 { margin: 0 0 1.5rem; font-size: 1.15rem; }
+.workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.panel, .evidence { min-width: 0; padding: 1.6rem; border: 1px solid #d4d5ce; border-radius: .6rem; background: #fffefa; }
+label, small, dt { font-size: .85rem; color: #505957; }
+label, small { display: block; }
+input, textarea {
+  width: 100%; padding: .7rem .8rem; margin: .4rem 0; border: 1px solid #a8b0aa;
+  border-radius: .3rem; font: inherit; line-height: 1.5; background: #fff; color: inherit;
+}
+textarea { resize: vertical; }
+button {
+  margin: .7rem 0 0; padding: .6rem 1rem; border: 1px solid #255646; border-radius: .3rem;
+  color: #fff; background: #255646; font: inherit; font-weight: 600; cursor: pointer;
+}
+button.secondary { color: #255646; background: transparent; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid #5c8976; outline-offset: 2px; }
+dl { border-top: 1px solid #ddded8; padding-top: .9rem; margin: 1.4rem 0 0; }
+dl div { display: grid; grid-template-columns: 6rem 1fr; gap: .6rem; align-items: baseline; margin: .35rem 0; }
+dd { margin: 0; overflow-wrap: anywhere; }
+#saved-title:empty::after { content: "—"; }
+#outcome { margin: 1.4rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+#outcome[data-status="verified"] { color: #255646; }
+#outcome[data-status="failed"] { color: #9f3828; }
+.evidence { margin-top: 1rem; padding: 0 1.6rem; }
+details + details { border-top: 1px solid #ddded8; }
+summary { cursor: pointer; padding: .9rem 0; font-weight: 550; }
+pre { margin: 0 0 1.2rem; max-height: 24rem; overflow: auto; padding: .9rem; background: #f2f3ee; font: .82rem/1.55 "IBM Plex Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-workflow-page] main { padding: 1rem 1.25rem; }
+[data-workflow-page] h1 { font-size: 1.8rem; margin: 1.25rem 0 1rem; }
+[data-workflow-page] .workspace { display: block; }
+[data-workflow-page] .panel:has(#agent-form) { display: none; }
+@media (max-width: 42rem) {
+  main { padding: 1.5rem 1rem; }
+  h1 { margin-top: 1.6rem; }
+  .workspace { grid-template-columns: 1fr; }
+}

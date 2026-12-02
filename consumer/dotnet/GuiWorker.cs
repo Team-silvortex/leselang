@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
-using static GuiWire;
+using LeseLang.Operations;
+using static LeseLang.Operations.WorkerWire;
 
 // Test peer for registered GUI tasks. The public scalar OperationHost uses worker v4.
 internal static class GuiWorker
@@ -27,7 +28,8 @@ internal static class GuiWorker
         try
         {
             var input = child.StandardInput.BaseStream;
-            using var output = new GuiWire(child.StandardOutput.BaseStream);
+            using var stdout = child.StandardOutput.BaseStream;
+            var output = new WorkerWire(stdout);
             if (phases is not null)
             {
                 using var first = Parse(await output.ReadFrameAsync(token));

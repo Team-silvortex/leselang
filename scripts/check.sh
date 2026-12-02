@@ -16,6 +16,9 @@ Groups:
   consumer        Independent Rust Consumer and catalog agent
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
+  browser-consumer  Draft workflow in an isolated headless Chromium tab with a local Rust worker
+  browser-wasm-build  Build the standalone draft, ticket queue and two-page workflow HTML files
+  browser-wasm      Check the Wasm transport, native parity and the offline cross-page workflow in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Compare registered GUI observations from Rust, Node and C# Consumers
   benchmark-registered-gui  Opt-in Release benchmark [--worker-phases] [--warmup N] [--samples N]
@@ -29,7 +32,8 @@ Groups:
   all             All applicable groups, sequentially
 
 Install pinned dependencies first; Cargo uses --locked --offline. Checks use
-the lean profile. The optional benchmark uses Release and runs separately from all.
+the lean profile. browser-consumer and browser-wasm use a local Chrome/Chromium
+and run separately from all. The optional Wasm artifact and benchmark use Release.
 --list prints commands without running them or creating output directories;
 with no group it lists all checks applicable to this platform.
 smoke expects appkit and macos-ax builds; all runs these groups first.
@@ -123,6 +127,24 @@ check_group() {
         javascript)
             run npm test --prefix packages/javascript
             run npm test --prefix hosts/tauri
+            ;;
+        browser-consumer)
+            cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run npm run build --prefix packages/javascript
+            run node --test consumer/javascript/browser/relay.test.mjs
+            run node consumer/javascript/browser/acceptance.mjs
+            ;;
+        browser-wasm-build)
+            run cargo build --locked --offline --release --target wasm32-unknown-unknown --target-dir "$repo_dir/target" --manifest-path hosts/wasm/Cargo.toml
+            run npm run build --prefix packages/javascript
+            run node consumer/javascript/browser/offline/build.mjs
+            ;;
+        browser-wasm)
+            check_group browser-wasm-build
+            run node --experimental-wasm-jspi --test consumer/javascript/browser/wasm-transport.test.mjs \
+                consumer/javascript/browser/workflow/page-link.test.mjs packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
+            cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run node consumer/javascript/browser/acceptance.mjs --wasm
             ;;
         registered)
             format --manifest-path hosts/registered/Cargo.toml

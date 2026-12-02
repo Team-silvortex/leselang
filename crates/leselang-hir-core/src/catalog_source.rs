@@ -60,6 +60,16 @@ pub trait CatalogSourceEnvironment<'source, 'schema, Field, Operation, Declarati
     }
 
     fn source_operation(&self, original: &Operation) -> Result<Operation, Self::Error>;
+    /// Map an admitted host call at its original source expression. An adapter may
+    /// retain the span as diagnostic metadata while preserving the schema key's
+    /// identity. The default delegates to the ordinary operation mapping.
+    fn source_operation_at(
+        &self,
+        original: &Operation,
+        _span: Span,
+    ) -> Result<Operation, Self::Error> {
+        self.source_operation(original)
+    }
     fn source_field(
         &self,
         result: &Self::Result,
@@ -817,7 +827,7 @@ where
             let schema = prepared.schema();
             let operation = self
                 .environment
-                .source_operation(&schema.key)
+                .source_operation_at(&schema.key, span(source))
                 .map_err(|error| CatalogSourceError::Mapping {
                     span: span(source),
                     error,

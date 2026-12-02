@@ -10,8 +10,8 @@
 //! Returned messages contain at most 512 Unicode scalar values, including any
 //! truncation marker. They are not escaped for a terminal, JSON or HTML; each
 //! presentation layer must escape them appropriately. No source or path is
-//! retained. Runtime IR does not retain source spans, so runtime locations are
-//! deliberately absent.
+//! retained. A runtime error alone carries no source location. Hosts tracing
+//! an Effect can resolve its request's span against the original source.
 
 use crate::{
     embedding::{CompileError, Error, HostFailure},
@@ -94,7 +94,14 @@ impl Diagnostic {
     /// must provide the source that produced the error: this view does not
     /// retain or authenticate a source buffer.
     pub fn location(&self, source: &str) -> Option<SourceRange> {
-        let span = self.span?;
+        SourceRange::from_span(source, self.span?)
+    }
+}
+
+impl SourceRange {
+    /// Resolve a half-open UTF-8 byte span in its original source. Invalid
+    /// bounds or offsets inside a UTF-8 character have no source range.
+    pub fn from_span(source: &str, span: Span) -> Option<Self> {
         if span.start > span.end
             || span.end > source.len()
             || !source.is_char_boundary(span.start)

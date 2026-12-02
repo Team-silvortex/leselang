@@ -51,6 +51,7 @@ sh scripts/check.sh language
 | C# operation library or Consumer | `dotnet-consumer` on Windows (Git Bash/MSVC), macOS or Linux using the .NET 10 SDK |
 | Registered-object Rust core or standalone worker | `registered`, `consumer`, `node-consumer`, `tauri-portable`; include `tauri-desktop` on macOS for shared execution changes |
 | JavaScript SDK or Tauri frontend | `javascript`, `node-consumer`; include `tauri-portable` when the transport or task contract changes |
+| Browser Wasm adapter or standalone web Consumers | `browser-wasm` with the Wasm target, bundler and a JSPI-capable Chromium browser |
 | AppKit adapter | `appkit`, plus `language` and `consumer` for shared behavior |
 | macOS Accessibility adapter | `macos-ax`, plus `language` and `consumer` for shared behavior |
 | Tauri Rust host | `tauri-portable`; also `tauri-desktop` on macOS for desktop changes |
@@ -86,7 +87,7 @@ build then lands in `target/lean/debug/`, and a lean build in
 `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` or a command-line override can change
 the effective root. Before diagnosing duplicate outputs, inspect
 `target_directory` from `cargo metadata --no-deps --format-version 1 --locked --offline`
-in the relevant workspace; all five should resolve to this repository's
+in the relevant workspaces. Each should resolve to this repository's
 `target/`. Keep one cache root for normal checks instead of assigning directories
 per command. The AppKit bundle script explicitly passes the repository target
 root to Cargo, so its build and subsequent binary copy use the same location

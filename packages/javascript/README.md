@@ -6,6 +6,13 @@ The root entry does not depend on Tauri, a browser, Node APIs or a UI framework;
 the optional `@leselang/bridge/node` entry uses Node's built-in process APIs.
 The package is private while its transport contract is being developed.
 
+For applications embedding the Rust compiler and VM in a web page,
+`@leselang/bridge/wasm` exports `createWasmTransport(module, { semantics })`.
+Supply a compiled registered-runtime Wasm module and the application's task
+and verification declarations. Pass the transport to `createRegisteredAgentHost`.
+The browser needs WebAssembly JSPI when executing a task. [Browser embedding
+example](../../docs/javascript-sdk.md#embed-the-registered-runtime-in-a-web-page)
+
 ## Register An Object
 
 ```ts
@@ -273,6 +280,12 @@ verification before proceeding. Failure or cancellation stops the remaining
 steps and retains earlier reports and possible side effects; it does not retry
 or roll back.
 
+To route steps across application endpoints, pass
+`createRoutedWorkflowHost([sourceHost, destinationHost])` as the session's
+host. Each task has a single owning endpoint. Every step rechecks both
+endpoint catalogs and uses its owner's executor and verifier.
+[Routed workflow contracts](../../docs/agent-workflows.md#route-steps-to-separate-application-hosts)
+
 `prepareSemanticWorkflow(rawCatalog, steps)` returns a canonical workflow plan
 from `SemanticWorkflowStep` declarations. Each argument can be a literal string
 or a `WorkflowResultReference`, for example `{fromStep: 0, format: "decimal"}`.
@@ -407,6 +420,7 @@ additional package subpaths:
 | `agent/registered-host.ts`, `agent/registered-evidence.ts` | Optional application host, transport lifecycle and independent observations |
 | `agent/registered-application.ts` | Static or dynamic fixed control declarations, connection lifetime and scoped change notifications |
 | `agent/workflow.ts`, `agent/workflow-bindings.ts` | Sequential tasks, verified-result dependencies and requirements |
+| `agent/routed-workflow-host.ts` | Catalog pinning, task ownership and per-endpoint verification for multi-host workflows |
 | `providers/semantic.ts`, `providers/model.ts` | Offline command and model selection providers |
 | `semantics/index.ts` | Semantic API assembly |
 | `semantics/declarations.ts`, `semantics/authoring.ts` | Public declaration types and validated, lossless catalog composition |

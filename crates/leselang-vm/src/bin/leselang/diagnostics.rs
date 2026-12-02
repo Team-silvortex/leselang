@@ -1,11 +1,12 @@
 //! CLI presentation of the public, host-neutral diagnostic view.
 
+#[cfg(test)]
+use leselang_vm::embedding::Error;
 use leselang_vm::embedding::{
     CompileError,
     diagnostics::{self as shared, Diagnostic as StructuredDiagnostic, DiagnosticKind},
 };
-#[cfg(test)]
-use leselang_vm::{embedding::Error, native::syntax::Span};
+use leselang_vm::native::syntax::Span;
 
 const MAX_MESSAGE: usize = 512;
 const EXCERPT_CHARS: usize = 120;
@@ -136,21 +137,7 @@ fn json_record(
     diagnostic: &StructuredDiagnostic,
     fuel: Option<u64>,
 ) -> String {
-    let location = diagnostic.location(source);
-    let (span, range) = match (diagnostic.span, location) {
-        (Some(span), Some(range)) => (
-            format!("{{\"start\":{},\"end\":{}}}", span.start, span.end),
-            format!(
-                "{{\"start\":{{\"line\":{},\"column\":{}}},\"end\":{{\"line\":{},\"column\":{}}}}}",
-                range.start.line, range.start.column, range.end.line, range.end.column
-            ),
-        ),
-        _ => ("null".into(), "null".into()),
-    };
-    let path_truncated = path.is_some_and(|path| path.chars().count() > 256);
-    let path = path
-        .map(|path| json_string(&path.chars().take(256).collect::<String>()))
-        .unwrap_or_else(|| "null".into());
+    let location = json_source_fields(path, source, diagnostic.span);
     let help = hint(diagnostic)
         .map(json_string)
         .unwrap_or_else(|| "null".into());
@@ -158,7 +145,7 @@ fn json_record(
         .map(|fuel| fuel.to_string())
         .unwrap_or_else(|| "null".into());
     format!(
-        "{{\"schema_version\":1,\"severity\":\"error\",\"phase\":{},\"code\":{},\"kind\":{},\"message\":{},\"path\":{path},\"path_truncated\":{path_truncated},\"span\":{span},\"range\":{range},\"help\":{help},\"fuel_remaining\":{fuel}}}\n",
+        "{{\"schema_version\":1,\"severity\":\"error\",\"phase\":{},\"code\":{},\"kind\":{},\"message\":{},{location},\"help\":{help},\"fuel_remaining\":{fuel}}}\n",
         json_string(phase),
         json_string(&diagnostic.code.chars().take(64).collect::<String>()),
         json_string(kind),
@@ -170,6 +157,27 @@ fn json_record(
                 .collect::<String>()
         )
     )
+}
+
+/// Shared location fields for JSON diagnostics and CLI Effect observations.
+pub(super) fn json_source_fields(path: Option<&str>, source: &str, span: Option<Span>) -> String {
+    let path_truncated = path.is_some_and(|path| path.chars().count() > 256);
+    let path = path
+        .map(|path| json_string(&path.chars().take(256).collect::<String>()))
+        .unwrap_or_else(|| "null".into());
+    let (span, range) = match span
+        .and_then(|span| shared::SourceRange::from_span(source, span).map(|range| (span, range)))
+    {
+        Some((span, range)) => (
+            format!("{{\"start\":{},\"end\":{}}}", span.start, span.end),
+            format!(
+                "{{\"start\":{{\"line\":{},\"column\":{}}},\"end\":{{\"line\":{},\"column\":{}}}}}",
+                range.start.line, range.start.column, range.end.line, range.end.column
+            ),
+        ),
+        None => ("null".into(), "null".into()),
+    };
+    format!(r#""path":{path},"path_truncated":{path_truncated},"span":{span},"range":{range}"#)
 }
 
 fn json_string(value: &str) -> String {

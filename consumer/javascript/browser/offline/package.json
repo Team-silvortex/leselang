@@ -1,0 +1,10 @@
+{
+  "name": "leselang-offline-draft-builder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -377,7 +377,16 @@ fn two_effects_require_every_explicit_step_and_reuse_the_original_session() {
     let total = Cell::new(0);
     let calls = Cell::new(0);
     let host = counter_host(&total, &calls);
-    let program = host.compile(TWO_EFFECTS, GRANTS).unwrap();
+    let (program, helper_span) = {
+        let source = format!("// 计数器\n{TWO_EFFECTS}");
+        let call = "counter.add(amount: n)";
+        let start = source.find(call).unwrap();
+        let span = leselang_syntax::Span {
+            start,
+            end: start + call.len(),
+        };
+        (host.compile(&source, GRANTS).unwrap(), span)
+    };
     let mut session = host.start(&program, GRANTS, Fuel::new(1000)).unwrap();
     let lease = session.lease();
     assert_eq!(session.status(), EffectSessionStatus::Ready);
@@ -388,6 +397,8 @@ fn two_effects_require_every_explicit_step_and_reuse_the_original_session() {
         assert_eq!(integer(work.arguments(), "amount"), amount);
         let fuel = session.fuel_remaining();
         let before_calls = calls.get();
+        // Both expansions point to the same written call in the helper.
+        assert_eq!(work.source_span(), helper_span);
         assert!(matches!(session.poll().unwrap(), Poll::Awaiting));
         assert_eq!(session.fuel_remaining(), fuel);
         assert_eq!(calls.get(), before_calls);

@@ -25,6 +25,27 @@ contracts. Workflow sequencing does not add a Rust or VM scheduler. Each
 workflow step uses the ordinary explicit
 `poll → authorize → dispatch → pump → accept` path.
 
+## Route steps to separate application hosts
+
+Use `createRoutedWorkflowHost([firstHost, secondHost])` as the workflow
+session's `host` when the participating applications each own their own
+execution and verification. Supply two to eight trusted endpoints. They must
+share a native base catalog, semantic version and execution-report mode. The
+union must fit the existing catalog bounds and every task ID has exactly one
+owner. Where two hosts describe a shared operation differently, its common
+summary uses the operation name. Its effect and completion classifications
+must agree.
+
+The router pins each endpoint's first successfully admitted catalog and reads
+every endpoint again before each workflow step. Raw catalog strings must still
+match byte-for-byte. Create a fresh router when installing new application
+catalogs. The declared task selects the endpoint that executes the prepared
+program and verifies its own completion. The existing workflow result binding
+then supplies the verified scalar as a literal argument on the next endpoint.
+If the source endpoint reports a failed predicate, the destination program
+stays unstarted. The outcome retains the attempted step and its possible
+partial effects.
+
 ## Construct A Workflow Session
 
 The public `@leselang/bridge` entry exports `AgentWorkflowSession`,

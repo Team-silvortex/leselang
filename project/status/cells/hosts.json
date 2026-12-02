@@ -11,7 +11,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The Rust executable describes, formats, checks and runs source with bounded named string input. Only an explicit stdio capability permits std.print.",
+      "contract": "The Rust executable describes, formats, checks and runs source with bounded named string input. Only an explicit stdio capability permits std.print. A run can trace each Effect boundary, original call site and remaining Fuel to stderr.",
       "dependencies": [
         "embedding/rust/native-embedding",
         "embedding/catalog/host-discovery"
@@ -27,13 +27,24 @@
           "kind": "integration-test",
           "path": "crates/leselang-vm/tests/cli.rs",
           "anchor": "fn entry_without_main_checks_and_runs_two_effects_from_stdin()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-vm/tests/cli.rs",
+          "anchor": "fn effect_trace_separates_partial_dispatch_and_poll_failure_from_diagnostics()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-vm/tests/cli.rs",
+          "anchor": "fn effect_trace_locations_follow_the_selected_call_inside_a_reused_helper()"
         }
       ],
       "next_action": "Two granted stdout Effects retain order and unauthorized or invalid input fails before the first host write.",
       "validation_command": "sh scripts/check.sh language",
       "expected_artifact": "crates/leselang-vm/tests/cli.rs",
       "acceptance_criteria": [
-        "Two granted stdout Effects retain order and unauthorized or invalid input fails before the first host write."
+        "Two granted stdout Effects retain order and unauthorized or invalid input fails before the first host write.",
+        "Tracing identifies the failing stage and the active call site while preserving stdout, remaining Fuel and the original diagnostic."
       ]
     },
     {
@@ -161,6 +172,144 @@
       "expected_artifact": "consumer/javascript/agent/operations.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write."
+      ]
+    },
+    {
+      "id": "hosts/wasm/registered-transport",
+      "architecture": "hosts",
+      "module": "wasm",
+      "function": "registered-transport",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "A JS/TS application supplies task semantics and a compiled registered Wasm module to the optional SDK entry. The same offline provider and VM run catalog-admitted tasks across two independent Chrome applications and verify their actual control state.",
+      "dependencies": [
+        "embedding/registered/object-runtime",
+        "hosts/javascript/registered-sdk"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/wasm/index.ts",
+          "anchor": "export function createWasmTransport("
+        },
+        {
+          "kind": "integration-test",
+          "path": "packages/javascript/test/wasm/registered.mjs",
+          "anchor": "one Wasm host executes both named article inputs and reads their independent values"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/queue-acceptance.mjs",
+          "anchor": "export async function runQueue("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-02 — One offline agent in two web applications",
+          "date": "2026-12-02",
+          "version": "Chrome 158.0.8127.88, registered worker protocol 3",
+          "platform": "macOS arm64, headless Chrome, standalone files opened offline"
+        }
+      ],
+      "next_action": "Recheck both applications and the v3 named-input fixture when the package entry or task admission changes.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/browser/queue-acceptance.mjs",
+      "acceptance_criteria": [
+        "The transport checks the app's declaration against the Wasm operation catalog and confirms task identity, inputs and generated source before dispatch.",
+        "The queue refuses an undeclared draft task, advances once and then reads the actual display through the same offline agent.",
+        "A stalled display fails the declared predicate after a committed advance and remains independently readable in a subsequent run."
+      ]
+    },
+    {
+      "id": "hosts/wasm/registered-draft",
+      "architecture": "hosts",
+      "module": "wasm",
+      "function": "registered-draft",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "A standalone draft page compiles and runs the catalog-generated program in the Rust Wasm VM on first open offline in Chrome. Both the confirmed save and the post-write verification failure match the native worker.",
+      "dependencies": [
+        "hosts/wasm/registered-transport",
+        "hosts/dom/control-bindings"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "hosts/wasm/src/lib.rs",
+          "anchor": "pub extern \"C\" fn lese_run("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/acceptance.mjs",
+          "anchor": "Offline Wasm diverged from the native"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-02 — Offline Wasm and native draft parity",
+          "date": "2026-12-02",
+          "version": "Chrome 158.0.8127.88, registered worker protocol 3",
+          "platform": "macOS arm64, headless Chrome with networking disabled before file navigation"
+        }
+      ],
+      "next_action": "Recheck cold offline execution and compare both draft outcomes when changing the Wasm carrier or registered runtime.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/browser/acceptance.mjs",
+      "acceptance_criteria": [
+        "Chrome loads Wasm in the standalone file with networking disabled and the native relay stopped.",
+        "Generated source, raw reports, Fuel and independently observed DOM state match for the confirmed save and the retained write with a pending receipt."
+      ]
+    },
+    {
+      "id": "hosts/dom/browser-consumer",
+      "architecture": "hosts",
+      "module": "dom",
+      "function": "browser-consumer",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "The draft Consumer in a regular Chrome tab discovers its own declared save task, runs it on the local worker and verifies its rendered state after a save.",
+      "dependencies": [
+        "hosts/dom/control-bindings",
+        "hosts/node/worker-transport"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/acceptance.mjs",
+          "anchor": "async function runScenario("
+        },
+        {
+          "kind": "integration-test",
+          "path": "consumer/javascript/browser/relay.test.mjs",
+          "anchor": "overlap, foreign replies and a late reply cannot take over a pending browser run"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-02 — Drafts in a regular Chrome tab",
+          "date": "2026-12-02",
+          "version": "Chrome 158.0.8127.88, registered worker protocol 3",
+          "platform": "macOS arm64, headless Chrome with a temporary profile"
+        }
+      ],
+      "next_action": "Recheck both the confirmed save and the retained write with a pending acknowledgement in a real browser after changes to the draft Consumer or relay.",
+      "validation_command": "sh scripts/check.sh browser-consumer",
+      "expected_artifact": "consumer/javascript/browser/acceptance.mjs",
+      "acceptance_criteria": [
+        "The browser displays the submitted title and an increment of one on both runs.",
+        "The agent verifies the confirmed save and identifies the failed acknowledgement predicate after the retained write."
       ]
     },
     {

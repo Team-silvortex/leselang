@@ -187,8 +187,10 @@ and available source spans from the original typed errors. It leaves source
 storage, rendering and serialization with the caller and never drives a
 session. The CLI consumes this shared view for its default text output and
 optional version 1 JSON Lines diagnostic records, adding only its own path,
-phase, help and known remaining Fuel. Runtime locations remain absent because
-the runtime IR does not retain source spans. The JSON schema is a diagnostic
+phase, help and known remaining Fuel. The scalar compiler attaches the syntax
+span to each lowered host call. A polled request exposes that span, and the CLI
+resolves it against the original input for Effect trace records. The generic
+runtime error view carries no call site. The JSON schema is a diagnostic
 presentation contract, separate from an Effect or checkpoint wire format.
 
 The syntax crate's `format_source` operates on parsed original tokens, retaining
@@ -278,12 +280,22 @@ Kyuubiki records these results against the Workbench and Lese revisions tested.
 
 ## Host Adapter Boundaries
 
-The language, independent consumer, registered-object core, AppKit host,
-macOS Accessibility host and Tauri host are separate Cargo workspaces. They share the repository build cache and the
-`lean` profile, while keeping their manifests, lockfiles and acceptance suites
-independent. A shared output directory does not add host dependencies to the
-language. The [contributor guide](../CONTRIBUTING.md#build-output-and-cleanup)
+The language, independent consumer, registered-object core and the AppKit,
+macOS Accessibility, Tauri and Wasm adapters have separate Cargo workspaces.
+They share the repository build cache while keeping their manifests,
+lockfiles and acceptance suites independent. The [contributor guide](../CONTRIBUTING.md#build-output-and-cleanup)
 describes the cache layout and cleanup procedure.
+
+The [browser Wasm adapter](../hosts/wasm/src/lib.rs) uses the registered
+runtime's v3 admission, compiler, VM, scoped GUI gateway and report encoder.
+JavaScript imports supply one bounded request/reply exchange and a run-liveness
+check. JSPI suspends the Rust call while the application handles a request.
+The next Effect is polled after the current reply returns to the same VM.
+The [public Wasm transport](javascript-sdk.md#embed-the-registered-runtime-in-a-web-page)
+attaches the application's semantics to the module's base catalog. Each run
+names a task in that catalog and must match its generated source and input
+mode. The [draft and ticket queue Consumers](../consumer/javascript/browser/README.md)
+package the same module and agent implementation in two independent HTML files.
 
 The [TypeScript/Tauri host](typescript-host.md) keeps its application wrappers,
 Tauri transport and frontend assets in `hosts/tauri`. Its gateway and VM driver

@@ -147,6 +147,31 @@ function decodeValue(value: unknown, limit: number, allowBigInt: boolean): Json 
   return copy(value, 0);
 }
 
+// Values are already owned primitives, arrays and null-prototype records. Never
+// invoke caller toJSON hooks or stringify an integer through Number.
+export function encode(value: Json): string {
+  if (typeof value === "bigint") return value.toString();
+  // decode() represents integer tokens as bigint. Preserve the float token
+  // class even when its f64 value is integral (e.g. catalog extension data).
+  if (typeof value === "number") {
+    if (Object.is(value, -0)) return "-0.0";
+    const token = JSON.stringify(value);
+    return Number.isInteger(value) && !/[e.]/iu.test(token) ? token + ".0" : token;
+  }
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(encode).join(",")}]`;
+  return `{${Object.keys(value).map((key) => `${JSON.stringify(key)}:${encode(value[key]!)}`).join(",")}}`;
+}
+
+export function equal(left: Json, right: Json): boolean {
+  if (typeof left !== typeof right) return false;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return left === right;
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
+    && left.length === right.length && left.every((value, index) => equal(value, right[index]!));
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && equal(left[key]!, right[key]!));
+}
+
 export function record(value: Json | undefined, exact?: readonly string[]): RecordValue {
   if (value === null || typeof value !== "object" || Array.isArray(value)) fail("record expected");
   if (exact) {

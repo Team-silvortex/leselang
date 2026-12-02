@@ -70,6 +70,8 @@ The arithmetic example returns `42`. The Effect example prints two lines through
 its explicitly granted `std.print` host operation. `check` compiles without
 invoking host callbacks. The [language guide](docs/language.md) covers named
 entries, typed inputs, control flow, Fuel, formatting and structured diagnostics.
+Add `--trace-effects` to the Effect example to see each call's authorization,
+dispatch and reply acceptance on stderr. [Trace host Effects](docs/language.md#trace-host-effects)
 
 Use `leselang describe` to inspect the CLI's versioned operation catalog. Hosts
 can additionally declare [task semantics and verification](docs/host-semantics.md).
@@ -102,6 +104,16 @@ source-file execution and desktop self-test. It requires macOS 14+, Xcode
 Command Line Tools and a logged-in desktop session.
 
 ## Control TypeScript In A Real WebView
+
+The [browser examples](consumer/javascript/browser/README.md) use the same offline
+agent and the public `@leselang/bridge/wasm` transport. Each page declares its
+own controls, tasks and verification conditions. The draft saves a supplied
+title. The ticket queue advances once or reads the displayed number. Each
+builds to a standalone HTML file containing the Rust compiler and VM.
+The [two-page workflow](consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
+uses one submission to call a ticket, verify the displayed number and save it
+in the draft editor. A stale display stops execution before the editor receives
+a command.
 
 The [JavaScript SDK](docs/javascript-sdk.md) registers application-owned objects
 behind the same operation boundary. The application owns its input and Promise

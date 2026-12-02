@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>叫号并保存草稿 · LeseLang</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>叫号并保存草稿</h1><p>读取本次叫号的屏显号码，验证通过后保存为草稿标题。</p></div>
+      <a id="scenario-link" href="?scenario=verification-failure">模拟显示屏停滞</a>
+    </header>
+    <div class="actions">
+      <button id="run-workflow" type="button" disabled>叫号并保存</button>
+      <span id="workflow-outcome" role="status" data-status="loading">正在连接两个页面…</span>
+    </div>
+    <section aria-label="参与工作流的页面">
+      <iframe id="queue-page" name="queue-page" title="服务叫号台" sandbox="allow-scripts"></iframe>
+      <iframe id="draft-page" name="draft-page" title="草稿工作台" sandbox="allow-scripts"></iframe>
+    </section>
+    <details><summary>工作流执行报告</summary><pre id="workflow-report"></pre></details>
+  </main>
+</body>
+</html>

@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../packages/dotnet/LeseLang.Operations.csproj" />
+    <!-- Reuse the private JSON-lines framing in our independent GUI v3 peer. -->
+    <Compile Include="../../packages/dotnet/WorkerWire.cs" Link="WorkerWire.cs" />
     <EmbeddedResource Include="../../fixtures/application-operations/failure-vectors.json" LogicalName="failure-vectors.json" />
     <EmbeddedResource Include="../../fixtures/application-operations/lost-reply.json" LogicalName="lost-reply.json" />
     <EmbeddedResource Include="../../fixtures/application-operations/list-membership.json" LogicalName="list-membership.json" />

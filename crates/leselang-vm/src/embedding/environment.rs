@@ -21,9 +21,10 @@ use crate::native::{
         },
         pure_typing::{PureType, PureTypeEnvironment},
     },
+    syntax::Span,
 };
 
-use super::{Arguments, Error, Host, Identity, Node, Operation, Request};
+use super::{Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request};
 
 pub(super) struct Env<'host, 'callback> {
     pub(super) host: &'host Host<'callback>,
@@ -35,6 +36,7 @@ pub(super) struct Env<'host, 'callback> {
 pub(super) struct Prepared {
     operation: usize,
     arguments: Arguments,
+    source_span: Span,
 }
 
 impl<'host, 'callback> Env<'host, 'callback> {
@@ -61,7 +63,7 @@ impl<'host, 'callback> Env<'host, 'callback> {
             .host
             .operations
             .iter()
-            .position(|operation| operation.name == name)
+            .position(|operation| operation.name.as_ref() == name)
             .ok_or(Error::Unsupported)?;
         Ok((index, self.check_operation(index)?))
     }
@@ -103,10 +105,16 @@ impl<'schema> CallFlowEnvironment<'schema, (), String, ScalarTypeSet> for Host<'
         name: &String,
         declaration: &'schema ScalarTypeSet,
     ) -> Option<PureType<()>> {
+        self.scalar_call_result(name, declaration)
+    }
+}
+
+impl Host<'_> {
+    fn scalar_call_result(&self, name: &str, declaration: &ScalarTypeSet) -> Option<PureType<()>> {
         let operation = self
             .operations
             .iter()
-            .find(|operation| operation.name == *name)?;
+            .find(|operation| operation.name.as_ref() == name)?;
         (operation.result == *declaration
             && operation.result == ScalarTypeSet::only(operation.result_type))
         .then_some(PureType::Scalar(operation.result_type))
@@ -121,8 +129,8 @@ impl<'source, 'schema> CatalogSourceEnvironment<'source, 'schema, (), String, Sc
     fn source_operation(&self, name: &String) -> Result<String, Error> {
         self.operations
             .iter()
-            .find(|operation| operation.name == *name)
-            .map(|operation| operation.name.clone())
+            .find(|operation| operation.name.as_ref() == name.as_str())
+            .map(|operation| operation.name.to_string())
             .ok_or(Error::Unsupported)
     }
 
@@ -140,7 +148,65 @@ impl<'source, 'schema> CatalogSourceEnvironment<'source, 'schema, (), String, Sc
     }
 }
 
-impl PureEvaluationEnvironment<(), String> for Env<'_, '_> {
+// The public Host also implements the original String-keyed compiler traits.
+// This internal view builds the owned program with its annotated call slots.
+pub(super) struct SourceCompiler<'host, 'callback>(pub(super) &'host Host<'callback>);
+
+impl PureTypeEnvironment<(), OperationKey> for SourceCompiler<'_, '_> {
+    type Result = ();
+
+    fn field_type(&self, _: &(), _: &()) -> Option<ScalarType> {
+        None
+    }
+
+    fn member_result(&self, _: &(), _: &str, _: &OperationKey) -> Option<()> {
+        None
+    }
+}
+
+impl<'schema> CallFlowEnvironment<'schema, (), OperationKey, ScalarTypeSet>
+    for SourceCompiler<'_, '_>
+{
+    fn call_result_type(
+        &self,
+        key: &OperationKey,
+        declaration: &'schema ScalarTypeSet,
+    ) -> Option<PureType<()>> {
+        self.0.scalar_call_result(&key.name, declaration)
+    }
+}
+
+impl<'source, 'schema> CatalogSourceEnvironment<'source, 'schema, (), OperationKey, ScalarTypeSet>
+    for SourceCompiler<'_, '_>
+{
+    type Error = Error;
+
+    fn source_operation(&self, key: &OperationKey) -> Result<OperationKey, Error> {
+        Ok(key.clone())
+    }
+
+    fn source_operation_at(&self, key: &OperationKey, span: Span) -> Result<OperationKey, Error> {
+        Ok(OperationKey {
+            name: key.name.clone(),
+            span: Some(span),
+        })
+    }
+
+    fn source_field(&self, _: &(), _: &'source str) -> Result<Option<((), ScalarType)>, Error> {
+        Ok(None)
+    }
+
+    fn source_member(
+        &self,
+        _: &(),
+        _: &'source str,
+        _: &'source str,
+    ) -> Result<Option<(OperationKey, ())>, Error> {
+        Ok(None)
+    }
+}
+
+impl PureEvaluationEnvironment<(), OperationKey> for Env<'_, '_> {
     type Result = ();
     type Error = Error;
 
@@ -148,7 +214,7 @@ impl PureEvaluationEnvironment<(), String> for Env<'_, '_> {
         Err(Error::Unsupported)
     }
 
-    fn member(&self, _: &(), _: &str, _: &String) -> Result<(), Error> {
+    fn member(&self, _: &(), _: &str, _: &OperationKey) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 }
@@ -172,7 +238,7 @@ fn preparation_error(error: CallEvaluationError<Error>) -> CalculationFailure<Er
     }
 }
 
-impl<'ir> EffectEvaluationEnvironment<'ir, (), String, (), ()> for Env<'_, '_> {
+impl<'ir> EffectEvaluationEnvironment<'ir, (), OperationKey, (), ()> for Env<'_, '_> {
     type Request = Prepared;
     type Capture = RestoredEffectBindings<'ir, ()>;
 
@@ -184,7 +250,7 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), String, (), ()> for Env<'_, '_> {
         else {
             return Err(Error::Unsupported);
         };
-        let (_, operation) = self.operation(operation)?;
+        let (_, operation) = self.operation(&operation.name)?;
         operation.with_schema(|schema| {
             schema
                 .bind_arguments(
@@ -211,7 +277,8 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), String, (), ()> for Env<'_, '_> {
         else {
             return Err(Error::Unsupported.into());
         };
-        let (index, operation) = self.operation(operation)?;
+        let source_span = operation.span.ok_or(Error::Unsupported)?;
+        let (index, operation) = self.operation(&operation.name)?;
         operation.with_schema(|schema| {
             let prepared = evaluate_call_arguments_in_scope(
                 arguments,
@@ -228,6 +295,7 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), String, (), ()> for Env<'_, '_> {
             let (_, values) = prepared.into_parts();
             Ok(Prepared {
                 operation: index,
+                source_span,
                 arguments: Arguments {
                     values: values
                         .into_iter()
@@ -259,7 +327,8 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), String, (), ()> for Env<'_, '_> {
     }
 }
 
-impl<'ir> EffectReentryEnvironment<'ir, (), String, (), (), Identity, ScalarTypeSet, ScalarValue>
+impl<'ir>
+    EffectReentryEnvironment<'ir, (), OperationKey, (), (), Identity, ScalarTypeSet, ScalarValue>
     for Env<'_, '_>
 {
     fn restore_capture(
@@ -289,7 +358,7 @@ impl<'ir> EffectReentryEnvironment<'ir, (), String, (), (), Identity, ScalarType
     }
 }
 
-impl<'ir, 'host> EffectSessionEnvironment<'ir, 'host, (), String, (), ()> for Env<'host, '_> {
+impl<'ir, 'host> EffectSessionEnvironment<'ir, 'host, (), OperationKey, (), ()> for Env<'host, '_> {
     type Identity = Identity;
     type Declaration = ScalarTypeSet;
     type Reply = ScalarValue;
@@ -319,6 +388,7 @@ impl<'ir, 'host> EffectSessionEnvironment<'ir, 'host, (), String, (), ()> for En
                 identity,
                 arguments: prepared.arguments,
                 name: operation.name.clone(),
+                source_span: prepared.source_span,
             },
         })
     }

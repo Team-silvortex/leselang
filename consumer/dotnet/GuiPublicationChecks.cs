@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using static GuiWire;
+using static LeseLang.Operations.WorkerWire;
 
 internal enum GuiMeasurement { None, Timings, Phases }
 

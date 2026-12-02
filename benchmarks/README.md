@@ -10,7 +10,8 @@ task. All three applications use in-memory controls and run the same Lese source
 
 To measure worker launch, protocol round trips, GUI handlers, Lese
 compilation and VM execution for Node and C#, run this benchmark with
-`--worker-phases`. [Worker phase timings](worker-phases.md)
+`--worker-phases`. [Worker phase timings](worker-phases.md) ·
+[Paired transport measurements](worker-phases.md#paired-protocol-measurements-2026-12-02)
 
 Run the suite from the repository root with the pinned Cargo and npm
 dependencies and the .NET 10 SDK installed.

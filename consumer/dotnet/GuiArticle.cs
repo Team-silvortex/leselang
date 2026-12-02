@@ -1,5 +1,5 @@
 using System.Text.Json;
-using static GuiWire;
+using static LeseLang.Operations.WorkerWire;
 
 internal enum GuiFault
 {

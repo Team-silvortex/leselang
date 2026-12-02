@@ -243,6 +243,13 @@ loop {
 | `dispatch` | Rechecks current authority and invokes the callback under the existing `LocalVm` lifecycle fence with its original Fuel. It returns a receipt without accepting it. |
 | `accept` | Checks receipt identity, live authority, result type and value bounds. Success prepares re-entry; only the next `poll` runs the continuation. |
 
+To associate a request with source, read `request.source_span()` before
+moving it into `authorize`. It covers the complete host call in the original
+program, including calls written inside helper definitions. The program owns
+the byte offsets. To display line and column numbers, retain the original
+source in your application and call
+`diagnostics::SourceRange::from_span(source, request.source_span())`.
+
 Requests, authorized requests and receipts cannot be cloned or forged through
 this API. Keep them in a host-owned local queue when work must wait between
 steps. Calling `poll` while a receipt is outstanding returns `Awaiting`; it does

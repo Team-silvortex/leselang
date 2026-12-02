@@ -143,7 +143,7 @@ public sealed class OperationHost
         int delivered = 0;
         while (true)
         {
-            byte[] line = await reader.ReadFrameAsync(token).ConfigureAwait(false);
+            var line = await reader.ReadFrameAsync(token).ConfigureAwait(false);
             using var frame = Parse(line);
             var root = frame.RootElement;
             if (Number(root, "agent_worker_version") != 4) throw new InvalidDataException("Unexpected worker version");
@@ -158,7 +158,7 @@ public sealed class OperationHost
                 case "report":
                     Fields(root, "agent_worker_version", "kind", "report_json");
                     var report = ReadReport(Text(root, "report_json"), delivered);
-                    if (await reader.PeekAsync(token).ConfigureAwait(false)) throw new InvalidDataException("Output after the terminal report");
+                    await reader.RequireEndAsync(token).ConfigureAwait(false);
                     return report;
                 case "error":
                     Fields(root, "agent_worker_version", "kind", "error");

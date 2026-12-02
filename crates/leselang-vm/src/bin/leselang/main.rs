@@ -16,6 +16,7 @@ use leselang_vm::embedding::{
 };
 
 mod diagnostics;
+mod trace;
 
 const DEFAULT_FUEL: u64 = 10_000;
 const HELP: &str = "LeseLang — bounded local language runner
@@ -23,7 +24,7 @@ const HELP: &str = "LeseLang — bounded local language runner
 Usage:
   leselang describe [--diagnostic-format text|json]
   leselang check FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--diagnostic-format text|json]
-  leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--diagnostic-format text|json]
+  leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--trace-effects] [--diagnostic-format text|json]
   leselang fmt FILE [--check] [--diagnostic-format text|json]
   leselang --help
   leselang --version
@@ -40,6 +41,7 @@ Without --text, the selected entry must take no parameters. Rust hosts also supp
 integer, boolean, none, optional_string and string_list task inputs.
 All declarations are checked; no function may call the selected entry.
 std.print(message: string) requires --allow stdio.
+run --trace-effects writes session and Effect boundaries with remaining Fuel as JSON Lines to stderr.
 fmt preserves source comments and writes formatted source to stdout, never to FILE.
 fmt --check is quiet on matching source and fails if formatting would change it.
 Formatting checks syntax only; --entry, --text, --allow and --fuel do not apply to fmt.
@@ -69,6 +71,7 @@ struct Options {
     fuel: u64,
     diagnostic_format: diagnostics::Format,
     format_check: bool,
+    trace_effects: bool,
 }
 
 enum Action {
@@ -115,6 +118,7 @@ fn arguments(
     let mut positional_only = false;
     let mut format_supplied = false;
     let mut format_check = false;
+    let mut trace_effects = false;
     while let Some(argument) = args.next() {
         if !positional_only {
             if argument == "--" {
@@ -129,6 +133,7 @@ fn arguments(
                     || fuel.is_some()
                     || format_supplied
                     || format_check
+                    || trace_effects
                     || args.next().is_some()
                 {
                     return Err("use check/run/fmt --help without other arguments".into());
@@ -210,6 +215,16 @@ fn arguments(
                 format_check = true;
                 continue;
             }
+            if argument == "--trace-effects" {
+                if command != Command::Run {
+                    return Err("--trace-effects applies only to run".into());
+                }
+                if trace_effects {
+                    return Err("--trace-effects may be supplied only once".into());
+                }
+                trace_effects = true;
+                continue;
+            }
             if argument == "--fuel" {
                 if command != Command::Run {
                     return Err("--fuel applies only to run".into());
@@ -246,6 +261,7 @@ fn arguments(
         fuel: fuel.unwrap_or(DEFAULT_FUEL),
         diagnostic_format: *diagnostic_format,
         format_check,
+        trace_effects,
     }))
 }
 
@@ -314,7 +330,11 @@ fn execute(options: &Options, output: &mut dyn Write) -> Result<(), String> {
             &error,
         )
     })?;
-    execute_source(options, &source, output)
+    let mut stderr = io::stderr();
+    let trace = options
+        .trace_effects
+        .then_some(&mut stderr as &mut dyn Write);
+    execute_source(options, &source, output, trace)
 }
 
 // Discovery and execution use the same registration, including its callback.
@@ -376,7 +396,12 @@ fn describe_catalog(format: diagnostics::Format, output: &mut dyn Write) -> Resu
         })
 }
 
-fn execute_source(options: &Options, source: &str, output: &mut dyn Write) -> Result<(), String> {
+fn execute_source(
+    options: &Options,
+    source: &str,
+    output: &mut dyn Write,
+    trace_output: Option<&mut dyn Write>,
+) -> Result<(), String> {
     if options.command == Command::Format {
         return format_source(options, source, output);
     }
@@ -419,6 +444,9 @@ fn execute_source(options: &Options, source: &str, output: &mut dyn Write) -> Re
     let mut session = host
         .start_with_arguments(&program, input_arguments, grants, Fuel::new(options.fuel))
         .map_err(|error| input_failure(error.to_string()))?;
+    let mut trace = trace::Trace::new(trace_output, &path, source);
+    trace.event("session_started", session.fuel_remaining());
+    let mut stage = "poll";
     let outcome = (|| {
         loop {
             match session
@@ -428,18 +456,27 @@ fn execute_source(options: &Options, source: &str, output: &mut dyn Write) -> Re
                 Poll::Request(request) => {
                     // The CLI is the explicit synchronous host driver; the library
                     // does not schedule, dispatch, accept, or resume on its own.
+                    trace.requested(&request, session.fuel_remaining());
+                    stage = "authorize";
                     let authorized = session
                         .authorize(request)
                         .map_err(|rejected| diagnostic_view::runtime(&rejected.error))?;
+                    trace.event("effect_authorized", session.fuel_remaining());
+                    stage = "dispatch";
                     let receipt = session
                         .dispatch(authorized)
                         .map_err(|failure| diagnostic_view::runtime(&failure.error))?;
+                    trace.event("effect_dispatched", session.fuel_remaining());
+                    stage = "accept";
                     session
                         .accept(receipt)
                         .map_err(|rejected| diagnostic_view::runtime(&rejected.error))?;
+                    trace.accepted(session.fuel_remaining());
+                    stage = "poll";
                 }
                 Poll::Value(value) => {
                     if value != ScalarValue::None {
+                        stage = "output";
                         let mut rendered = render_value(&value);
                         rendered.push('\n');
                         let mut output = output.borrow_mut();
@@ -452,6 +489,7 @@ fn execute_source(options: &Options, source: &str, output: &mut dyn Write) -> Re
                                 )))
                             })?;
                     }
+                    trace.event("session_completed", session.fuel_remaining());
                     return Ok(());
                 }
                 Poll::Awaiting => {
@@ -468,6 +506,7 @@ fn execute_source(options: &Options, source: &str, output: &mut dyn Write) -> Re
         }
     })();
     outcome.map_err(|diagnostic| {
+        trace.failed(stage, &diagnostic.code, session.fuel_remaining());
         options
             .diagnostic_format
             .runtime(&path, &diagnostic, Some(session.fuel_remaining()))
@@ -634,6 +673,7 @@ mod tests {
             fuel: DEFAULT_FUEL,
             diagnostic_format: diagnostics::Format::Text,
             format_check: false,
+            trace_effects: false,
         }
     }
 
@@ -672,7 +712,7 @@ mod tests {
                 remaining,
                 fail_flush: false,
             };
-            let error = execute_source(&run_options(), source, &mut output).unwrap_err();
+            let error = execute_source(&run_options(), source, &mut output, None).unwrap_err();
             assert!(error.contains("uncertain"), "{error}");
             assert_eq!(output.bytes, b"first\nsecond\n"[..remaining]);
         }
@@ -681,7 +721,7 @@ mod tests {
             remaining: 100,
             fail_flush: true,
         };
-        let error = execute_source(&run_options(), source, &mut output).unwrap_err();
+        let error = execute_source(&run_options(), source, &mut output, None).unwrap_err();
         assert!(error.contains("uncertain"), "{error}");
         assert_eq!(output.bytes, b"first\n");
     }
@@ -694,7 +734,7 @@ mod tests {
             remaining: 6,
             fail_flush: false,
         };
-        let error = execute_source(&run_options(), source, &mut output).unwrap_err();
+        let error = execute_source(&run_options(), source, &mut output, None).unwrap_err();
         assert!(error.contains("cannot write result"), "{error}");
         assert_eq!(output.bytes, b"done\n4");
     }
@@ -703,16 +743,18 @@ mod tests {
     fn json_reports_uncertain_and_result_output_failures_without_replaying_effects() {
         let mut options = run_options();
         options.diagnostic_format = diagnostics::Format::Json;
-        for (source, expected, kind) in [
+        for (source, expected, kind, stage) in [
             (
                 "fn main() = bind(first: std.print(message: \"first\"), body: std.print(message: \"second\"))",
                 b"first\n".as_slice(),
                 "host_uncertain",
+                "dispatch",
             ),
             (
                 "fn main() = bind(first: std.print(message: \"done\"), body: 42)",
                 b"done\n4".as_slice(),
                 "runtime",
+                "output",
             ),
         ] {
             let mut output = PartialWriter {
@@ -720,13 +762,60 @@ mod tests {
                 remaining: 6,
                 fail_flush: false,
             };
-            let error = execute_source(&options, source, &mut output).unwrap_err();
+            let mut trace = Vec::new();
+            let error =
+                execute_source(&options, source, &mut output, Some(&mut trace)).unwrap_err();
             let record: serde_json::Value = serde_json::from_str(&error).unwrap();
             assert_eq!(record["schema_version"], 1);
             assert_eq!(record["kind"], kind);
             assert!(record["fuel_remaining"].as_u64().unwrap() < DEFAULT_FUEL);
             assert!(record["span"].is_null());
             assert_eq!(output.bytes, expected);
+            let events: Vec<serde_json::Value> = serde_json::Deserializer::from_slice(&trace)
+                .into_iter()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let failure = events.last().unwrap();
+            assert_eq!(failure["event"], "session_failed");
+            assert_eq!(failure["stage"], stage);
+            assert_eq!(failure["code"], record["code"]);
+            assert_eq!(failure["fuel_remaining"], record["fuel_remaining"]);
+            if stage == "dispatch" {
+                assert_eq!(failure["effect_index"], 2);
+                assert_eq!(failure["operation"], "std.print");
+            } else {
+                assert!(failure.get("effect_index").is_none());
+                assert!(failure.get("operation").is_none());
+            }
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| e["event"] == "effect_accepted")
+                    .count(),
+                1
+            );
+            assert!(events.iter().all(|e| e["event"] != "session_completed"));
+        }
+    }
+
+    #[test]
+    fn failed_trace_writes_or_flushes_leave_program_output_intact() {
+        let source = "fn main() = bind(done: std.print(message: \"done\"), body: 42)";
+        for (remaining, fail_flush) in [(10, false), (usize::MAX, true)] {
+            let mut trace = PartialWriter {
+                bytes: Vec::new(),
+                remaining,
+                fail_flush,
+            };
+            let mut output = Vec::new();
+            execute_source(&run_options(), source, &mut output, Some(&mut trace)).unwrap();
+            assert_eq!(output, b"done\n42\n");
+            if fail_flush {
+                let first: serde_json::Value = serde_json::from_slice(&trace.bytes).unwrap();
+                assert_eq!(first["event"], "session_started");
+            } else {
+                assert_eq!(trace.bytes.len(), remaining);
+            }
         }
     }
 
@@ -758,7 +847,7 @@ mod tests {
                 remaining,
                 fail_flush,
             };
-            let error = execute_source(&options, "fn main()=42", &mut output).unwrap_err();
+            let error = execute_source(&options, "fn main()=42", &mut output, None).unwrap_err();
             let record: serde_json::Value = serde_json::from_str(&error).unwrap();
             assert_eq!(record["phase"], "format");
             assert_eq!(record["code"], "LSF0003");
@@ -772,7 +861,7 @@ mod tests {
             remaining: 0,
             fail_flush: true,
         };
-        execute_source(&options, "fn main() = 42\n", &mut output).unwrap();
+        execute_source(&options, "fn main() = 42\n", &mut output, None).unwrap();
         assert!(output.bytes.is_empty());
     }
 }

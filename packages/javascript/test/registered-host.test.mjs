@@ -167,6 +167,7 @@ test("the public host routes real Promise adapters and verifies captured and fre
   const pending = f.host.execute(plan, signal());
   const start = f.starts[0];
   assert.equal(start.run.source, plan.source);
+  assert.equal(start.run.task, plan.task);
   assert.deepEqual(start.run.arguments, plan.arguments);
   assert.deepEqual({ window: start.run.scope.window, epoch: start.run.scope.epoch },
     { window: "external-main", epoch: "page-1" });

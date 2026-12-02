@@ -30,6 +30,13 @@ function fixture(t, mode = "normal", options = {}) {
   return { carrier, run, received, reply };
 }
 
+test("fragmented descriptions and terminal frames preserve multibyte text across pipe reads", async (t) => {
+  const f = fixture(t, "fragmented");
+  const text = "雪".repeat(30000);
+  assert.deepEqual(JSON.parse(await f.carrier.describe(signal())), { text });
+  assert.equal(await f.carrier.execute(f.run(), signal()), text);
+});
+
 test("a fresh Node-owned worker preserves raw integer report bytes and scoped replies", async (t) => {
   const f = fixture(t);
   const described = await f.carrier.describe(signal());

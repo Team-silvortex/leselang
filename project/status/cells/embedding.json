@@ -84,7 +84,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "HostBuilder compiles bounded scalar source with explicit task arguments and drives a local session through poll, authorize, dispatch and accept.",
+      "contract": "HostBuilder compiles bounded scalar source with explicit task arguments and drives a local session through poll, authorize, dispatch and accept. Each polled request exposes the source byte range of its host call.",
       "dependencies": [
         "embedding/catalog/capability-registration",
         "runtime/leselang-vm/execution-session"
@@ -106,7 +106,8 @@
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "consumer/tests/embedding.rs",
       "acceptance_criteria": [
-        "One independent application drives both Effects on the original session and observes the typed result."
+        "One independent application drives both Effects on the original session and observes the typed result.",
+        "Requests from repeated helper calls retain the original host call's source span after the source buffer is dropped."
       ]
     },
     {

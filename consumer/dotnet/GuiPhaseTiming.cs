@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using static GuiWire;
+using static LeseLang.Operations.WorkerWire;
 
 // Host timestamps share one clock. The worker supplies elapsed intervals only.
 internal sealed class GuiPhaseTiming

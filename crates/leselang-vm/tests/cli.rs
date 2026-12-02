@@ -1042,10 +1042,7 @@ fn non_utf8_file_paths_are_supported_without_lossy_reinterpretation() {
 }
 
 fn json_diagnostics(output: &Output) -> Vec<serde_json::Value> {
-    let records: Vec<serde_json::Value> = stderr(output)
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("every stderr line is one JSON diagnostic"))
-        .collect();
+    let records = stderr_records(output);
     assert!(!records.is_empty());
     for record in &records {
         assert_eq!(record["schema_version"], 1);
@@ -1065,6 +1062,233 @@ fn json_diagnostics(output: &Output) -> Vec<serde_json::Value> {
         }
     }
     records
+}
+
+fn stderr_records(output: &Output) -> Vec<serde_json::Value> {
+    stderr(output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("expected one JSON record per line"))
+        .collect()
+}
+
+#[test]
+fn effect_trace_locations_follow_the_selected_call_inside_a_reused_helper() {
+    let source = concat!(
+        "fn emit(right: boolean) = choose(when: right,\r\n",
+        "    then: std.print(message: \"先🦀\"), otherwise: std.print(\r\n",
+        "        message: \"后🙂\",\r\n",
+        "    ),\r\n",
+        ")\r\n",
+        "fn main() = bind(a: emit(right: false), body: bind(b: emit(right: true), body: emit(right: false)))",
+    );
+    let file = Fixture::new();
+    let path = "调试 trace.lese";
+    file.write(path, source);
+    let result = file
+        .command()
+        .args(["run", path, "--allow", "stdio", "--trace-effects"])
+        .output()
+        .unwrap();
+    assert_code(&result, 0);
+    assert_eq!(result.stdout, "后🙂\n先🦀\n后🙂\n".as_bytes());
+    let trace = stderr_records(&result);
+    let left = ("std.print(message: \"先🦀\")", (2, 11), (2, 35));
+    let right = (
+        "std.print(\r\n        message: \"后🙂\",\r\n    )",
+        (2, 48),
+        (4, 6),
+    );
+    for (index, (call, (line, column), (end_line, end_column))) in
+        [right, left, right].into_iter().enumerate()
+    {
+        let start = source.find(call).unwrap();
+        let records: Vec<_> = trace
+            .iter()
+            .filter(|r| r["effect_index"].as_u64() == Some(index as u64 + 1))
+            .collect();
+        assert_eq!(records.len(), 4);
+        for record in records {
+            assert_eq!(record["path"], path);
+            assert_eq!(
+                record["span"],
+                serde_json::json!({"start": start, "end": start + call.len()})
+            );
+            assert_eq!(
+                record["range"],
+                serde_json::json!({
+                    "start": {"line": line, "column": column},
+                    "end": {"line": end_line, "column": end_column}
+                })
+            );
+        }
+    }
+    for boundary in [trace.first().unwrap(), trace.last().unwrap()] {
+        assert!(boundary["span"].is_null() && boundary["range"].is_null());
+    }
+}
+
+#[test]
+fn effect_trace_follows_each_request_and_preserves_program_output() {
+    let plain = stdin_source("run", TWO_PRINTS.as_bytes(), &["--allow", "stdio"]);
+    assert_success(&plain, b"first\nsecond\n");
+    let traced = stdin_source(
+        "run",
+        TWO_PRINTS.as_bytes(),
+        &["--allow", "stdio", "--trace-effects"],
+    );
+    assert_code(&traced, 0);
+    assert_eq!(traced.stdout, plain.stdout);
+    assert!(!stderr(&traced).contains("first"));
+    assert!(!stderr(&traced).contains("second"));
+
+    let records = stderr_records(&traced);
+    let expected = [
+        "effect_requested",
+        "effect_authorized",
+        "effect_dispatched",
+        "effect_accepted",
+    ];
+    assert_eq!(records.len(), 10);
+    assert_eq!(records[0]["event"], "session_started");
+    assert_eq!(records[0]["fuel_remaining"], 10000);
+    let (effects, remainder) = records[1..9].as_chunks::<4>();
+    assert!(remainder.is_empty());
+    for (index, effect) in effects.iter().enumerate() {
+        for (record, event) in effect.iter().zip(expected) {
+            assert_eq!(record["event"], event);
+            assert_eq!(record["effect_index"], index + 1);
+            assert_eq!(record["operation"], "std.print");
+        }
+    }
+    assert_eq!(records[9]["event"], "session_completed");
+    for boundary in [&records[0], &records[9]] {
+        assert!(boundary.get("operation").is_none());
+        assert!(boundary.get("effect_index").is_none());
+    }
+    let mut fuel = 10000;
+    for record in records {
+        assert_eq!(record["schema_version"], 1);
+        assert_eq!(record["kind"], "effect_trace");
+        let remaining = record["fuel_remaining"].as_u64().unwrap();
+        assert!(remaining <= fuel);
+        fuel = remaining;
+    }
+    assert!(fuel < 10000);
+}
+
+#[test]
+fn effect_trace_separates_partial_dispatch_and_poll_failure_from_diagnostics() {
+    let second_print = format!("std.print(message: \"{}\")", "x".repeat(512));
+    let partial =
+        format!("fn main() = bind(done: std.print(message: \"first\"), body: {second_print})");
+    let later =
+        "fn main() = bind(done: std.print(message: \"first\"), body: div(left: 1, right: 0))";
+    for (source, budget, stage, effect_index, printed) in [
+        (partial.as_str(), "100", "dispatch", Some(2), "first\n"),
+        (later, "100", "poll", None, "first\n"),
+        (TWO_PRINTS, "0", "poll", None, ""),
+    ] {
+        let mut flags = vec![
+            "--diagnostic-format",
+            "json",
+            "--allow",
+            "stdio",
+            "--fuel",
+            budget,
+        ];
+        let plain = stdin_source("run", source.as_bytes(), &flags);
+        assert_code(&plain, 1);
+        flags.push("--trace-effects");
+        let traced = stdin_source("run", source.as_bytes(), &flags);
+        assert_code(&traced, 1);
+        assert_eq!(traced.stdout, printed.as_bytes());
+        assert_eq!(traced.stdout, plain.stdout);
+        let records = stderr_records(&traced);
+        let (diagnostic, trace) = records.split_last().unwrap();
+        assert_eq!(diagnostic, &json_diagnostics(&plain)[0]);
+        assert_eq!(trace[0]["event"], "session_started");
+        assert!(trace.iter().all(|r| r["kind"] == "effect_trace"));
+        let failure = trace.last().unwrap();
+        assert_eq!(failure["event"], "session_failed");
+        assert_eq!(failure["stage"], stage);
+        assert_eq!(failure["effect_index"].as_u64(), effect_index);
+        assert_eq!(
+            failure["operation"].as_str(),
+            effect_index.map(|_| "std.print")
+        );
+        assert_eq!(failure["code"], diagnostic["code"]);
+        assert_eq!(failure["fuel_remaining"], diagnostic["fuel_remaining"]);
+        if let Some(index) = effect_index {
+            let start = source.find(&second_print).unwrap();
+            let end = start + second_print.len();
+            assert_eq!(failure["path"], "-");
+            assert_eq!(
+                failure["span"],
+                serde_json::json!({"start": start, "end": end})
+            );
+            assert_eq!(
+                failure["range"],
+                serde_json::json!({
+                    "start": {"line": 1, "column": start + 1},
+                    "end": {"line": 1, "column": end + 1}
+                })
+            );
+            let pending: Vec<_> = trace
+                .iter()
+                .filter(|r| r["effect_index"].as_u64() == Some(index))
+                .map(|r| r["event"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                pending,
+                ["effect_requested", "effect_authorized", "session_failed"]
+            );
+        } else {
+            assert!(failure["span"].is_null() && failure["range"].is_null());
+        }
+        let accepted: Vec<_> = trace
+            .iter()
+            .filter(|r| r["event"] == "effect_accepted")
+            .collect();
+        if printed.is_empty() {
+            assert_eq!(trace.len(), 2);
+        } else {
+            assert_eq!(accepted.len(), 1);
+            assert_eq!(accepted[0]["effect_index"], 1);
+        }
+    }
+}
+
+#[test]
+fn effect_trace_is_run_only_and_starts_after_admission() {
+    let output = stdin_source(
+        "run",
+        TWO_PRINTS.as_bytes(),
+        &["--diagnostic-format", "json", "--trace-effects"],
+    );
+    assert_code(&output, 1);
+    assert!(output.stdout.is_empty());
+    let records = json_diagnostics(&output);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["kind"], "capability_denied");
+
+    for arguments in [
+        &["run", "--trace-effects", "--trace-effects", "-"][..],
+        &["run", "--trace-effects", "--help"],
+        &["check", "--trace-effects", "-"],
+        &["fmt", "--trace-effects", "-"],
+        &["describe", "--trace-effects"],
+    ] {
+        let output = Command::new(BIN).args(arguments).output().unwrap();
+        assert_code(&output, 2);
+        assert!(output.stdout.is_empty());
+    }
+    let help = Command::new(BIN).args(["run", "--help"]).output().unwrap();
+    assert_code(&help, 0);
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("--trace-effects")
+    );
 }
 
 #[test]

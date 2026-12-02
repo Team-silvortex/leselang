@@ -1,18 +1,9 @@
 /** Compose a native catalog with owned, checked application task declarations. */
 import { validate } from "./catalog.js";
 import type { SemanticDescription } from "./declarations.js";
-import { decode, fail, ownDeclaration, record, type Json } from "./json.js";
+import { decode, encode, fail, ownDeclaration, record } from "./json.js";
 
 const CATALOG_LIMIT = 256 * 1024;
-
-// Values are already owned primitives, arrays and null-prototype records. Never
-// invoke caller toJSON hooks or stringify an integer through Number.
-function encode(value: Json): string {
-  if (typeof value === "bigint") return value.toString();
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(encode).join(",")}]`;
-  return `{${Object.keys(value).map((key) => `${JSON.stringify(key)}:${encode(value[key]!)}`).join(",")}}`;
-}
 
 /**
  * Attach semantics v1/v2/v3 to a base catalog without executing or granting Effects.

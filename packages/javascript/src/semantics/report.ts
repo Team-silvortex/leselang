@@ -1,6 +1,6 @@
 /** Check fresh host evidence against the task's admitted report contract. */
 import { verificationResultType, type Catalog } from "./catalog.js";
-import { bool, decode, encoder, fail, list, record, require_, text, uint, U64_MAX, type Json, type RecordValue, type ScalarType } from "./json.js";
+import { bool, decode, encoder, equal, fail, list, record, require_, text, uint, U64_MAX, type Json, type RecordValue, type ScalarType } from "./json.js";
 import { rejectVerification, VERIFICATION_SUCCESS, type VerificationFailureCode, type VerificationResult } from "../verification.js";
 
 function scalar(value: Json | undefined, type: ScalarType): Json {
@@ -22,14 +22,7 @@ function scalar(value: Json | undefined, type: ScalarType): Json {
 function literalJson(value: Json | undefined): Json {
   const data = record(value); return data.kind === "none" ? null : data.value!;
 }
-function equal(left: Json, right: Json): boolean {
-  if (typeof left !== typeof right) return false;
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return left === right;
-  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
-    && left.length === right.length && left.every((value, index) => equal(value, right[index]!));
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && equal(left[key]!, right[key]!));
-}
+
 function path(report: Json, segments: Json[]): Json {
   let value = report;
   for (const raw of segments) {

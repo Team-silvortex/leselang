@@ -55,6 +55,7 @@ test("the public browser runtime and declarations never reach the opt-in Node ca
   const browser = manifest.exports["."];
   const node = manifest.exports["./node"];
   const dom = manifest.exports["./dom"];
+  const wasm = manifest.exports["./wasm"];
   const operations = manifest.exports["./operations"];
   assert.equal(typeof node.import, "string", "the Node carrier has its own public entry");
   assert.equal(typeof node.types, "string", "the Node carrier has its own public declarations");
@@ -68,6 +69,9 @@ test("the public browser runtime and declarations never reach the opt-in Node ca
   const domRuntime = await browserGraph(new URL(dom.import, root), false);
   const domDeclarations = await browserGraph(new URL(dom.types, root), true);
   assert.ok(!runtime.has(new URL(dom.import, root).href), "the root entry does not eagerly import DOM bindings");
+  assert.ok(!runtime.has(new URL(wasm.import, root).href), "the root entry does not eagerly import the Wasm carrier");
+  await browserGraph(new URL(wasm.import, root), false);
+  await browserGraph(new URL(wasm.types, root), true);
   assert.ok(!domRuntime.has(new URL(node.import, root).href));
   assert.ok(!domDeclarations.has(new URL(node.types, root).href));
   await browserGraph(new URL(operations.import, root), false);

@@ -1,0 +1,63 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const browser = new URL("../", import.meta.url);
+const target = new URL("../../../target/", browser);
+const outputDirectory = new URL("browser-wasm/", target);
+const wasm = await readFile(new URL("wasm32-unknown-unknown/release/leselang_registered_wasm.wasm", target));
+const moduleTag = `<script id="lese-wasm-module" type="application/octet-stream">${wasm.toString("base64")}</script>`;
+const moduleSlot = "<!--registered-wasm-->";
+const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'";
+
+async function renderPage(directory, assets, contentPolicy = policy) {
+  const [template, css, bundle] = await Promise.all([
+    readFile(new URL("index.html", directory), "utf8"),
+    readFile(new URL("style.css", directory), "utf8"),
+    build({
+      entryPoints: [fileURLToPath(new URL("app.mjs", directory))],
+      platform: "browser", format: "esm", target: "es2022",
+      bundle: true, minify: true, write: false, supported: { "inline-script": false },
+    }),
+  ]);
+
+  // Development pages may resolve the SDK through an import map. The bundled
+  // module already contains those imports, including the opt-in Wasm entry.
+  let html = template.replace(/<script type="importmap">[^<]*<\/script>/, "");
+  function replace(pattern, replacement) {
+    if (!html.includes(pattern)) throw new Error(`${directory.pathname} is missing ${pattern}`);
+    html = html.replace(pattern, () => replacement);
+  }
+  replace("<html ", '<html data-default-runtime="wasm" ');
+  replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="${contentPolicy}">`);
+  replace('<link rel="stylesheet" href="./style.css">', `<style>${css}</style>`);
+  replace('<script type="module" src="./app.mjs"></script>',
+    `${assets}\n<script type="module">${bundle.outputFiles[0].text}</script>`);
+  return html;
+}
+
+async function writeArtifact(filename, html) {
+  const artifact = new URL(filename, outputDirectory);
+  const temporary = new URL(`${filename}-${randomUUID()}.tmp`, outputDirectory);
+  try {
+    await writeFile(temporary, html, { flag: "wx" });
+    await rename(temporary, artifact);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  console.log(`${fileURLToPath(artifact)} (${Buffer.byteLength(html)} bytes including ${wasm.length} bytes of Wasm)`);
+}
+
+await mkdir(outputDirectory, { recursive: true });
+// Reuse the actual standalone application documents. Keep the Rust binary
+// only once in the composite file and insert it into each sandbox on startup.
+const assets = [moduleTag];
+for (const [name, directory] of [["draft", browser], ["queue", new URL("queue/", browser)]]) {
+  const template = await renderPage(directory, moduleSlot);
+  await writeArtifact(name + ".html", template.replace(moduleSlot, () => moduleTag));
+  const encoded = Buffer.from(template, "utf8").toString("base64");
+  assets.push(`<script id="${name}-template" type="application/octet-stream">${encoded}</script>`);
+}
+const workflow = await renderPage(new URL("workflow/", browser), assets.join("\n"), policy + "; frame-src about:");
+await writeArtifact("workflow.html", workflow);

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>服务叫号台 · LeseLang</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><h1>服务叫号台</h1><span id="runtime" aria-label="执行环境"></span></header>
+    <div class="workspace">
+      <section aria-labelledby="display-label">
+        <div class="display">
+          <h2 id="display-label">当前号码</h2>
+          <output id="serving-ticket" aria-labelledby="display-label">A000</output>
+        </div>
+        <div class="controls">
+          <span>累计叫号 <strong id="served-count">0</strong> 次</span>
+          <button id="advance" type="button">叫下一号</button>
+        </div>
+      </section>
+      <section class="agent" aria-labelledby="agent-label">
+        <h2 id="agent-label">Agent 对话</h2>
+        <form id="agent-form">
+          <label for="message">离线任务命令</label>
+          <textarea id="message" rows="2" required spellcheck="false" aria-describedby="commands">task advance_queue</textarea>
+          <small id="commands">叫号用 <code>task advance_queue</code>，查询用 <code>task inspect_queue</code>。</small>
+          <button id="submit" type="submit" disabled>执行任务</button>
+        </form>
+        <p id="outcome" role="status" data-status="loading">正在加载…</p>
+      </section>
+    </div>
+    <details><summary>生成的 Lese 程序</summary><pre id="generated-source"></pre></details>
+    <details><summary>执行报告</summary><pre id="report"></pre></details>
+  </main>
+</body>
+</html>
