@@ -1,6 +1,6 @@
 # LeseLang
 
-**Project version 0.2.5**
+**Project version 0.2.5** · [Source revision `642cbc3`](https://github.com/Team-silvortex/leselang/commit/642cbc348a3896cd3218d5048aa1705bf8763d56)
 
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task

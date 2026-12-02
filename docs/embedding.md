@@ -538,12 +538,11 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, use the full SHA of the LeseLang 0.2.5
-source checkout as the Cargo revision. From the application directory:
+For a separate Rust application, this dependency pins the LeseLang 0.2.5 source revision.
 
-```sh
-cargo add leselang-vm --git https://github.com/Team-silvortex/leselang.git \
-  --rev "$(git -C ../leselang rev-parse HEAD)"
+```toml
+[dependencies]
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "642cbc348a3896cd3218d5048aa1705bf8763d56" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
