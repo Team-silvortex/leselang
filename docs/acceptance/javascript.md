@@ -7,6 +7,32 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-02 — Explicit grants across independent tabs
+
+Chrome 158.0.8127.107 on macOS arm64 opened the launcher, queue and draft as
+three top-level tabs with networking and caching disabled. The native
+relay was stopped. Each application loaded its own Rust/Wasm runtime. Chrome
+input events clicked the grant buttons, and the same offline agent bound
+the queue's verified string to the draft's title.
+
+| Submission | Verified queue display | Observed draft and workflow result |
+| --- | --- | --- |
+| Draft declines its invitation | No call, display `A000` | Run disabled, zero inputs, clicks and saves |
+| Both pages grant | `A001` | One input, one save click, receipt `confirmed`. Both steps verified, with 6 and 10 Effects. |
+| Refresh before save delivery | `A002` | Workflow cancelled. The old draft received no additional input or click. The reloaded and newly granted draft each stayed empty. |
+| Close before save delivery | `A003` | Workflow cancelled. The replacement stayed empty after granting and replaying the old request on its original port. |
+| Close after save, before the reply arrives | `A004` | The old draft showed one confirmed save. The launcher reported possible partial effects. The replacement received zero inputs and zero save clicks. |
+| New submission after reauthorization | `A005` | One input and one confirmed save of `A005` in the replacement. |
+
+The acceptance driver delays one message on its original port to position
+the interruption precisely. It reads the controls of each document and
+counts DOM input and save events independently of the workflow report.
+All three interruptions retained the verified queue step. One full run
+measured 36 ms from refresh to cancellation, 28 ms from close before
+delivery, and 2 ms from close after save. The test allows five seconds
+for each observation. Reproduce with `sh scripts/check.sh browser-wasm`.
+[Interactive example](../../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) · [Chrome acceptance](../../consumer/javascript/browser/tabs-acceptance.mjs)
+
 ## 2026-12-02 — Verified ticket transfer between offline pages
 
 Chrome 158.0.8127.107 on macOS arm64 opened `workflow.html` with the native

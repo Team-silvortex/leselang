@@ -135,7 +135,11 @@ fn ensure_live(connection: &RefCell<Connection<'_>>) -> Result<(), String> {
     }
 }
 
-pub(super) fn execute(transport: &mut dyn Transport, initial: Value) -> Result<Value, String> {
+pub(super) fn execute(
+    transport: &mut dyn Transport,
+    initial: Value,
+    log: Option<&crate::logging::SessionLog<'_>>,
+) -> Result<Value, String> {
     // Serde can also deserialize named structs from positional arrays; the
     // wire contract requires records so their field names remain explicit.
     if !initial["scope"].is_object()
@@ -203,12 +207,19 @@ pub(super) fn execute(transport: &mut dyn Transport, initial: Value) -> Result<V
         .into_iter()
         .map(|(key, value)| (key, ScalarValue::String(value)))
         .collect();
-    let mut session = host
-        .start_with_arguments(&program, arguments, &grants, Fuel::new(10_000))
-        .map_err(|error| error.to_string())?;
+    let fuel = Fuel::new(10_000);
+    let mut session = match log {
+        Some(log) => {
+            host.start_with_arguments_logged(&program, arguments, &grants, fuel, log.clone())
+        }
+        None => host.start_with_arguments(&program, arguments, &grants, fuel),
+    }
+    .map_err(|error| error.to_string())?;
     let mut effects = 0;
     loop {
-        ensure_live(&connection)?;
+        ensure_live(&connection).inspect_err(|_| {
+            session.cancel();
+        })?;
         match session.poll().map_err(|error| error.to_string())? {
             Poll::Request(request) => {
                 let authorized = session
@@ -222,7 +233,9 @@ pub(super) fn execute(transport: &mut dyn Transport, initial: Value) -> Result<V
                         }
                         other => other.to_string(),
                     })?;
-                ensure_live(&connection)?;
+                ensure_live(&connection).inspect_err(|_| {
+                    session.cancel();
+                })?;
                 session.accept(receipt).map_err(|error| error.to_string())?;
                 effects += 1;
             }
@@ -244,6 +257,10 @@ pub(super) fn execute(transport: &mut dyn Transport, initial: Value) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn execute(transport: &mut dyn Transport, initial: Value) -> Result<Value, String> {
+        super::execute(transport, initial, None)
+    }
 
     struct Echo {
         calls: Vec<Value>,

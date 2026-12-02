@@ -28,8 +28,15 @@ public sealed class OperationHost
     public JsonElement Describe() =>
         JsonSerializer.SerializeToElement(new { schema_version = 1, profile = Profile, operations = registry.Describe() });
 
-    public async Task<OperationReport> ExecuteAsync(string source, IReadOnlyDictionary<string, string> arguments,
-        CancellationToken cancellationToken = default)
+    public Task<OperationReport> ExecuteAsync(string source, IReadOnlyDictionary<string, string> arguments,
+        CancellationToken cancellationToken = default) => ExecuteCoreAsync(source, arguments, null, cancellationToken);
+
+    public Task<OperationReport> ExecuteLoggedAsync(string source, IReadOnlyDictionary<string, string> arguments,
+        SessionLog log, CancellationToken cancellationToken = default) =>
+        ExecuteCoreAsync(source, arguments, log ?? throw new ArgumentNullException(nameof(log)), cancellationToken);
+
+    private async Task<OperationReport> ExecuteCoreAsync(string source, IReadOnlyDictionary<string, string> arguments,
+        SessionLog? log, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new InvalidOperationException("An operation task is already active");
@@ -40,7 +47,7 @@ public sealed class OperationHost
             var scope = new Scope("operations", epoch, Guid.NewGuid().ToString("N"));
             var start = Encode(new { agent_worker_version = 4, kind = "start", profile = Profile, scope,
                 source, arguments = inputs, operations = registry.Describe(), grants = admitted }, 128 * 1024);
-            return await RunAsync(scope, start, admitted, cancellationToken).ConfigureAwait(false);
+            return await RunAsync(scope, start, admitted, log, cancellationToken).ConfigureAwait(false);
         }
         finally { Volatile.Write(ref active, 0); }
     }
@@ -74,20 +81,28 @@ public sealed class OperationHost
 
     private sealed record Scope(string window, string epoch, string session);
 
-    private async Task<OperationReport> RunAsync(Scope scope, byte[] start, HashSet<string> admitted, CancellationToken caller)
+    private async Task<OperationReport> RunAsync(Scope scope, byte[] start, HashSet<string> admitted, SessionLog? log, CancellationToken caller)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caller);
         lifetime.CancelAfter(TimeSpan.FromSeconds(15));
         var token = lifetime.Token;
         using var child = new Process { StartInfo = new ProcessStartInfo(executable)
         {
-            ArgumentList = { "--serve" }, UseShellExecute = false, RedirectStandardInput = true,
+            UseShellExecute = false, RedirectStandardInput = true,
             RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
         } };
+        if (log is not null)
+        {
+            child.StartInfo.ArgumentList.Add("--log-session");
+            child.StartInfo.ArgumentList.Add(log.SessionId);
+            child.StartInfo.ArgumentList.Add("--log-level");
+            child.StartInfo.ArgumentList.Add(log.Minimum.ToString().ToLowerInvariant());
+        }
+        child.StartInfo.ArgumentList.Add("--serve");
         token.ThrowIfCancellationRequested();
         if (!child.Start()) throw new IOException("Worker did not start");
         using var registration = token.Register(() => Kill(child));
-        var stderr = DrainErrorAsync(child.StandardError.BaseStream, lifetime);
+        var stderr = DrainErrorAsync(child.StandardError.BaseStream, lifetime, log);
         try
         {
             Stream stdin = child.StandardInput.BaseStream;
@@ -122,9 +137,10 @@ public sealed class OperationHost
         catch (InvalidOperationException) when (child.HasExited) { }
     }
 
-    private static async Task DrainErrorAsync(Stream stderr, CancellationTokenSource lifetime)
+    private async Task DrainErrorAsync(Stream stderr, CancellationTokenSource lifetime, SessionLog? log)
     {
         byte[] buffer = new byte[4096];
+        var lines = log is null ? null : new SessionLog.Reader(log, registry);
         int count, total = 0;
         try
         {
@@ -132,6 +148,7 @@ public sealed class OperationHost
             {
                 total += count;
                 if (total > 128 * 1024) throw new InvalidDataException("Worker stderr exceeds the byte limit");
+                lines?.Read(buffer.AsSpan(0, count));
             }
         }
         catch { lifetime.Cancel(); throw; }

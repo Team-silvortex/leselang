@@ -10,7 +10,7 @@ Current setup and contract instructions remain in the linked guides.
 | [Development tensor](development-tensor.md) | 2026-11-27 local Phase I catalog validation, task selection, dependency isolation and language and host regressions |
 | [AppKit](appkit.md) | 2026-11-13 native form inspection, typed inputs and native helpers |
 | [macOS Accessibility](macos-ax.md) | 2026-11-13 TextEdit, Calculator, Stickies, Finder, Preview and explicit wait checks |
-| [JavaScript and Tauri](javascript.md) | 2026-11-13 independent Node Consumer and real Tauri form execution, 2026-12-02 [native browser drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab), [offline Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity), [one agent in two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications) and [verified transfers between offline pages](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) |
+| [JavaScript and Tauri](javascript.md) | 2026-11-13 independent Node Consumer and real Tauri form execution, 2026-12-02 [native browser drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab), [offline Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity), [one agent in two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications), [verified transfers between offline pages](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) and [explicit grants across independent tabs](javascript.md#2026-12-02--explicit-grants-across-independent-tabs) |
 | [Agents](agents.md) | 2026-11-13 Rust catalog agent, semantic planning and conversation entry; 2026-11-20 workflows, observed results, conditions, two TypeScript GUIs, public registered/Node interfaces, installed Consumers, standalone Rust worker and typed semantic authoring. The 2026-11-27 records cover application-declared operations, the Windows worker, conditional selection, [shared operation failures](agents.md#2026-11-27--shared-operation-failure-vectors), [lost write replies](agents.md#2026-11-27--losing-a-write-request-or-its-successful-reply) and [same-key retry](agents.md#2026-11-27--same-key-retry-after-an-interrupted-write) across Rust, Node and C# Consumers. |
 
 The [Python, C and C++ scalar run](agents.md#2026-11-27--scalar-hosts-in-python-c-and-c)
@@ -50,3 +50,23 @@ second dispatch failure covered bytes `[68, 96)`, line 3, columns 11–39
 branches in that order and checked each range against its original Unicode
 and CRLF source. The independent Rust Consumer also read the offsets after
 dropping the source buffer used for compilation.
+
+## 2026-12-02 — Correlated session logs
+
+On macOS arm64 a Node agent submitted the publication task through the real
+registered worker with a per-task debug subscriber. A successful run produced
+43 records, including nine accepted Effects and agent verification. With the
+application set to fail immediately after committing the publish action, the
+same subscriber received 37 records. It observed eight requests, seven accepts
+and a terminal dispatch failure on Effect 8 (`gui.click`, 9409 Fuel remaining).
+The model retained exactly one publication. Both captures excluded the private
+article text. The independent Wasm Consumer received a failed `gui.find` from
+the in-page VM with the chosen outer label.
+
+The C# scalar Consumer ran the two-Effect meter with debug, info and error
+thresholds. It collected 10, 2 and 0 records, respectively, and checked the
+same result, Fuel and single committed write against the ordinary run. A
+throwing sink also preserved the result. A Python process read the CLI JSON
+Lines directly, with counts of 10, 2, 0 and 0 at the four thresholds and
+identical program output. These checks ran locally. [Session log contract](../session-logging.md) ·
+[Benchmark procedure and measurements](../../benchmarks/session-log.md)

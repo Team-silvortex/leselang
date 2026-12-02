@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { startBrowserConsumer } from "./server.mjs";
 import { launchChrome, withAgentPage } from "./chrome-test.mjs";
 import { runQueue } from "./queue-acceptance.mjs";
+import { runIndependentTabs } from "./tabs-acceptance.mjs";
 import { runPageWorkflow } from "./workflow-acceptance.mjs";
 
 async function runScenario(browser, url, { title, expected, acknowledgement }, browserContextId) {
@@ -104,6 +105,7 @@ try {
         output.workflow[name] = await runPageWorkflow(browser, scenarioUrl(workflow, name), browserContextId, name);
       }
     } finally { await browser.command("Target.disposeBrowserContext", { browserContextId }); }
+    output.tabs = await runIndependentTabs(browser, new URL("tab-workflow.html", artifact));
   }
   console.log(JSON.stringify(output, null, 2));
 } finally {

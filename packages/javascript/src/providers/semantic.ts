@@ -1,5 +1,5 @@
 import type { AgentProvider, WorkflowPlan } from "../agent/session.js";
-import { prepareSemanticCatalog } from "../semantics/index.js";
+import { prepareSemanticCatalog, type SemanticCatalog } from "../semantics/index.js";
 import { decode, record } from "../semantics/json.js";
 
 /** Application-owned command aliases; task meanings always come from the catalog. */
@@ -35,13 +35,21 @@ export function createSemanticProvider(options: SemanticProviderOptions = {}): A
     }
     aliases.set(alias, task);
   }
+  let previous: { raw: string; catalog: SemanticCatalog } | undefined;
   return {
     async plan(context, signal): Promise<WorkflowPlan> {
       if (signal.aborted) throw new Error("任务已取消。");
       if (typeof context.message !== "string" || encoder.encode(context.message).length > 8192) {
         throw new Error("任务消息格式无效或超过 8192 UTF-8 字节。");
       }
-      const catalog = prepareSemanticCatalog(context.catalog);
+      const raw = context.catalog;
+      let catalog: SemanticCatalog;
+      if (previous && raw === previous.raw) {
+        catalog = previous.catalog;
+      } else {
+        catalog = prepareSemanticCatalog(raw);
+        previous = typeof raw === "string" ? { raw, catalog } : undefined;
+      }
       const explicit = /^(?:task|任务) ([A-Za-z_][A-Za-z0-9_]{0,63})(?:[:：]([\s\S]*))?$/u.exec(context.message);
       let task = explicit?.[1];
       let input = explicit?.[2];

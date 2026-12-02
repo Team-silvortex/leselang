@@ -60,8 +60,9 @@ const application = createRegisteredApplication({
 
 await mountAgentForm({
   window: "browser-draft", application, aliases: { 保存: draftTaskId },
-  transport(runtime) {
-    if (runtime === "wasm") return loadPageWasm(draftSemantics);
+  tabGrant: { page: "draft", task: draftTaskId, label: "允许打开此页的本地工作流填写草稿标题、保存并读取回执？" },
+  transport(runtime, grantedTask) {
+    if (runtime === "wasm") return loadPageWasm(draftSemantics, grantedTask);
     if (runtime === "native") return createBrowserTransport();
     throw new Error("未知的执行环境。");
   },

@@ -23,6 +23,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
     ], root));
     assert.deepEqual(packed.files.map((entry) => entry.path).sort(), [
       "LICENSE", "README.md",
+      "dist/agent/log.d.ts", "dist/agent/log.js",
       "dist/agent/data.d.ts", "dist/agent/data.js", "dist/agent/session.d.ts", "dist/agent/session.js",
       "dist/agent/routed-workflow-host.d.ts", "dist/agent/routed-workflow-host.js",
       "dist/agent/registered-evidence.d.ts", "dist/agent/registered-evidence.js",
@@ -60,7 +61,7 @@ import assert from "node:assert/strict";
 import { createNodeAgentTransport } from "@leselang/bridge/node";
 import { createWasmTransport } from "@leselang/bridge/wasm";
 import { createDomButtonControl, createDomTextControl } from "@leselang/bridge/dom";
-import { Bridge, AgentSession, AgentWorkflowSession, createRoutedWorkflowHost, createRegisteredApplication, createDynamicRegisteredApplication, defineSemanticCatalog, prepareSemanticCatalog, createSemanticProvider, createModelProvider, createModelWorkflowProvider, prepareSemanticWorkflow } from "@leselang/bridge";
+import { Bridge, AgentSession, AgentWorkflowSession, createSessionLog, createRoutedWorkflowHost, createRegisteredApplication, createDynamicRegisteredApplication, defineSemanticCatalog, prepareSemanticCatalog, createSemanticProvider, createModelProvider, createModelWorkflowProvider, prepareSemanticWorkflow } from "@leselang/bridge";
 assert.equal(typeof createNodeAgentTransport, "function");
 assert.equal(typeof createWasmTransport, "function");
 assert.equal(typeof createRoutedWorkflowHost, "function");
@@ -122,7 +123,11 @@ const session = new AgentSession({
     verify(report, plan) { return report.saved === plan.arguments.text; },
   },
 });
-assert.equal((await session.submit("literal data")).status, "verified");
+const records = [];
+const log = createSessionLog({ sessionId: "packed", minLevel: "info", sink: record => records.push(record) });
+assert.equal((await session.submit("literal data", log)).status, "verified");
+assert.deepEqual(records.map(record => record.event), ["agent_describing", "agent_planning", "agent_executing",
+  "agent_verifying", "agent_verified"]);
 const observedCatalog = {
   schema_version: 1, protocol_version: 1, catalog_version: 1, profile: "external.observed",
   native_types: [], operations: [{ name: "sample.read", required_capability: "sample", parameters: [], result: { kind: "scalar", name: "string" } }],
@@ -486,6 +491,15 @@ const candidate = (task: PreparedSemanticTask): WorkflowPlan => task.plan;
 const detailed = (task: PreparedSemanticTask, report: unknown): import("@leselang/bridge").VerificationResult => task.verifyDetailed(report);
 const failureCode: import("@leselang/bridge").VerificationFailureCode = "predicate_failed";
 const diagnostic: import("@leselang/bridge").VerificationDiagnostic = { code: failureCode, predicate: "saved_title" };
+const configureLog: import("@leselang/bridge").SessionLogOptions = {
+  sessionId: "packed.ts", minLevel: "error", sink(record) {
+    const level: import("@leselang/bridge").LogLevel = record.level;
+    // @ts-expect-error payload values are absent from structured logs
+    void record.arguments;
+    void level;
+  },
+};
+void configureLog;
 const executionDiagnostic: import("@leselang/bridge").VerificationDiagnostic = { code: "execution_object_unavailable" };
 // @ts-expect-error execution diagnostics retain the bounded code-only shape
 const rawFailureText: import("@leselang/bridge").VerificationDiagnostic = { code: "execution_failed", error: "exception text" };

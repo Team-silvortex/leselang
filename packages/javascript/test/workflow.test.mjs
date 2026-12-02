@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AgentWorkflowSession, prepareSemanticCatalog } from "@leselang/bridge";
+import { AgentWorkflowSession, createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 
 const raw = await readFile(new URL("../../../fixtures/host-semantics/tauri-agent-semantics-v1.json", import.meta.url), "utf8");
 const task = (id, args = {}, catalog = raw) => prepareSemanticCatalog(catalog).prepare(id, args).plan;
@@ -28,9 +28,9 @@ function fixture(overrides = {}) {
         calls.describe++; trace.push("describe");
         return overrides.describe ? overrides.describe(signal, calls.describe) : raw;
       },
-      async execute(plan, signal) {
+      async execute(plan, signal, log) {
         calls.execute++; trace.push(`execute:${plan.task}`);
-        const result = overrides.execute ? await overrides.execute(plan, signal, calls.execute) : { task: plan.task, effects: calls.execute };
+        const result = overrides.execute ? await overrides.execute(plan, signal, calls.execute, ...(log ? [log] : [])) : { task: plan.task, effects: calls.execute };
         reports.push(result); return result;
       },
       async verify(report, plan, signal) {
@@ -347,4 +347,20 @@ test("owned object catalogs cannot be changed by provider and observer exception
     return { steps: [task("check_controls", {}, object)] };
   }, event() { throw new Error("display failed"); } });
   assert.equal((await f.session.submit("object catalog")).status, "verified");
+});
+
+test("each step binds runtime events to the originating workflow task and step", async () => {
+  const records = [];
+  const log = createSessionLog({ sessionId: "workflow.3", minLevel: "debug", sink: record => records.push(record) });
+  const f = fixture({ execute(plan, _signal, _count, stepLog) {
+    stepLog?.acceptRuntimeLine(JSON.stringify({ schema_version: 1, kind: "lese_log", session_id: "workflow.3",
+      event: "session_completed", level: "info", fuel_remaining: 128 }));
+    return { task: plan.task };
+  } });
+  assert.equal((await f.session.submit("first submission is unobserved")).status, "verified");
+  assert.equal((await f.session.submit("observe", log)).status, "verified");
+  assert.ok(records.every(record => record.task_id === 2 && record.session_id === "workflow.3"));
+  assert.deepEqual(records.filter(record => record.event === "session_completed").map(record => record.step_index), [0, 1, 2]);
+  assert.deepEqual(records.filter(record => record.event.startsWith("agent_")).map(record => record.event),
+    f.events.filter(state => state.taskId === 2).map(state => `agent_${state.phase}`));
 });

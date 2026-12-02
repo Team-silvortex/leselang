@@ -47,8 +47,11 @@ same agent uses the queue's own catalog to advance a ticket and read it back,
 and detects a stale display after a committed call. The two-page workflow runs
 twice in the same pair of documents and binds two distinct numbers. With a
 stalled display the test checks the failed queue step and counts zero draft
-input events and zero save clicks. [Build prerequisites and offline
-example](../consumer/javascript/browser/README.md#open-the-standalone-file-offline)
+input events and zero save clicks. The independent-tab cases grant both
+documents explicitly, interrupt a save by refreshing or closing the draft, and
+check for stale writes in a fresh document. A separate case closes a draft
+after it saved but before its reply arrived. [Build prerequisites and offline
+examples](../consumer/javascript/browser/README.md#open-the-standalone-file-offline)
 
 ## Commands And Scope
 

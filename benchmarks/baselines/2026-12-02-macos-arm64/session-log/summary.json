@@ -1,0 +1,109 @@
+{
+  "suite": "session-log",
+  "schema_version": 1,
+  "measured_utc": "2026-12-02T12:33:28.080Z",
+  "revision": "6de947fbf8558206babe231a6a9858ecbd407575",
+  "dirty_worktree": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "arch": "arm64",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "warmup": 8,
+    "samples": 32,
+    "batch": 4000,
+    "order": [
+      "off",
+      "filtered",
+      "on",
+      "jsonl"
+    ],
+    "sinks": [
+      "count-in-memory",
+      "encode-jsonl-in-memory"
+    ]
+  },
+  "artifacts_sha256": {
+    "rust_benchmark": "a3eb0bb101eb09a5d9c9eab79fcffa0f45db42f4824e44bc8a9e79715c09e327",
+    "index.js": "391afd037463280be5a7795f2e928e15c36fdf3687fd980719575c0bada974ad",
+    "agent/log.js": "82c254c9e05463d9af02d039011d14093bce7332730b8e8b7424485234f697c4",
+    "agent/session.js": "4b12626d20b211f011c57c113656c0420777bcf63d9805d5d493d8b3495776f0",
+    "agent/data.js": "170fe4da4c70a689ccd86ac9f365daf836359ae512026cce5ac3001994fae0f4",
+    "verification.js": "024ef8b35e9a8b1ddce3467f6c27d2e376af2225200d1af484b6f165f3a45714"
+  },
+  "samples_sha256": "a59aceee5c69f0b85349962c61cf48b8907cc904825433bd1f1cf0ff923a6828",
+  "results": {
+    "rust_two_effects": {
+      "off": {
+        "ns_per_session": {
+          "p50": 1886.3333750000002,
+          "p95": 2144.573
+        },
+        "paired_delta_ns_p50": 0,
+        "paired_delta_pct_p50": 0
+      },
+      "filtered": {
+        "ns_per_session": {
+          "p50": 1880.5990000000002,
+          "p95": 2680.2605
+        },
+        "paired_delta_ns_p50": 4.0625,
+        "paired_delta_pct_p50": 0.21804699767103974
+      },
+      "on": {
+        "ns_per_session": {
+          "p50": 1932.44275,
+          "p95": 2072.3125
+        },
+        "paired_delta_ns_p50": 44.302125000000046,
+        "paired_delta_pct_p50": 2.3604100494498903
+      },
+      "jsonl": {
+        "ns_per_session": {
+          "p50": 4341.708375,
+          "p95": 4946.927
+        },
+        "paired_delta_ns_p50": 2448.8386250000003,
+        "paired_delta_pct_p50": 130.7853190308429
+      }
+    },
+    "js_agent": {
+      "off": {
+        "ns_per_session": {
+          "p50": 4311.895875,
+          "p95": 4630.97925
+        },
+        "paired_delta_ns_p50": 0,
+        "paired_delta_pct_p50": 0
+      },
+      "filtered": {
+        "ns_per_session": {
+          "p50": 4429.099,
+          "p95": 4982.46875
+        },
+        "paired_delta_ns_p50": 111.90625,
+        "paired_delta_pct_p50": 2.6305116996427236
+      },
+      "on": {
+        "ns_per_session": {
+          "p50": 4993.276125,
+          "p95": 5574.15625
+        },
+        "paired_delta_ns_p50": 696.7761249999999,
+        "paired_delta_pct_p50": 16.286672770390474
+      },
+      "jsonl": {
+        "ns_per_session": {
+          "p50": 6659.99475,
+          "p95": 7378.03125
+        },
+        "paired_delta_ns_p50": 2357.58325,
+        "paired_delta_pct_p50": 54.89826915045175
+      }
+    }
+  }
+}

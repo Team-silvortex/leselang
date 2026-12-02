@@ -14,5 +14,9 @@ leselang-syntax = { path = "../leselang-syntax" }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.150"
 
+[[bench]]
+name = "session-log"
+harness = false
+
 [lints.rust]
 unexpected_cfgs = { level = "deny", check-cfg = ['cfg(feature, values("leserpent-profile"))'] }

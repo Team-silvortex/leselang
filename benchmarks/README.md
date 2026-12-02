@@ -1,5 +1,13 @@
 # LeseLang benchmarks
 
+## Session logging
+
+The session logging benchmark times a precompiled two-Effect program in Rust
+and an in-process JavaScript agent task. Both run with logging off, with all
+success events filtered, with a counting subscriber, and with a subscriber
+that encodes each event as JSON Lines in memory.
+[Method and measurements](session-log.md)
+
 ## Registered GUI publication
 
 This suite measures the time an application spends running and checking a

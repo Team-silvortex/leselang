@@ -1,6 +1,6 @@
 # LeseLang
 
-**Project version 0.2.3** · [Source revision `a27099e`](https://github.com/Team-silvortex/leselang/commit/a27099e4792124c4868e2870a7787e869d92fb0f)
+**Project version 0.2.5**
 
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task
@@ -10,7 +10,9 @@ program, execute authorized Effects and verify the observed result.
 The language owns compilation, the VM and Fuel. Hosts own application objects,
 live permissions and event processing. Execution keeps the explicit
 `poll → authorize → dispatch → accept` boundary. There is no implicit scheduler,
-automatic action retry or rollback of committed effects.
+automatic action retry or rollback of committed effects. Hosts can subscribe to
+[session logs](docs/session-logging.md) to follow agent verification and each
+Effect boundary under one session ID.
 
 Nuis is the planned primary application host. Rust, JS/TS and C# hosts
 exercise the [shared scalar operation contract](docs/operations-host-protocol.md).
@@ -114,6 +116,10 @@ The [two-page workflow](consumer/javascript/browser/README.md#call-a-ticket-and-
 uses one submission to call a ticket, verify the displayed number and save it
 in the draft editor. A stale display stops execution before the editor receives
 a command.
+In the independent-tab example, the same agent runs the workflow in two
+separately authorized tabs. Refreshing or
+closing the draft tab retires its grant. A new draft needs its own approval
+and a new submission. [Try the independent tabs](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)
 
 The [JavaScript SDK](docs/javascript-sdk.md) registers application-owned objects
 behind the same operation boundary. The application owns its input and Promise
@@ -201,8 +207,7 @@ does not roll back committed external effects. See [security boundaries](SECURIT
 
 The Rust crate, npm package and Tauri application manifests in this revision
 declare package version `0.1.0`. The Rust crates use `publish = false`.
-Rust consumers can use a local checkout or pin the project revision shown
-above. [Dependency examples](docs/embedding.md#dependency-setup) ·
+Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
 [Version history and provenance](docs/migration.md#origin)
 
 ## License

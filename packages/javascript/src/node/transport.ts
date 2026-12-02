@@ -32,7 +32,7 @@ interface ActiveWorker {
   fail(reason: unknown): void;
   reply(reply: WorkerReply): Promise<void>;
 }
-type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest"> & { readonly version: 1 | 2 | 3 | 4 };
+type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "log"> & { readonly version: 1 | 2 | 3 | 4 };
 
 interface WorkerTransport extends RegisteredAgentTransport {
   execute(run: RegisteredAgentRun, signal: AbortSignal): Promise<string>;
@@ -52,6 +52,8 @@ const REPORT_LIMIT = 128 * 1024;
 const FRAME_LIMIT = 512 * 1024;
 const CATALOG_LIMIT = 256 * 1024;
 const STDERR_LIMIT = 128 * 1024;
+// The reference worker caps its structured observations at 96 KiB, plus terminal metadata.
+const LOG_LIMIT = 98 * 1024;
 const OUTPUT_LIMIT = 256 * REQUEST_LIMIT + FRAME_LIMIT;
 const VERSION = 1;
 const failure = (code: string): Error => new Error(code);
@@ -198,7 +200,11 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     const version = run?.version ?? VERSION;
     return new Promise<string>((resolve, reject) => {
       const profile = onProfile && mode === "--serve";
-      const launchArgs = profile ? [...args, "--profile-gui", mode] : [...args, mode];
+      const log = run?.log;
+      const launchArgs = [...args];
+      if (profile) launchArgs.push("--profile-gui");
+      if (log) launchArgs.push("--log-session", log.sessionId, "--log-level", log.minLevel);
+      launchArgs.push(mode);
       const clock = profile ? new GuiWorkerClock() : undefined;
       const child = spawn(executable, launchArgs, { shell: false, stdio: ["pipe", "pipe", "pipe"] });
       clock?.spawnReturned();
@@ -334,12 +340,30 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           }
         } catch (caught) { current.fail(caught); }
       });
+      let partialLogLine = "", skippingLogLine = false, logBytes = 0;
       child.stderr.on("data", (chunk) => {
-        if (error) return;
+        if (error && !log) return;
         try {
           stderrBytes += chunk.length;
-          if (stderrBytes > STDERR_LIMIT) throw failure("node_worker_stderr_limit");
+          if (stderrBytes > STDERR_LIMIT + (log ? LOG_LIMIT : 0)) throw failure("node_worker_stderr_limit");
           const text = stderrDecoder.decode(chunk, { stream: true });
+          if (log) {
+            let start = 0;
+            while (start < text.length) {
+              const end = text.indexOf("\n", start);
+              const part = text.slice(start, end < 0 ? undefined : end);
+              if (partialLogLine.length + part.length > 1024) { skippingLogLine = true; partialLogLine = ""; }
+              if (!skippingLogLine) partialLogLine += part;
+              if (end < 0) break;
+              if (!skippingLogLine && log.acceptRuntimeLine(partialLogLine)) logBytes += Buffer.byteLength(partialLogLine) + 1;
+              partialLogLine = "";
+              skippingLogLine = false;
+              start = end + 1;
+            }
+            if (stderrBytes - Math.min(LOG_LIMIT, logBytes) - Buffer.byteLength(partialLogLine) > STDERR_LIMIT) {
+              throw failure("node_worker_stderr_limit");
+            }
+          }
           try { onStderr?.(text); } catch { /* Diagnostics never grant authority. */ }
         } catch (caught) { current.fail(caught); }
       });
@@ -362,6 +386,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           if (signal.aborted || closed) throw failure("node_worker_cancelled");
           if (exitSignal || code !== 0) throw failure("node_worker_exit_failed");
           stderrDecoder.decode();
+          if (stderrBytes - Math.min(LOG_LIMIT, logBytes) > STDERR_LIMIT) throw failure("node_worker_stderr_limit");
           if (mode === "--describe") {
             const description = buffer.subarray(0, buffered);
             decodeWorkerJson(description);
@@ -423,7 +448,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         if (total > 16 * 1024) throw failure("node_worker_invalid_arguments");
         arguments_[name] = field.value;
       }
-      const captured: CapturedRun = { scope, onRequest, version };
+      const captured: CapturedRun = { scope, onRequest, version, log: run.log };
       const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "start",
         scope, source, arguments: arguments_,
         ...(version === 3 ? { input_mode: namedInputs ? "named_strings" : "single_string" } : {}),

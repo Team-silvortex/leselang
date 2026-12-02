@@ -17,8 +17,8 @@ Groups:
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
   browser-consumer  Draft workflow in an isolated headless Chromium tab with a local Rust worker
-  browser-wasm-build  Build the standalone draft, ticket queue and two-page workflow HTML files
-  browser-wasm      Check the Wasm transport, native parity and the offline cross-page workflow in Chromium
+  browser-wasm-build  Build the offline draft, ticket queue, embedded and independent-tab workflow pages
+  browser-wasm      Check Wasm/native parity, cross-page workflows and tab grant lifetimes in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Compare registered GUI observations from Rust, Node and C# Consumers
   benchmark-registered-gui  Opt-in Release benchmark [--worker-phases] [--warmup N] [--samples N]
@@ -142,7 +142,8 @@ check_group() {
         browser-wasm)
             check_group browser-wasm-build
             run node --experimental-wasm-jspi --test consumer/javascript/browser/wasm-transport.test.mjs \
-                consumer/javascript/browser/workflow/page-link.test.mjs packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
+                consumer/javascript/browser/workflow/page-link.test.mjs consumer/javascript/browser/workflow/tab-grant.test.mjs \
+                packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             run node consumer/javascript/browser/acceptance.mjs --wasm
             ;;

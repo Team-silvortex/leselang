@@ -66,6 +66,17 @@ if (command === "--describe") {
   if (Object.keys(start).length !== expectedFields.length || expectedFields.some((name) => !Object.hasOwn(start, name))) {
     throw new Error("invalid fixture start fields");
   }
+  if (mode === "log_fragmented" || mode === "log_error") {
+    const flag = process.argv.indexOf("--log-session");
+    if (flag < 0 || process.argv[flag + 2] !== "--log-level") throw new Error("fixture needs a log subscription");
+    const session_id = process.argv[flag + 1];
+    const observation = { schema_version: 1, kind: "lese_log", session_id, level: "error", event: "session_failed",
+      stage: "dispatch", message: "private worker error", arguments: ["private title"] };
+    const text = line(observation);
+    process.stderr.write("private diagnostic\n" + line({ ...observation, session_id: "foreign" }) + text.slice(0, 20));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => process.stderr.write(text.slice(20), resolve));
+  }
   const request = { transport_version: 1, ...start.scope, request_id: 1, budget_ms: 1000,
     operation: "gui.list", arguments: {} };
   const challenge = "f".repeat(64);
@@ -77,7 +88,8 @@ if (command === "--describe") {
     terminal.worker_profile = { compile_ns: 101, vm_local_ns: 250, exchange_ns: mode === "invalid_duration" ? -1 : 400,
       exchange_count: mode === "wrong_exchange_count" || mode === "report_nonzero" ? 0 : 1 };
   }
-  if (mode === "fragmented") {
+  if (mode === "log_error") finish(line(envelope("error", { error: "worker refused" })));
+  else if (mode === "fragmented") {
     finishFragmented(line({ ...terminal, report_json: "雪".repeat(30000) }));
   } else if (mode === "ignore_term") {
     process.on("SIGTERM", () => {});

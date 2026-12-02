@@ -1,3 +1,4 @@
+import { wasmLogLine } from "../agent/log.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { Request, Scope } from "../bridge.js";
 import { defineSemanticCatalog } from "../semantics/authoring.js";
@@ -26,7 +27,7 @@ type Exchange = (request: number, length: number, reply: number, capacity: numbe
 // The pinned TypeScript DOM library predates JS Promise Integration.
 interface Jspi {
   Suspending: new (exchange: Exchange) => WebAssembly.ImportValue;
-  promising(run: (length: number) => number): (length: number) => Promise<number>;
+  promising<T extends number[]>(run: (...args: T) => number): (...args: T) => Promise<number>;
 }
 
 interface RegisteredExports {
@@ -35,6 +36,9 @@ interface RegisteredExports {
   lese_input_ptr(): number;
   lese_output_ptr(): number;
   lese_run(length: number): number;
+  lese_run_logged?(length: number, level: number): number;
+  lese_log_ptr?(): number;
+  lese_log_len?(): number;
 }
 
 function instantiate(module: WebAssembly.Module, imports: WebAssembly.ModuleImports): RegisteredExports {
@@ -149,10 +153,17 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
         request.budget_ms = Math.min(request.budget_ms, Math.floor(runDeadline - start));
         if (request.budget_ms < 1) { expire(); return 0; }
         const deadline = start + request.budget_ms;
-        const promise = new Promise<Uint8Array | null>((resolve) => { current.pending = { id: serial, deadline, resolve }; });
+        let rejectDispatch!: (reason: unknown) => void;
+        const promise = new Promise<Uint8Array | null>((resolve, reject) => {
+          current.pending = { id: serial, deadline, resolve };
+          rejectDispatch = reject;
+        });
         const timer = setTimeout(expire, request.budget_ms);
         try {
-          onRequest(request);
+          // Only reply() supplies bytes. A returned promise may report a
+          // dispatch failure, and can settle after this request is retired.
+          const dispatched: unknown = onRequest(request);
+          if (dispatched !== undefined) void Promise.resolve(dispatched).catch(rejectDispatch);
           const bytes = await promise;
           if (!live(deadline) || !bytes || bytes.length > capacity) return 0;
           new Uint8Array(exports.memory.buffer, replyPtr, bytes.length).set(bytes);
@@ -174,7 +185,23 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
           exchange: new jspi.Suspending(exchange),
         });
         new Uint8Array(exports.memory.buffer, exports.lese_input_ptr(), start.length).set(start);
-        const length = await jspi.promising(exports.lese_run)(start.length);
+        let length: number;
+        const log = run.log;
+        if (log && typeof exports.lese_run_logged === "function" && typeof exports.lese_log_ptr === "function"
+          && typeof exports.lese_log_len === "function") {
+          const level = { debug: 1, info: 2, warn: 3, error: 4 }[log.minLevel];
+          try { length = await jspi.promising(exports.lese_run_logged)(start.length, level); }
+          finally {
+            // Read only this instance's bounded observation buffer, including on failure.
+            try {
+              const size = exports.lese_log_len();
+              if (Number.isInteger(size) && size > 0 && size <= 98 * 1024) {
+                const text = decoder.decode(new Uint8Array(exports.memory.buffer, exports.lese_log_ptr(), size));
+                for (const line of text.split("\n")) wasmLogLine(log, line);
+              }
+            } catch { /* Incomplete observations cannot affect the execution result. */ }
+          }
+        } else length = await jspi.promising(exports.lese_run)(start.length);
         if (!live()) lifetime.throwIfAborted();
         const report = output(exports, length, 128 * 1024);
         if (!live()) lifetime.throwIfAborted();

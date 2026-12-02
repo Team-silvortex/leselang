@@ -48,6 +48,7 @@ const application = createRegisteredApplication({
 await mountAgentForm({
   window: "browser-queue",
   application,
-  transport: () => loadPageWasm(queueSemantics),
+  tabGrant: { page: "queue", task: "call_ticket", label: "允许打开此页的本地工作流叫号，并读取和验证屏显号码？" },
+  transport: (_runtime, grantedTask) => loadPageWasm(queueSemantics, grantedTask),
   dispose: () => advance.dispose(),
 });

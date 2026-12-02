@@ -1,4 +1,4 @@
-import { AgentWorkflowSession, createRoutedWorkflowHost, prepareSemanticWorkflow } from "@leselang/bridge";
+import { createTicketWorkflow, ticketOutcomeText } from "./ticket-workflow.mjs";
 import { connectPage } from "./page-link.mjs";
 
 const get = (id) => document.getElementById(id);
@@ -56,18 +56,7 @@ try {
     throw new Error("此工作流需要支持 WebAssembly JSPI 的浏览器。");
   }
   const pages = await Promise.all([openPage("queue"), openPage("draft")]);
-  workflow = new AgentWorkflowSession({
-    host: createRoutedWorkflowHost(pages),
-    provider: {
-      async plan(context, signal) {
-        signal.throwIfAborted();
-        return prepareSemanticWorkflow(context.catalog, [
-          { task: "call_ticket", arguments: {} },
-          { task: "save_draft", arguments: { title: { fromStep: 0, format: "string" } } },
-        ]);
-      },
-    },
-  });
+  workflow = createTicketWorkflow(pages);
   run.disabled = false;
   show("idle", stalled ? "已模拟显示屏停滞" : "准备就绪");
 } catch (error) {
@@ -84,13 +73,7 @@ run.addEventListener("click", async () => {
     const result = await workflow.submit("叫号并保存");
     if (retired) return;
     report.textContent = JSON.stringify(result, null, 2);
-    if (result.status === "verified") {
-      show("verified", `已验证并保存 ${result.steps[1].plan.arguments.title}`);
-    } else {
-      const step = result.stoppedStep === 0 ? "叫号" : result.stoppedStep === 1 ? "保存" : "工作流";
-      const reason = result.verificationFailure?.predicate ?? result.error ?? result.status;
-      show(result.status, `${step}未完成 · ${reason}`);
-    }
+    show(result.status, ticketOutcomeText(result));
   } catch (error) {
     if (!retired) show("failed", error.message);
   } finally {

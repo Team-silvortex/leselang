@@ -1,3 +1,4 @@
+import type { SessionLog } from "./log.js";
 import { Bridge, type Reply, type Scope } from "../bridge.js";
 import { prepareSemanticCatalog, type PreparedSemanticTask, type SemanticCatalog } from "../semantics/index.js";
 import { fault, json, proposal } from "./data.js";
@@ -20,6 +21,7 @@ export interface RegisteredAgentEndpoint {
 }
 
 export interface RegisteredAgentRun {
+  readonly log?: SessionLog;
   readonly scope: Readonly<Scope>;
   /** Catalog task admitted by createRegisteredAgentHost. Required by the Wasm transport. */
   readonly task?: string;
@@ -103,7 +105,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
   const bindingRevision = selectedBindingRevision?.bind(application);
   let active: Slot | null = null;
   let closed = false;
-  let catalog: SemanticCatalog | null = null;
+  let catalog: { raw?: string; prepared: SemanticCatalog } | null = null;
   let completed: Completion | null = null;
   let lastSession = 0;
 
@@ -183,6 +185,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       const controller = new AbortController();
       const current: Slot = { stop: () => controller.abort() };
       active = current;
+      const previous = catalog;
       catalog = null;
       completed = null;
       signal.addEventListener("abort", current.stop, { once: true });
@@ -191,10 +194,15 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         const described = json(await transport.describe(controller.signal), "catalog", 256 * 1024);
         check(signal);
         if (active !== current || controller.signal.aborted) fault("registered_host_cancelled");
-        const prepared = prepareSemanticCatalog(described, executionReports ? { executionReports } : undefined);
+        // Always ask the transport. Only unchanged immutable wire text can
+        // reuse this host's admitted declarations and fixed report policy.
+        const selected = previous && typeof described === "string" && previous.raw === described
+          ? previous
+          : { raw: typeof described === "string" ? described : undefined,
+              prepared: prepareSemanticCatalog(described, executionReports ? { executionReports } : undefined) };
         check(signal);
         if (active !== current || controller.signal.aborted) fault("registered_host_cancelled");
-        catalog = prepared;
+        catalog = selected;
         return described;
       } finally {
         signal.removeEventListener("abort", current.stop);
@@ -202,11 +210,11 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       }
     },
 
-    async execute(plan, signal) {
+    async execute(plan, signal, log) {
       available(signal);
       if (!catalog) fault("registered_catalog_unavailable");
       if (lastSession === 0xffff_ffff) fault("registered_session_exhausted");
-      const selectedCatalog = catalog;
+      const selectedCatalog = catalog.prepared;
       const bridge = new Bridge({ ...endpoint, session: `run_${++lastSession}` });
       const controller = new AbortController();
       let stopped = false;
@@ -285,7 +293,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         checkRun();
         checkBindings();
         const run: RegisteredAgentRun = Object.freeze({
-          scope: bridge.scope, task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
+          scope: bridge.scope, ...(log ? { log } : {}), task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
           ...(prepared.plan.inputMode ? { inputMode: prepared.plan.inputMode } : {}),
           onRequest(request: unknown) {
             // This closure always retains its own bridge and stop function.

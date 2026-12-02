@@ -29,7 +29,7 @@ async function renderPage(directory, assets, contentPolicy = policy) {
     if (!html.includes(pattern)) throw new Error(`${directory.pathname} is missing ${pattern}`);
     html = html.replace(pattern, () => replacement);
   }
-  replace("<html ", '<html data-default-runtime="wasm" ');
+  if (assets) replace("<html ", '<html data-default-runtime="wasm" ');
   replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="${contentPolicy}">`);
   replace('<link rel="stylesheet" href="./style.css">', `<style>${css}</style>`);
   replace('<script type="module" src="./app.mjs"></script>',
@@ -46,7 +46,7 @@ async function writeArtifact(filename, html) {
   } finally {
     await rm(temporary, { force: true });
   }
-  console.log(`${fileURLToPath(artifact)} (${Buffer.byteLength(html)} bytes including ${wasm.length} bytes of Wasm)`);
+  console.log(`${fileURLToPath(artifact)} (${Buffer.byteLength(html)} bytes)`);
 }
 
 await mkdir(outputDirectory, { recursive: true });
@@ -61,3 +61,6 @@ for (const [name, directory] of [["draft", browser], ["queue", new URL("queue/",
 }
 const workflow = await renderPage(new URL("workflow/", browser), assets.join("\n"), policy + "; frame-src about:");
 await writeArtifact("workflow.html", workflow);
+// The tab launcher contains only the coordinator. Each sibling application
+// opens as its own top-level document and contains its own Rust runtime.
+await writeArtifact("tab-workflow.html", await renderPage(new URL("tabs/", browser), ""));

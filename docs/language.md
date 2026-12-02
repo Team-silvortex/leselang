@@ -343,6 +343,31 @@ inspect the host's output or read back its state. A failed host write may have
 already changed that state. Tracing neither retries nor rolls back the operation.
 See [host verification conditions](host-semantics.md).
 
+### Subscribe to one session
+
+Give the CLI the same opaque ID as the calling agent to correlate their
+records. The ID accepts 1–64 ASCII letters, digits, dots, underscores or
+hyphens. Standard output carries the program's output. Session observations
+use JSON Lines on standard error.
+
+```sh
+target/lean/leselang run --diagnostic-format json --log-session job-42 --log-level debug --allow stdio examples/two_effects.lese
+```
+
+Select records with `kind == "lese_log"` and `session_id == "job-42"`.
+Each has `schema_version: 1`, a `level`, an `event` and `fuel_remaining`.
+Effect observations include the one-based `effect_index` and the catalog
+`operation`. The unified record omits source locations, diagnostic text,
+arguments and replies. Process diagnostics have their own record kinds.
+The caller chooses where to send or retain each stream.
+
+`--log-session` defaults to the `info` threshold. In the example,
+`debug` receives ten records, `info` receives the two session boundaries,
+and `warn` or `error` receives zero records on success. A run that fails
+after session startup emits `session_failed` at `error` with its `stage`.
+Omitting `--log-session` disables unified events. Supplying `--trace-effects`
+as well emits the original source-located trace alongside the unified stream.
+
 ## Expressions, Names And Helpers
 
 Every function body is one expression. Calls use named arguments, including

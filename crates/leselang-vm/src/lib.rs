@@ -20,3 +20,6 @@ pub mod native;
 
 /// Optional convenience adapter for local scalar hosts, using the native VM.
 pub mod embedding;
+
+/// Optional session-scoped, payload-free runtime observations.
+pub mod logging;

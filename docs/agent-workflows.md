@@ -46,6 +46,12 @@ If the source endpoint reports a failed predicate, the destination program
 stays unstarted. The outcome retains the attempted step and its possible
 partial effects.
 
+The offline browser Consumer uses this router in a launcher tab. The queue
+and draft each grant one task to a document-owned port. When either document
+leaves, the launcher cancels the current submission and discards its router.
+The surviving grant can participate in a new submission once the user grants
+the replacement document. [Try the independent tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)
+
 ## Construct A Workflow Session
 
 The public `@leselang/bridge` entry exports `AgentWorkflowSession`,

@@ -52,6 +52,8 @@ public sealed class OperationRegistry
     /// <summary>Operation signatures in declaration order. Grants are selected separately.</summary>
     public JsonElement Describe() => description;
 
+    internal bool Declares(string operation) => entries.ContainsKey(operation);
+
     internal string CapabilityFor(string operation) => entries[operation].Capability;
 
     internal static void ValidateWireValue(string type, JsonElement value) => OperationScalars.Decode(type, value);

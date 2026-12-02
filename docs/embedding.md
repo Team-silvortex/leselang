@@ -292,6 +292,11 @@ state and then returns `Failed` retains that partial effect. Check conditions
 before mutation where possible, and choose `Uncertain` when delivery cannot be
 determined. There is no automatic replay after a failure or rejected receipt.
 
+## Session logging
+
+Use a host-owned subscriber to collect severity-filtered metadata while driving
+the same session. [Session logging across hosts](session-logging.md)
+
 ## Structured Diagnostics
 
 `leselang_vm::embedding::diagnostics` provides read-only views of the existing
@@ -533,12 +538,12 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins LeseLang 0.2.3 to its
-source revision.
+For a separate Rust application, use the full SHA of the LeseLang 0.2.5
+source checkout as the Cargo revision. From the application directory:
 
-```toml
-[dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "a27099e4792124c4868e2870a7787e869d92fb0f" }
+```sh
+cargo add leselang-vm --git https://github.com/Team-silvortex/leselang.git \
+  --rev "$(git -C ../leselang rev-parse HEAD)"
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's

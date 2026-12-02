@@ -1,6 +1,6 @@
 # Documentation
 
-These guides cover [LeseLang 0.2.3](../README.md#leselang). Choose a route by
+These guides cover the [LeseLang 0.2.5 source baseline](../README.md#leselang). Choose a route by
 what you are building. [Acceptance records](acceptance/README.md) identify the
 platforms, application versions and revisions used in each run.
 
@@ -42,6 +42,7 @@ These references serve different layers:
 | [Named string task inputs](named-task-inputs.md) | Opt-in v3 multi-parameter tasks, verified result bindings and versioned Node/Tauri execution |
 | [Registered GUI task declarations](registered-tasks.md) | Reusable read, set-text and click sequences with explicit application verification |
 | [JavaScript sequential workflows](agent-workflows.md) | `AgentWorkflowSession`, complete-plan admission, result bindings and per-step verification |
+| [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering and host-owned storage |
 | [Verification diagnostics](verification-diagnostics.md) | Optional detailed verification, bounded failure reasons and unchanged stop/authority boundaries |
 | [Execution failure reports](execution-reports.md) | Explicit report contract, typed host failure causes and terminal-failure rejection before success evidence |
 | [Model provider](model-provider.md) | Natural-language task selection through an application-owned transport |

@@ -4,15 +4,18 @@ mod failure;
 pub mod gateway;
 mod gui_profile;
 pub mod host;
+pub mod log_output;
 mod task;
 mod worker;
 
 pub use failure::{ExecutionFailure, ExecutionFailureCode};
+pub use leselang_vm::logging;
+use logging::{LogEvent, LogStage, SessionLog};
 pub use task::{
     PreparedTask, prepare_named_task, prepare_task, run_prepared_registered_task,
     run_prepared_registered_task_detailed,
 };
-pub use worker::{main as worker_main, run_registered_v3};
+pub use worker::{main as worker_main, run_registered_v3, run_registered_v3_logged};
 
 use leselang_vm::native::{
     LocalVm,
@@ -119,7 +122,7 @@ pub fn execute_boolean(
                 host::STACK.effects.pure.max_bindings,
             )
             .map_err(|e| e.to_string())?;
-            drive(host, scope, &program, arguments).map_err(|error| error.to_string())
+            drive(host, scope, &program, arguments, None).map_err(|error| error.to_string())
         })
         .map_err(|e| e.to_string())??;
     match value {
@@ -135,6 +138,7 @@ fn drive(
     scope: LocalExecutionScope,
     program: &CompiledCatalogProgram<host::Node, host::NativeType>,
     arguments: Vec<(String, ScalarValue)>,
+    log: Option<&SessionLog<'_>>,
 ) -> Result<(ScalarValue, u64, u64), ExecutionFailure> {
     let bindings = program
         .entry_parameters
@@ -150,36 +154,79 @@ fn drive(
         host::STACK,
     );
     let mut effects = 0_u64;
-    loop {
+    let mut stage = LogStage::Poll;
+    let mut active = None;
+    let emit = |event, fuel, effect, stage| {
+        if let Some(log) = log {
+            log.emit(event, fuel, effect, stage);
+        }
+    };
+    emit(LogEvent::SessionStarted, vm.fuel_remaining(), None, None);
+    let outcome: Result<_, ExecutionFailure> = (|| loop {
         match vm
             .poll(host)
             .map_err(|e| ExecutionFailure::from(format!("language execution failed: {e:?}")))?
         {
             EffectSessionPoll::Request(work) => {
                 effects += 1;
-                eprintln!("poll -> authorize -> dispatch: {}", work.operation());
+                active = Some((effects, work.operation()));
+                emit(LogEvent::EffectRequested, vm.fuel_remaining(), active, None);
+                if log.is_none() {
+                    eprintln!("poll -> authorize -> dispatch: {}", work.operation());
+                }
+                stage = LogStage::Authorize;
                 host.authorize(work.identity())
                     .map_err(ExecutionFailure::from)?;
+                emit(
+                    LogEvent::EffectAuthorized,
+                    vm.fuel_remaining(),
+                    active,
+                    None,
+                );
+                stage = LogStage::Dispatch;
                 let receipt = vm
                     .with_metered_host_outcome(work, |work, fuel| host.dispatch(work, fuel))
                     .map_err(|_| "dispatch boundary")?
                     .map_err(ExecutionFailure::from)?;
                 let receipt = if matches!(receipt.reply, host::Reply::Submitted(true)) {
-                    eprintln!("explicit pump -> TypeScript action -> Promise reply");
+                    if log.is_none() {
+                        eprintln!("explicit pump -> TypeScript action -> Promise reply");
+                    }
                     vm.with_metered_host_outcome(receipt, |receipt, fuel| host.pump(receipt, fuel))
                         .map_err(|_| "pump boundary")?
                         .map_err(ExecutionFailure::from)?
                 } else {
                     receipt
                 };
+                emit(
+                    LogEvent::EffectDispatched,
+                    vm.fuel_remaining(),
+                    active,
+                    None,
+                );
+                stage = LogStage::Accept;
                 vm.try_accept(&receipt.identity, receipt.reply, host)
                     .map_err(|e| ExecutionFailure::from(e.error.to_string()))?;
-                eprintln!("accept");
+                emit(LogEvent::EffectAccepted, vm.fuel_remaining(), active, None);
+                if log.is_none() {
+                    eprintln!("accept");
+                }
+                active = None;
+                stage = LogStage::Poll;
             }
-            EffectSessionPoll::Value(PureValue::Scalar(value)) => {
-                break Ok((value, effects, vm.fuel_remaining()));
-            }
+            EffectSessionPoll::Value(PureValue::Scalar(value)) => break Ok(value),
             _ => break Err("unexpected non-scalar session result".into()),
+        }
+    })();
+    let fuel = vm.fuel_remaining();
+    match outcome {
+        Ok(value) => {
+            emit(LogEvent::SessionCompleted, fuel, None, None);
+            Ok((value, effects, fuel))
+        }
+        Err(error) => {
+            emit(LogEvent::SessionFailed, fuel, active, Some(stage));
+            Err(error)
         }
     }
 }

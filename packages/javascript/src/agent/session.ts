@@ -1,3 +1,4 @@
+import { taskLog, type SessionLog } from "./log.js";
 import { boundedText, errorText, fault, json, proposal } from "./data.js";
 import { settleVerificationResult, type VerificationDiagnostic, type VerificationResult } from "../verification.js";
 
@@ -32,7 +33,7 @@ export interface AgentHost {
   readonly executionReports?: "v1";
   describe(signal: AbortSignal): Promise<unknown>;
   /** Own compilation, grants, explicit VM driving and transport cancellation. */
-  execute(plan: WorkflowPlan, signal: AbortSignal): Promise<unknown>;
+  execute(plan: WorkflowPlan, signal: AbortSignal, log?: SessionLog): Promise<unknown>;
   /** Application verification is separate from the provider's claims. */
   verify(report: AgentJson, plan: WorkflowPlan, signal: AbortSignal): boolean | Promise<boolean>;
   /** Additive detailed verification; used once instead of verify when supplied. */
@@ -69,6 +70,7 @@ export interface AgentSessionOptions {
 }
 
 interface Task {
+  readonly log?: ReturnType<typeof taskLog>;
   readonly id: number;
   readonly controller: AbortController;
   enteredExecute: boolean;
@@ -105,11 +107,12 @@ export class AgentSession {
   get busy(): boolean { return this.#active !== null; }
   get state(): AgentState { return this.#state; }
 
-  async submit(message: string): Promise<AgentOutcome> {
+  async submit(message: string, log?: SessionLog): Promise<AgentOutcome> {
     if (this.#active) fault("agent_task_pending");
     const admitted = boundedText(message, 8192, "message", true);
     if (this.#lastId === Number.MAX_SAFE_INTEGER) fault("agent_task_id_exhausted");
-    const task: Task = { id: ++this.#lastId, controller: new AbortController(), enteredExecute: false };
+    const id = ++this.#lastId;
+    const task: Task = { id, controller: new AbortController(), enteredExecute: false, log: log && taskLog(log, id) };
     this.#active = task;
     return this.#run(task, admitted);
   }
@@ -127,14 +130,15 @@ export class AgentSession {
   }
 
   #emit(task: Task, phase: AgentPhase, error?: string): void {
-    this.#state = Object.freeze({
+    const state = this.#state = Object.freeze({
       taskId: task.id, phase,
       possiblePartialEffects: phase === "verified" ? false : task.enteredExecute,
       ...(task.plan ? { summary: task.plan.summary } : {}),
       ...(error ? { error } : {}),
       ...(phase === "failed" && task.verificationFailure ? { verificationFailure: task.verificationFailure } : {}),
     });
-    try { this.#onEvent?.(this.#state); } catch { /* Observers cannot grant or reject execution. */ }
+    task.log?.agent(state);
+    try { this.#onEvent?.(state); } catch { /* Observers cannot grant or reject execution. */ }
   }
 
   async #run(task: Task, message: string): Promise<AgentOutcome> {
@@ -160,7 +164,8 @@ export class AgentSession {
       // Keep the public state accurate while awaiting the host without emitting
       // another phase transition. Admission observers can cancel before entry.
       this.#state = Object.freeze({ ...this.#state, possiblePartialEffects: true });
-      const executed = await this.#host.execute(task.plan, signal);
+      const executed = task.log ? await this.#host.execute(task.plan, signal, task.log)
+        : await this.#host.execute(task.plan, signal);
       this.#check(task);
       task.report = json(executed, "report");
       this.#check(task);

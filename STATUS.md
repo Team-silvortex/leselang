@@ -1,8 +1,10 @@
 # LeseLang development status
 
-The [0.2.3 project revision](README.md#leselang) includes the registered GUI
-conformance suite for Rust, Node and C#, with [worker phase timings](benchmarks/worker-phases.md)
-for the two out-of-process Consumers.
+The [0.2.5 project revision](README.md#leselang) runs a catalog-driven
+workflow across two explicitly authorized browser tabs. It adds session logs
+that correlate agent verification with VM Effect boundaries across hosts.
+The host selects the severity and storage. [Browser acceptance](docs/acceptance/javascript.md#2026-12-02--explicit-grants-across-independent-tabs) ·
+[Session logging](docs/session-logging.md) · [Logging benchmarks](benchmarks/session-log.md)
 
 The versioned [development tensor](project/status/catalog.json) is the
 authoritative inventory of current capability status. Each coordinate has

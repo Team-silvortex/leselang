@@ -1694,3 +1694,111 @@ fn fmt_preserves_literal_crlf_unicode_and_two_effect_output_order() {
     assert_success(&formatted_run, &original_run.stdout);
     assert_success(&stdin_source("fmt", &formatted.stdout, &["--check"]), b"");
 }
+
+#[test]
+fn session_logs_share_actual_legacy_boundaries_and_preserve_stdout() {
+    let both = stdin_source(
+        "run",
+        TWO_PRINTS.as_bytes(),
+        &[
+            "--allow",
+            "stdio",
+            "--log-session",
+            "conversation.1",
+            "--log-level",
+            "debug",
+            "--trace-effects",
+        ],
+    );
+    assert_code(&both, 0);
+    assert_eq!(both.stdout, b"first\nsecond\n");
+    let records = stderr_records(&both);
+    let (unified, legacy): (Vec<_>, Vec<_>) = records.iter().partition(|r| r["kind"] == "lese_log");
+    assert_eq!((unified.len(), legacy.len()), (10, 10));
+    for (log, old) in unified.iter().zip(legacy) {
+        assert_eq!(log["session_id"], "conversation.1");
+        assert_eq!(old["kind"], "effect_trace");
+        assert!(old.get("session_id").is_none());
+        for key in ["event", "fuel_remaining", "effect_index", "operation"] {
+            assert_eq!(log[key], old[key]);
+        }
+        for key in ["path", "span", "range", "arguments", "result"] {
+            assert!(log.get(key).is_none());
+        }
+    }
+    let info = stdin_source(
+        "run",
+        TWO_PRINTS.as_bytes(),
+        &["--allow", "stdio", "--log-session", "conversation.2"],
+    );
+    let info = stderr_records(&info);
+    assert_eq!(info.len(), 2);
+    assert!(
+        info.iter()
+            .all(|r| r["level"] == "info" && r["session_id"] == "conversation.2")
+    );
+}
+
+#[test]
+fn session_error_threshold_keeps_failed_stage_and_preserves_prior_side_effect() {
+    let source = r#"fn main() = bind(done: std.print(message: "sensitive text"), body: div(left: 1, right: 0))"#;
+    let output = stdin_source(
+        "run",
+        source.as_bytes(),
+        &[
+            "--allow",
+            "stdio",
+            "--log-level",
+            "error",
+            "--log-session",
+            "job-9",
+            "--diagnostic-format",
+            "json",
+        ],
+    );
+    assert_code(&output, 1);
+    assert_eq!(output.stdout, b"sensitive text\n");
+    let records = stderr_records(&output);
+    assert_eq!(records.len(), 2);
+    let failure = &records[0];
+    assert_eq!(failure["kind"], "lese_log");
+    assert_eq!(failure["event"], "session_failed");
+    assert_eq!(failure["stage"], "poll");
+    assert_eq!(failure["level"], "error");
+    assert_eq!(failure["fuel_remaining"], records[1]["fuel_remaining"]);
+    assert!(!failure.to_string().contains("sensitive"));
+}
+
+#[test]
+fn session_log_options_are_run_only_and_do_not_start_before_admission() {
+    for flags in [
+        &["run", "-", "--log-level", "debug"][..],
+        &["run", "-", "--log-session", "unsafe id"],
+        &["run", "-", "--log-session", "id", "--log-level", "verbose"],
+        &["run", "-", "--log-session", "id", "--log-session", "two"],
+        &[
+            "run",
+            "-",
+            "--log-session",
+            "id",
+            "--log-level",
+            "info",
+            "--log-level",
+            "error",
+        ],
+        &["fmt", "-", "--log-session", "id"],
+        &["check", "-", "--log-level", "error"],
+        &["describe", "--log-session", "id"],
+    ] {
+        let output = Command::new(BIN).args(flags).output().unwrap();
+        assert_code(&output, 2);
+        assert!(!stderr(&output).contains("lese_log"));
+    }
+    let output = stdin_source(
+        "run",
+        TWO_PRINTS.as_bytes(),
+        &["--log-session", "id", "--diagnostic-format", "json"],
+    );
+    assert_code(&output, 1);
+    assert!(!stderr(&output).contains("lese_log"));
+}

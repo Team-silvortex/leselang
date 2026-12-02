@@ -1,3 +1,4 @@
+import { taskLog, type SessionLog } from "./log.js";
 import {
   AgentSession, type AgentContext, type AgentHost, type AgentJson, type AgentOutcome,
   type AgentPhase, type AgentState, type WorkflowPlan,
@@ -52,6 +53,7 @@ export interface AgentWorkflowSessionOptions {
 }
 
 interface Task {
+  readonly log?: ReturnType<typeof taskLog>;
   readonly id: number;
   readonly controller: AbortController;
   readonly outcomes: AgentOutcome[];
@@ -127,12 +129,13 @@ export class AgentWorkflowSession {
   get busy(): boolean { return this.#active !== null; }
   get state(): AgentWorkflowState { return this.#state; }
 
-  async submit(message: string): Promise<AgentWorkflowOutcome> {
+  async submit(message: string, log?: SessionLog): Promise<AgentWorkflowOutcome> {
     if (this.#active) fault("agent_task_pending");
     const admitted = boundedText(message, 8192, "message", true);
     if (this.#lastId === Number.MAX_SAFE_INTEGER) fault("agent_task_id_exhausted");
+    const id = ++this.#lastId;
     const task: Task = {
-      id: ++this.#lastId, controller: new AbortController(), outcomes: [], requirements: [], enteredExecute: false, completed: 0,
+      id, log: log && taskLog(log, id), controller: new AbortController(), outcomes: [], requirements: [], enteredExecute: false, completed: 0,
     };
     this.#active = task;
     return this.#run(task, admitted);
@@ -153,7 +156,7 @@ export class AgentWorkflowSession {
 
   #emit(task: Task, phase: AgentPhase, error?: string, verificationFailure?: VerificationDiagnostic): void {
     const step = task.stepIndex === undefined ? undefined : task.plan?.steps[task.stepIndex];
-    this.#state = Object.freeze({
+    const state = this.#state = Object.freeze({
       taskId: task.id, phase,
       possiblePartialEffects: phase === "verified" ? false : task.enteredExecute,
       totalSteps: task.plan?.steps.length ?? 0, completedSteps: task.completed,
@@ -162,7 +165,8 @@ export class AgentWorkflowSession {
       ...(error ? { error } : {}),
       ...(phase === "failed" && verificationFailure ? { verificationFailure } : {}),
     });
-    try { this.#onEvent?.(this.#state); } catch { /* Display observers do not authorize work. */ }
+    task.log?.agent(state);
+    try { this.#onEvent?.(state); } catch { /* Display observers do not authorize work. */ }
   }
 
   async #run(task: Task, message: string): Promise<AgentWorkflowOutcome> {
@@ -215,7 +219,8 @@ export class AgentWorkflowSession {
             this.#check(task);
             task.enteredExecute = true;
             this.#state = Object.freeze({ ...this.#state, possiblePartialEffects: true });
-            return this.#host.execute(plan, childSignal);
+            return task.log ? this.#host.execute(plan, childSignal, task.log.forTask(task.id, task.stepIndex))
+              : this.#host.execute(plan, childSignal);
           },
           verify: async (report, plan, childSignal) => {
             this.#check(task);

@@ -50,6 +50,18 @@ test("no-input tasks are selected from the same semantic catalog interface", asy
   await assert.rejects(provider.plan(context("task fill_and_save", original), signal()));
 });
 
+test("planning from the same mutable catalog object observes new declarations", async () => {
+  const provider = createSemanticProvider();
+  const catalog = JSON.parse(renamed());
+  const request = context("task publish_note:notes", catalog);
+  const first = await provider.plan(request, signal());
+  catalog.semantics.tasks[0].summary = first.summary + " (updated)";
+  const next = await provider.plan(request, signal());
+  assert.equal(next.summary, catalog.semantics.tasks[0].summary);
+  catalog.semantics.tasks[0].id = "renamed_again";
+  await assert.rejects(provider.plan(request, signal()));
+});
+
 test("aliases are app-owned copied selections and cannot override declared tasks", async () => {
   const aliases = { publish: "publish_note" };
   const provider = createSemanticProvider({ aliases });

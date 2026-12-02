@@ -120,7 +120,7 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
         return pinned.raw;
       });
     },
-    execute(plan, signal) {
+    execute(plan, signal, log) {
       return exclusive(signal, async () => {
         if (!ready || !pinned) fault("workflow_catalog_unavailable");
         ready = false;
@@ -132,7 +132,7 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
         const prepared = pinned.catalog.prepare(request.task, request.arguments);
         if (!samePlan(prepared.plan, request)) fault("invalid_workflow_plan");
         signal.throwIfAborted();
-        const raw = await owner.execute(prepared.plan, signal);
+        const raw = log ? await owner.execute(prepared.plan, signal, log) : await owner.execute(prepared.plan, signal);
         signal.throwIfAborted();
         const report = json(raw, "report");
         signal.throwIfAborted();

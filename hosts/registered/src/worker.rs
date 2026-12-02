@@ -6,7 +6,9 @@ mod operations;
 use crate::{
     ExecutionFailure, ExecutionFailureCode, PreparedTask, Scope, Transport, describe_registered,
     gui_profile::{GuiProfile, ProfiledTransport},
-    prepare_named_task, prepare_task, run_prepared_registered_task_detailed,
+    log_output::LogLines,
+    logging::{LogLevel, SessionLog},
+    prepare_named_task, prepare_task,
     task::run_registered_task,
 };
 use json_lines::{Correlation, challenge, read_record};
@@ -242,7 +244,11 @@ impl StdioTransport {
         }
     }
 
-    fn serve(&mut self, profile: Option<&GuiProfile>) -> Result<Value, String> {
+    fn serve(
+        &mut self,
+        profile: Option<&GuiProfile>,
+        log: Option<&SessionLog<'_>>,
+    ) -> Result<Value, String> {
         if profile.is_some() {
             self.version = 3;
             self.write(
@@ -258,14 +264,14 @@ impl StdioTransport {
             self.version = version as u32;
         }
         if self.version == 4 {
-            return operations::execute(self, initial);
+            return operations::execute(self, initial, log);
         }
         let (scope, prepared) = admit_start(initial, profile)?;
         if !self.is_live() {
             return Err("worker connection closed before execution".into());
         }
         let version = self.version;
-        execute_admitted(self, scope, prepared, version, profile)
+        execute_admitted(self, scope, prepared, version, profile, log)
     }
 }
 
@@ -323,6 +329,7 @@ fn execute_admitted(
     prepared: PreparedTask,
     version: u32,
     profile: Option<&GuiProfile>,
+    log: Option<&SessionLog<'_>>,
 ) -> Result<Value, String> {
     let result = match profile {
         Some(profile) => {
@@ -330,9 +337,9 @@ fn execute_admitted(
                 inner: transport,
                 profile,
             };
-            run_registered_task(&mut measured, scope, prepared, Some(profile))
+            run_registered_task(&mut measured, scope, prepared, Some(profile), log)
         }
-        None => run_prepared_registered_task_detailed(transport, scope, prepared),
+        None => run_registered_task(transport, scope, prepared, None, log),
     };
     match result {
         Ok(report) => Ok(report),
@@ -390,6 +397,15 @@ pub fn run_registered_v3(
     transport: &mut impl Transport,
     start_json: &[u8],
 ) -> Result<String, String> {
+    run_registered_v3_logged(transport, start_json, None)
+}
+
+/// A subscription covers only this VM. Admission precedes the first event.
+pub fn run_registered_v3_logged(
+    transport: &mut impl Transport,
+    start_json: &[u8],
+    log: Option<&SessionLog<'_>>,
+) -> Result<String, String> {
     if start_json.len() >= START_LIMIT || !transport.is_live() {
         return Err("invalid or closed registered run".into());
     }
@@ -398,17 +414,17 @@ pub fn run_registered_v3(
         return Err("unsupported registered start version".into());
     }
     let (scope, prepared) = admit_start(start, None)?;
-    let report = execute_admitted(transport, scope, prepared, 3, None)?;
+    let report = execute_admitted(transport, scope, prepared, 3, None, log)?;
     if !transport.is_live() {
         return Err("transport closed before report delivery".into());
     }
     encode_report(&report)
 }
 
-fn serve(profile: Option<GuiProfile>) -> Result<(), String> {
+fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<(), String> {
     let mut transport = StdioTransport::open();
     let mut terminal_started = false;
-    let result = transport.serve(profile.as_ref()).and_then(|report| {
+    let result = transport.serve(profile.as_ref(), log).and_then(|report| {
         let report_json = encode_report(&report)?;
         if !transport.is_live() {
             return Err("worker connection closed before report delivery".into());
@@ -441,27 +457,70 @@ fn serve(profile: Option<GuiProfile>) -> Result<(), String> {
     result
 }
 
+fn serve_options(mut options: &[&str]) -> Result<(), String> {
+    let mut profile = None;
+    let mut id = None;
+    let mut level = None;
+    while !options.is_empty() {
+        match options {
+            ["--profile-gui", rest @ ..] if profile.is_none() => {
+                profile = Some(GuiProfile::default());
+                options = rest;
+            }
+            ["--log-session", value, rest @ ..] if id.is_none() => {
+                id = Some(*value);
+                options = rest;
+            }
+            ["--log-level", value, rest @ ..] if level.is_none() => {
+                level = Some(match *value {
+                    "debug" => LogLevel::Debug,
+                    "info" => LogLevel::Info,
+                    "warn" => LogLevel::Warn,
+                    "error" => LogLevel::Error,
+                    _ => return Err("unknown log level".into()),
+                });
+                options = rest;
+            }
+            _ => return Err("invalid worker options".into()),
+        }
+    }
+    match (id, level) {
+        (None, None) => serve(profile, None),
+        (Some(id), minimum) => {
+            let lines = LogLines::default();
+            let sink = |record: crate::logging::LogRecord<'_>| {
+                lines.write(record, &mut std::io::stderr().lock())
+            };
+            let log = SessionLog::new(id, minimum.unwrap_or(LogLevel::Info), &sink)
+                .map_err(|error| error.to_string())?;
+            serve(profile, Some(&log))
+        }
+        _ => Err("--log-level requires --log-session".into()),
+    }
+}
+
 pub fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let result = if args.len() == 1 && args[0] == "--describe" {
-        describe_registered().and_then(|catalog| {
-            std::io::stdout()
-                .write_all(catalog.as_bytes())
-                .map_err(|_| "cannot write worker catalog".into())
-        })
-    } else if args.len() == 1 && args[0] == "--serve" {
-        serve(None)
-    } else if args.len() == 2 && args[0] == "--profile-gui" && args[1] == "--serve" {
-        serve(Some(GuiProfile::default()))
-    } else {
-        Err("usage: leselang-agent-worker --describe | [--profile-gui] --serve".into())
+    let strings: Option<Vec<_>> = args.iter().map(|arg| arg.to_str()).collect();
+    let args = strings.as_deref().unwrap_or(&[]);
+    let logging_requested = args.contains(&"--log-session");
+    let result = match args {
+        ["--describe"] => describe_registered().and_then(|catalog| {
+            std::io::stdout().write_all(catalog.as_bytes()).map_err(|_| "cannot write worker catalog".into())
+        }),
+        [options @ .., "--serve"] => serve_options(options),
+        _ => Err("usage: leselang-agent-worker --describe | [--profile-gui] [--log-session ID --log-level LEVEL] --serve".into())
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!(
                 "Agent worker: {}; outcome may be partial; no retry",
-                error_message(&error)
+                if logging_requested {
+                    "run failed".to_owned()
+                } else {
+                    error_message(&error)
+                }
             );
             ExitCode::FAILURE
         }
@@ -784,7 +843,9 @@ mod tests {
                 requests: 0,
                 live: false,
             };
-            assert!(execute_admitted(&mut transport, scope, prepared, version, None).is_err());
+            assert!(
+                execute_admitted(&mut transport, scope, prepared, version, None, None).is_err()
+            );
             assert_eq!(transport.requests, 0);
         }
     }
@@ -798,7 +859,7 @@ mod tests {
                 requests: 0,
                 live: true,
             };
-            let result = execute_admitted(&mut transport, scope, prepared, version, None);
+            let result = execute_admitted(&mut transport, scope, prepared, version, None, None);
             if version == 3 {
                 assert_eq!(
                     result.unwrap(),
@@ -828,7 +889,8 @@ mod tests {
                 requests: 0,
                 live: true,
             };
-            let report = execute_admitted(&mut transport, scope, prepared, version, None).unwrap();
+            let report =
+                execute_admitted(&mut transport, scope, prepared, version, None, None).unwrap();
             assert_eq!(report["effects"], 2);
             assert!(report.get("status").is_none());
             assert!(report.get("execution_failure").is_none());
@@ -859,7 +921,7 @@ mod tests {
         for retire in [false, true] {
             let (scope, prepared) = admit(start("fn main() = true", json!({}))).unwrap();
             let mut transport = BrokenRegistry { live: true, retire };
-            let result = execute_admitted(&mut transport, scope, prepared, 3, None);
+            let result = execute_admitted(&mut transport, scope, prepared, 3, None, None);
             if retire {
                 assert_eq!(result.unwrap_err(), "unknown registered object");
             } else {

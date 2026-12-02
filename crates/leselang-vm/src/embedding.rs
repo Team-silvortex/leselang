@@ -8,6 +8,10 @@
 
 use std::{borrow::Borrow, fmt, rc::Rc};
 
+use crate::logging::{LogEvent, LogStage, SessionLog};
+
+mod observation;
+
 pub use crate::native::core::host_protocol::ProtocolVersion;
 pub use crate::native::core::{Fuel, NamedParameter, ScalarType, ScalarTypeSet, ScalarValue};
 pub use crate::native::hir::effect_session::{EffectSessionEnd, EffectSessionStatus};
@@ -589,6 +593,7 @@ impl<'a> Host<'a> {
             ),
             environment,
             dispatched: None,
+            log: None,
         }
     }
 }
@@ -757,9 +762,10 @@ pub struct Session<'p, 'h, 'a> {
     vm: ScalarVm<'p, 'h>,
     environment: Env<'h, 'a>,
     dispatched: Option<u64>,
+    log: Option<SessionLog<'h>>,
 }
 
-impl Session<'_, '_, '_> {
+impl<'h> Session<'_, 'h, '_> {
     pub fn status(&self) -> EffectSessionStatus {
         self.vm.status()
     }
@@ -770,7 +776,11 @@ impl Session<'_, '_, '_> {
         self.vm.lease()
     }
     pub fn cancel(&mut self) -> bool {
-        self.vm.cancel()
+        let cancelled = self.vm.cancel();
+        if cancelled && self.log.is_some() {
+            self.log_terminal(EffectSessionEnd::Cancelled, None, Some(LogStage::Cancel));
+        }
+        cancelled
     }
 
     /// Replace live capability grants. Compiled grants never override this list.
@@ -780,17 +790,28 @@ impl Session<'_, '_, '_> {
 
     /// Evaluate until a request/value/terminal boundary; never dispatch host work.
     pub fn poll(&mut self) -> Result<Poll, Error> {
-        match self
-            .vm
-            .poll(&self.environment)
-            .map_err(|e| Error::Evaluation(Box::new(e)))?
-        {
-            EffectSessionPoll::Request(request) => Ok(Poll::Request(request)),
-            EffectSessionPoll::Awaiting => Ok(Poll::Awaiting),
-            EffectSessionPoll::Value(PureValue::Scalar(value)) => Ok(Poll::Value(value)),
-            EffectSessionPoll::Terminal(end) => Ok(Poll::Terminal(end)),
-            EffectSessionPoll::Value(_) => Err(Error::Unsupported),
+        let outcome = match self.vm.poll(&self.environment) {
+            Ok(EffectSessionPoll::Request(request)) => Ok(Poll::Request(request)),
+            Ok(EffectSessionPoll::Awaiting) => Ok(Poll::Awaiting),
+            Ok(EffectSessionPoll::Value(PureValue::Scalar(value))) => Ok(Poll::Value(value)),
+            Ok(EffectSessionPoll::Terminal(end)) => Ok(Poll::Terminal(end)),
+            Ok(EffectSessionPoll::Value(_)) => Err(Error::Unsupported),
+            Err(error) => Err(Error::Evaluation(Box::new(error))),
+        };
+        if self.log.is_some() {
+            match &outcome {
+                Ok(Poll::Request(request)) => self.log_effect(
+                    LogEvent::EffectRequested,
+                    Some((request.identity.serial, request.identity.operation)),
+                    None,
+                ),
+                Ok(Poll::Value(_)) => self.log_terminal(EffectSessionEnd::Completed, None, None),
+                Ok(Poll::Terminal(end)) => self.log_terminal(*end, None, Some(LogStage::Poll)),
+                Err(_) => self.log_terminal(EffectSessionEnd::Failed, None, Some(LogStage::Poll)),
+                Ok(Poll::Awaiting) => {}
+            }
         }
+        outcome
     }
 
     fn check_request(&self, identity: &Identity) -> Result<(), Error> {
@@ -806,11 +827,23 @@ impl Session<'_, '_, '_> {
 
     pub fn authorize(&self, request: Request) -> Result<AuthorizedRequest, Rejected<Request>> {
         if let Err(error) = self.check_request(&request.identity) {
+            if self.log.is_some() {
+                self.log_effect(
+                    LogEvent::EffectRejected,
+                    self.local_effect(&request.identity),
+                    Some(LogStage::Authorize),
+                );
+            }
             return Err(Rejected {
                 error,
                 input: request,
             });
         }
+        self.log_effect(
+            LogEvent::EffectAuthorized,
+            Some((request.identity.serial, request.identity.operation)),
+            None,
+        );
         Ok(AuthorizedRequest { request })
     }
 
@@ -819,11 +852,22 @@ impl Session<'_, '_, '_> {
     /// A refusal returns the untouched authorization; a callback failure is terminal.
     pub fn dispatch(&mut self, authorized: AuthorizedRequest) -> Result<Receipt, DispatchError> {
         if let Err(error) = self.check_request(&authorized.request.identity) {
+            if self.log.is_some() {
+                self.log_effect(
+                    LogEvent::EffectRejected,
+                    self.local_effect(&authorized.request.identity),
+                    Some(LogStage::Dispatch),
+                );
+            }
             return Err(DispatchError {
                 error,
                 request: Some(authorized),
             });
         }
+        let effect = Some((
+            authorized.request.identity.serial,
+            authorized.request.identity.operation,
+        ));
         let operation = &self.environment.host.operations[authorized.request.identity.operation];
         self.dispatched = Some(authorized.request.identity.serial);
         let outcome = self
@@ -842,6 +886,15 @@ impl Session<'_, '_, '_> {
                     Err(error @ HostFailure::Cancelled) => HostWorkOutcome::Cancelled(Err(error)),
                 }
             });
+        if self.log.is_some() {
+            match (&outcome, self.vm.status()) {
+                (_, EffectSessionStatus::Terminal(end)) => {
+                    self.log_terminal(end, effect, Some(LogStage::Dispatch))
+                }
+                (Ok(Ok(_)), _) => self.log_effect(LogEvent::EffectDispatched, effect, None),
+                _ => self.log_effect(LogEvent::EffectRejected, effect, Some(LogStage::Dispatch)),
+            }
+        }
         match outcome {
             Ok(Ok(receipt)) => Ok(receipt),
             Ok(Err(error)) => Err(DispatchError {
@@ -860,15 +913,24 @@ impl Session<'_, '_, '_> {
     /// Successful acceptance only makes the VM Ready; call poll to resume.
     pub fn accept(&mut self, receipt: Receipt) -> Result<(), Rejected<Receipt>> {
         let Receipt { identity, value } = receipt;
-        self.vm
-            .try_accept(&identity, value, &self.environment)
-            .map_err(|rejected| Rejected {
-                error: Error::Acceptance(Box::new(rejected.error)),
-                input: Receipt {
-                    identity,
-                    value: rejected.reply,
-                },
-            })
+        let outcome = self.vm.try_accept(&identity, value, &self.environment);
+        if self.log.is_some() {
+            let effect = self.local_effect(&identity);
+            match (&outcome, self.vm.status()) {
+                (Ok(()), _) => self.log_effect(LogEvent::EffectAccepted, effect, None),
+                (_, EffectSessionStatus::Terminal(end)) => {
+                    self.log_terminal(end, effect, Some(LogStage::Accept))
+                }
+                _ => self.log_effect(LogEvent::EffectRejected, effect, Some(LogStage::Accept)),
+            }
+        }
+        outcome.map_err(|rejected| Rejected {
+            error: Error::Acceptance(Box::new(rejected.error)),
+            input: Receipt {
+                identity,
+                value: rejected.reply,
+            },
+        })
     }
 }
 

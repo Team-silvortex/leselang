@@ -61,6 +61,7 @@ Check(meter.Balance == before + 1 && report.Result.GetString() == meter.Balance.
     && meter.AddCalls == 1 && meter.CommittedWrites == 1 && meter.ReadCalls == 1, "the application did not observe the requested increment");
 Console.WriteLine($"Verified two Effects. Balance {meter.Balance}, Fuel remaining {report.FuelRemaining}.");
 
+await CheckSessionLogs();
 await CheckSharedFailureVectors();
 if (args.Length == 3) await LostReplyChecks.RunAsync(executable, args[2]);
 await CheckAwaitedWrite(cancel: false);
@@ -279,4 +280,35 @@ async Task CheckFilterSelection()
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+async Task CheckSessionLogs()
+{
+    foreach (var level in new[] { LogLevel.Debug, LogLevel.Info, LogLevel.Error })
+    {
+        var application = new Meter();
+        var records = new List<JsonElement>();
+        var logged = await application.Connect(executable).ExecuteLoggedAsync(source, inputs,
+            new SessionLog("dotnet.two-effects", level, records.Add));
+        Check(logged.FuelRemaining == report.FuelRemaining && logged.Effects == 2
+            && logged.Result.GetString() == report.Result.GetString() && application.CommittedWrites == 1,
+            "logged run changed VM or application state");
+        Check(records.All(r => r.GetProperty("session_id").GetString() == "dotnet.two-effects"
+            && !r.TryGetProperty("value", out _) && !r.TryGetProperty("arguments", out _)), "unexpected log content");
+        string[] phases = ["effect_requested", "effect_authorized", "effect_dispatched", "effect_accepted"];
+        string[] events = level switch {
+            LogLevel.Debug => ["session_started", .. phases, .. phases, "session_completed"],
+            LogLevel.Info => ["session_started", "session_completed"],
+            _ => []
+        };
+        Check(records.Select(r => r.GetProperty("event").GetString()).SequenceEqual(events), "unexpected log events");
+        if (level == LogLevel.Debug)
+            Check(records.Where(r => r.TryGetProperty("effect_index", out _)).Select(r => r.GetProperty("operation").GetString())
+                .SequenceEqual(Enumerable.Repeat("meter.add", 4).Concat(Enumerable.Repeat("meter.read", 4))), "incorrect Effect grouping");
+    }
+    var failingSink = new Meter();
+    var completed = await failingSink.Connect(executable).ExecuteLoggedAsync(source, inputs,
+        new SessionLog("dotnet.sink", LogLevel.Debug, _ => throw new IOException("sink closed")));
+    Check(failingSink.CommittedWrites == 1 && completed.Effects == 2, "throwing log sink changed execution");
+    Console.WriteLine("Session log: the two-Effect fixture delivered 10 / 2 / 0 records with identical state and Fuel.");
 }

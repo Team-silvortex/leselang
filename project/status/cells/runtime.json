@@ -554,6 +554,59 @@
       "acceptance_criteria": [
         "The proposed corpus states the expected value, Effect sequence and Fuel cutoff for every reference program."
       ]
+    },
+    {
+      "id": "runtime/leselang-vm/session-logging",
+      "architecture": "runtime",
+      "module": "leselang-vm",
+      "function": "session-logging",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 85,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "Emit opt-in versioned metadata at actual VM boundaries and correlate it with agent phases under a host-selected label. The subscriber controls minimum severity and retention.",
+      "dependencies": [
+        "runtime/leselang-vm/execution-session"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "crates/leselang-vm/src/logging.rs",
+          "anchor": "pub struct SessionLog<'a>"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/integration.test.mjs",
+          "anchor": "one session log joins agent verification to real worker Effects and omits private data"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/Program.cs",
+          "anchor": "async Task CheckSessionLogs()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/wasm-transport.test.mjs",
+          "anchor": "the offline Wasm instance reports the actual failed find without its arguments"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-02 — Correlated session logs",
+          "date": "2026-12-02",
+          "version": "LeseLang 0.2.4 development checkout",
+          "platform": "macOS arm64, Node worker, WebAssembly JSPI and .NET 10"
+        }
+      ],
+      "next_action": "Repeat the independent C# log subscription on Windows and record the platform-specific result.",
+      "validation_command": "sh scripts/check.sh dotnet-consumer",
+      "expected_artifact": "A dated Windows receipt for the two-Effect log thresholds and the throwing subscriber.",
+      "acceptance_criteria": [
+        "The C# Consumer on Windows receives ten, two and zero records at debug, info and error.",
+        "Fuel, final balance and commit count agree with the ordinary execution after a subscriber exception."
+      ]
     }
   ]
 }

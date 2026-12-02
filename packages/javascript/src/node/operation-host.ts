@@ -124,7 +124,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       completion = undefined;
       return carrier.describe(signal);
     },
-    async execute(candidate, signal) {
+    async execute(candidate, signal, log) {
       available(signal);
       busy = true;
       completion = undefined;
@@ -162,7 +162,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
           await carrier.reply({ ...identity, status: "ok", value, error: null });
         }
 
-        const raw = await carrier.execute({ scope, source: plan.source, arguments: plan.arguments,
+        const raw = await carrier.execute({ scope, log, source: plan.source, arguments: plan.arguments,
           inputMode: plan.inputMode, onRequest(request) {
             if (refused) throw new Error("operation_after_failure");
             void dispatch(request as Parameters<typeof dispatch>[0]).catch(() => carrier.cancel(scope));

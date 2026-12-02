@@ -122,6 +122,24 @@ async function complete(f, report = evidence(), runPlan = plan, abort = signal()
   return wire;
 }
 
+test("repeated catalog discovery observes changed tasks and clears admission after a failed description", async () => {
+  const f = fixture();
+  try {
+    await f.ready();
+    await f.ready();
+    const updated = raw.replace('"id":"fill_and_save"', '"id":"renamed_task"');
+    assert.notEqual(updated, raw);
+    f.hooks.describe = () => updated;
+    assert.equal(await f.ready(), updated);
+    await assert.rejects(f.host.execute(plan, signal()), /undeclared task/);
+    f.hooks.describe = () => "{}";
+    await assert.rejects(f.ready(), /invalid_semantics/);
+    await assert.rejects(f.host.execute(plan, signal()), /registered_catalog_unavailable/);
+    assert.equal(f.descriptions.length, 4);
+    assert.equal(f.starts.length, 0);
+  } finally { f.host.close(); }
+});
+
 test("public host configuration rejects malformed endpoints, evidence fields and incomplete adapters", () => {
   const valid = () => ({
     window: "external-main", epoch: "fresh-page",

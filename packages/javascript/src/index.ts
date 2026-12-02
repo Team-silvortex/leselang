@@ -1,5 +1,7 @@
 /** Public package entry. Implementation modules are not package subpath APIs. */
 export type { VerificationFailureCode, VerificationDiagnostic, VerificationResult } from "./verification.js";
+export { createSessionLog } from "./agent/log.js";
+export type { LogLevel, SessionLog, SessionLogOptions, SessionLogRecord } from "./agent/log.js";
 export { AgentSession } from "./agent/session.js";
 export { createRegisteredAgentHost } from "./agent/registered-host.js";
 export { createRegisteredApplication, createDynamicRegisteredApplication } from "./agent/registered-application.js";

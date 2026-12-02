@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { AgentSession, AgentWorkflowSession, createRegisteredAgentHost, createSemanticProvider,
-  defineSemanticCatalog, prepareSemanticCatalog, prepareSemanticWorkflow } from "@leselang/bridge";
+  createSessionLog, defineSemanticCatalog, prepareSemanticCatalog, prepareSemanticWorkflow } from "@leselang/bridge";
 import { createPublicationApplication } from "./application.mjs";
 import { createPublicationAgent, defaultWorker } from "./assistant.mjs";
 import { createPublicationAgentCatalog } from "./catalog.mjs";
@@ -315,4 +315,41 @@ test("the actual worker bounds both missing startup and missing Bridge replies",
     if (sendStart) child.stdin.write(JSON.stringify({ agent_worker_version: 1, kind: "start",
       scope: { window: "deadline", epoch: "instance", session: "one" }, source: "fn main() = true", arguments: {} }) + "\n");
   })));
+});
+
+test("one session log joins agent verification to real worker Effects and omits private data", async () => {
+  const secret = "unlogged customer content 秘密";
+  for (const faultAfterCommit of [false, true]) {
+    const application = createPublicationApplication({ faultAfterCommit });
+    const app = createPublicationAgent({ application, executionReports: "v1" });
+    const records = [];
+    const sessionId = faultAfterCommit ? "partial" : "success";
+    const log = createSessionLog({ sessionId, minLevel: "debug", sink: row => records.push(row) });
+    try {
+      const outcome = await app.session.submit(`task publish_article:${secret}`, log);
+      assert.equal(outcome.status, faultAfterCommit ? "failed" : "verified", outcome.error);
+      assert.equal(application.snapshot().publishes, 1);
+      assert.equal(application.snapshot().published, secret);
+      assert.equal(records[0].event, "agent_describing");
+      assert.equal(records.at(-1).event, faultAfterCommit ? "agent_failed" : "agent_verified");
+      assert.ok(records.every(r => r.session_id === sessionId && r.task_id === outcome.taskId));
+      assert.ok(!JSON.stringify(records).includes(secret));
+      const boundaries = records.filter(r => r.event.startsWith("session_"));
+      assert.deepEqual(boundaries.map(r => r.event), ["session_started", faultAfterCommit ? "session_failed" : "session_completed"]);
+      const effects = records.filter(r => r.event.startsWith("effect_"));
+      assert.ok(effects.length >= 4);
+      for (const index of new Set(effects.map(r => r.effect_index))) {
+        const phases = effects.filter(r => r.effect_index === index).map(r => r.event);
+        const failedDispatch = faultAfterCommit && boundaries.at(-1).effect_index === index;
+        assert.deepEqual(phases, failedDispatch ? ["effect_requested", "effect_authorized"]
+          : ["effect_requested", "effect_authorized", "effect_dispatched", "effect_accepted"]);
+      }
+      assert.ok(records.indexOf(boundaries[0]) > records.findIndex(r => r.event === "agent_executing"));
+      assert.ok(records.indexOf(boundaries.at(-1)) < records.length - 1);
+      if (faultAfterCommit) {
+        assert.equal(boundaries.at(-1).stage, "dispatch");
+        assert.equal(records.at(-1).possible_partial_effects, true);
+      }
+    } finally { app.close(); }
+  }
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createSessionLog } from "../dist/index.js";
 import { createNodeAgentTransport } from "../dist/node/index.js";
 
 const worker = fileURLToPath(new URL("./fixtures/node-worker.mjs", import.meta.url));
@@ -362,4 +363,18 @@ test("the carrier captures fixed launch arguments when constructed", async (t) =
   const f = fixture(t, "normal", { args });
   args[1] = "report_nonzero";
   assert.equal(await f.carrier.execute(f.run(), signal()), expected);
+});
+
+test("only same-session structured metadata reaches a subscriber across split stderr chunks and failed execution", async (t) => {
+  for (const mode of ["log_fragmented", "log_error"]) {
+    const records = [], diagnostics = [];
+    const f = fixture(t, mode, { onStderr: text => diagnostics.push(text) });
+    const log = createSessionLog({ sessionId: "job.3", minLevel: "warn", sink(record) { records.push(record); } });
+    const running = f.carrier.execute({ ...f.run(), log }, signal());
+    if (mode === "log_error") await assert.rejects(running, /worker refused/);
+    else assert.equal(await running, expected);
+    assert.match(diagnostics.join(""), /private diagnostic/);
+    assert.deepEqual(records, [{ schema_version: 1, kind: "lese_log", session_id: "job.3", event: "session_failed",
+      level: "error", stage: "dispatch" }]);
+  }
 });

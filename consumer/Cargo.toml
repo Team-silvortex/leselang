@@ -195,6 +195,10 @@ name = "lost_reply"
 path = "tests/lost_reply.rs"
 
 [[test]]
+name = "session_logging"
+path = "tests/session_logging.rs"
+
+[[test]]
 name = "embedding_diagnostics"
 path = "tests/embedding_diagnostics.rs"
 

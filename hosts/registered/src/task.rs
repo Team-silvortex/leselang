@@ -132,7 +132,7 @@ pub fn run_prepared_registered_task_detailed(
     scope: Scope,
     task: PreparedTask,
 ) -> Result<Value, ExecutionFailure> {
-    run_registered_task(transport, scope, task, None)
+    run_registered_task(transport, scope, task, None, None)
 }
 
 pub(crate) fn run_registered_task(
@@ -140,11 +140,12 @@ pub(crate) fn run_registered_task(
     scope: Scope,
     task: PreparedTask,
     profile: Option<&GuiProfile>,
+    log: Option<&crate::logging::SessionLog<'_>>,
 ) -> Result<Value, ExecutionFailure> {
     let gui = gateway::RemoteGui::registered(transport, scope).map_err(ExecutionFailure::from)?;
     let before = gui.public_snapshots();
     let (value, effects, fuel_remaining) = host::with_host(&gui, |host, scope| {
-        let run = || drive(host, scope, &task.program, task.arguments);
+        let run = || drive(host, scope, &task.program, task.arguments, log);
         match profile {
             Some(profile) => profile.measure_vm(run),
             None => run(),

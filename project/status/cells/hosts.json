@@ -269,6 +269,56 @@
       ]
     },
     {
+      "id": "hosts/wasm/tab-grants",
+      "architecture": "hosts",
+      "module": "wasm",
+      "function": "tab-grants",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "In the offline Chrome Consumer, the queue and draft each grant one task to the launcher for the lifetime of their current document. An interrupted submission cannot dispatch a save to a replacement document.",
+      "dependencies": [
+        "hosts/wasm/registered-transport",
+        "agent/workflow/routed-execution"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/browser/workflow/tab-grant.mjs",
+          "anchor": "export function openTabGrant("
+        },
+        {
+          "kind": "integration-test",
+          "path": "consumer/javascript/browser/workflow/tab-grant.test.mjs",
+          "anchor": "a task-scoped Wasm catalog refuses another valid queue program before dispatch"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/tabs-acceptance.mjs",
+          "anchor": "export async function runIndependentTabs("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-02 — Explicit grants across independent tabs",
+          "date": "2026-12-02",
+          "version": "Chrome 158.0.8127.107, registered worker protocol 3",
+          "platform": "macOS arm64, offline headless Chrome, three top-level tabs"
+        }
+      ],
+      "next_action": "Repeat the refresh, close and lost-reply cases when changing invitation handling, page ports or the workflow runner.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/browser/tabs-acceptance.mjs",
+      "acceptance_criteria": [
+        "The workflow runs only when both documents explicitly grant their task and saves the verified queue value exactly once.",
+        "Refreshing or closing the draft stops the old submission within the browser acceptance bound. Delayed calls on its port produce zero input and save events in a replacement document.",
+        "Loss of a reply after a committed save reports possible partial effects. A newly granted draft saves the next ticket only on a fresh submission."
+      ]
+    },
+    {
       "id": "hosts/dom/browser-consumer",
       "architecture": "hosts",
       "module": "dom",

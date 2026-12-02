@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { prepareSemanticCatalog } from "@leselang/bridge";
+import { createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 import { createWasmTransport } from "@leselang/bridge/wasm";
 import { draftSemantics, draftTaskId } from "./catalog.mjs";
 
@@ -99,6 +99,32 @@ test("a throwing GUI dispatch retires its JSPI exchange; endpoint close settles 
   await assert.rejects(transport.execute(run, signal), /wasm_transport_unavailable/);
 });
 
+test("an async GUI dispatch failure settles its own exchange and leaves the transport reusable", async () => {
+  const { transport, signal, run } = await draft();
+  const failure = new Error("GUI dispatch failed asynchronously");
+  await assert.rejects(transport.execute({ ...run, async onRequest() {
+    await Promise.resolve();
+    throw failure;
+  } }, signal), (error) => error === failure);
+
+  // A callback can send its explicit reply before its own asynchronous work
+  // finishes. A later rejection must not affect the next session.
+  const delivery = Promise.withResolvers();
+  const completed = await transport.execute({ ...run, scope: { ...run.scope, session: "run_2" }, onRequest(request) {
+    transport.reply(reply(request));
+    return delivery.promise;
+  } }, signal);
+  assert.equal(JSON.parse(completed).execution_failure.code, "execution_object_unavailable");
+
+  const started = Promise.withResolvers();
+  const next = transport.execute({ ...run, scope: { ...run.scope, session: "run_3" }, onRequest: started.resolve }, signal);
+  const request = await started.promise;
+  delivery.reject(failure);
+  await Promise.resolve();
+  transport.reply(reply(request));
+  assert.equal(JSON.parse(await next).execution_failure.code, "execution_object_unavailable");
+});
+
 test("Wasm never dispatches after the entire run budget elapsed during synchronous work", async () => {
   let first = true;
   const { transport, signal, run } = await draft(() => {
@@ -134,4 +160,18 @@ test("Wasm checks the exchange deadline when resuming, even after a timely deliv
     elapsed += request.budget_ms;
   } }, signal);
   await assert.rejects(stopped, { name: "TimeoutError" });
+});
+
+test("the offline Wasm instance reports the actual failed find without its arguments", async () => {
+  const { transport, signal, run } = await draft();
+  const records = [];
+  const log = createSessionLog({ sessionId: "offline.lookup", minLevel: "debug", sink: row => records.push(row) });
+  const report = await transport.execute({ ...run, log, onRequest(request) { transport.reply(reply(request)); } }, signal);
+  assert.equal(JSON.parse(report).status, "failed");
+  assert.equal(records[0].event, "session_started");
+  assert.equal(records.at(-1).event, "session_failed");
+  assert.equal(records.at(-1).operation, "gui.find");
+  assert.equal(records.at(-1).stage, "dispatch");
+  assert.ok(records.every(r => r.session_id === "offline.lookup"));
+  assert.ok(!JSON.stringify(records).includes(run.arguments.title));
 });

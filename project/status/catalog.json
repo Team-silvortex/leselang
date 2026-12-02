@@ -134,7 +134,8 @@
             "effect-dispatch",
             "execution-session",
             "local-vm-ownership",
-            "partial-effects"
+            "partial-effects",
+            "session-logging"
           ]
         }
       ]
@@ -223,7 +224,8 @@
           "owner": "hosts/wasm, packages/javascript/src/wasm and the independent browser Consumers",
           "functions": [
             "registered-draft",
-            "registered-transport"
+            "registered-transport",
+            "tab-grants"
           ]
         },
         {

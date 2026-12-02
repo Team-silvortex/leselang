@@ -19,10 +19,12 @@ npm ci --prefix consumer/javascript/browser/offline --ignore-scripts
 sh scripts/check.sh browser-wasm-build
 ```
 
-The build writes `draft.html`, `queue.html` and `workflow.html` under
-`target/browser-wasm/`. Open any one of these files in a browser with
-WebAssembly JS Promise Integration (JSPI). Each file contains the SDK, the
-Rust Wasm module and the pages it needs, including on first open offline.
+The build writes four files under `target/browser-wasm/`. Open them in a
+browser with WebAssembly JS Promise Integration (JSPI). The draft, queue
+and embedded workflow each fit in a single file. The independent-tab
+launcher opens the adjacent `queue.html` and `draft.html`. Keep these two
+files beside `tab-workflow.html` when copying the example. All four work
+on first open offline.
 
 In the draft editor, submit `task save_draft:Review notes`. Inspect the generated
 Lese program, the returned title and the save count. To exercise failure after
@@ -64,7 +66,28 @@ matches the display against the call record. A verified-result binding
 passes its exact returned string as `save_draft.title`. A failed queue step
 keeps the committed call and ends the workflow before the draft executes.
 Closing or reloading a participating document retires its port.
-[Workflow source](workflow/app.mjs) · [Queue declarations](queue/catalog.mjs)
+[Shared workflow source](workflow/ticket-workflow.mjs) · [Queue declarations](queue/catalog.mjs)
+
+## Run the workflow in independent tabs
+
+1. Open the local file `target/browser-wasm/tab-workflow.html`. Click
+   **打开叫号台**, then **允许此任务** in the queue tab. This grants
+   `call_ticket` for that document.
+2. Return to the launcher, click **打开草稿页**, and choose **允许此任务**
+   in the draft tab to grant `save_draft`. Either page can decline the
+   invitation or revoke a grant. The launcher enables **叫号并保存** once
+   both pages have granted their task.
+3. Click **叫号并保存** in the launcher. Inspect the queue's display, the
+   draft's saved title and receipt, and the launcher's **工作流执行报告**.
+   Another submission uses the same two grants and advances the queue again.
+
+Each invitation opens a fresh top-level tab. The granted document exposes
+one task from its catalog through a private message port. A refresh, close
+or revocation retires that port and stops an active workflow. A queue call
+that already advanced stays advanced. If the draft saved before its reply
+was lost, the report records possible partial effects. To resume, use the
+launcher to invite a fresh document, approve there, and submit a new
+workflow. The surviving tab keeps its grant and state. [Tab launcher](tabs/app.mjs)
 
 ## Run the page with a native worker
 
@@ -119,7 +142,7 @@ sh scripts/check.sh browser-wasm
 ```
 
 The first check exercises the HTTP relay and native worker. The second builds
-the standalone file, exercises cancellation, stale replies and deadlines in
+the offline pages, exercises cancellation, stale replies and deadlines in
 Node with JSPI (tested on Node 24.6.0) and runs the two native cases. It then
 shuts down the relay and opens both standalone files with the cache and network
 disabled. It compares the draft's reports and DOM with the native baseline.
@@ -127,5 +150,8 @@ On the queue it submits an undeclared draft task, then the two declared queue
 tasks, and independently inspects the actual counter and display. It opens
 the composite workflow, runs two consecutive transfers and a stalled display,
 and counts actual input and click events in the isolated draft document.
-All files are exercised with zero HTTP, WebSocket or sibling file requests.
+The independent-tab test then grants each page in its own top-level browsing
+context, interrupts pending saves with a real refresh or close, and checks
+the replacement documents for input events and save clicks. The launcher
+opens only its local sibling applications. All offline tests disable networking.
 [Browser acceptance records](../../../docs/acceptance/javascript.md)

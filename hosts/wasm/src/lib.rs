@@ -3,7 +3,12 @@
 //! The original Rust compiler, VM stack, Fuel and pending authority stay live.
 #![cfg(target_arch = "wasm32")]
 
-use leselang_registered_host::{Transport, describe_registered, run_registered_v3};
+use leselang_registered_host::{
+    Transport, describe_registered,
+    log_output::LogLines,
+    logging::{LogLevel, SessionLog},
+    run_registered_v3_logged,
+};
 use serde_json::Value;
 use std::cell::RefCell;
 
@@ -56,6 +61,7 @@ impl Transport for Page {
 
 thread_local! {
     static INPUT: RefCell<[u8; START_LIMIT]> = const { RefCell::new([0; START_LIMIT]) };
+    static LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -91,6 +97,41 @@ pub extern "C" fn lese_describe() -> i32 {
 /// Transport or admission errors return a negative UTF-8 error-message length.
 #[unsafe(no_mangle)]
 pub extern "C" fn lese_run(length: usize) -> i32 {
+    LOG.with_borrow_mut(Vec::clear);
+    run(length, None)
+}
+
+/// Opt-in ABI. A single per-run instance owns the bounded UTF-8 JSON Lines.
+/// Keeping the existing imports lets older page hosts use the ordinary entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn lese_run_logged(length: usize, level: u32) -> i32 {
+    LOG.with_borrow_mut(Vec::clear);
+    let minimum = match level {
+        1 => LogLevel::Debug,
+        2 => LogLevel::Info,
+        3 => LogLevel::Warn,
+        4 => LogLevel::Error,
+        _ => return publish(Err("invalid log level".into())),
+    };
+    let lines = LogLines::default();
+    let sink = |record: leselang_registered_host::logging::LogRecord<'_>| {
+        LOG.with_borrow_mut(|bytes| lines.write(record, bytes))
+    };
+    let log = SessionLog::new("wasm", minimum, &sink).expect("fixed instance label");
+    run(length, Some(&log))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lese_log_ptr() -> *const u8 {
+    LOG.with_borrow(|bytes| bytes.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lese_log_len() -> usize {
+    LOG.with_borrow(Vec::len)
+}
+
+fn run(length: usize, log: Option<&SessionLog<'_>>) -> i32 {
     if length >= START_LIMIT {
         return publish(Err("registered start record exceeds 128 KiB".into()));
     }
@@ -100,5 +141,5 @@ pub extern "C" fn lese_run(length: usize) -> i32 {
         reply: vec![0; REPLY_LIMIT],
         open: true,
     };
-    publish(run_registered_v3(&mut page, &start))
+    publish(run_registered_v3_logged(&mut page, &start, log))
 }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跨标签页叫号 · LeseLang</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><h1>跨标签页叫号</h1>
+      <p>分别打开两个标签页并授权，再将验证过的屏显号码保存到草稿页。</p>
+    </header>
+    <section aria-label="参与的标签页">
+      <article>
+        <div><h2>叫号台</h2><p>叫下一号并核对屏显</p></div>
+        <div class="connection"><span id="queue-state" role="status">尚未打开</span><button type="button" id="open-queue">打开叫号台</button></div>
+      </article>
+      <article>
+        <div><h2>草稿页</h2><p>写入号码并确认保存</p></div>
+        <div class="connection"><span id="draft-state" role="status">尚未打开</span><button type="button" id="open-draft">打开草稿页</button></div>
+      </article>
+    </section>
+    <div class="actions">
+      <button type="button" id="run-workflow" disabled>叫号并保存</button>
+      <span id="workflow-outcome" role="status" data-status="idle">等待两个标签页授权</span>
+    </div>
+    <details><summary>工作流执行报告</summary><pre id="workflow-report"></pre></details>
+  </main>
+</body>
+</html>

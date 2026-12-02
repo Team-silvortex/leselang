@@ -58,6 +58,23 @@ own readers, business rules and semantic verification.
 
 ## Embed the registered runtime in a web page
 
+For a separate application, build the SDK package and the Wasm module from
+the same [pinned project revision](../README.md#leselang). From its root:
+
+```sh
+npm ci --prefix packages/javascript --ignore-scripts
+npm run build --prefix packages/javascript
+npm pack ./packages/javascript --ignore-scripts
+rustup target add --toolchain 1.98.0 wasm32-unknown-unknown
+cargo build --locked --release --target wasm32-unknown-unknown --target-dir target --manifest-path hosts/wasm/Cargo.toml
+```
+
+Install the resulting `leselang-bridge-0.1.0.tgz` in the application and
+serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
+as a static asset. Record the Git revision and artifact digests with the
+application's dependency lock. The project baseline is 0.2.5 and the package
+manifest version is 0.1.0.
+
 Import `createWasmTransport` from the optional `@leselang/bridge/wasm` entry.
 Supply a compiled `hosts/wasm` module and a `SemanticDescription`. Write the
 tasks with `defineRegisteredTask` and register the corresponding DOM controls

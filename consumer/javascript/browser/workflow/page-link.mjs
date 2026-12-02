@@ -20,24 +20,22 @@ function validPair(page, key) {
     && typeof key === "string" && /^[a-zA-Z0-9_-]{16,64}$/.test(key);
 }
 
-// Called by the child only when the packaged document was explicitly marked
-// for embedding. The capability is transferred exactly once to its parent.
-export function exposePage(host, page, key) {
+// A document owns its host and its end of the RPC channel. The embedding
+// frame and the explicitly granted tab use different introduction protocols.
+export function servePagePort(host, port, onClose = () => {}) {
   const owner = window;
-  if (owner.parent === owner || !validPair(page, key)) throw new Error("invalid_workflow_page");
-  const { port1: port, port2 } = new MessageChannel();
   let closed = false;
   let active;
   let lastId = 0;
-  function close() {
+  function close(reason = "document_left") {
     if (closed) return;
     closed = true;
-    owner.removeEventListener("load", ready);
     owner.removeEventListener("pagehide", close);
     active?.controller.abort();
     host.close();
-    port.postMessage({ kind: "closed" });
+    port.postMessage({ kind: "closed", reason: reason === "revoked" ? "revoked" : "document_left" });
     port.close();
+    onClose();
   }
   port.onmessageerror = close;
   port.onmessage = async ({ data }) => {
@@ -80,6 +78,15 @@ export function exposePage(host, page, key) {
       active = undefined;
     }
   };
+  owner.addEventListener("pagehide", close, { once: true });
+  return close;
+}
+
+export function exposePage(host, page, key) {
+  const owner = window;
+  if (owner.parent === owner || !validPair(page, key)) throw new Error("invalid_workflow_page");
+  const { port1, port2 } = new MessageChannel();
+  const close = servePagePort(host, port1, () => owner.removeEventListener("load", ready));
   function ready() {
     owner.parent.postMessage({ protocol, page, key }, "*", [port2]);
   }
@@ -87,27 +94,25 @@ export function exposePage(host, page, key) {
   // initial load before posting ready so initial navigation is not a reload.
   if (document.readyState === "complete") ready();
   else owner.addEventListener("load", ready, { once: true });
-  owner.addEventListener("pagehide", close, { once: true });
   return close;
 }
 
-function pageHost(frame, port) {
+export function createPageProxy(port, isLive, onRetired = () => {}) {
   let serial = 0;
   let pending;
   let closed = false;
   function close(reason = new Error("page_link_closed")) {
     if (closed) return;
     closed = true;
-    frame.removeEventListener("load", retired);
     port.postMessage({ kind: "close" });
     port.close();
     pending?.reject(reason);
+    onRetired(reason);
   }
   function retired() { close(); }
-  frame.addEventListener("load", retired);
   port.onmessageerror = retired;
   port.onmessage = ({ data }) => {
-    if (data?.kind === "closed") return retired();
+    if (data?.kind === "closed") return close(new Error(data.reason === "revoked" ? "revoked" : "document_left"));
     if (!pending || pending.id !== data?.id) return;
     if (clock() >= pending.deadline) return close(new Error("page_link_timeout"));
     if (data.kind === "result") pending.resolve(data.value);
@@ -117,7 +122,7 @@ function pageHost(frame, port) {
 
   async function call(method, plan, report, signal) {
     signal.throwIfAborted();
-    if (closed || !frame.isConnected || serial === Number.MAX_SAFE_INTEGER) throw new Error("page_link_closed");
+    if (closed || !isLive() || serial === Number.MAX_SAFE_INTEGER) throw new Error("page_link_closed");
     if (pending) throw new Error("page_link_busy");
     const id = ++serial;
     const deadline = clock() + deadlineMs;
@@ -130,7 +135,7 @@ function pageHost(frame, port) {
       port.postMessage({ kind: "call", id, method, deadline, plan, report });
       const value = await result;
       signal.throwIfAborted();
-      if (closed || !frame.isConnected) throw new Error("page_link_closed");
+      if (closed || !isLive()) throw new Error("page_link_closed");
       if (clock() >= deadline) throw new Error("page_link_timeout");
       return value;
     } finally {
@@ -165,7 +170,10 @@ export function connectPage(frame, page, key) {
         || event.data.page !== page || event.data.key !== key || event.ports.length !== 1) return;
       clearTimeout(timer);
       owner.removeEventListener("message", ready);
-      resolve(pageHost(frame, event.ports[0]));
+      const endpoint = createPageProxy(event.ports[0], () => frame.isConnected,
+        () => frame.removeEventListener("load", endpoint.close));
+      frame.addEventListener("load", endpoint.close, { once: true });
+      resolve(endpoint);
     }
     owner.addEventListener("message", ready);
   });

@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     ffi::OsString,
     fs::File,
     io::{self, Read, Write},
@@ -15,6 +15,8 @@ use leselang_vm::embedding::{
     ScalarType, ScalarValue, diagnostics as diagnostic_view, parameter,
 };
 
+use leselang_vm::logging::{LogEvent, LogLevel, LogRecord, LogStage, SessionLog, valid_session_id};
+
 mod diagnostics;
 mod trace;
 
@@ -24,7 +26,7 @@ const HELP: &str = "LeseLang — bounded local language runner
 Usage:
   leselang describe [--diagnostic-format text|json]
   leselang check FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--diagnostic-format text|json]
-  leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--trace-effects] [--diagnostic-format text|json]
+  leselang run FILE [--entry NAME] [--text NAME VALUE]... [--allow stdio] [--fuel N] [--trace-effects] [--log-session ID [--log-level LEVEL]] [--diagnostic-format text|json]
   leselang fmt FILE [--check] [--diagnostic-format text|json]
   leselang --help
   leselang --version
@@ -42,6 +44,7 @@ integer, boolean, none, optional_string and string_list task inputs.
 All declarations are checked; no function may call the selected entry.
 std.print(message: string) requires --allow stdio.
 run --trace-effects writes session and Effect boundaries with remaining Fuel as JSON Lines to stderr.
+run --log-session ID emits unified JSON Lines to stderr; --log-level selects debug, info (default), warn or error.
 fmt preserves source comments and writes formatted source to stdout, never to FILE.
 fmt --check is quiet on matching source and fails if formatting would change it.
 Formatting checks syntax only; --entry, --text, --allow and --fuel do not apply to fmt.
@@ -72,6 +75,8 @@ struct Options {
     diagnostic_format: diagnostics::Format,
     format_check: bool,
     trace_effects: bool,
+    log_session: Option<String>,
+    log_level: LogLevel,
 }
 
 enum Action {
@@ -119,6 +124,8 @@ fn arguments(
     let mut format_supplied = false;
     let mut format_check = false;
     let mut trace_effects = false;
+    let mut log_session = None;
+    let mut log_level = None;
     while let Some(argument) = args.next() {
         if !positional_only {
             if argument == "--" {
@@ -134,6 +141,8 @@ fn arguments(
                     || format_supplied
                     || format_check
                     || trace_effects
+                    || log_session.is_some()
+                    || log_level.is_some()
                     || args.next().is_some()
                 {
                     return Err("use check/run/fmt --help without other arguments".into());
@@ -215,6 +224,31 @@ fn arguments(
                 format_check = true;
                 continue;
             }
+            if argument == "--log-session" {
+                if command != Command::Run || log_session.is_some() {
+                    return Err("--log-session applies once to run".into());
+                }
+                let id = args.next().ok_or("--log-session requires an ID")?;
+                let id = id
+                    .to_str()
+                    .filter(|id| valid_session_id(id))
+                    .ok_or("--log-session requires 1–64 ASCII letters, digits, _, - or .")?;
+                log_session = Some(id.to_owned());
+                continue;
+            }
+            if argument == "--log-level" {
+                if command != Command::Run || log_level.is_some() {
+                    return Err("--log-level applies once to run".into());
+                }
+                log_level = Some(match args.next().as_deref().and_then(|s| s.to_str()) {
+                    Some("debug") => LogLevel::Debug,
+                    Some("info") => LogLevel::Info,
+                    Some("warn") => LogLevel::Warn,
+                    Some("error") => LogLevel::Error,
+                    _ => return Err("--log-level requires debug, info, warn or error".into()),
+                });
+                continue;
+            }
             if argument == "--trace-effects" {
                 if command != Command::Run {
                     return Err("--trace-effects applies only to run".into());
@@ -252,6 +286,9 @@ fn arguments(
             return Err("expected exactly one source file".into());
         }
     }
+    if log_level.is_some() && log_session.is_none() {
+        return Err("--log-level requires --log-session ID".into());
+    }
     Ok(Action::Execute(Options {
         command,
         input: input.ok_or("missing source file (use - for standard input)")?,
@@ -262,6 +299,8 @@ fn arguments(
         diagnostic_format: *diagnostic_format,
         format_check,
         trace_effects,
+        log_session,
+        log_level: log_level.unwrap_or(LogLevel::Info),
     }))
 }
 
@@ -444,9 +483,30 @@ fn execute_source(
     let mut session = host
         .start_with_arguments(&program, input_arguments, grants, Fuel::new(options.fuel))
         .map_err(|error| input_failure(error.to_string()))?;
-    let mut trace = trace::Trace::new(trace_output, &path, source);
-    trace.event("session_started", session.fuel_remaining());
-    let mut stage = "poll";
+    let writer_open = Cell::new(true);
+    let sink = |record: LogRecord<'_>| {
+        if writer_open.get() {
+            let mut line = record.to_string();
+            line.push('\n');
+            let mut stderr = io::stderr().lock();
+            if stderr
+                .write_all(line.as_bytes())
+                .and_then(|()| stderr.flush())
+                .is_err()
+            {
+                writer_open.set(false);
+            }
+        }
+    };
+    let log = options
+        .log_session
+        .as_deref()
+        .map(|id| SessionLog::new(id, options.log_level, &sink))
+        .transpose()
+        .map_err(|error| input_failure(error.to_string()))?;
+    let mut trace = trace::Trace::new(trace_output, &path, source, log);
+    trace.event(LogEvent::SessionStarted, session.fuel_remaining());
+    let mut stage = LogStage::Poll;
     let outcome = (|| {
         loop {
             match session
@@ -457,26 +517,26 @@ fn execute_source(
                     // The CLI is the explicit synchronous host driver; the library
                     // does not schedule, dispatch, accept, or resume on its own.
                     trace.requested(&request, session.fuel_remaining());
-                    stage = "authorize";
+                    stage = LogStage::Authorize;
                     let authorized = session
                         .authorize(request)
                         .map_err(|rejected| diagnostic_view::runtime(&rejected.error))?;
-                    trace.event("effect_authorized", session.fuel_remaining());
-                    stage = "dispatch";
+                    trace.event(LogEvent::EffectAuthorized, session.fuel_remaining());
+                    stage = LogStage::Dispatch;
                     let receipt = session
                         .dispatch(authorized)
                         .map_err(|failure| diagnostic_view::runtime(&failure.error))?;
-                    trace.event("effect_dispatched", session.fuel_remaining());
-                    stage = "accept";
+                    trace.event(LogEvent::EffectDispatched, session.fuel_remaining());
+                    stage = LogStage::Accept;
                     session
                         .accept(receipt)
                         .map_err(|rejected| diagnostic_view::runtime(&rejected.error))?;
                     trace.accepted(session.fuel_remaining());
-                    stage = "poll";
+                    stage = LogStage::Poll;
                 }
                 Poll::Value(value) => {
                     if value != ScalarValue::None {
-                        stage = "output";
+                        stage = LogStage::Output;
                         let mut rendered = render_value(&value);
                         rendered.push('\n');
                         let mut output = output.borrow_mut();
@@ -489,7 +549,7 @@ fn execute_source(
                                 )))
                             })?;
                     }
-                    trace.event("session_completed", session.fuel_remaining());
+                    trace.event(LogEvent::SessionCompleted, session.fuel_remaining());
                     return Ok(());
                 }
                 Poll::Awaiting => {
@@ -674,6 +734,8 @@ mod tests {
             diagnostic_format: diagnostics::Format::Text,
             format_check: false,
             trace_effects: false,
+            log_session: None,
+            log_level: LogLevel::Info,
         }
     }
 

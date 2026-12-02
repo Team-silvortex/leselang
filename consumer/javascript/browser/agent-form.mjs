@@ -4,7 +4,14 @@ const element = (id) => document.getElementById(id);
 
 // Standalone HTML owns the packaging. The public transport takes a compiled
 // module and the application's declarations and has no dependency on the DOM.
-export async function loadPageWasm(semantics) {
+export async function loadPageWasm(semantics, grantedTask) {
+  if (grantedTask !== undefined) {
+    const tasks = semantics.tasks.filter((declaration) => declaration.id === grantedTask);
+    if (tasks.length !== 1) throw new Error("invalid_tab_task");
+    // Pin the scope in the Wasm transport's own admitted catalog. A caller
+    // cannot reach another task, even if it already knows the task's source.
+    semantics = { ...semantics, tasks };
+  }
   const embedded = element("lese-wasm-module");
   if (!embedded) throw new Error("离线页面缺少内嵌的 Wasm 模块。");
   const { createWasmTransport } = await import("@leselang/bridge/wasm");
@@ -13,15 +20,20 @@ export async function loadPageWasm(semantics) {
   return createWasmTransport(module, { semantics });
 }
 
-export async function mountAgentForm({ window: windowName, application, transport: openTransport, aliases, dispose }) {
+export async function mountAgentForm({ window: windowName, application, transport: openTransport, aliases, dispose, tabGrant }) {
   const outcome = element("outcome");
   const runtime = document.documentElement.dataset.defaultRuntime ?? "native";
   document.documentElement.dataset.runtime = runtime;
   element("runtime").textContent = runtime === "wasm" ? "浏览器 Wasm" : "本机 Rust worker";
 
   let transport;
+  let invitation;
   try {
-    transport = await openTransport(runtime);
+    if (runtime === "wasm" && tabGrant && location.hash.startsWith("#lese-grant=")) {
+      const { takeTabInvitation, mountTabGrant } = await import("./workflow/tab-grant.mjs");
+      invitation = { key: takeTabInvitation(), mount: mountTabGrant };
+    }
+    transport = await openTransport(runtime, invitation ? tabGrant.task : undefined);
   } catch (error) {
     outcome.dataset.status = "failed";
     outcome.textContent = error?.message === "wasm_jspi_unavailable"
@@ -37,6 +49,12 @@ export async function mountAgentForm({ window: windowName, application, transpor
     observations: { before: "objects_before", after: "objects_after" },
     onSource(source) { element("generated-source").textContent = source; },
   });
+
+  if (invitation) {
+    invitation.mount(host, tabGrant, invitation.key);
+    window.addEventListener("pagehide", dispose, { once: true });
+    return;
+  }
 
   const { workflowPage, workflowKey } = document.documentElement.dataset;
   if (workflowPage && window.parent !== window) {
