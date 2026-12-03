@@ -138,7 +138,7 @@ function key(value: unknown): string {
 
 function state(value: ControlState): ControlState {
   try {
-    if (typeof value.enabled !== "boolean" || typeof value.editable !== "boolean") {
+    if (consumePromiseRejection(value) || typeof value.enabled !== "boolean" || typeof value.editable !== "boolean") {
       reject("invalid_state");
     }
     return Object.freeze({
@@ -157,6 +157,12 @@ function state(value: ControlState): ControlState {
 function same(left: ControlState, right: ControlState): boolean {
   return left.role === right.role && left.title === right.title && left.value === right.value &&
     left.enabled === right.enabled && left.editable === right.editable && left.clicks === right.clicks;
+}
+
+function checkActionable(operation: Request["operation"], observed: ControlState): void {
+  if (!observed.enabled) reject("disabled");
+  if (operation === "gui.click" && observed.role !== "button") reject("not_clickable");
+  if (operation === "gui.set_text" && (observed.role !== "text_field" || !observed.editable)) reject("not_editable");
 }
 
 /** One trusted application endpoint and one execution session own this bridge. */
@@ -320,13 +326,9 @@ export class Bridge {
     const observed = this.#refresh(entry);
     if (operation === "gui.observe") return this.#snapshot(entry, observed);
     if (entry.revision !== args.expected_revision) reject("stale_revision");
-    if (!observed.enabled) reject("disabled");
-    if (operation === "gui.set_text" && (observed.role !== "text_field" || !observed.editable || !entry.adapter?.setText)) {
-      reject("not_editable");
-    }
-    if (operation === "gui.click" && (observed.role !== "button" || !entry.adapter?.click)) {
-      reject("not_clickable");
-    }
+    checkActionable(operation, observed);
+    if (operation === "gui.set_text" && !entry.adapter?.setText) reject("not_editable");
+    if (operation === "gui.click" && !entry.adapter?.click) reject("not_clickable");
     // Admission fences re-use even when invocation subsequently rejects.
     this.#advance(entry);
     pending.entry = entry;
@@ -415,11 +417,10 @@ export class Bridge {
       }
       if (entry.revision !== pending.revision) reject("stale_revision");
       // Invocation and every mutation require current actionability. Settlement
-      // may observe a control disabled or made read-only by its own successful
+      // may observe a control disabled, made read-only or given a new role by its own
       // commit. Its captured revision must still match: external changes,
       // including disabling outside that commit, remain stale.
-      if (requireActionable && !entry.observed.enabled) reject("disabled");
-      if (requireActionable && pending.request.operation === "gui.set_text" && !entry.observed.editable) reject("not_editable");
+      if (requireActionable) checkActionable(pending.request.operation, entry.observed);
     }
   }
 

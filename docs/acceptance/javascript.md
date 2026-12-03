@@ -7,6 +7,57 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-03 — A review button becomes an editor during a click
+
+On macOS arm64 the independent Node Consumer used the Rust worker to click a
+review button. The handler committed a switch to a text field displaying
+`awaiting confirmation`, then attempted a second commit after an await.
+Before the fix the handler ran once and wrote twice. After the fix the task
+failed with possible partial effects. A fresh read-only task found the text
+field still displaying `awaiting confirmation`, with one click and one write.
+[Worker regression](../../consumer/javascript/agent/registered-task.test.mjs)
+
+The Bridge tests covered both button-to-field and field-to-button changes.
+An action that ended after the first commit returned `ok`. An action that
+attempted the second commit returned `uncertain` with `not_clickable` or
+`not_editable` respectively. All three focused cases failed before the fix
+and passed after it. With the SDK and worker built, run from the repository root.
+
+```sh
+node --test --test-name-pattern='rechecks the control role|a worker click that opens an editor' \
+  packages/javascript/test/bridge.test.mjs consumer/javascript/agent/registered-task.test.mjs
+```
+
+## 2026-12-03 — Synchronous control reads at click admission
+
+On macOS arm64 with Node 24.6.0, the independent Consumer used a local Rust
+worker to write a note, then requested a review click. The control reader
+returned a pending native Promise during the click's pre-action read.
+Before the fix, adding the cached review fields to that Promise let the
+click run and the task reported `verified`. A plain Promise refused the click
+but its later rejection escaped to Node.
+
+After the fix both requests failed with zero click-handler invocations. The
+original note remained the only write. After the Promise rejected, a fresh
+worker task verified the review still read `pending`. The SDK tests also
+covered independent application observations and a Promise from another
+JavaScript realm in live and disposed DOM bindings using a Node EventTarget
+fixture. [Independent Consumer test](../../consumer/javascript/agent/registered-task.test.mjs)
+
+The same five focused cases failed before the fix and passed afterward.
+Run from the repository root with the independent Consumer's worker built.
+
+```sh
+npm run build --prefix packages/javascript
+node --test --test-name-pattern='a Promise from a control reader' \
+  packages/javascript/test/registered-application.test.mjs \
+  packages/javascript/test/dom.test.mjs consumer/javascript/agent/registered-task.test.mjs
+```
+
+The `javascript` and `node-consumer` regression groups passed. The separate
+`registered-gui` group matched observations and side effects across Rust, Node
+and C# for all 15 shared GUI cases.
+
 ## 2026-12-02 — Explicit grants across independent tabs
 
 Chrome 158.0.8127.107 on macOS arm64 opened the launcher, queue and draft as

@@ -80,6 +80,18 @@ test("independent observations reject malformed state and never evaluate evidenc
   assert.equal(accesses, 0);
 });
 
+test("a Promise from a control reader cannot escape an independent observation", async () => {
+  const late = Promise.withResolvers();
+  let reading = late.promise;
+  const app = createRegisteredApplication({ item: { read: () => reading } });
+  assert.throws(() => app.observe(), /invalid_application_observation/);
+
+  reading = state("current");
+  late.reject(new Error("old observation failed"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(app.observe()[0].value, "current");
+});
+
 test("an empty application can attach but a closed bridge cannot attach", () => {
   const app = createRegisteredApplication({});
   const closed = bridge(); closed.close();

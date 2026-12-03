@@ -164,12 +164,14 @@ mutation made through an asynchronous adapter must enter the synchronous
 grant, object generation, observation revision and deadline. A Promise returned
 from the commit callback is invalid; place asynchronous preparation outside it.
 
-An action may disable its own control or make it read-only inside a successful
-commit. Actionability is required before invocation and before every mutation;
-final settlement permits that committed transition while still checking live
+An action may disable its own control, make it read-only, or change its role
+inside a successful commit. The Bridge checks the current role and flags before
+invocation and before each mutation. For example, a click can turn a button
+into a text field. If its handler attempts another commit, the Bridge returns
+`uncertain` with `not_clickable` and preserves the text field. A handler that
+finishes after the role change can settle successfully. Settlement still checks
 authority, cancellation, deadline, object identity and the captured revision.
-External disabling outside the commit changes the revision and remains stale.
-A further commit on the disabled/read-only control is refused. The
+External disabling outside the commit changes the revision and remains stale. The
 [task board reference](taskboard-host.md) exercises this completion lifecycle.
 
 Call `bridge.changed(name)` when an external application change or dependency

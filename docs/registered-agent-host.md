@@ -53,6 +53,14 @@ export function resetReview(): void {
 The returned `RegisteredApplication` implements `attach`, `detach` and
 `observe`, so it can be passed directly to the host below. Each `RegisteredControl`
 has `read()` and optional `click(context)` or `setText(text, context)` handlers.
+
+Return a synchronous `ControlState` from `read()`. If the application loads
+data asynchronously, expose its current state while the load is in progress.
+A native Promise returned by a reader fails the observation immediately, even
+if it carries fields from an earlier snapshot. A later rejection is handled
+locally. A click that encounters this failure during its pre-action read never
+enters the application's handler.
+
 The declaration map and each control are plain objects containing those methods,
 with no accessors or extra fields. The helper captures their method identities
 at construction; it accepts at most 64

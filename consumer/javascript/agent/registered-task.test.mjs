@@ -65,17 +65,33 @@ function catalog(base) {
   });
 }
 
-function fixture(mode = "success") {
+function fixture(mode = "success", readAtClick) {
   const review = { role: mode === "wrong_role" ? "text_field" : "button", title: "Review report", value: "pending",
     enabled: mode !== "disabled", editable: false, clicks: 0 };
   const note = { role: "text_field", title: "Locked note", value: "", enabled: true, editable: true, clicks: 0 };
-  let invocations = 0, writes = 0;
+  let invocations = 0, writes = 0, nextReviewRead;
   const application = createRegisteredApplication({
     ...(mode === "missing" ? {} : { review: {
-      read: () => review,
+      read() {
+        const result = nextReviewRead ?? review;
+        nextReviewRead = undefined;
+        return result;
+      },
       async click(context) {
         invocations++;
         await Promise.resolve();
+        if (mode === "open_review_editor") {
+          context.commit(() => {
+            writes++;
+            review.clicks++;
+            review.role = "text_field";
+            review.editable = true;
+            review.value = "awaiting confirmation";
+          });
+          await Promise.resolve();
+          context.commit(() => { writes++; review.value = "automatically confirmed"; });
+          return;
+        }
         context.commit(() => {
           writes++;
           review.value = mode === "wrong_value" ? "still pending" : "done";
@@ -96,6 +112,7 @@ function fixture(mode = "success") {
       return carrier.execute({ ...run, onRequest(request) {
         requests.push(request.operation);
         operations.set(`${request.session}:${request.request_id}`, request.operation);
+        if (request.operation === "gui.click") nextReviewRead = readAtClick?.(review);
         if (mode === "stale" && request.operation === "gui.click") application.changed("review");
         run.onRequest(request);
       } }, signal);
@@ -158,6 +175,29 @@ for (const mode of ["missing", "wrong_role", "disabled", "stale"]) {
   });
 }
 
+for (const cachedFields of [false, true]) {
+  test(`a Promise from a control reader stops the worker click ${cachedFields ? "with" : "without"} cached fields`, async () => {
+    const late = Promise.withResolvers();
+    const app = fixture("success", (review) => cachedFields ? Object.assign(late.promise, review) : late.promise);
+    try {
+      const written = await app.session.submit("task write_locked_note:Keep this note");
+      assert.equal(written.status, "verified", written.error);
+      const outcome = await app.session.submit("task complete_review");
+      assert.equal(outcome.status, "failed");
+      assert.equal(app.requests.at(-1), "gui.click");
+      assert.deepEqual(app.counts(), { invocations: 0, writes: 1 });
+
+      late.reject(new Error("old review observation failed"));
+      await new Promise((resolve) => setImmediate(resolve));
+      const current = await app.session.submit("task read_review");
+      assert.equal(current.status, "verified", current.error);
+      assert.equal(parsed(current).result.value, "pending");
+      assert.equal(app.note.value, "Keep this note");
+      assert.deepEqual(app.counts(), { invocations: 0, writes: 1 });
+    } finally { app.close(); }
+  });
+}
+
 for (const mode of ["wrong_value", "wrong_count"]) {
   test(`constructed click does not infer business success from acknowledgement: ${mode}`, async () => {
     const app = fixture(mode);
@@ -175,6 +215,28 @@ for (const mode of ["wrong_value", "wrong_count"]) {
     } finally { app.close(); }
   });
 }
+
+test("a worker click that opens an editor cannot commit again under its old role", async () => {
+  const app = fixture("open_review_editor");
+  try {
+    const outcome = await app.session.submit("task complete_review");
+    assert.deepEqual(app.counts(), { invocations: 1, writes: 1 });
+    assert.equal(app.review.value, "awaiting confirmation");
+    assert.equal(outcome.status, "failed");
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.equal(outcome.report, undefined);
+    assert.equal(app.requests.at(-1), "gui.click");
+
+    const read = await app.session.submit("task read_review");
+    assert.equal(read.status, "verified", read.error);
+    const report = parsed(read);
+    assert.equal(report.result.value, "awaiting confirmation");
+    const editor = report.objects_after.find((control) => control.identifier === "review");
+    assert.equal(editor.role, "text_field");
+    assert.equal(editor.clicks, 1);
+    assert.deepEqual(app.counts(), { invocations: 1, writes: 1 });
+  } finally { app.close(); }
+});
 
 test("a false acknowledgement from the real gateway cannot hide the already completed action", async () => {
   const app = fixture("false_ack");

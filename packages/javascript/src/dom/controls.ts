@@ -191,7 +191,14 @@ function bind(element: Element, options: DomOptions, kind: "button" | "text",
   try { element.addEventListener(eventType, receive); }
   catch (error) { ownedEvents.delete(eventType); if (!ownedEvents.size) bindings.delete(element); throw error; }
   return {
-    read(): ControlState { current(); const value = read(); current(); return value; },
+    read(): ControlState {
+      current();
+      const value = read();
+      const pending = consumePromiseRejection(value);
+      current();
+      if (pending) fail("async_dom_control_read");
+      return value;
+    },
     async dispatch(original: RegisteredActionContext, prepare?: () => void, text?: string): Promise<void> {
       actionable();
       if (dispatching || handling) fail("dom_event_reentry");

@@ -82,6 +82,16 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/guarded-job.test.mjs",
           "anchor": "a guarded GUI submits one confirmed job and a fresh read-only window presents its own outcome"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "anchor": "a Promise from a control reader stops the worker click"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "anchor": "a worker click that opens an editor cannot commit again under its old role"
         }
       ],
       "next_action": "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
@@ -89,7 +99,9 @@
       "expected_artifact": "consumer/javascript/agent/package.test.mjs",
       "acceptance_criteria": [
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
-        "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window."
+        "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window.",
+        "A native Promise returned during the pre-click read blocks invocation even when it carries cached control fields. A later rejection preserves earlier writes and the next read succeeds.",
+        "When an action changes the target's role in its own commit, a later commit must still match the current role. A fresh read observes the first write."
       ]
     },
     {

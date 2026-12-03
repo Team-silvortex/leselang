@@ -351,6 +351,35 @@ test("a text action can become read-only but another commit still requires actio
   }
 });
 
+for (const [operation, initialRole, nextRole, error] of [
+  ["gui.click", "button", "text_field", "not_clickable"],
+  ["gui.set_text", "text_field", "button", "not_editable"],
+]) {
+  test(`${operation} rechecks the control role before a second commit`, async () => {
+    for (const secondCommit of [false, true]) {
+      const f = fixture();
+      const control = scalar(initialRole, { editable: true });
+      let writes = 0;
+      async function changeRole(context) {
+        context.commit(() => { control.role = nextRole; control.value = "first"; writes++; });
+        if (secondCommit) {
+          await Promise.resolve();
+          context.commit(() => { control.value = "second"; writes++; });
+        }
+      }
+      f.bridge.register("editor", { read: () => control, click: changeRole, setText: (_text, context) => changeRole(context) });
+      const target = await f.find("editor");
+      const before = await f.observe(target);
+      const args = { target, expected_revision: before.revision };
+      if (operation === "gui.set_text") args.text = "first";
+      const reply = await f.send(operation, args);
+      const after = await f.observe(target);
+      assert.deepEqual([reply.status, reply.error, reply.value, after.role, after.value, writes],
+        [secondCommit ? "uncertain" : "ok", secondCommit ? error : null, secondCommit ? null : true, nextRole, "first", 1]);
+    }
+  });
+}
+
 test("disabling a control outside commit never upgrades a stale mutation to success", async () => {
   for (const committed of [false, true]) {
     const f = fixture(), wait = deferred();

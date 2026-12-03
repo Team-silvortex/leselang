@@ -1,4 +1,5 @@
 import { Bridge, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
+import { consumePromiseRejection } from "../native-promise.js";
 import type { RegisteredApplicationConnection } from "./registered-host.js";
 import { snapshots } from "./registered-evidence.js";
 
@@ -251,6 +252,7 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
           const value = read(declared);
           if (!value || typeof value !== "object" || Array.isArray(value)
             || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+            consumePromiseRejection(value);
             throw new Error("invalid_application_observation");
           }
           const fields = Object.getOwnPropertyDescriptors(value);

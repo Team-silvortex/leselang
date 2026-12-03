@@ -355,6 +355,23 @@ test("a reader cannot replace or dispose its element and publish stale observati
   }
 });
 
+for (const disposed of [false, true]) {
+  test(`a Promise from a control reader is contained by a ${disposed ? "disposed" : "live"} DOM binding`, async () => {
+    const late = runInNewContext("Promise.withResolvers()");
+    const document = { getElementById: () => element, defaultView: { Event } };
+    const element = new Element("button", "BUTTON", document);
+    const binding = createDomButtonControl({ element, changed() {}, onClick() {}, read() {
+      if (disposed) binding.dispose();
+      return late.promise;
+    } });
+    try {
+      assert.throws(() => binding.control.read(), disposed ? /dom_control_disposed/ : /async_dom_control_read/);
+      late.reject(new Error("old DOM observation failed"));
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally { binding.dispose(); }
+  });
+}
+
 test("text validation cannot dispose or cancel and then assign DOM or enter onInput", async () => {
   for (const origin of ["agent", "manual"]) for (const mode of ["dispose", "cancel"]) {
     const nodes = new Map();
