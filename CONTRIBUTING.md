@@ -116,22 +116,28 @@ user's global Cargo registry or other projects' caches.
 Downstream applications can run an existing worker directly from
 `target/lean/leselang-agent-worker` or `target/lean/examples/agent_worker`.
 For a checkout serving these applications, measure `du -sk target target/lean`
-before and after cleanup. To reclaim desktop compilation caches, compare
-`cargo tree --locked --offline --manifest-path hosts/tauri/Cargo.toml` with
-the same command using `--no-default-features`. Exclude package names used by
-the other workspaces because Cargo can clean every version of a selected
-name. This command previews cleanup for three Tauri desktop dependencies.
+before and after cleanup. The following helper (Python 3.11+) computes which
+dependencies the native Tauri desktop build adds to the portable build. It
+protects every package name in the other workspaces' tracked lockfiles,
+since Cargo may clean multiple versions of the same package. Its preview
+checks the paths Cargo would remove under the shared lean dependency cache.
 
 ```sh
-cargo clean --locked --offline --manifest-path hosts/tauri/Cargo.toml \
-  --target-dir target --profile lean -p wry -p tao -p tauri-runtime-wry --dry-run
+python3 scripts/clean-desktop-cache.py
+python3 scripts/clean-desktop-cache.py --apply
 ```
 
-Removing `--dry-run` cleans those packages. The next desktop build recompiles
-them. Keep the named worker executables, `.app` bundles, offline Wasm pages,
-and raw evidence in `target/verification/` and `target/benchmarks/`. A quick
-downstream check after cleanup is to run a Consumer against the existing
-binary before issuing another Cargo build.
+The second command runs Cargo clean after checking its preview. The next
+desktop build recompiles those dependencies. Keep named workers, `.app`
+bundles, offline Wasm pages and unique evidence. A quick downstream check
+is to run `node scripts/compare-registered-gui.mjs` against the existing
+binaries before issuing another Cargo build.
+
+After a paired benchmark, verify the committed sample archive against the
+uncompressed samples by SHA-256 before discarding duplicate NDJSON. Keep
+unique raw measurements, build identities and acceptance logs. Once the
+runtime archive digest and results are recorded, the isolated runtime used
+for the comparison and its downloaded installer can be removed together.
 
 ## Changes And Releases
 

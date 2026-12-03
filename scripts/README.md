@@ -1,5 +1,9 @@
 # Development Checks
 
+Use `python3 scripts/clean-desktop-cache.py` to preview the disk space used
+by removable Tauri desktop dependencies in the shared Cargo cache.
+[Build output and cleanup](../CONTRIBUTING.md#build-output-and-cleanup)
+
 `check.sh` is the shared local and CI entry point. It runs from the repository
 root even when invoked from another directory. Select a group rather than
 copying a second list of Cargo commands:
