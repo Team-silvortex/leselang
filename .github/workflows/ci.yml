@@ -7,13 +7,20 @@ permissions:
   contents: read
 jobs:
   windows-worker:
+    env:
+      CONSUMER_SDK_VERSION: '10.0.201'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
-          dotnet-version: '10.0.201'
+          dotnet-version: ${{ env.CONSUMER_SDK_VERSION }}
+      - name: Select the Consumer SDK on runners with multiple SDKs
+        shell: bash
+        run: |
+          dotnet new globaljson --sdk-version "$CONSUMER_SDK_VERSION" --roll-forward disable
+          test "$(dotnet --version)" = "$CONSUMER_SDK_VERSION"
       - run: rustup toolchain install 1.98.0 --profile minimal
       - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
