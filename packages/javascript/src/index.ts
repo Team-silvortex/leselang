@@ -17,12 +17,12 @@ export { createRoutedWorkflowHost } from "./agent/routed-workflow-host.js";
 export { AgentWorkflowSession } from "./agent/workflow.js";
 export type {
   AgentWorkflowPlan, AgentWorkflowProvider, AgentWorkflowState, AgentWorkflowOutcome,
-  AgentWorkflowSessionOptions,
+  AgentWorkflowSessionOptions, AgentWorkflowDecisionContext, AgentWorkflowSelection,
 } from "./agent/workflow.js";
 export { prepareSemanticWorkflow } from "./agent/workflow-bindings.js";
 export type {
   AgentWorkflowBinding, WorkflowResultFormat, WorkflowResultReference, SemanticWorkflowStep,
-  WorkflowResultRequirement, AgentWorkflowRequirement, AgentWorkflowRequirementOutcome,
+  WorkflowResultRequirement, AgentWorkflowRequirement, AgentWorkflowRequirementOutcome, AgentWorkflowDecision,
 } from "./agent/workflow-bindings.js";
 export { prepareSemanticCatalog } from "./semantics/index.js";
 export type { SemanticCatalog, SemanticTaskInfo, PreparedSemanticTask, SemanticReportOptions } from "./semantics/index.js";

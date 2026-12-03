@@ -24,14 +24,15 @@ one scalar result type, a required capability label, and a Rust callback.
 omission supplies no value or implicit default. The callback can read arguments
 by name through `Arguments::get`.
 
-Operation names use ASCII identifier segments separated by dots, up to 128
-bytes in total; parameter names are single identifiers up to 64 bytes. Lexer
-keywords and unqualified language builtins/control names are rejected at
-registration. Prefer names such as `counter.add` to make host ownership clear.
+Operation names use dot-separated ASCII identifiers. The entire operation
+name, including dots, can occupy up to 128 bytes. A single-segment operation
+can use that full budget. Parameter names are single identifiers of up to 64
+bytes. Registration rejects lexer keywords and unqualified language builtins
+and control names. Prefer names such as `counter.add` to make host ownership clear.
 Multiple segments, such as `counter.state.add`, are valid in registration and
-source calls. The full name is one catalog key; dots do not introduce modules,
-object traversal or extra permissions. Native syntax retains its own source
-budget; the 128-byte registration bound belongs to this embedding profile.
+source calls. The full name is one catalog key and requires the capability
+declared for that key. Registration and source calls share the 128-byte limit.
+The parser also applies its source budget to the whole program.
 
 ```rust
 use leselang_vm::embedding::{

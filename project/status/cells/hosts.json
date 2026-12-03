@@ -77,13 +77,19 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/package.test.mjs",
           "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/guarded-job.test.mjs",
+          "anchor": "a guarded GUI submits one confirmed job and a fresh read-only window presents its own outcome"
         }
       ],
       "next_action": "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/package.test.mjs",
       "acceptance_criteria": [
-        "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker."
+        "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
+        "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window."
       ]
     },
     {
@@ -157,6 +163,11 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations.test.mjs",
           "anchor": "an incorrect handler result after commit fails the run and retains the application effect"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/receipt-jobs.test.mjs",
+          "anchor": "window loss after commit is reconciled with fresh read authority"
         },
         {
           "kind": "native-acceptance",
@@ -794,7 +805,7 @@
         {
           "kind": "documentation-contract",
           "path": "docs/architecture.md",
-          "anchor": "Nuis is the primary future host"
+          "anchor": "Nuis is LeseLang's only planned native host"
         }
       ],
       "next_action": "Build a Nuis Consumer with Nuis-owned meter handlers. Run it against the shared two-Effect and failure fixtures and record a reproducible invocation with the toolchain, peer revision and platform.",
@@ -871,7 +882,7 @@
         {
           "kind": "compatibility-fixture",
           "path": "fixtures/application-operations/two-effects.json",
-          "anchor": "\"fuel_remaining\": 9994"
+          "anchor": "fn main() = bind(added: meter.add(amount: 1), body: meter.read())"
         },
         {
           "kind": "compatibility-fixture",

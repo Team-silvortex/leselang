@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { Bridge } from "@leselang/bridge";
 
 const scope = { window: "main", epoch: "document-1", session: "session-1" };
@@ -248,11 +249,15 @@ test("cancel, close and revoke refuse delayed commits and later requests", async
     const pending = f.send("gui.click", { target, expected_revision: before.revision });
     await turn();
     f.bridge[stop](scope.session);
-    assert.equal((await pending).status, "uncertain");
+    const reply = await pending;
+    assert.equal(reply.status, "uncertain");
+    assert.equal(reply.error, stop === "revoke" ? "revoked" : "cancelled");
     wait.resolve();
     await turn();
     assert.equal(writes, 0);
-    assert.equal((await f.send("gui.list")).status, "rejected");
+    const later = await f.send("gui.list");
+    assert.equal(later.status, "rejected");
+    assert.equal(later.error, stop === "revoke" ? "revoked" : "closed");
   }
 });
 
@@ -276,6 +281,27 @@ test("cancel after commit and rejected Promise preserve already performed effect
     assert.ok(!JSON.stringify(reply).includes("private implementation"));
     assert.equal(f.save.clicks, 1);
     assert.equal(f.save.value, "already saved");
+  }
+});
+
+test("an async commit reports its partial effect once and owns the later rejection", async () => {
+  for (const makePending of [deferred, () => runInNewContext("Promise.withResolvers()")]) {
+    const f = fixture(), pending = makePending();
+    f.bridge.replace("save", { read: () => f.save, click(context) {
+      context.commit(() => {
+        f.counts.click++;
+        return pending.promise;
+      });
+    } });
+    try {
+      const target = await f.find("save");
+      const reply = await f.send("gui.click", { target, expected_revision: (await f.observe(target)).revision });
+      assert.equal(reply.status, "uncertain");
+      assert.equal(reply.error, "async_commit");
+      pending.reject(new Error("late storage failure"));
+      await turn();
+      assert.equal(f.counts.click, 1);
+    } finally { f.bridge.close(); }
   }
 });
 
@@ -367,6 +393,8 @@ test("self-disabling commits retain late authority, identity, revision and failu
     assert.equal(f.save.enabled, false, fault);
     assert.equal(second, false, fault);
     assert.doesNotMatch(JSON.stringify(reply), /private failure/u);
+    if (fault === "revoke") assert.equal(reply.error, "revoked");
+    if (fault === "cancel" || fault === "close") assert.equal(reply.error, "cancelled");
     if (fault === "second_commit") assert.equal(reply.error, "disabled");
     if (fault === "deadline") { assert.equal(reply.error, "deadline"); wait.resolve(); await turn(); }
   }
@@ -414,6 +442,28 @@ test("an early timer callback keeps its deadline cause instead of becoming cance
   }
   await turn();
   assert.equal(commits, 0);
+});
+
+test("revoking an in-flight action at its deadline retains the deadline cause", async t => {
+  const f = fixture(), started = deferred(), release = deferred();
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  f.bridge.replace("save", { read: () => f.save, async click(context) {
+    started.resolve();
+    await release.promise;
+    context.commit(() => { f.save.clicks++; });
+  } });
+  const target = await f.find("save"), before = await f.observe(target);
+  const pending = f.send("gui.click", { target, expected_revision: before.revision }, { budget_ms: 1000 });
+  await started.promise;
+  clock = 1000;
+  f.bridge.revoke();
+  const reply = await pending;
+  assert.equal(reply.status, "uncertain");
+  assert.equal(reply.error, "deadline");
+  release.resolve();
+  await turn();
+  assert.equal(f.save.clicks, 0);
 });
 
 test("object inventory and field byte bounds are checked without truncation", async () => {

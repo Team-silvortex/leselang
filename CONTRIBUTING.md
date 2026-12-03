@@ -113,6 +113,26 @@ it also holds demo bundles and desktop fixture documents, which may still be
 open in another application. Repository cleanup does not require deleting the
 user's global Cargo registry or other projects' caches.
 
+Downstream applications can run an existing worker directly from
+`target/lean/leselang-agent-worker` or `target/lean/examples/agent_worker`.
+For a checkout serving these applications, measure `du -sk target target/lean`
+before and after cleanup. To reclaim desktop compilation caches, compare
+`cargo tree --locked --offline --manifest-path hosts/tauri/Cargo.toml` with
+the same command using `--no-default-features`. Exclude package names used by
+the other workspaces because Cargo can clean every version of a selected
+name. This command previews cleanup for three Tauri desktop dependencies.
+
+```sh
+cargo clean --locked --offline --manifest-path hosts/tauri/Cargo.toml \
+  --target-dir target --profile lean -p wry -p tao -p tauri-runtime-wry --dry-run
+```
+
+Removing `--dry-run` cleans those packages. The next desktop build recompiles
+them. Keep the named worker executables, `.app` bundles, offline Wasm pages,
+and raw evidence in `target/verification/` and `target/benchmarks/`. A quick
+downstream check after cleanup is to run a Consumer against the existing
+binary before issuing another Cargo build.
+
 ## Changes And Releases
 
 Keep changes in the owning crate, add a focused regression, and validate the
@@ -120,8 +140,10 @@ separate consumer whenever public types, features or ownership change. Test
 partial effects, stale replies and cancellation as well as the success path.
 Never present a source budget as preemption of arbitrary native callbacks.
 
-The [README](README.md#leselang) identifies the project version and its Git
-revision. When documenting a new project version, update the documentation
+The [published baseline](project/version.json) identifies the project version
+and the implementation commit. Follow the [release-line procedure](docs/versioning.md)
+to register a baseline, verify mixed-version Consumers and inventory artifacts.
+When documenting a new project version, update the [README](README.md#leselang), documentation
 index, status overview and pinned dependency example to match that revision.
 When changing Rust package versions, update all five crate manifests, the
 separate Consumer and reference hosts together. The repository-boundary test

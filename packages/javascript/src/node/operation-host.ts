@@ -4,7 +4,8 @@ import { samePlan } from "../agent/registered-evidence.js";
 import type { AgentHost, AgentJson, WorkflowPlan } from "../agent/session.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
   type OperationWireValue } from "../operations/index.js";
-import { createWorkerTransport, decodeWorkerJson, exact, type NodeAgentTransportOptions } from "./transport.js";
+import { createWorkerTransport, type NodeAgentTransportOptions } from "./transport.js";
+import { decodeWorkerJson, exact } from "./worker-protocol.js";
 
 export type OperationProfile = "javascript.operations" | "lese.operations";
 

@@ -31,13 +31,18 @@ export function servePagePort(host, port, onClose = () => {}) {
     if (closed) return;
     closed = true;
     owner.removeEventListener("pagehide", close);
-    active?.controller.abort();
+    port.removeEventListener("close", close);
+    if (active) {
+      clearTimeout(active.timer);
+      active.controller.abort();
+    }
     host.close();
     port.postMessage({ kind: "closed", reason: reason === "revoked" ? "revoked" : "document_left" });
     port.close();
     onClose();
   }
   port.onmessageerror = close;
+  port.addEventListener("close", close, { once: true });
   port.onmessage = async ({ data }) => {
     if (closed) return;
     if (data?.kind === "close") return close();
@@ -48,9 +53,9 @@ export function servePagePort(host, port, onClose = () => {}) {
     if (data?.kind !== "call" || active || data.id !== lastId + 1 || !Number.isSafeInteger(data.id)) return close();
     const id = ++lastId;
     const controller = new AbortController();
-    active = { id, controller };
     const deadline = Math.min(data.deadline, clock() + deadlineMs);
     const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - clock()));
+    active = { id, controller, timer };
     try {
       if (!Number.isFinite(deadline) || clock() >= deadline) throw new Error("page_link_timeout");
       let value;
@@ -104,6 +109,7 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
   function close(reason = new Error("page_link_closed")) {
     if (closed) return;
     closed = true;
+    port.removeEventListener("close", retired);
     port.postMessage({ kind: "close" });
     port.close();
     pending?.reject(reason);
@@ -111,6 +117,7 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
   }
   function retired() { close(); }
   port.onmessageerror = retired;
+  port.addEventListener("close", retired, { once: true });
   port.onmessage = ({ data }) => {
     if (data?.kind === "closed") return close(new Error(data.reason === "revoked" ? "revoked" : "document_left"));
     if (!pending || pending.id !== data?.id) return;
@@ -162,19 +169,28 @@ export function connectPage(frame, page, key) {
   const owner = window;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      owner.removeEventListener("message", ready);
+      cleanup();
       reject(new Error("page_link_ready_timeout"));
     }, deadlineMs);
+    function cleanup() {
+      clearTimeout(timer);
+      owner.removeEventListener("message", ready);
+      owner.removeEventListener("pagehide", leave);
+    }
+    function leave() {
+      cleanup();
+      reject(new Error("document_left"));
+    }
     function ready(event) {
       if (event.source !== frame.contentWindow || event.origin !== "null" || event.data?.protocol !== protocol
         || event.data.page !== page || event.data.key !== key || event.ports.length !== 1) return;
-      clearTimeout(timer);
-      owner.removeEventListener("message", ready);
+      cleanup();
       const endpoint = createPageProxy(event.ports[0], () => frame.isConnected,
         () => frame.removeEventListener("load", endpoint.close));
       frame.addEventListener("load", endpoint.close, { once: true });
       resolve(endpoint);
     }
     owner.addEventListener("message", ready);
+    owner.addEventListener("pagehide", leave, { once: true });
   });
 }

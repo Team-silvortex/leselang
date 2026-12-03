@@ -184,6 +184,31 @@ test("dynamic bindings consume the verified actual value from unchanged catalogs
   assert.throws(() => prepareSemanticWorkflow(declaration(), steps("decimal")));
 });
 
+test("object and wire reports agree on signed zero before a decimal binding writes", async () => {
+  for (const object of [false, true]) {
+    const f = workflow("integer", [0n], { read(report) {
+      const raw = exact(report).replaceAll('"value":0', '"value":-0');
+      return object ? JSON.parse(raw) : raw;
+    } });
+    const result = await f.session.submit("copy the unsigned observation");
+    assert.equal(result.status, "failed");
+    assert.equal(result.stoppedStep, 0);
+    assert.deepEqual(f.writes, []);
+  }
+  const zero = workflow("integer", [0], { read: (report) => report });
+  assert.equal((await zero.session.submit("copy zero")).status, "verified");
+  assert.deepEqual(zero.writes, ["0"]);
+});
+
+test("a legacy result binding measures input bytes before JSON escaping", async () => {
+  const content = "\u001e".repeat(4096);
+  const f = workflow("string", [content]);
+  const result = await f.session.submit("copy all record separators");
+  assert.equal(result.status, "verified");
+  assert.deepEqual(f.writes, [content]);
+  assert.throws(() => prepareSemanticCatalog(declaration()).prepare("save_current", { message: content + "x" }));
+});
+
 test("unverified dynamic evidence and application rejection never reach a bound target", async () => {
   for (const options of [
     { read: async (r) => { r.observations.rows[0].value = "changed"; return exact(r); } },

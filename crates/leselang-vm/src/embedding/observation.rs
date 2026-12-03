@@ -3,6 +3,11 @@ use super::{
 };
 use crate::logging::{LogEvent, LogStage, SessionLog};
 
+pub(super) struct Observation<'h> {
+    sink: SessionLog<'h>,
+    pub(super) pending_effect: Option<(u64, usize)>,
+}
+
 impl<'a> Host<'a> {
     /// Start an observed local scope. The subscriber runs after actual VM boundaries.
     pub fn start_logged<'h, 'p>(
@@ -33,7 +38,10 @@ impl<'a> Host<'a> {
 impl<'h> Session<'_, 'h, '_> {
     fn with_log(mut self, log: SessionLog<'h>) -> Self {
         log.emit(LogEvent::SessionStarted, self.fuel_remaining(), None, None);
-        self.log = Some(log);
+        self.log = Some(Observation {
+            sink: log,
+            pending_effect: None,
+        });
         self
     }
 
@@ -43,12 +51,14 @@ impl<'h> Session<'_, 'h, '_> {
         effect: Option<(u64, usize)>,
         stage: Option<LogStage>,
     ) {
-        if let Some(log) = &self.log
-            && log.enabled(event.level())
+        if let Some(observation) = &self.log
+            && observation.sink.enabled(event.level())
         {
             let metadata = effect
                 .map(|(index, op)| (index, self.environment.host.operations[op].name.as_ref()));
-            log.emit(event, self.fuel_remaining(), metadata, stage);
+            observation
+                .sink
+                .emit(event, self.fuel_remaining(), metadata, stage);
         }
     }
 

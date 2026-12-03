@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,16 +69,18 @@ def run_native_case(host, worker, case_id, outcome):
 
 
 def expected_cases():
-    success = json.loads((FIXTURES / "two-effects.json").read_text())["expected"]
+    fixture = json.loads((FIXTURES / "two-effects.json").read_text())
+    success = fixture["expected"]
     failures = json.loads((FIXTURES / "failure-vectors.json").read_text())["cases"]
     expected = {"two-effects": dict(success, outcome="reported", add_calls=1,
                                     read_calls=1, committed_writes=1, balance=success["result"]["value"])}
-    for case in failures:
+    for case in [*failures, *fixture["balance_cases"]]:
         if case["id"] in expected:
             raise ValueError(f"Repeated fixture ID {case['id']}")
         expected[case["id"]] = case["expected"]
-    if set(expected) != {"two-effects", "missing-grant", "post-write-invalid-result"}:
-        raise ValueError("Expected the shared two-Effect run and both failure vectors")
+    if set(expected) != {"two-effects", "missing-grant", "post-write-invalid-result",
+                         "reaches-u64-max", "balance-overflow"}:
+        raise ValueError("Missing or unexpected shared meter case")
     return expected
 
 
@@ -97,7 +100,10 @@ def main(worker):
     evidence_root = ROOT / "target/verification"
     evidence_root.mkdir(exist_ok=True, parents=True)
     output = Path(tempfile.mkdtemp(prefix="scalar-consumers.", dir=evidence_root))
-    build_native(output)
+    build = output / "build"
+    build.mkdir()
+    print(f"Scalar Consumer run: {output}", file=sys.stderr, flush=True)
+    build_native(build)
     for name in ("python", "c", "cpp"):
         if name == "python":
             result = subprocess.run([sys.executable, ROOT / "consumer/python/meter.py", worker, FIXTURES],
@@ -108,17 +114,19 @@ def main(worker):
         else:
             rows = {}
             for case_id, case in expected.items():
-                observed = read_observations(run_native_case(output / name, worker, case_id, case["outcome"]))
+                observed = read_observations(run_native_case(build / name, worker, case_id, case["outcome"]))
                 if set(observed) != {case_id}:
                     raise ValueError(f"{name}/{case_id}: expected exactly one host observation, got {observed}")
                 rows.update(observed)
         if json.dumps(rows, sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise ValueError(f"{name}: observed application state differs from the shared fixtures: {rows}")
         (output / f"{name}.json").write_text(json.dumps(rows, indent=2) + "\n")
+    # Preserve native build products for diagnosis if any comparison fails.
+    shutil.rmtree(build)
     for case_id, case in expected.items():
         print(f"{case_id}: {case['outcome']}, adds={case['add_calls']}, reads={case['read_calls']}, "
               f"commits={case['committed_writes']}, balance={case['balance']}")
-    print(f"Python, C and C++ matched all three shared cases. Observations: {output}")
+    print(f"Python, C and C++ matched all {len(expected)} shared cases. Observations: {output}")
 
 
 if __name__ == "__main__":

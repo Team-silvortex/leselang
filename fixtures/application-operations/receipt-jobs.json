@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "submit": "fn main(key: string, value: string) = jobs.submit(key: key, value: value)",
+    "lookup": "fn main(key: string) = jobs.lookup(key: key)",
+    "observe": "fn main(receipt: string) = jobs.observe(receipt: receipt)"
+  },
+  "previous": { "key": "intent-old", "value": "10 N", "result": "older-result" },
+  "current": { "key": "intent-new", "value": "37 N" },
+  "unknown_key": "intent-missing",
+  "unknown_receipt": "run-missing"
+}

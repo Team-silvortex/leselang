@@ -48,7 +48,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Check common package version and MIT metadata for the Rust language and reference workspaces at the independent version line.",
+      "contract": "Check Rust package identity and MIT metadata, the published project source pin, local SDK lock entries and the identity of the worker, packed SDK or Wasm artifacts supplied for downstream installation.",
       "dependencies": [
         "project/workspace/dependency-boundaries"
       ],
@@ -63,13 +63,37 @@
           "kind": "consumer-test",
           "path": "consumer/tests/repository_boundary.rs",
           "anchor": "fn rejects_mismatched_and_missing_package_versions()"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/versioning.md",
+          "anchor": "## What belongs on the line"
+        },
+        {
+          "kind": "unit-test",
+          "path": "scripts/check-version.test.mjs",
+          "anchor": "a coordinated SDK-only version change can retain the same project release baseline"
+        },
+        {
+          "kind": "unit-test",
+          "path": "scripts/build-manifest.test.mjs",
+          "anchor": "standalone verification compares all requested artifact roles and the packed bridge identity"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "The released SDK with the development worker",
+          "date": "2026-12-03",
+          "version": "0.2.5 source release, development checkout based on 07007c2, bridge 0.1.0",
+          "platform": "macOS arm64, native Rust worker and installed Node SDK"
         }
       ],
-      "next_action": "Run the metadata mismatch and license checks before changing the package version.",
-      "validation_command": "sh scripts/check.sh consumer",
-      "expected_artifact": "Version and license checks against Cargo metadata.",
+      "next_action": "At release registration, verify the published Git pin, inventory the exact deliverables, and exercise the affected Consumer against the candidate.",
+      "validation_command": "sh scripts/check.sh versions",
+      "expected_artifact": "Published source record and byte-verified inventories for the delivery sets under test.",
       "acceptance_criteria": [
-        "Missing packages or a mismatched consumer version are rejected."
+        "Missing packages or a mismatched consumer version are rejected.",
+        "The package and wire lines can evolve independently of the frozen project source pin. Substituting a different worker or packed SDK fails artifact verification."
       ]
     },
     {
@@ -185,7 +209,7 @@
         {
           "kind": "compatibility-fixture",
           "path": "fixtures/application-operations/two-effects.json",
-          "anchor": "fuel_remaining"
+          "anchor": "\"9007199254740993\""
         }
       ],
       "next_action": "Run the three independent consumer groups after changing a public boundary.",

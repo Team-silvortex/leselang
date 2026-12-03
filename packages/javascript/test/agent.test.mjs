@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AgentSession } from "@leselang/bridge";
+import { AgentSession, createSessionLog } from "@leselang/bridge";
 
 const source = "fn main(text: string) = true";
 const plan = (text = "literal") => ({ summary: "Save the supplied text", source, arguments: { text } });
@@ -44,6 +44,20 @@ function fixture(overrides = {}) {
   });
   return { session, calls, events };
 }
+
+test("a terminal log subscriber starting a new task cannot send stale progress to the UI", async () => {
+  const f = fixture();
+  let next;
+  const log = createSessionLog({ sessionId: "consecutive", minLevel: "info", sink(row) {
+    if (row.event === "agent_verified") next = f.session.submit("second");
+  } });
+  assert.equal((await f.session.submit("first", log)).status, "verified");
+  assert.equal((await next).status, "verified");
+  const firstNewEvent = f.events.findIndex(state => state.taskId === 2);
+  assert.ok(firstNewEvent > 0);
+  assert.ok(f.events.slice(firstNewEvent).every(state => state.taskId === 2));
+  assert.equal(f.calls.execute, 2);
+});
 
 test("explicit stages verify literal data and later submissions use fresh task identities", async () => {
   const f = fixture();

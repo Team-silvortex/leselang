@@ -1,3 +1,5 @@
+import { consumePromiseRejection } from "./native-promise.js";
+
 /** A bounded host adapter, not an evaluator or a source-code execution API. */
 export interface Scope {
   window: string;
@@ -340,7 +342,8 @@ export class Bridge {
         pending.committing = true;
         try {
           const result = mutation();
-          if (result && typeof (result as { then?: unknown }).then === "function") reject("async_commit");
+          if (consumePromiseRejection(result)
+            || (result && typeof (result as { then?: unknown }).then === "function")) reject("async_commit");
           // The synchronous callback can call changed() for its own event handlers.
           if (!entry.adapter || this.#entries.get(entry.name) !== entry || entry.generation !== pending.generation) {
             reject("stale_object");
@@ -363,7 +366,10 @@ export class Bridge {
           fail(new Fault("deadline"));
           pending.controller.abort();
         }, Math.max(0, pending.deadline - performance.now()));
-        abort = () => fail(new Fault(performance.now() >= pending.deadline ? "deadline" : "cancelled"));
+        abort = () => {
+          const cause = this.#granted ? "cancelled" : "revoked";
+          fail(new Fault(performance.now() >= pending.deadline ? "deadline" : cause));
+        };
         pending.controller.signal.addEventListener("abort", abort, { once: true });
       });
       const completion = Promise.resolve().then(() => {

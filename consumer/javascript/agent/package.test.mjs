@@ -2,14 +2,14 @@
 // Only application modules are copied; the carrier comes from the installed package.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const sdk = fileURLToPath(new URL("../../../packages/javascript/", import.meta.url));
-const worker = fileURLToPath(new URL("../../../target/lean/leselang-agent-worker", import.meta.url));
+const worker = fileURLToPath(new URL(`../../../target/lean/leselang-agent-worker${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
 
 function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 30_000 });
@@ -22,12 +22,22 @@ test("an external installed Node SDK consumer runs real workflows, partial failu
   const directory = await mkdtemp(join(tmpdir(), "leselang-node-package-"));
   try {
     const cache = join(directory, "empty-npm-cache");
-    const [packed] = JSON.parse(run("npm", ["pack", "--ignore-scripts", "--offline", "--json",
-      "--pack-destination", directory, "--cache", cache], sdk));
+    const archive = process.env.LESE_COMPAT_BRIDGE;
+    const executable = process.env.LESE_COMPAT_WORKER;
+    let tarball;
+    if (archive !== undefined || executable !== undefined) {
+      assert.ok(archive?.trim() && executable?.trim(), "supply both LESE_COMPAT_BRIDGE and LESE_COMPAT_WORKER for a version-pair check");
+      tarball = resolve(archive);
+      assert.ok((await stat(tarball)).isFile(), "LESE_COMPAT_BRIDGE must point to the packed SDK file");
+    } else {
+      const [packed] = JSON.parse(run("npm", ["pack", "--ignore-scripts", "--offline", "--json",
+        "--pack-destination", directory, "--cache", cache], sdk));
+      tarball = join(directory, packed.filename);
+    }
     await writeFile(join(directory, "package.json"), JSON.stringify({
       name: "external-node-agent-consumer", private: true, type: "module",
     }));
-    run("npm", ["install", join(directory, packed.filename), "--offline", "--ignore-scripts",
+    run("npm", ["install", tarball, "--offline", "--ignore-scripts",
       "--no-audit", "--no-fund", "--cache", cache], directory);
     const installed = JSON.parse(await readFile(join(directory, "node_modules/@leselang/bridge/package.json"), "utf8"));
     assert.deepEqual(installed.dependencies ?? {}, {}, "the public Node carrier has no runtime npm dependencies");
@@ -352,7 +362,7 @@ const acceptance = {};
 }
 process.stdout.write(JSON.stringify(acceptance) + "\n");
 `);
-    const acceptance = JSON.parse(run(process.execPath, ["consumer.mjs", worker], directory));
+    const acceptance = JSON.parse(run(process.execPath, ["consumer.mjs", executable ? resolve(executable) : worker], directory));
     assert.deepEqual(acceptance, {
       operations: { effects: 2, result: { type: "integer", value: "9007199254740998" } },
       nativeFailure: [

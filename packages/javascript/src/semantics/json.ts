@@ -113,7 +113,9 @@ function decodeValue(value: unknown, limit: number, allowBigInt: boolean): Json 
     if (typeof value === "number") {
       if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) fail("unsafe JSON number");
       spend(String(value).length);
-      return Number.isInteger(value) ? BigInt(value) : value;
+      // JSON.parse preserves the sign of -0. Keep its floating-point class
+      // just as raw JSON ingress does, so a u64 contract rejects both forms.
+      return Number.isInteger(value) && !Object.is(value, -0) ? BigInt(value) : value;
     }
     if (allowBigInt && typeof value === "bigint") {
       uint(value); spend(value.toString().length); return value;

@@ -487,12 +487,17 @@ impl<
                 .projection(source, prefix)
                 .map(|(node, ty)| (node, Cow::Owned(ty)));
         }
-        if matches!(source, Expression::Call { callee, .. } if matches!(callee.as_str(), "bind" | "choose"))
+        if let Expression::Call { callee, .. } = source
             && prefix
                 .iter()
                 .any(|(_, ty)| matches!(ty, PureType::Result(_)))
+            && (matches!(callee.as_str(), "bind" | "choose")
+                || self.locals.contains(source)
+                || self
+                    .program
+                    .is_some_and(|program| program.is_helper(source)))
         {
-            // A native result can be selected or aliased by pure control. Keep
+            // A native result can be passed through a helper or pure control. Keep
             // nested catalog effects on the legacy rejecting path, before any
             // source-operation mapping. Helpers retain their existing expansion
             // checks and the shared operand preflight rejects impure output.

@@ -56,6 +56,11 @@ var log = new SessionLog(Guid.NewGuid().ToString("N"), LogLevel.Debug, rows.Add)
 var report = await host.ExecuteLoggedAsync(source, arguments, log, cancellationToken);
 ```
 
+The C# subscriber runs synchronously. Passing an `async void` delegate to
+`SessionLog`, including as part of a multicast delegate, raises
+`ArgumentException` for `sink` at construction. To store records asynchronously,
+use a synchronous subscriber to enqueue them and let the application drain its queue.
+
 For other languages, the CLI also writes the same runtime records to stderr.
 Its stdout remains available for program output. A host reading mixed stderr
 selects JSON objects with `kind == "lese_log"`, schema version 1 and its own
@@ -74,6 +79,11 @@ carry `fuel_remaining`. The agent supplies its `task_id`, zero-based
 `step_index` when applicable, and `possible_partial_effects` on phase changes.
 A known Effect carries its one-based `effect_index` and registered `operation`.
 A refusal or terminal failure can also carry its `stage`.
+In the Rust embedding, `session_cancelled` identifies the pending Effect from
+request until receipt acceptance. Cancelling before the first request or
+after accepting its receipt leaves both fields absent. The fields identify
+which request was outstanding. Read back application state to determine
+whether a pending write committed.
 
 | Minimum severity | Events at this severity |
 | --- | --- |
@@ -92,7 +102,9 @@ Use an opaque correlation label because it goes to the sink verbatim. The
 existing JS `onEvent` and `onStderr` callbacks have their own data contracts.
 
 `effect_dispatched` records a successful handoff back from the host.
-A write can commit before dispatch reports a failure. `session_completed`
+A write can commit before dispatch reports a failure. If a Rust host callback
+unwinds, the embedding emits `session_failed` at the `dispatch` stage with
+the remaining Fuel, then resumes the panic. `session_completed`
 describes VM completion. Consult the agent's verification outcome or the
 application's readback to establish the business result. Source admission
 occurs before VM events. A killed worker may leave a prefix of the stream.

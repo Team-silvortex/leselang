@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { createOperationRegistry, defineOperation, readOperationValue } from "../dist/operations/index.js";
 
 const grant = (allows = () => true) => ({ signal: new AbortController().signal, allows });
@@ -107,6 +108,25 @@ test("settled handlers lose commit authority, including microtasks queued by syn
   assert.equal(await registry.dispatch("batch.reserve", { quantity: "1" }, grant()), "1");
   await check;
   assert.equal(writes, 1);
+});
+
+test("refused async values from another window settle without leaking a rejection", async () => {
+  for (const phase of ["commit", "return"]) {
+    const pending = runInNewContext("Promise.withResolvers()");
+    let writes = 0;
+    const registry = createOperationRegistry([definition({ handle(_args, context) {
+      if (phase === "return") return pending.promise;
+      return context.commit(() => {
+        writes++;
+        return pending.promise;
+      });
+    } })]);
+    await assert.rejects(registry.dispatch("batch.reserve", { quantity: "1" }, grant()),
+      phase === "return" ? /invalid_operation_integer/ : /operation_async_commit/);
+    pending.reject(new Error("late host error"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(writes, phase === "return" ? 0 : 1);
+  }
 });
 
 test("malformed authority never invokes a handler and policy exceptions retire an in-flight dispatch", async () => {

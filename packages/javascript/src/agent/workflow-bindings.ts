@@ -2,10 +2,16 @@ import type { AgentOutcome, WorkflowPlan } from "./session.js";
 import { boundedText, fault, fields } from "./data.js";
 import { prepareSemanticCatalog, type SemanticCatalog } from "../semantics/index.js";
 import { validate, verificationResultType } from "../semantics/catalog.js";
-import { bool, decode, record, text, uint } from "../semantics/json.js";
+import { bool, decode, list, record, text, uint } from "../semantics/json.js";
 import type { AgentWorkflowPlan } from "./workflow.js";
 
 export type WorkflowResultFormat = "string" | "decimal" | "boolean";
+
+/** The last step of the common prefix supplies a verified observation to the agent. */
+export interface AgentWorkflowDecision {
+  readonly afterStep: number;
+  readonly format: WorkflowResultFormat;
+}
 
 /** A complete value from an earlier verified step, with explicit conversion. */
 export interface WorkflowResultReference {
@@ -126,12 +132,40 @@ export function admitWorkflowRequirements(
   }));
 }
 
+/** Both terminal candidates and their data dependencies must be runnable from the common prefix. */
+export function admitWorkflowDecision(
+  value: unknown, steps: readonly WorkflowPlan[], rawCatalog: unknown,
+  bindings: readonly AgentWorkflowBinding[], requirements: readonly AgentWorkflowRequirement[],
+): AgentWorkflowDecision {
+  const decision = fields(value, ["afterStep", "format"]);
+  const afterStep = index(decision.afterStep, "decision");
+  const conversion = format(decision.format, "decision");
+  if (afterStep + 3 !== steps.length) fault("invalid_workflow_decision_candidates");
+  if (bindings.some(binding => binding.fromStep > afterStep) || requirements.some(condition => condition.fromStep > afterStep)) {
+    fault("invalid_workflow_decision_reference");
+  }
+  const raw = decode(rawCatalog, CATALOG_LIMIT);
+  const catalog = validate(raw);
+  const observation = catalog.tasks.get(steps[afterStep]!.task!)!;
+  const kind = verificationResultType(record(observation.verification).result, catalog.semanticVersion);
+  if (kind !== (conversion === "decimal" ? "integer" : conversion)) fault("invalid_workflow_decision_format");
+  const semantics = record(record(raw).semantics);
+  const reads = new Set(list(semantics.operations, 64).map(op => record(op))
+    .filter(op => op.effect === "read").map(op => op.operation));
+  for (const rawStep of list(observation.steps, 21)) {
+    const step = record(rawStep);
+    if (step.kind === "call" && !reads.has(step.operation)) fault("invalid_workflow_decision_observation");
+  }
+  return Object.freeze({ afterStep, format: conversion });
+}
+
 /**
  * Prepare a complete finite workflow from literal inputs or backward result
  * references. No host work occurs; references become empty string placeholders
  * plus separately admitted bindings, never source interpolation.
  */
-export function prepareSemanticWorkflow(catalogValue: unknown, values: readonly SemanticWorkflowStep[]): AgentWorkflowPlan {
+export function prepareSemanticWorkflow(catalogValue: unknown, values: readonly SemanticWorkflowStep[],
+  decision?: AgentWorkflowDecision): AgentWorkflowPlan {
   const catalog = prepareSemanticCatalog(catalogValue);
   const bindings: AgentWorkflowBinding[] = [];
   const requirements: AgentWorkflowRequirement[] = [];
@@ -166,12 +200,13 @@ export function prepareSemanticWorkflow(catalogValue: unknown, values: readonly 
   });
   const admitted = admitWorkflowBindings(bindings, steps, catalog, catalogValue);
   const required = admitWorkflowRequirements(requirements, steps, catalogValue);
+  const choice = decision === undefined ? undefined : admitWorkflowDecision(decision, steps, catalogValue, admitted, required);
   return Object.freeze({ steps: Object.freeze(steps), ...(admitted.length ? { bindings: admitted } : {}),
-    ...(required.length ? { requirements: required } : {}) });
+    ...(required.length ? { requirements: required } : {}), ...(choice ? { decision: choice } : {}) });
 }
 
 /** Extract only an actual verified report result, retaining exact u64 digits. */
-function resultText(outcome: AgentOutcome | undefined, conversion: WorkflowResultFormat): string {
+export function resultText(outcome: AgentOutcome | undefined, conversion: WorkflowResultFormat): string {
   if (!outcome || outcome.status !== "verified" || outcome.report === undefined) fault("workflow_result_unverified");
   try {
     const result = record(record(decode(outcome.report, 128 * 1024)).result, ["type", "value"]);

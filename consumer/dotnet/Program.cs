@@ -284,12 +284,27 @@ static void Check(bool condition, string message)
 
 async Task CheckSessionLogs()
 {
+    Action<JsonElement> asyncSink = async _ => await Task.Yield();
+    Action<JsonElement> syncSink = _ => { };
+    foreach (var sink in new[] { asyncSink, asyncSink + syncSink, syncSink + asyncSink })
+    {
+        try
+        {
+            _ = new SessionLog("dotnet.async", LogLevel.Info, sink);
+            throw new Exception("SessionLog accepted an async void subscriber.");
+        }
+        catch (ArgumentException error) when (error.ParamName == "sink") { }
+    }
     foreach (var level in new[] { LogLevel.Debug, LogLevel.Info, LogLevel.Error })
     {
         var application = new Meter();
         var records = new List<JsonElement>();
+        int copies = 0;
+        Action<JsonElement> fanout = records.Add;
+        fanout += _ => copies++;
         var logged = await application.Connect(executable).ExecuteLoggedAsync(source, inputs,
-            new SessionLog("dotnet.two-effects", level, records.Add));
+            new SessionLog("dotnet.two-effects", level, fanout));
+        Check(copies == records.Count, "synchronous subscribers received different record counts");
         Check(logged.FuelRemaining == report.FuelRemaining && logged.Effects == 2
             && logged.Result.GetString() == report.Result.GetString() && application.CommittedWrites == 1,
             "logged run changed VM or application state");

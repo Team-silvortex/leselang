@@ -391,6 +391,11 @@
           "anchor": "a host can run the neutral two-Effect fixture against an external worker"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/tests/receipt_jobs.rs",
+          "anchor": "fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window()"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "including the exact final integer, two Effects and 9,994 Fuel remaining.",

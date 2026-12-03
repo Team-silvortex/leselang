@@ -11,12 +11,13 @@ Usage: sh scripts/check.sh GROUP
        sh scripts/check.sh --list [GROUP]
 
 Groups:
+  versions        Published source pin, package locks and build-inventory checks
   tensor          Development tensor validation, query tests and strict Clippy
   language        Language workspace: format, all-feature tests, strict Clippy
   consumer        Independent Rust Consumer and catalog agent
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
-  browser-consumer  Draft workflow in an isolated headless Chromium tab with a local Rust worker
+  browser-consumer  Draft workflow and guarded job tracking across headless Chromium windows with a local Rust worker
   browser-wasm-build  Build the offline draft, ticket queue, embedded and independent-tab workflow pages
   browser-wasm      Check Wasm/native parity, cross-page workflows and tab grant lifetimes in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
@@ -101,6 +102,10 @@ build_dotnet_consumer() {
 
 check_group() {
     case "$1" in
+        versions)
+            run node scripts/check-version.mjs
+            run node --test scripts/check-version.test.mjs scripts/build-manifest.test.mjs
+            ;;
         tensor)
             manifest=tools/leselang-dev/Cargo.toml
             format --manifest-path "$manifest"
@@ -133,6 +138,7 @@ check_group() {
             run npm run build --prefix packages/javascript
             run node --test consumer/javascript/browser/relay.test.mjs
             run node consumer/javascript/browser/acceptance.mjs
+            run node consumer/javascript/browser/receipt-job-acceptance.mjs
             ;;
         browser-wasm-build)
             run cargo build --locked --offline --release --target wasm32-unknown-unknown --target-dir "$repo_dir/target" --manifest-path hosts/wasm/Cargo.toml
@@ -259,7 +265,7 @@ check_group() {
                 --task calculate_one_plus_two --output "$plan_root/calculator"
             ;;
         all)
-            for group in tensor language consumer appkit macos-ax javascript registered tauri-portable node-consumer dotnet-consumer; do
+            for group in versions tensor language consumer appkit macos-ax javascript registered tauri-portable node-consumer dotnet-consumer; do
                 check_group "$group"
             done
             case "$(uname -s)" in

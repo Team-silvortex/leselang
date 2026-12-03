@@ -318,6 +318,7 @@
           "functions": [
             "conditional-execution",
             "plan-admission",
+            "provider-decision",
             "routed-execution",
             "sequential-execution",
             "verified-result-binding"

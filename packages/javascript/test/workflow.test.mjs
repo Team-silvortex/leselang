@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AgentWorkflowSession, createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
+import { AgentSession, AgentWorkflowSession, createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 
 const raw = await readFile(new URL("../../../fixtures/host-semantics/tauri-agent-semantics-v1.json", import.meta.url), "utf8");
 const task = (id, args = {}, catalog = raw) => prepareSemanticCatalog(catalog).prepare(id, args).plan;
@@ -46,6 +46,55 @@ function fixture(overrides = {}) {
   });
   return { session, calls, trace, events, reports };
 }
+
+for (const Session of [AgentSession, AgentWorkflowSession]) {
+  test(`${Session.name} owns a late display rejection while the next task is pending`, async () => {
+    const display = deferred(), secondWrite = deferred(), writes = [];
+    const session = new Session({
+      provider: { async plan({ message }) {
+        const step = task("save_message", { message });
+        return Session === AgentSession ? step : { steps: [step] };
+      } },
+      host: {
+        async describe() { return raw; },
+        async execute(step) {
+          const { message } = step.arguments;
+          if (message === "second") await secondWrite.promise;
+          writes.push(message);
+          return message;
+        },
+        verify(report, step) { return report === step.arguments.message; },
+      },
+      async onEvent(state) {
+        if (state.taskId === 1 && state.phase === "verified") await display.promise;
+      },
+    });
+    assert.equal((await session.submit("first")).status, "verified");
+    const next = session.submit("second");
+    await until(() => session.state.taskId === 2 && session.state.phase === "executing");
+    display.reject(new Error("display disconnected"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(session.busy, true);
+    assert.deepEqual(writes, ["first"]);
+    secondWrite.resolve();
+    assert.equal((await next).status, "verified");
+    assert.deepEqual(writes, ["first", "second"]);
+  });
+}
+
+test("cancellation from the execution log leaves the display on the current phase", async () => {
+  const f = fixture();
+  const log = createSessionLog({ sessionId: "cancel-at-entry", minLevel: "info", sink(row) {
+    if (row.event === "agent_executing") f.session.cancel();
+  } });
+  const result = await f.session.submit("cancel before the first host call", log);
+  assert.equal(result.status, "cancelled");
+  assert.equal(result.possiblePartialEffects, false);
+  assert.equal(f.calls.execute, 0);
+  const cancelling = f.events.findIndex(state => state.phase === "cancelling");
+  assert.ok(cancelling >= 0);
+  assert.deepEqual(f.events.slice(cancelling).map(state => state.phase), ["cancelling", "cancelled"]);
+});
 
 test("one finite proposal runs three separately verified steps in order", async () => {
   const f = fixture();
@@ -347,6 +396,20 @@ test("owned object catalogs cannot be changed by provider and observer exception
     return { steps: [task("check_controls", {}, object)] };
   }, event() { throw new Error("display failed"); } });
   assert.equal((await f.session.submit("object catalog")).status, "verified");
+});
+
+test("a changed numeric token in an object catalog stops the next step", async () => {
+  const catalog = JSON.parse(raw.replaceAll("9223372036854775807", "9007199254740991"));
+  const expectedCount = catalog.semantics.tasks.find(task => task.id === "inspect_controls").verification.result;
+  const f = fixture({ describe: async (_signal, count) => {
+    expectedCount.value = count < 3 ? 0 : -0;
+    return catalog;
+  } });
+  const outcome = await f.session.submit("read then save");
+  assert.equal(outcome.error, "workflow_catalog_changed");
+  assert.equal(outcome.stoppedStep, 1);
+  assert.deepEqual(outcome.steps.map(step => step.status), ["verified", "failed"]);
+  assert.equal(f.calls.execute, 1);
 });
 
 test("each step binds runtime events to the originating workflow task and step", async () => {

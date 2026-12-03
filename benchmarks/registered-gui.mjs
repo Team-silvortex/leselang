@@ -55,10 +55,14 @@ function git(args) {
 }
 
 const paths = consumerPaths(true);
-const binaries = [paths.worker, paths.nodeScript, join(dirname(paths.dotnet), "LeseLang.Consumer.dll")];
-if (!workerPhases) binaries.push(paths.rust);
+const measuredFiles = [paths.worker, paths.nodeScript, paths.dotnet];
+for (const file of ["LeseLang.Consumer.dll", "LeseLang.Operations.dll",
+  "LeseLang.Consumer.deps.json", "LeseLang.Consumer.runtimeconfig.json"]) {
+  measuredFiles.push(join(dirname(paths.dotnet), file));
+}
+if (!workerPhases) measuredFiles.push(paths.rust);
 const artifacts = {};
-for (const path of binaries) artifacts[pathKey(path)] = await sha256(path);
+for (const path of measuredFiles) artifacts[pathKey(path)] = await sha256(path);
 const sdk = join(root, "packages/javascript/dist");
 const sdkHash = createHash("sha256");
 for (const file of (await readdir(sdk, { recursive: true })).filter((f) => f.endsWith(".js")).sort()) {

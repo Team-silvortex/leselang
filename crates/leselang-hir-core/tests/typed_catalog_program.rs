@@ -386,10 +386,25 @@ fn native_helpers_preserve_identity_across_nested_calls_and_hygiene() {
 }
 
 #[test]
+fn host_operand_accepts_a_pure_helper_returning_the_bound_native_type() {
+    let environment = Environment::new();
+    let program = compile(
+        "fn identity(target: object) = target\nfn task() = bind(found: gui.find(), body: gui.observe(target: identity(target: found)))",
+        "task", &environment, &[1], LIMITS, true,
+    ).unwrap_or_else(|error| panic!("{}", cause(&error)));
+    assert!(matches!(
+        program.result_type,
+        PureType::Result(Meta::Snapshot)
+    ));
+}
+
+#[test]
 fn native_inputs_are_exact_pure_and_never_scalar_or_entry_data() {
     let environment = Environment::new();
     for source in [
         "fn task(target: object) = target",
+        "fn identity(value: snapshot) = value\nfn task() = bind(found: gui.snapshot(), body: gui.observe(target: identity(value: found)))",
+        "fn refresh(target: object) = gui.find()\nfn task() = bind(found: gui.find(), body: gui.observe(target: refresh(target: found)))",
         "fn helper(target: missing_type) = target\nfn task() = 0",
         "fn helper(target: object) = target\nfn task() = helper(target: \"fake\")",
         "fn helper(target: object) = target\nfn task() = helper(target: gui.find())",

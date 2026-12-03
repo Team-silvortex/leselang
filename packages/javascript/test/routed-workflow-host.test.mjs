@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import {
   AgentWorkflowSession, createRoutedWorkflowHost, defineSemanticCatalog, prepareSemanticCatalog, prepareSemanticWorkflow,
 } from "@leselang/bridge";
@@ -89,6 +90,20 @@ test("the owner can refuse a semantically valid report before the downstream hos
   assert.deepEqual(destination.state.calls, ["describe", "describe"]);
 });
 
+test("refusing a page's foreign verification Promise also handles its late rejection", async () => {
+  const source = endpoint("read_count"), destination = endpoint("save_count");
+  let rejectVerification;
+  source.host.verifyDetailed = runInNewContext(
+    "() => new Promise((_, reject) => register(reject))",
+    { register(reject) { rejectVerification = reject; } });
+  const result = await workflow(source, destination).submit("read before saving");
+  assert.equal(result.status, "failed");
+  assert.equal(result.verificationFailure.code, "invalid_verification_result");
+  assert.equal(destination.state.calls.filter(Array.isArray).length, 0);
+  rejectVerification(new Error("the embedded page closed"));
+  await new Promise(resolve => setImmediate(resolve));
+});
+
 test("drift in an individual catalog blocks the tail even when the merged tasks would look identical", async () => {
   const source = endpoint("read_count"), destination = endpoint("save_count");
   source.state.verify = () => { source.state.raw += " "; return { verified: true }; };
@@ -144,4 +159,89 @@ test("a substituted plan, substituted report or second verification cannot consu
   }
   assert.ok(!source.state.calls.includes("verify"));
   assert.ok(!dest.state.calls.includes("verify"));
+});
+
+test("each endpoint keeps its catalog representation across discoveries", async () => {
+  for (const objectFirst of [false, true]) {
+    const source = endpoint("read_count"), dest = endpoint("save_count");
+    const object = JSON.parse(dest.state.raw);
+    const text = JSON.stringify(object);
+    dest.state.raw = objectFirst ? object : text;
+    const router = createRoutedWorkflowHost([source.host, dest.host]);
+    const joined = await router.describe(signal);
+    const plan = prepareSemanticCatalog(joined).prepare("save_count", { content: "7" }).plan;
+    dest.state.raw = objectFirst ? text : object;
+    await assert.rejects(router.describe(signal), /workflow_catalog_changed/);
+    await assert.rejects(router.execute(plan, signal), /workflow_catalog_unavailable/);
+    assert.equal(dest.state.calls.filter(Array.isArray).length, 0);
+    dest.state.raw = objectFirst ? structuredClone(object) : text;
+    assert.equal(await router.describe(signal), joined);
+  }
+});
+
+test("a routed object's verification uses the exact numeric evidence that was returned", async () => {
+  const source = endpoint("read_count"), dest = endpoint("save_count");
+  const execute = dest.host.execute;
+  dest.host.execute = async (...args) => ({ ...JSON.parse(await execute(...args)), offsets: [-0] });
+  const router = createRoutedWorkflowHost([source.host, dest.host]);
+  const plan = prepareSemanticCatalog(await router.describe(signal)).prepare("save_count", { content: "7" }).plan;
+  const report = await router.execute(plan, signal);
+  const restored = JSON.parse(JSON.stringify(report));
+  assert.ok(Object.is(report.offsets[0], -0) && Object.is(restored.offsets[0], 0));
+  assert.deepEqual(await router.verifyDetailed(restored, plan, signal),
+    { verified: false, diagnostic: { code: "report_mismatch" } });
+  assert.equal(dest.state.calls.includes("verify"), false);
+  await router.describe(signal);
+  const fresh = await router.execute(plan, signal);
+  assert.equal(await router.verify(structuredClone(fresh), plan, signal), true);
+});
+
+test("a routed agent choice guards only participating endpoints and leaves the other candidate unexecuted", async () => {
+  for (const replace of [false, true]) {
+    const source = endpoint("read_count"), destination = endpoint("save_count"), unrelated = endpoint("other_task");
+    const scopes = [];
+    let generation = 7;
+    for (const [index, participant] of [source, destination].entries()) {
+      participant.host.captureWorkflowGuard = names => {
+        scopes.push([index, ...names]);
+        const snapshot = generation;
+        return () => snapshot === generation;
+      };
+    }
+    const session = new AgentWorkflowSession({
+      host: createRoutedWorkflowHost([source.host, destination.host, unrelated.host]),
+      provider: {
+        async plan({ catalog }) {
+          return prepareSemanticWorkflow(catalog, [
+            { task: "read_count", arguments: {} },
+            { task: "save_count", arguments: { content: { fromStep: 0, format: "decimal" } } },
+            { task: "read_count", arguments: {} },
+          ], { afterStep: 0, format: "decimal" });
+        },
+        choose({ value, candidates }) {
+          assert.equal(value, max.toString());
+          assert.equal(candidates[0].task, "save_count");
+          if (replace) generation++;
+          return candidates[0].step;
+        },
+      },
+    });
+    const outcome = await session.submit("use the selected route");
+    const executions = host => host.state.calls.filter(Array.isArray);
+    assert.deepEqual(scopes, [[0, "read_count", "read_count"], [1, "save_count"]]);
+    assert.equal(outcome.status, replace ? "failed" : "verified", outcome.error);
+    assert.equal(executions(source).length, 1);
+    assert.equal(executions(destination).length, replace ? 0 : 1);
+    assert.equal(executions(unrelated).length, 0);
+  }
+});
+
+test("a participating route without a guard refuses capture before sampling another endpoint", async () => {
+  const source = endpoint("read_count"), destination = endpoint("save_count");
+  let sampled = 0;
+  source.host.captureWorkflowGuard = () => { sampled++; return () => true; };
+  const router = createRoutedWorkflowHost([source.host, destination.host]);
+  await router.describe(signal);
+  assert.throws(() => router.captureWorkflowGuard(["read_count", "save_count"]), /workflow_decision_guard_required/);
+  assert.equal(sampled, 0);
 });

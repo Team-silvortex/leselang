@@ -33,6 +33,8 @@
     "dist/index.d.ts",
     "dist/bridge.js",
     "dist/bridge.d.ts",
+    "dist/native-promise.js",
+    "dist/native-promise.d.ts",
     "dist/verification.js",
     "dist/verification.d.ts",
     "dist/agent/",

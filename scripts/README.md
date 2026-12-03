@@ -25,10 +25,11 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 
 | Group | Coverage / prerequisite |
 | --- | --- |
+| `versions` | Check the published source pin, component manifests and locks, and exercise the build inventory CLI. See [release lines and upgrade checks](../docs/versioning.md). |
 | `tensor` | Standalone Rust development tool, checked catalog and evidence identities, hierarchy and task selection |
 | `language` | Main workspace formatting, all-feature tests and strict Clippy |
 | `consumer` | Independent Rust suite, catalog-agent example tests and Clippy |
-| `scalar-consumers` | Python, C11 and C++17 meter hosts against the real worker, covering success and two failure vectors. Requires Python 3.8+, C and C++ compilers, pkg-config and cJSON development files. [Setup and scope](../docs/operations-host-protocol.md#python-c-and-c-consumers) |
+| `scalar-consumers` | Python, C11 and C++17 meter hosts against the real worker, including grant refusal, failure after a write and the `u64` balance boundary. Requires Python 3.8+, C and C++ compilers, pkg-config and cJSON development files. [Setup and scope](../docs/operations-host-protocol.md#python-c-and-c-consumers) |
 | `dotnet-consumer` | Worker challenge and reply checks, native .NET 10 Consumer, shared two-Effect fixture and failure paths. Windows uses Git Bash, MSVC and native `.exe` files. Restore uses the installed .NET reference packs and a local source. |
 | `registered` | Standalone Rust host/worker, dependency boundary, strict Clippy and a separate Rust Consumer |
 | `registered-gui` | Compare Rust, Node and C# on the [shared registered GUI fixture](../fixtures/registered-gui/README.md). Requires the SDK and Node Consumer npm dependencies, pinned Cargo dependencies and .NET 10. Writes each Consumer's observations under `target/verification/gui-consumers.*`. |
@@ -48,6 +49,14 @@ The `node-consumer` and `smoke` groups write plans into new subdirectories under
 `target/verification/plans.*`, printing the parent path. Existing evidence is
 never overwritten. Offline plans do not execute GUI actions. Logs from local
 checks can be redirected under `target/verification/` as well.
+
+`browser-consumer` also runs the [guarded job workflow](../docs/guarded-jobs.md)
+in two successive Chrome windows, with the application service and native worker.
+
+`scalar-consumers` prints its evidence directory at startup and retains
+`python.json`, `c.json` and `cpp.json` after success. If compilation,
+execution or comparison fails, the same directory keeps its `build/`
+subdirectory with the native artifacts produced up to that point.
 
 Interactive GUI acceptance, Accessibility permission changes and external model
 calls are not part of these groups. The desktop integration test that explicitly

@@ -10,20 +10,29 @@ meaning of submission or completion. See the
 [local host protocol draft](host-protocol.md) for the current contract and its
 acceptance gates.
 
-Nuis is the primary future host for LeseLang. A Nuis application can own its
-catalog, handlers, live permissions and verification while a separate evaluator
-executes Lese programs. The versioned [scalar application host contract](operations-host-protocol.md)
-defines the shared data and observable behavior. A host binding depends on
-that contract. Language-specific types, build tools and application state
-stay on their respective sides of the binding.
+The agent owns the goal and decides which offered action to request or when
+to stop. Lese exposes capabilities, delivers verified observations, checks the
+agent's selection and drives the selected program. The host authorizes each
+Effect and supplies the evidence used to verify the outcome. Two agents may
+choose different actions from the same observation. Application-specific
+selection rules live in the agent provider. [Workflow decision interface](agent-workflows.md#let-the-agent-choose-the-final-step)
 
-Rust, JS/TS and C# are the currently tested host implementations. Rust can
-embed the reference evaluator through `HostBuilder`. Node and .NET can start
-a worker executable supplied by the application and use the v4 stdio binding.
-The [three-host conformance example](dotnet-host.md#compare-the-three-hosts)
-checks the same program, result, Effect count and Fuel. Acceptance of the Nuis
-host requires running the shared cases with a Nuis application owning the
-handlers and observing its own state.
+Nuis is LeseLang's only planned native host. Rust supplies today's reference
+compiler and VM. Rust embedding, JS/TS, C#, Python, C and C++ bindings let
+independent applications implement and test Lese's contracts. Acceptance of
+the future Nuis integration requires a Nuis application to own the handlers,
+exercise the shared cases and read back its own state.
+
+When an adapter exposes a gap in shared behavior, describe what an agent or
+host can observe in the Lese contract and capture it in a language-independent
+fixture. Put checks that depend only on Lese state in the shared compiler or
+evaluator. The adapter supplies facts that only the application can establish,
+such as its current grant or the value read back from a control.
+For example, a write can commit before its reply is lost. The session
+must stop and preserve the earlier write. An independent application can
+check this by reading its state and counting handler calls. Its exception
+type, event loop and choice of process transport belong to the binding.
+[Scalar host contract](operations-host-protocol.md) · [Lost-reply fixture](../fixtures/application-operations/lost-reply.json)
 
 ## Dependency Direction
 
@@ -74,11 +83,12 @@ Its private implementation is grouped by responsibility:
 | `bridge.ts` | Registered-object protocol and mutation gates |
 | `dom/controls.ts` | Shared manual/agent text and button handlers, event completion and DOM binding lifetime |
 | `node/transport.ts` | Node child lifecycle and bounded delivery to the standalone worker |
+| `node/worker-protocol.ts` | Bounded UTF-8 and JSON decoding and field checks shared by the Node GUI and scalar worker paths |
 | `operations/index.ts`, `node/operation-host.ts` | Application-declared scalar operations, live capability checks and verified execution through worker v4 |
 | `agent/registered-application.ts` | Static declarations or dynamic fixed logical slots, structural identity and connection lifetime |
 | `agent/session.ts`, `agent/data.ts` | Single-task lifetime and bounded owned plan/report data |
 | `agent/registered-host.ts`, `agent/registered-evidence.ts` | Reusable registered-application host, transport lifecycle and independent observation evidence |
-| `agent/workflow.ts`, `agent/workflow-bindings.ts` | Sequential admission, catalog pinning, verified-result inputs and requirements |
+| `agent/workflow.ts`, `agent/workflow-bindings.ts` | Plan admission, catalog pinning, verified-result inputs, requirements and explicit provider selections |
 | `providers/semantic.ts`, `providers/model.ts` | Offline commands and application-owned model transport |
 | `semantics/index.ts`, `semantics/{json,catalog,source,report}.ts` | Semantic API assembly, lossless JSON, declarations, canonical source and report verification |
 | `semantics/{declarations,authoring}.ts` | Public readonly host declarations and validated exact JSON composition |

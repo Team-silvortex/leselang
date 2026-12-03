@@ -5,14 +5,15 @@ tasks, such as inspecting controls, saving supplied text and checking the final
 application state. A task may also use a verified earlier result as its string
 input through an explicit result binding, or require that result to equal an
 expected value before continuing. `AgentWorkflowSession` admits the complete
-plan before the first execution, then executes and verifies each step in order
-through the existing `AgentHost` interface.
+plan before the first execution. It executes and verifies the selected steps
+in order through the existing `AgentHost` interface. A provider can optionally
+[choose a final step after observing a verified result](#let-the-agent-choose-the-final-step).
 
 ```text
 One user request + current host catalog
   → one provider plan containing 1–8 declared tasks
-  → validate every task, argument, requirement and generated program
-  → for each step:
+  → validate every task, argument, requirement, decision and generated program
+  → for each selected step:
       fresh catalog description → unchanged contract
       → check any verified-result requirement → resolve verified inputs
       → execute → verify, or stop on failure
@@ -308,6 +309,97 @@ Live authorization, revision checks and fresh application verification still
 belong to the host. Use a host-declared operation when the application requires
 an atomic compare-and-update; workflow requirements do not provide one.
 
+## Let the agent choose the final step
+
+An application-owned provider can select a final task from two candidates
+after verifying an observation. This SDK interface was added after the 0.2.5
+source release.
+
+Pass `{ afterStep, format }` as the third argument to `prepareSemanticWorkflow`.
+The plan runs in order through the read-only step at zero-based `afterStep`.
+Exactly two candidate final steps follow, and all entries count toward the
+eight-step limit. Every operation called by the observation task must be
+declared as a read. Its result type must match the format. Both candidates
+undergo ordinary admission before the first task starts. Decision admission
+requires a provider with a `choose` callback and a host with a freshness guard. Existing linear plans use the ordinary host
+and provider interfaces. Either candidate can bind a
+verified result from the common prefix or require it to equal a value.
+
+After the observation passes both the catalog's result verifier and the
+application's verifier, the session calls the provider's `choose(context, signal)`.
+The frozen `AgentWorkflowDecisionContext` contains `taskId`, the original `message`,
+`afterStep`, `format`, the verified scalar `value` as text, and
+`candidates` with each final step's absolute index and declared task ID.
+The same conversions as result bindings apply, including exact decimal
+conversion for a full unsigned 64-bit value. An agent may return one of the
+two absolute step indices, synchronously or asynchronously, or return
+`null` to decline. A refusal ends the workflow with
+`workflow_decision_declined`. An invalid selection fails with
+`invalid_workflow_selection`. In both cases the observation remains in the
+outcome and both candidates stay unexecuted. The provider owns any external
+model call and decides what observation data to send.
+
+The draft Consumer declares `inspect_draft`, `confirm_draft` and
+`save_draft`. The application supplies the agent's selection callback when it
+constructs the session.
+
+```ts
+import {
+  AgentWorkflowSession, prepareSemanticWorkflow,
+  type AgentHost, type AgentWorkflowProvider,
+} from "@leselang/bridge";
+
+function createDraftSession(host: AgentHost, choose: NonNullable<AgentWorkflowProvider["choose"]>) {
+  return new AgentWorkflowSession({
+    host,
+    provider: {
+      async plan({ catalog, message }) {
+        return prepareSemanticWorkflow(catalog, [
+          { task: "inspect_draft", arguments: {} },
+          { task: "confirm_draft", arguments: { title: message } },
+          { task: "save_draft", arguments: { title: message } },
+        ], { afterStep: 0, format: "string" });
+      },
+      choose,
+    },
+  });
+}
+```
+
+For this plan the only valid indices are 1 and 2. The Consumer's agent
+reads the verified status string, which encodes the current title, saved title
+and save receipt, and chooses how to meet the requested title.
+Lese applies the same admission and verification rules for either answer. [Consumer agent and declarations](../consumer/javascript/agent/draft-decision.mjs)
+
+The selected task undergoes the usual catalog and live grant checks, then
+executes and verifies against fresh application state. The outcome's `selection` records
+`{ afterStep, step }` for an accepted choice. Use the selected absolute index
+when correlating step logs with the plan. The `steps` array contains only
+attempts and can be shorter than `plan.steps`. For the example above, a
+verified workflow counts three admitted templates in `totalSteps` and two
+verified attempts in `completedSteps`.
+
+If the freshness check stops a candidate before the application host's
+`execute` call, the attempted step reports `possiblePartialEffects: false`.
+The workflow-level flag still accounts for earlier calls that reached the host.
+
+A host participating in a decision supplies
+`captureWorkflowGuard(tasks: readonly string[])`. The argument lists the
+observation and candidate task IDs. A routed host combines the checks from
+their owning endpoints. A participating endpoint must provide a guard before
+the observation starts. Earlier verified prefix steps retain their outcomes
+if capture fails. The returned synchronous function checks that the
+application identity and state covered by the original observation are still
+current. The workflow captures the guard before the observation and checks it
+through entry to the selected task. The registered host compares its public
+control snapshots and its binding revision when supplied. Applications that
+can replace a logical draft with an identical-looking draft must expose that
+identity change through a binding revision or retire the endpoint. Either
+event while `choose` is pending invalidates the selection. A custom host owns
+this identity check and every live grant and commit check inside its task.
+Cancelling a pending decision leaves the submission busy until the callback
+settles and prevents a late response from starting a new task.
+
 ## Model Planning
 
 `createModelWorkflowProvider({ complete })` uses the same application-owned
@@ -388,8 +480,9 @@ requested condition; it cannot replace the observed result or its verifier.
 
 The reference makes one model request per submission, with the user message,
 task summaries and full host catalog. It does not ask the model to replan after
-each step or include prior conversation turns. This version has no branches,
-loops, arbitrary transformations or expression evaluation between steps.
+each step or include prior conversation turns. The built-in model provider
+emits a linear plan. An application can implement the optional decision
+callback on its own workflow provider.
 Runtime-dependent arguments use only the explicit verified-result conversions
 described above.
 
@@ -407,7 +500,7 @@ also preserves exact integer tokens and prevents a changed contract from being
 silently adopted halfway through execution. A catalog change after completed
 steps leaves their outcomes available and stops the remaining work.
 For plain-object catalogs, the SDK owns and freezes the description and compares
-its JSON representation, including property order. Switching between raw JSON
+its fields in order, preserving the sign of zero in numeric values. Switching between raw JSON
 and an equivalent object also changes the pin. Return one stable representation
 throughout a workflow.
 
@@ -417,9 +510,8 @@ The Tauri adapter checks the corresponding report and fresh registered-control
 observations. A successful Promise, a provider summary or a non-error VM result
 does not replace application verification.
 
-A verified workflow means that every step's declared postconditions held when
-that step completed. It does not mean that all earlier postconditions still hold
-after later steps. For example, two successful saves can deliberately replace
+A verified workflow means that every executed step's declared postconditions
+held when that step completed. Later steps may change that state. For example, two successful saves can deliberately replace
 the same field. Add a final declared verification task when the workflow needs
 a final-state check. The workflow is not an atomic transaction.
 
@@ -470,7 +562,8 @@ when deciding what follow-up work is appropriate.
 
 | Boundary | Limit or ownership |
 | --- | --- |
-| Steps per submission | 1–8 |
+| Declared steps per submission | 1–8 including both candidates of an optional final decision |
+| Agent decisions | One provider selection after a verified read, between two terminal candidates |
 | User message / initial catalog | 8 KiB / 256 KiB UTF-8 |
 | Inputs per task | v1/v2: zero or one string; v3: zero to eight named strings |
 | Each task argument / source | 4,096 bytes / 16 KiB UTF-8 |

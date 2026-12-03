@@ -4,6 +4,9 @@ These guides cover the [LeseLang 0.2.5 source baseline](../README.md#leselang). 
 what you are building. [Acceptance records](acceptance/README.md) identify the
 platforms, application versions and revisions used in each run.
 
+For a downstream pin, candidate build or coordinated upgrade, see
+[release lines and artifact verification](versioning.md).
+
 ## Start Here
 
 Use [project status](../STATUS.md) for current capability state, the
@@ -13,7 +16,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | Goal | Recommended route |
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
-| Implement a scalar host, including the planned Nuis host | [Language-independent contract and optional stdio binding](operations-host-protocol.md) |
+| Implement a Lese scalar host binding in another language | [Language-independent contract and optional stdio binding](operations-host-protocol.md) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |
 | Expose a JS/TS application's objects | [JavaScript SDK](javascript-sdk.md) → [independent Node consumer](../consumer/README.md) or [Tauri host](typescript-host.md) |
 | Give an agent typed application commands and verify their effects | [JS/TS application operations](application-operations.md) → [stock Consumer](../consumer/javascript/agent/operations.mjs) |
@@ -41,7 +44,8 @@ These references serve different layers:
 | [JavaScript/TypeScript semantic authoring](semantic-authoring.md) | Public declaration types and validated composition of application task catalogs |
 | [Named string task inputs](named-task-inputs.md) | Opt-in v3 multi-parameter tasks, verified result bindings and versioned Node/Tauri execution |
 | [Registered GUI task declarations](registered-tasks.md) | Reusable read, set-text and click sequences with explicit application verification |
-| [JavaScript sequential workflows](agent-workflows.md) | `AgentWorkflowSession`, complete-plan admission, result bindings and per-step verification |
+| [Guarded submission and long-running jobs](guarded-jobs.md) | Machine-readable draft conflicts, single submission and read-only tracking after reopening a window |
+| [JavaScript sequential workflows](agent-workflows.md) | `AgentWorkflowSession`, complete-plan admission, verified result bindings and [agent-selected final steps](agent-workflows.md#let-the-agent-choose-the-final-step) |
 | [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering and host-owned storage |
 | [Verification diagnostics](verification-diagnostics.md) | Optional detailed verification, bounded failure reasons and unchanged stop/authority boundaries |
 | [Execution failure reports](execution-reports.md) | Explicit report contract, typed host failure causes and terminal-failure rejection before success evidence |

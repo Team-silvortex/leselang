@@ -49,7 +49,10 @@ test("a fresh Node-owned worker preserves raw integer report bytes and scoped re
 
 test("profile mode waits for ready before start and publishes durations only after clean close", async (t) => {
   const samples = [];
-  const f = fixture(t, "profile_handshake", { executionReports: "v1", onWorkerProfile: (s) => samples.push(s) });
+  const f = fixture(t, "profile_handshake", { executionReports: "v1", onWorkerProfile(s) {
+    samples.push(s);
+    throw new Error("timing display disconnected");
+  } });
   assert.equal(await f.carrier.execute(f.run(), signal()), expected);
   assert.equal(samples.length, 1);
   const [s] = samples;
@@ -74,7 +77,10 @@ test("profile telemetry requires the handshake, matching counts and a complete t
 
 test("profiled cancellation measures through child close without inventing worker telemetry", async (t) => {
   const samples = [];
-  const f = fixture(t, "profile_cancel", { executionReports: "v1", onWorkerProfile: (s) => samples.push(s) });
+  const f = fixture(t, "profile_cancel", { executionReports: "v1", onWorkerProfile(s) {
+    samples.push(s);
+    throw new Error("timing display disconnected");
+  } });
   const binding = new AbortController();
   await assert.rejects(f.carrier.execute(f.run("cancel", () => binding.abort()), binding.signal), /node_worker_cancelled/);
   assert.equal(samples.length, 1);
@@ -83,6 +89,21 @@ test("profiled cancellation measures through child close without inventing worke
   assert.equal(s.worker_profile, null);
   assert.ok(Number.isSafeInteger(s.spawn_call_ns) && s.spawn_call_ns >= 0 && s.spawn_call_ns <= s.startup_ns);
   assert.ok(s.startup_ns > 0 && s.shutdown_ns >= 0 && s.startup_ns + s.shutdown_ns <= s.wall_ns);
+});
+
+test("a late profile sink rejection preserves both the result and explicit cancellation", async (t) => {
+  const release = deferred(), samples = [];
+  const f = fixture(t, "profile_handshake", { executionReports: "v1", async onWorkerProfile(s) {
+    samples.push(s);
+    await release.promise;
+    throw new Error("timing storage failed");
+  } });
+  assert.equal(await f.carrier.execute(f.run(), signal()), expected);
+  const binding = new AbortController();
+  await assert.rejects(f.carrier.execute(f.run("cancel", () => binding.abort()), binding.signal), /node_worker_cancelled/);
+  assert.deepEqual(samples.map(s => [s.request_count, s.worker_profile === null]), [[1, false], [1, true]]);
+  release.resolve();
+  await new Promise(resolve => setImmediate(resolve));
 });
 
 test("an explicit named-input run pins protocol two without changing adjacent legacy runs", async (t) => {

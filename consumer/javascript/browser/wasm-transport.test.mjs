@@ -4,6 +4,7 @@ import test from "node:test";
 import { createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 import { createWasmTransport } from "@leselang/bridge/wasm";
 import { draftSemantics, draftTaskId } from "./catalog.mjs";
+import { checkDraftDecisions } from "../agent/draft-decision-checks.mjs";
 
 const wasm = new URL("../../../target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm", import.meta.url);
 const module = await WebAssembly.compile(await readFile(wasm));
@@ -174,4 +175,8 @@ test("the offline Wasm instance reports the actual failed find without its argum
   assert.equal(records.at(-1).stage, "dispatch");
   assert.ok(records.every(r => r.session_id === "offline.lookup"));
   assert.ok(!JSON.stringify(records).includes(run.arguments.title));
+});
+
+test("the independent agent chooses the draft action in the offline Wasm VM", async () => {
+  await checkDraftDecisions(semantics => createWasmTransport(module, { semantics }));
 });

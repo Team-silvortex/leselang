@@ -114,6 +114,10 @@ worker's base catalog; `args?: readonly string[]`, `timeoutMs?: number` and
 declaration. Node 24 is the tested runtime, and the carrier uses only built-in
 modules. The root browser entry does not import or re-export it.
 
+The transport delivers `onStderr` diagnostics without awaiting storage or
+display. A callback that throws or returns a promise that later rejects leaves
+the worker outcome and subsequent executions intact.
+
 The example explicitly enables `executionReports: "v1"` on both the transport
 and host. The transport requests worker protocol v3; the host admits its bounded
 execution-failure reports. These are separate choices: a report verifier does
@@ -126,7 +130,10 @@ With `executionReports: "v1"`, the optional `onWorkerProfile(sample)` transport
 callback selects the reference worker's profiling handshake. It receives host
 lifecycle durations and worker phase totals on normal report delivery. A
 cancelled run that reached readiness supplies host timings and a null
-`worker_profile`. [Measurement boundaries and example](../benchmarks/worker-phases.md)
+`worker_profile`. An exception or rejected promise from the profile observer
+leaves the original report or cancellation available to the caller. The
+transport validates the worker's timing data before calling the observer.
+[Measurement boundaries and example](../benchmarks/worker-phases.md)
 
 The package remains private and is installed from a local build or packed
 tarball. The tarball contains both public entries and declarations, with no
@@ -279,6 +286,13 @@ Admission failures, malformed or closed pipes, deadlines and process errors
 remain carrier exceptions without fabricated reports. Even in v3, a failure
 report is accepted only after clean process closure, with no pending request or
 trailing output. An incomplete delivery cannot become a valid failed report.
+
+When using the transport directly, send each host response with `reply`.
+If `onRequest` throws or rejects while its request is still waiting, the
+transport ends that worker and rejects the execution. Once `reply` hands
+the response to the pipe, the worker can proceed even if the callback
+subsequently throws or rejects. A pipe write failure still ends the run.
+
 A correlated carrier reply whose inner application result or snapshot is invalid
 can instead produce a generic `execution_failed` report: the carrier is still
 live, while the registered gateway refuses that result. This is execution failure

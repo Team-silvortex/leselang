@@ -100,7 +100,7 @@ const version = (binary, args) => execFileSync(binary, args, { cwd: root, encodi
 const rawSamples = rows.map((r) => JSON.stringify(r) + "\n").join("");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const artifacts = { rust_benchmark: sha256(await readFile(binary)) };
-for (const path of ["index.js", "agent/log.js", "agent/session.js", "agent/data.js", "verification.js"]) {
+for (const path of ["index.js", "agent/log.js", "agent/session.js", "agent/data.js", "verification.js", "native-promise.js"]) {
   artifacts[path] = sha256(await readFile(join(root, "packages/javascript/dist", path)));
 }
 const report = {

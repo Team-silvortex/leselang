@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate as nextTurn, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { prepareSemanticCatalog } from "@leselang/bridge";
 import { loadPageWasm } from "../agent-form.mjs";
@@ -13,10 +13,10 @@ const raw = '{"n":18446744073709551615}';
 const message = (source, data, ports = []) =>
   Object.assign(new Event("message"), { source, origin: "null", data, ports });
 
-async function until(check) {
+async function until(check, wait = () => delay(5)) {
   for (let i = 0; i < 100; i++) {
     if (check()) return;
-    await delay(5);
+    await wait();
   }
   assert.fail("test channel did not settle");
 }
@@ -135,13 +135,38 @@ test("a denied tab never yields a host, and its invitation cannot be consumed tw
 
 test("an unpaired invitation expires if initialization stops before hello", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { grant, retired } = shell(t, { close() {} }, ({ ports }) => {
+  let closed = 0;
+  const { grant, retired, outcome, button } = shell(t, { close() { closed++; } }, ({ ports }) => {
     t.after(() => ports[0].close());
     return false;
   });
   t.mock.timers.tick(20_001);
   await assert.rejects(grant.ready, /timeout/);
   assert.equal(await retired, "timeout");
+  assert.equal(outcome.dataset.status, "retired");
+  assert.equal(button("grant-tab").disabled, true);
+  assert.equal(closed, 1);
+});
+
+test("a paired invitation lets the user grant later than the handshake timeout", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { grant, button, outcome } = shell(t, { describe: () => raw, close() {} });
+  await until(() => !button("grant-tab").disabled, nextTurn);
+  t.mock.timers.tick(60_000);
+  assert.equal(outcome.dataset.status, "invited");
+  button("grant-tab").click({ isTrusted: true });
+  assert.equal(await (await grant.ready).describe(signal), raw);
+});
+
+test("a partially paired tab reports a handshake timeout to its launcher", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { grant, retired, button } = shell(t, { close() {} }, ({ tab }) => {
+    tab.postMessage = () => {}; // The issuer confirmation has not reached this window.
+  });
+  t.mock.timers.tick(20_001);
+  await assert.rejects(grant.ready, /timeout/);
+  assert.equal(await retired, "timeout");
+  assert.equal(button("grant-tab").disabled, true);
 });
 
 test("closing the tab retires an idle grant even if pagehide never arrives", async (t) => {

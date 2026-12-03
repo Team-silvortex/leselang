@@ -1536,3 +1536,34 @@ fail the case.
 The local observations are in `target/verification/scalar-consumers.ia3ukd72/`
 as `python.json`, `c.json` and `cpp.json`. A rerun creates a new directory
 with the same three files. [Conformance runner](../../scripts/check-scalar-consumers.py)
+
+## 2026-12-03 — Agent-selected continuations on Node and Wasm
+
+On macOS arm64 the independent JavaScript Consumer used one draft catalog,
+one external agent and eight shared cases against the native Node worker
+and the Rust Wasm module running under Node JSPI. The view comprised
+registered in-memory controls. The host independently checked the draft
+model and view. The agent received the verified observation and selected
+a declared terminal task by index.
+
+With “周报” already saved, the agent selected confirmation. Inspection and
+confirmation used two Effects each, with no edits or saves. With a different
+title or a pending receipt, inspection used two Effects and the selected save
+used ten. Each of those runs made one edit and one save. Given the same
+already-saved state, an explicit agent choice to save again was also honored
+and verified. The logged step indices corresponded to the executed path.
+
+An explicit refusal, contradictory view and model, a same-value control
+replacement, and an external edit while the choice was pending each produced
+zero new agent writes. The independent Node and Wasm tests import the same
+[fixture and agent](../../consumer/javascript/agent/draft-decision-checks.mjs).
+
+The same agent and declarations ran inside an offline Chrome 158.0.8127.107
+page containing the Rust Wasm module. DOM listeners counted one input and
+one save click on the first submission. A second submission verified the
+saved title without another event. Changing the displayed saved title alone
+left the model untouched and stopped the conflicting readback. Replacing the
+save button with an identical-looking instance while the agent was deciding
+stopped the workflow after the two inspection Effects. DOM listeners saw
+zero input events and zero save clicks on that run. The page made zero
+network or sibling-file requests. [DOM and model assertions](../../consumer/javascript/browser/draft-decision-acceptance.mjs)

@@ -1,10 +1,11 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace LeseLang.Operations;
 
 public enum LogLevel { Debug, Info, Warn, Error }
 
-/// <summary>Per-execution metadata subscription. The application owns the sink and its retention.</summary>
+/// <summary>Per-execution metadata subscription with a synchronous sink. The application owns retention.</summary>
 public sealed class SessionLog
 {
     public string SessionId { get; }
@@ -16,9 +17,14 @@ public sealed class SessionLog
         if (sessionId is not { Length: >= 1 and <= 64 } || !sessionId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
             throw new ArgumentException("Invalid log session id", nameof(sessionId));
         if (!Enum.IsDefined(minimum)) throw new ArgumentOutOfRangeException(nameof(minimum));
+        ArgumentNullException.ThrowIfNull(sink);
+        // An async void delegate returns before delivery finishes and its exceptions
+        // escape the per-execution sink boundary.
+        if (sink.GetInvocationList().Any(callback => callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), false)))
+            throw new ArgumentException("Session log subscribers must be synchronous.", nameof(sink));
         SessionId = sessionId;
         Minimum = minimum;
-        this.sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        this.sink = sink;
     }
 
     // stderr also carries human diagnostics. Only complete, bounded runtime records reach the sink.

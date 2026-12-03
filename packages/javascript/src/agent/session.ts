@@ -1,4 +1,5 @@
 import { taskLog, type SessionLog } from "./log.js";
+import { consumePromiseRejection } from "../native-promise.js";
 import { boundedText, errorText, fault, json, proposal } from "./data.js";
 import { settleVerificationResult, type VerificationDiagnostic, type VerificationResult } from "../verification.js";
 
@@ -31,6 +32,10 @@ export interface AgentProvider {
 export interface AgentHost {
   /** Trusted opt-in for semantic execution-failure reports; never selected by a provider. */
   readonly executionReports?: "v1";
+  /** Pin the application's observable state and target identities for a decision.
+   * The synchronous probe is checked across observation, agent selection and entry
+   * to the selected task. A false result invalidates the pending choice. */
+  captureWorkflowGuard?(tasks: readonly string[]): () => boolean;
   describe(signal: AbortSignal): Promise<unknown>;
   /** Own compilation, grants, explicit VM driving and transport cancellation. */
   execute(plan: WorkflowPlan, signal: AbortSignal, log?: SessionLog): Promise<unknown>;
@@ -65,7 +70,7 @@ export interface AgentOutcome {
 export interface AgentSessionOptions {
   readonly provider: AgentProvider;
   readonly host: AgentHost;
-  /** Display-only observer. Throwing here does not change execution authority. */
+  /** Displays the current state. A synchronous log subscriber can supersede a state before display. */
   readonly onEvent?: (state: AgentState) => void;
 }
 
@@ -137,8 +142,14 @@ export class AgentSession {
       ...(error ? { error } : {}),
       ...(phase === "failed" && task.verificationFailure ? { verificationFailure: task.verificationFailure } : {}),
     });
-    task.log?.agent(state);
-    try { this.#onEvent?.(state); } catch { /* Observers cannot grant or reject execution. */ }
+    if (task.log) {
+      task.log.agent(state);
+      // A synchronous subscriber can cancel or submit the next task.
+      if (this.#state !== state) return;
+    }
+    if (this.#onEvent) {
+      try { consumePromiseRejection(this.#onEvent(state)); } catch { /* Observers cannot grant or reject execution. */ }
+    }
   }
 
   async #run(task: Task, message: string): Promise<AgentOutcome> {

@@ -354,7 +354,7 @@ fn read_source(input: &mut dyn Read, limit: usize) -> Result<String, String> {
 }
 
 fn execute(options: &Options, output: &mut dyn Write) -> Result<(), String> {
-    let source = if options.input == std::path::Path::new("-") {
+    let source = if options.input.as_os_str() == "-" {
         read_source(&mut io::stdin().lock(), Limits::default().max_source_bytes)
     } else {
         File::open(&options.input)

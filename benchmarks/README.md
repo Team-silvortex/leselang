@@ -21,6 +21,13 @@ compilation and VM execution for Node and C#, run this benchmark with
 `--worker-phases`. [Worker phase timings](worker-phases.md) ·
 [Paired transport measurements](worker-phases.md#paired-protocol-measurements-2026-12-02)
 
+Attribute a speedup to the layer measured. For a compiler or VM change, time
+the same Lese program with the same catalog, grants and Fuel budget, then
+check the Effect sequence and application readback. Worker launch, pipe
+round trips and shutdown measure the chosen binding. Report a faster .NET
+worker launch under that binding and use the compile and VM intervals to
+track changes to the shared evaluator.
+
 Run the suite from the repository root with the pinned Cargo and npm
 dependencies and the .NET 10 SDK installed.
 
@@ -68,7 +75,9 @@ The command prints a new `target/benchmarks/registered-gui.*` directory.
 order, with integer nanoseconds for all 15 cases. `summary.json` contains
 the median, nearest-rank p95, run configuration, machine and runtime versions,
 Git revision and dirty flag, and SHA-256 fingerprints for the inputs, measured
-artifacts and raw samples. For an even sample count, the median is the mean
+artifacts and raw samples. For C#, the recorded files include the apphost,
+Consumer and Operations assemblies, dependency manifest and runtime configuration.
+For an even sample count, the median is the mean
 of the middle pair. Runs with fewer than 20 samples leave p95 null.
 
 Use the comparison command with two summaries produced with the same

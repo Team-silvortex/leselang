@@ -1,5 +1,5 @@
 import type { AgentHost, AgentJson } from "./session.js";
-import { boundedText, fault, json, proposal } from "./data.js";
+import { boundedText, fault, json, proposal, sameJson } from "./data.js";
 import { samePlan } from "./registered-evidence.js";
 import { prepareSemanticCatalog, type PreparedSemanticTask } from "../semantics/index.js";
 import { validate } from "../semantics/catalog.js";
@@ -7,16 +7,20 @@ import { decode, encode, equal, list, record, type RecordValue } from "../semant
 import { rejectVerification, settleVerificationResult, VERIFICATION_SUCCESS } from "../verification.js";
 
 const catalogLimit = 256 * 1024;
+interface CatalogSnapshot {
+  readonly raw: string;
+  readonly fromText: boolean;
+}
 
 // Validate each catalog on its own before taking the union. A task on one
 // endpoint cannot borrow another endpoint's declaration to pass admission.
-function joinCatalogs(hosts: readonly AgentHost[], snapshots: string[]) {
+function joinCatalogs(hosts: readonly AgentHost[], snapshots: CatalogSnapshot[]) {
   const owners = new Map<string, AgentHost>();
   const operations = new Map<string, RecordValue>();
   const tasks: RecordValue[] = [];
   let base: RecordValue | undefined;
   let version: bigint | undefined;
-  for (const [index, raw] of snapshots.entries()) {
+  for (const [index, { raw }] of snapshots.entries()) {
     const local = record(decode(raw, catalogLimit));
     const checked = validate(local);
     const { semantics, ...native } = local;
@@ -64,7 +68,10 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
   if (new Set(hosts).size !== hosts.length || (executionReports !== undefined && executionReports !== "v1")
     || hosts.some((host) => !host || host.executionReports !== executionReports
       || [host.describe, host.execute, host.verify].some((method) => typeof method !== "function")
+      || (host.captureWorkflowGuard !== undefined && typeof host.captureWorkflowGuard !== "function")
       || (host.verifyDetailed !== undefined && typeof host.verifyDetailed !== "function"))) fault("invalid_workflow_hosts");
+
+  const guards = new Map(hosts.map(host => [host, host.captureWorkflowGuard?.bind(host)]));
 
   let pinned: ReturnType<typeof joinCatalogs> | undefined;
   let ready = false;
@@ -85,7 +92,9 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
     if (!item) return rejectVerification("completion_unavailable");
     if (item.signal.aborted) return rejectVerification("verification_interrupted");
     if (!samePlan(item.prepared.plan, proposal(plan))) return rejectVerification("plan_mismatch");
-    if (JSON.stringify(json(report, "report")) !== JSON.stringify(item.report)) return rejectVerification("report_mismatch");
+    if (!Object.is(report, item.report) && !sameJson(json(report, "report"), item.report)) {
+      return rejectVerification("report_mismatch");
+    }
     signal.throwIfAborted();
     const result = item.owner.verifyDetailed
       ? await settleVerificationResult(item.owner.verifyDetailed(item.report, item.prepared.plan, signal))
@@ -98,21 +107,57 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
 
   return {
     ...(executionReports ? { executionReports } : {}),
+    ...([...guards.values()].some(Boolean) ? {
+      captureWorkflowGuard(tasks: readonly string[]) {
+        if (busy || !pinned) fault("workflow_catalog_unavailable");
+        if (!Array.isArray(tasks) || tasks.length < 1 || tasks.length > 3) fault("invalid_workflow_task");
+        busy = true;
+        try {
+          const groups = new Map<AgentHost, string[]>();
+          for (const task of tasks) {
+            const owner = pinned.owners.get(task);
+            if (!owner) fault("invalid_workflow_task");
+            const group = groups.get(owner);
+            if (group) group.push(task);
+            else groups.set(owner, [task]);
+          }
+          const captures = [...groups].map(([owner, names]) => {
+            const capture = guards.get(owner);
+            if (!capture) fault("workflow_decision_guard_required");
+            return () => capture(Object.freeze(names));
+          });
+          const probes = captures.map(capture => capture());
+          let live = true;
+          return () => {
+            if (busy || !live) { live = false; return false; }
+            busy = true;
+            try {
+              if (!probes.every(probe => probe() === true)) live = false;
+            }
+            catch { live = false; }
+            finally { busy = false; }
+            return live;
+          };
+        } finally { busy = false; }
+      },
+    } : {}),
     describe(signal) {
       return exclusive(signal, async () => {
         ready = false;
         completion = undefined;
-        const snapshots: string[] = [];
+        const snapshots: CatalogSnapshot[] = [];
         for (const [index, host] of hosts.entries()) {
           signal.throwIfAborted();
           const value = await host.describe(signal);
           signal.throwIfAborted();
           // Keep raw catalogs byte-for-byte, including integer tokens and
           // metadata that does not appear in the merged planning catalog.
-          const raw = typeof value === "string" ? boundedText(value, catalogLimit, "catalog", true)
+          const fromText = typeof value === "string";
+          const raw = fromText ? boundedText(value, catalogLimit, "catalog", true)
             : encode(decode(value, catalogLimit));
-          if (pinned && raw !== pinned.snapshots[index]) fault("workflow_catalog_changed");
-          snapshots.push(raw);
+          const previous = pinned?.snapshots[index];
+          if (previous && (previous.raw !== raw || previous.fromText !== fromText)) fault("workflow_catalog_changed");
+          snapshots.push({ raw, fromText });
         }
         pinned ??= joinCatalogs(hosts, snapshots);
         signal.throwIfAborted();

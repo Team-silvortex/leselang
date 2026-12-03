@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { Bridge, createRegisteredApplication } from "@leselang/bridge";
 import { createDomButtonControl, createDomTextControl } from "../dist/dom/index.js";
 
@@ -212,6 +213,23 @@ test("a self-disabling successful button stays accepted, while post-commit fault
   }
 });
 
+test("a button disabled by its fieldset during an await stops before commit", async () => {
+  const entered = deferred(), release = deferred();
+  const f = setup({ async beforeClick() { entered.resolve(); await release.promise; } });
+  let fieldsetDisabled = false;
+  f.button.matches = selector => selector === ":disabled" && fieldsetDisabled;
+  try {
+    f.application.attach(f.bridge);
+    const pending = f.call("gui.click", await f.target("save"));
+    await entered.promise;
+    fieldsetDisabled = true;
+    release.resolve();
+    assert.equal((await pending).status, "uncertain");
+    assert.equal(f.errors[0].error.message, "dom_control_not_actionable");
+    assert.equal(f.state.clicks, 0);
+  } finally { release.resolve(); f.close(); }
+});
+
 test("disposal is idempotent, removes manual listeners and fences previously captured manual contexts", async () => {
   const entered = deferred(), release = deferred();
   const f = setup({ async beforeClick() { entered.resolve(); await release.promise; } });
@@ -288,10 +306,10 @@ test("settled agent and manual contexts cannot perform additional commits", asyn
 });
 
 test("async input handlers, synchronous hooks and commit callbacks are refused without unhandled rejection", async () => {
-  const rejected = () => Promise.reject(new Error("async hook rejected"));
+  const rejected = runInNewContext('() => Promise.reject(new Error("async hook rejected"))');
   const nodes = new Map();
   const document = { getElementById: (id) => nodes.get(id), defaultView: { Event } };
-  for (const mode of ["input", "validate", "before", "commit", "thenable"]) {
+  for (const mode of ["input", "validate", "before", "commit", "thenable", "foreign-button"]) {
     const input = new Element("input", "TEXTAREA", document), button = new Element("button", "BUTTON", document);
     nodes.set("input", input); nodes.set("button", button);
     let mutations = 0, getterCalls = 0;
@@ -304,6 +322,7 @@ test("async input handlers, synchronous hooks and commit callbacks are refused w
     const save = createDomButtonControl({ element: button, read() { throw new Error("not read"); }, changed() {}, onError,
       beforeCommit: mode === "before" ? rejected : undefined,
       onClick(context) {
+        if (mode === "foreign-button") return rejected();
         context.commit(() => {
           if (mode === "commit") return rejected();
           if (mode === "thenable") return { get then() { getterCalls++; return () => {}; } };

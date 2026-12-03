@@ -171,6 +171,10 @@ optional structural identity reader:
 | `observe()` | Return a fresh, side-effect-free inventory of the application's actual public control state. |
 | `bindingRevision?()` | Return a nonnegative safe integer that increases on every structural binding change, including same-value replacement and ABA. |
 
+Complete asynchronous setup before calling `execute`. A Promise returned by
+`attach` stops the run before transport dispatch. A Promise returned by
+`detach` fails cleanup and prevents the host from publishing completion evidence.
+
 Each observation contains at most 64 records with exactly these fields:
 
 ```ts

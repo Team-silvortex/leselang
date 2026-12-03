@@ -81,7 +81,9 @@ Closing or reloading a participating document retires its port.
    draft's saved title and receipt, and the launcher's **工作流执行报告**.
    Another submission uses the same two grants and advances the queue again.
 
-Each invitation opens a fresh top-level tab. The granted document exposes
+Each invitation opens a fresh top-level tab. The two pages have 20 seconds to
+pair. Once the grant button is enabled, the user can take as long as needed
+to decide while both documents remain open. The granted document exposes
 one task from its catalog through a private message port. A refresh, close
 or revocation retires that port and stops an active workflow. A queue call
 that already advanced stays advanced. If the draft saved before its reply

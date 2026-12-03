@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AgentSession, createRegisteredAgentHost, createSemanticProvider, prepareSemanticCatalog } from "@leselang/bridge";
+import { AgentSession, createRegisteredAgentHost, createSemanticProvider, createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 import { createWasmTransport } from "@leselang/bridge/wasm";
 import { createArticleApplication } from "../../../../consumer/javascript/agent/multi-input-application.mjs";
 
@@ -29,6 +29,49 @@ test("Wasm re-admits the chosen task and arguments before the first request", as
   await assert.rejects(transport.execute({ ...run, task: "read_title" }, signal), /undeclared_plan/);
   await assert.rejects(transport.execute({ ...run, arguments: { content: "extra" } }, signal), /invalid_semantics/);
   transport.close(scope);
+});
+
+test("a Wasm exchange keeps its explicit reply when the handler subsequently fails", async () => {
+  const transport = createWasmTransport(module, { semantics });
+  const catalog = prepareSemanticCatalog(await transport.describe(signal));
+  const { plan } = catalog.prepare("check_article", {});
+  const scope = { window: "article", epoch: "one" };
+  const failure = new Error("handler cleanup failed");
+  try {
+    for (const [index, cleanup] of [() => { throw failure; }, () => Promise.reject(failure)].entries()) {
+      const requests = [];
+      const report = JSON.parse(await transport.execute({ ...plan, scope: { ...scope, session: `run_${index + 1}` },
+        onRequest({ window, epoch, session, request_id, operation }) {
+          requests.push(operation);
+          transport.reply({ transport_version: 1, window, epoch, session, request_id, status: "ok", value: [], error: null });
+          return cleanup();
+        } }, signal));
+      assert.equal(report.effects, 1);
+      assert.deepEqual(report.result, { type: "none", value: null });
+      assert.deepEqual(requests, ["gui.list", "gui.list"]);
+    }
+  } finally { transport.close(scope); }
+});
+
+test("failure before the explicit Wasm reply closes the VM dispatch and preserves the callback error", async () => {
+  const transport = createWasmTransport(module, { semantics });
+  const catalog = prepareSemanticCatalog(await transport.describe(signal));
+  const { plan } = catalog.prepare("check_article", {});
+  const scope = { window: "article", epoch: "one", session: "run_1" };
+  const records = [];
+  const log = createSessionLog({ sessionId: "inventory", minLevel: "error", sink: row => records.push(row) });
+  const failure = new Error("application could not read its inventory");
+  try {
+    const run = transport.execute({ ...plan, scope, log, onRequest({ request_id }) {
+      if (request_id === 1) {
+        // Initial inventory capture precedes VM startup.
+        transport.reply({ transport_version: 1, ...scope, request_id, status: "ok", value: [], error: null });
+      } else { throw failure; }
+    } }, signal);
+    await assert.rejects(run, error => error === failure);
+    assert.deepEqual(records.map(({ event, stage, operation, effect_index }) => [event, stage, operation, effect_index]),
+      [["session_failed", "dispatch", "gui.list", 1]]);
+  } finally { transport.close(scope); }
 });
 
 test("one Wasm host executes both named article inputs and reads their independent values", async () => {

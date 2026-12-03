@@ -2,14 +2,15 @@ using System.Text;
 using System.Text.Json;
 using LeseLang.Operations;
 
-// The Consumer apphost doubles as a deliberately misbehaving peer for these
-// two checks. All domain examples use the real Rust compiler and VM.
+// The Consumer apphost supplies controlled request timing and exit status.
+// All domain examples use the real Rust compiler and VM.
 internal static class ProtocolChecks
 {
     public static async Task RunAsync()
     {
         await CheckBufferedFramesAsync();
         var worker = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "LeseLang.Consumer.exe" : "LeseLang.Consumer");
+        await CheckEffectDeadlineAsync(worker);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var fenced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int calls = 0, commits = 0;
@@ -40,6 +41,30 @@ internal static class ProtocolChecks
             Console.WriteLine("Passed exit-status check: identical report accepted on clean exit and rejected on nonzero exit.");
         }
         finally { directory.Delete(true); }
+    }
+
+    private static async Task CheckEffectDeadlineAsync(string worker)
+    {
+        int commits = 0;
+        var registry = new OperationRegistry([new OperationDefinition("peer.touch", new Dictionary<string, string>(),
+            "none", "peer.write", async (_, context) =>
+            {
+                context.Commit(() => commits++);
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
+                return null;
+            })]);
+        var host = new OperationHost(worker, registry, () => ["peer.write"]);
+        var inputs = new Dictionary<string, string>();
+        var run = host.ExecuteAsync("deadline", inputs);
+        try
+        {
+            await run.WaitAsync(TimeSpan.FromSeconds(10));
+            throw new Exception("Expected the Effect deadline to expire");
+        }
+        catch (TimeoutException) when (run.IsFaulted) { }
+        var next = await host.ExecuteAsync("clean", inputs);
+        if (commits != 1 || next.Effects != 0) throw new Exception("Deadline changed the committed state or prevented host reuse");
+        Console.WriteLine("Passed Effect deadline: task faulted, one earlier commit retained, host available again.");
     }
 
     private static async Task CheckBufferedFramesAsync()
@@ -107,20 +132,23 @@ internal static class ProtocolChecks
         var root = start.RootElement;
         string? source = root.GetProperty("source").GetString();
         Task Emit(object frame) => output.WriteLineAsync(JsonSerializer.Serialize(frame));
-        if (source == "pending")
+        if (source is "pending" or "deadline")
         {
             var scope = root.GetProperty("scope");
             async Task EmitRequest(int serial)
             {
                 var request = new { transport_version = 1, window = scope.GetProperty("window"), epoch = scope.GetProperty("epoch"),
-                    session = scope.GetProperty("session"), request_id = serial, budget_ms = 5000,
+                    session = scope.GetProperty("session"), request_id = serial, budget_ms = source == "deadline" ? 250 : 5000,
                     operation = "peer.touch", arguments = new Dictionary<string, string>() };
                 await Emit(new { agent_worker_version = 4, kind = "request", challenge = new string('a', 64), request });
             }
             await EmitRequest(1);
-            string ready = root.GetProperty("arguments").GetProperty("ready").GetString()!;
-            while (!File.Exists(ready)) await Task.Delay(5);
-            await EmitRequest(2);
+            if (source == "pending")
+            {
+                string ready = root.GetProperty("arguments").GetProperty("ready").GetString()!;
+                while (!File.Exists(ready)) await Task.Delay(5);
+                await EmitRequest(2);
+            }
             await input.ReadLineAsync();
             return 0;
         }

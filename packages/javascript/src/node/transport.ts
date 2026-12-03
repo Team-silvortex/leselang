@@ -2,10 +2,13 @@ import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
+import { isPromise } from "node:util/types";
+import { consumePromiseRejection } from "../native-promise.js";
 import type { Reply, Scope } from "../bridge.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { OperationSchema } from "../operations/index.js";
 import type { OperationProfile } from "./operation-host.js";
+import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, type NodeGuiWorkerProfile } from "./worker-profile.js";
 
 /** A trusted executable implementing the registered-agent worker protocol. */
@@ -32,7 +35,7 @@ interface ActiveWorker {
   fail(reason: unknown): void;
   reply(reply: WorkerReply): Promise<void>;
 }
-type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "log"> & { readonly version: 1 | 2 | 3 | 4 };
+type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "log"> & { readonly version: WorkerVersion };
 
 interface WorkerTransport extends RegisteredAgentTransport {
   execute(run: RegisteredAgentRun, signal: AbortSignal): Promise<string>;
@@ -49,108 +52,22 @@ interface OperationMode {
 const START_LIMIT = 128 * 1024;
 const REQUEST_LIMIT = 64 * 1024;
 const REPORT_LIMIT = 128 * 1024;
-const FRAME_LIMIT = 512 * 1024;
 const CATALOG_LIMIT = 256 * 1024;
 const STDERR_LIMIT = 128 * 1024;
 // The reference worker caps its structured observations at 96 KiB, plus terminal metadata.
 const LOG_LIMIT = 98 * 1024;
 const OUTPUT_LIMIT = 256 * REQUEST_LIMIT + FRAME_LIMIT;
-const VERSION = 1;
 const failure = (code: string): Error => new Error(code);
 const label = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 
-function validText(value: unknown, limit: number): value is string {
-  if (typeof value !== "string" || Buffer.byteLength(value) > limit) return false;
-  for (let index = 0; index < value.length; index++) {
-    const unit = value.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(++index);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) return false;
-  }
-  return true;
-}
-
-/** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
-export function decodeWorkerJson(bytes: Uint8Array, version: CapturedRun["version"] = VERSION): unknown {
-  const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  let offset = 0, nodes = 0;
-  const invalid = (): never => { throw failure("node_worker_invalid_json"); };
-  const whitespace = () => { while (/[\x20\t\r\n]/.test(source[offset] ?? "x")) offset++; };
-  const string = (): string => {
-    if (source[offset] !== '"') invalid();
-    const start = offset++;
-    while (offset < source.length) {
-      const unit = source[offset++];
-      if (unit === "\\") offset++;
-      else if (unit === '"') {
-        const value = JSON.parse(source.slice(start, offset));
-        if (!validText(value, FRAME_LIMIT)) invalid();
-        return value;
-      }
-    }
-    return invalid();
-  };
-  const value = (depth: number): unknown => {
-    if (++nodes > 16_384 || depth > 32) invalid();
-    whitespace();
-    const token = source[offset];
-    if (token === '"') return string();
-    if (token === "{") {
-      offset++; whitespace();
-      const object: Record<string, unknown> = Object.create(null);
-      if (source[offset] === "}") { offset++; return object; }
-      for (;;) {
-        whitespace();
-        const key = string();
-        if (Object.hasOwn(object, key)) invalid();
-        whitespace();
-        if (source[offset++] !== ":") invalid();
-        object[key] = value(depth + 1);
-        whitespace();
-        const next = source[offset++];
-        if (next === "}") return object;
-        if (next !== ",") invalid();
-      }
-    }
-    if (token === "[") {
-      offset++; whitespace();
-      const array: unknown[] = [];
-      if (source[offset] === "]") { offset++; return array; }
-      for (;;) {
-        array.push(value(depth + 1)); whitespace();
-        const next = source[offset++];
-        if (next === "]") return array;
-        if (next !== ",") invalid();
-      }
-    }
-    for (const [word, result] of [["null", null], ["true", true], ["false", false]] as const) {
-      if (source.startsWith(word, offset)) { offset += word.length; return result; }
-    }
-    const number = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(source.slice(offset));
-    if (!number) return invalid();
-    offset += number[0].length;
-    const result = Number(number[0]);
-    // Protocol 4 emits canonical integer tokens. Converting first without
-    // checking the spelling can round a fractional request ID into a valid one.
-    if (!Number.isSafeInteger(result) || (version === 4 && String(result) !== number[0])) invalid();
-    return result;
-  };
-  const result = value(0);
-  whitespace();
-  if (offset !== source.length) invalid();
-  return result;
-}
-
-export function exact(record: unknown, keys: readonly string[]): asserts record is Record<string, unknown> {
-  if (!record || typeof record !== "object" || Array.isArray(record)
-    || Object.keys(record).length !== keys.length || keys.some((key) => !Object.hasOwn(record, key))) {
-    throw failure("node_worker_invalid_frame");
-  }
-}
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const sameEndpoint = (a: unknown, b: unknown): boolean => record(a) && record(b) && a.window === b.window && a.epoch === b.epoch;
 const sameScope = (a: unknown, b: unknown): boolean => record(a) && record(b) && sameEndpoint(a, b) && a.session === b.session;
+
+function notifyObserver<T>(observer: ((value: T) => void) | undefined, value: T): void {
+  if (!observer) return;
+  try { consumePromiseRejection(observer(value)); } catch { /* Diagnostics cannot change the worker outcome. */ }
+}
 
 /**
  * One fresh worker per task. Application state remains in the parent process.
@@ -197,7 +114,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
 
   function launch(mode: "--describe" | "--serve", signal: AbortSignal, run?: CapturedRun, first?: Uint8Array): Promise<string> {
     available(signal);
-    const version = run?.version ?? VERSION;
+    const version = run?.version ?? DEFAULT_WORKER_VERSION;
     return new Promise<string>((resolve, reject) => {
       const profile = onProfile && mode === "--serve";
       const log = run?.log;
@@ -295,8 +212,21 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             throw failure("node_worker_foreign_request");
           }
           lastSerial = request.request_id;
-          pending = { challenge: message.challenge, serial: lastSerial };
-          run.onRequest(request);
+          const delivery = { challenge: message.challenge, serial: lastSerial };
+          pending = delivery;
+          let dispatched: unknown;
+          try { dispatched = run.onRequest(request); }
+          catch (reason) {
+            if (pending === delivery) throw reason;
+            return;
+          }
+          if (dispatched !== undefined && isPromise(dispatched)) {
+            // Only an explicit reply completes the exchange. A callback that
+            // rejects after that reply no longer owns the pending request.
+            void Promise.prototype.then.call(dispatched, undefined, (reason: unknown) => {
+              if (active === current && pending === delivery) current.fail(reason);
+            });
+          }
         } else if (message.kind === "report") {
           exact(message, clock ? ["agent_worker_version", "kind", "report_json", "worker_profile"]
             : ["agent_worker_version", "kind", "report_json"]);
@@ -364,7 +294,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
               throw failure("node_worker_stderr_limit");
             }
           }
-          try { onStderr?.(text); } catch { /* Diagnostics never grant authority. */ }
+          notifyObserver(onStderr, text);
         } catch (caught) { current.fail(caught); }
       });
       child.stdin.on("error", () => current.fail(failure("node_worker_write_failed")));
@@ -380,7 +310,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         try {
           if (error) {
             if (clock && closeAt !== undefined && clock.readyAt !== undefined && signal.aborted
-              && error.message === "node_worker_cancelled") onProfile!(clock.finish(closeAt, lastSerial));
+              && error.message === "node_worker_cancelled") notifyObserver(onProfile, clock.finish(closeAt, lastSerial));
             throw error;
           }
           if (signal.aborted || closed) throw failure("node_worker_cancelled");
@@ -393,7 +323,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             resolve(new TextDecoder("utf-8", { fatal: true }).decode(description));
           } else {
             if (pending || buffered || !terminal || typeof report !== "string") throw failure("node_worker_incomplete_result");
-            if (clock && closeAt !== undefined) onProfile!(clock.finish(closeAt, lastSerial));
+            if (clock && closeAt !== undefined) notifyObserver(onProfile, clock.finish(closeAt, lastSerial));
             resolve(report);
           }
         } catch (caught) { reject(caught); }

@@ -1,5 +1,6 @@
 import type { ControlState } from "../bridge.js";
 import type { RegisteredActionContext, RegisteredControl } from "../agent/registered-application.js";
+import { consumePromiseRejection } from "../native-promise.js";
 
 export type DomEventOrigin = "agent" | "manual";
 /** Input callbacks are synchronous and already inside the action's commit. */
@@ -55,11 +56,8 @@ const bindings = new WeakMap<EventTarget, Set<string>>();
 // This guard lasts only for synchronous agent event dispatch, never an await.
 let issuing: { readonly event: Event; readonly owner: object; reject(error: unknown): void } | undefined;
 function asyncResult(value: unknown): boolean {
-  if (value instanceof Promise) {
-    // Refusing an async input/commit must not create an unhandled rejection.
-    void Promise.prototype.then.call(value, undefined, () => {});
-    return true;
-  }
+  // Refused async hooks may have been created in the element's own window.
+  if (consumePromiseRejection(value)) return true;
   return (typeof value === "object" && value !== null || typeof value === "function") && "then" in value;
 }
 
@@ -101,7 +99,9 @@ function bind(element: Element, options: DomOptions, kind: "button" | "text",
   }
   function actionable(): void {
     current();
-    if (element.disabled || (kind === "text" && (element as HTMLInputElement).readOnly)) fail("dom_control_not_actionable");
+    if (element.disabled || element.matches?.(":disabled") || (kind === "text" && (element as HTMLInputElement).readOnly)) {
+      fail("dom_control_not_actionable");
+    }
   }
   function reject(invocation: Invocation, error: unknown): void {
     if (!invocation.failed) { invocation.failed = true; invocation.error = error; }
@@ -171,7 +171,10 @@ function bind(element: Element, options: DomOptions, kind: "button" | "text",
       captured.actionable();
       const result = handler(captured);
       if (result !== undefined) {
-        if (!(result instanceof Promise)) fail("invalid_dom_handler_result");
+        if (!(result instanceof Promise)) {
+          consumePromiseRejection(result);
+          fail("invalid_dom_handler_result");
+        }
         captured.completion = Promise.prototype.then.call(result, (value: unknown) => {
           captured.finished = true;
           if (value !== undefined) fail("invalid_dom_handler_result");

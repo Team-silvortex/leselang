@@ -2,6 +2,9 @@
 
 **Project version 0.2.5** · [Source revision `642cbc3`](https://github.com/Team-silvortex/leselang/commit/642cbc348a3896cd3218d5048aa1705bf8763d56)
 
+Downstream integrations can read the [published source pin](project/version.json)
+and verify the worker, packed SDK or Wasm they install. [Release lines and upgrade checks](docs/versioning.md)
+
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task
 semantics; an agent can discover that contract, generate a typed LeseLang
@@ -14,10 +17,11 @@ automatic action retry or rollback of committed effects. Hosts can subscribe to
 [session logs](docs/session-logging.md) to follow agent verification and each
 Effect boundary under one session ID.
 
-Nuis is the planned primary application host. Rust, JS/TS and C# hosts
-exercise the [shared scalar operation contract](docs/operations-host-protocol.md).
-Independent Python, C and C++ examples run the same meter program against a
-separate evaluator. [Run the three Consumers](docs/operations-host-protocol.md#python-c-and-c-consumers)
+Nuis is LeseLang's only planned native host. Lese defines the execution and
+host contracts that other languages implement. Rust supplies the current
+reference compiler and VM. Rust, JS/TS, C#, Python, C and C++ applications
+exercise the shared contracts through their own bindings.
+[Host direction](docs/architecture.md#host-direction) · [Scalar host contract](docs/operations-host-protocol.md)
 
 ## Choose A Starting Point
 
@@ -205,8 +209,8 @@ of the protocol, with the adapter and workflow acceptance owned by Kyuubiki.
 Native callbacks are trusted code: Fuel does not sandbox them, and cancellation
 does not roll back committed external effects. See [security boundaries](SECURITY.md).
 
-The Rust crate, npm package and Tauri application manifests in this revision
-declare package version `0.1.0`. The Rust crates use `publish = false`.
+The Rust crate, npm package and Tauri application manifests at the published
+source baseline declare package version `0.1.0`. The Rust crates use `publish = false`.
 Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
 [Version history and provenance](docs/migration.md#origin)
 

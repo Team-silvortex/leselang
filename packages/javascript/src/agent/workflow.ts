@@ -1,14 +1,15 @@
 import { taskLog, type SessionLog } from "./log.js";
+import { consumePromiseRejection } from "../native-promise.js";
 import {
   AgentSession, type AgentContext, type AgentHost, type AgentJson, type AgentOutcome,
   type AgentPhase, type AgentState, type WorkflowPlan,
 } from "./session.js";
-import { boundedText, errorText, fault, fields, json, proposal } from "./data.js";
+import { boundedText, errorText, fault, fields, json, proposal, sameJson } from "./data.js";
 import { prepareSemanticCatalog, type SemanticCatalog } from "../semantics/index.js";
 import { settleVerificationResult, type VerificationDiagnostic } from "../verification.js";
 import {
-  admitWorkflowBindings, admitWorkflowRequirements, checkWorkflowRequirement, resolveWorkflowStep,
-  type AgentWorkflowBinding, type AgentWorkflowRequirement, type AgentWorkflowRequirementOutcome,
+  admitWorkflowBindings, admitWorkflowDecision, admitWorkflowRequirements, checkWorkflowRequirement, resolveWorkflowStep,
+  resultText, type AgentWorkflowBinding, type AgentWorkflowDecision, type AgentWorkflowRequirement, type AgentWorkflowRequirementOutcome,
 } from "./workflow-bindings.js";
 
 export { prepareSemanticWorkflow } from "./workflow-bindings.js";
@@ -18,13 +19,30 @@ export interface AgentWorkflowPlan {
   readonly steps: readonly WorkflowPlan[];
   readonly bindings?: readonly AgentWorkflowBinding[];
   readonly requirements?: readonly AgentWorkflowRequirement[];
+  /** After a verified read, ask the provider which of the two terminal steps to run. */
+  readonly decision?: AgentWorkflowDecision;
+}
+
+export interface AgentWorkflowDecisionContext extends AgentWorkflowDecision {
+  readonly taskId: number;
+  readonly message: string;
+  readonly value: string;
+  readonly candidates: readonly { readonly step: number; readonly task: string }[];
+}
+
+export interface AgentWorkflowSelection {
+  readonly afterStep: number;
+  readonly step: number;
 }
 
 export interface AgentWorkflowProvider {
   plan(context: AgentContext, signal: AbortSignal): Promise<AgentWorkflowPlan>;
+  /** Return one offered absolute step index or explicitly decline with null. */
+  choose?(context: AgentWorkflowDecisionContext, signal: AbortSignal): number | null | Promise<number | null>;
 }
 
 export interface AgentWorkflowState extends AgentState {
+  /** Number of admitted templates, including both candidates in a decision plan. */
   readonly totalSteps: number;
   readonly completedSteps: number;
   /** Zero-based index of the step being considered or executed. */
@@ -40,6 +58,7 @@ export interface AgentWorkflowOutcome {
   readonly steps: readonly AgentOutcome[];
   /** Only comparisons that actually completed; a match does not imply execution. */
   readonly requirements?: readonly AgentWorkflowRequirementOutcome[];
+  readonly selection?: AgentWorkflowSelection;
   readonly error?: string;
   readonly verificationFailure?: VerificationDiagnostic;
   /** Zero-based attempted or next step where progress stopped. */
@@ -49,6 +68,7 @@ export interface AgentWorkflowOutcome {
 export interface AgentWorkflowSessionOptions {
   readonly provider: AgentWorkflowProvider;
   readonly host: AgentHost;
+  /** Displays the current state. A synchronous log subscriber can supersede a state before display. */
   readonly onEvent?: (state: AgentWorkflowState) => void;
 }
 
@@ -62,15 +82,30 @@ interface Task {
   completed: number;
   stepIndex?: number;
   plan?: AgentWorkflowPlan;
+  selection?: AgentWorkflowSelection;
   child?: AgentSession;
 }
 
 const CATALOG_LIMIT = 256 * 1024;
 const MAX_STEPS = 8;
 
+function settleSelection(reply: unknown): number | null | Promise<number | null> {
+  if (reply === null || typeof reply === "number") return reply;
+  // Use the native Promise brand across realms. Malformed synchronous objects
+  // cannot supply an executable "then" getter in place of an admitted index.
+  return new Promise((resolve, reject) => {
+    try {
+      Promise.prototype.then.call(reply, (value: unknown) => {
+        if (value === null || typeof value === "number") resolve(value);
+        else reject(new Error("invalid_workflow_selection"));
+      }, reject);
+    } catch { reject(new Error("invalid_workflow_selection")); }
+  });
+}
+
 function admit(value: unknown, catalog: SemanticCatalog, rawCatalog: unknown): AgentWorkflowPlan {
   const candidate = fields(value);
-  if (!("steps" in candidate) || Object.keys(candidate).some((key) => !["steps", "bindings", "requirements"].includes(key))) {
+  if (!("steps" in candidate) || Object.keys(candidate).some((key) => !["steps", "bindings", "requirements", "decision"].includes(key))) {
     fault("invalid_workflow_steps");
   }
   const values = candidate.steps;
@@ -92,8 +127,9 @@ function admit(value: unknown, catalog: SemanticCatalog, rawCatalog: unknown): A
   }
   const bindings = "bindings" in candidate ? admitWorkflowBindings(candidate.bindings, steps, catalog, rawCatalog) : [];
   const requirements = "requirements" in candidate ? admitWorkflowRequirements(candidate.requirements, steps, rawCatalog) : [];
+  const decision = "decision" in candidate ? admitWorkflowDecision(candidate.decision, steps, rawCatalog, bindings, requirements) : undefined;
   return Object.freeze({ steps: Object.freeze(steps), ...(bindings.length ? { bindings } : {}),
-    ...(requirements.length ? { requirements } : {}) });
+    ...(requirements.length ? { requirements } : {}), ...(decision ? { decision } : {}) });
 }
 
 /**
@@ -165,8 +201,14 @@ export class AgentWorkflowSession {
       ...(error ? { error } : {}),
       ...(phase === "failed" && verificationFailure ? { verificationFailure } : {}),
     });
-    task.log?.agent(state);
-    try { this.#onEvent?.(state); } catch { /* Display observers do not authorize work. */ }
+    if (task.log) {
+      task.log.agent(state);
+      // Display only the current state if the sink advanced the workflow.
+      if (this.#state !== state) return;
+    }
+    if (this.#onEvent) {
+      try { consumePromiseRejection(this.#onEvent(state)); } catch { /* Display observers do not authorize work. */ }
+    }
   }
 
   async #run(task: Task, message: string): Promise<AgentWorkflowOutcome> {
@@ -180,7 +222,6 @@ export class AgentWorkflowSession {
       const described = await this.#host.describe(signal);
       this.#check(task);
       const owned = json(described, "catalog", CATALOG_LIMIT);
-      const snapshot = JSON.stringify(owned);
       const catalog = prepareSemanticCatalog(owned, this.#executionReports ? { executionReports: this.#executionReports } : undefined);
       this.#emit(task, "planning");
       this.#check(task);
@@ -192,7 +233,22 @@ export class AgentWorkflowSession {
         ...(task.plan.bindings?.map((binding) => binding.fromStep) ?? []),
         ...(task.plan.requirements?.map((requirement) => requirement.fromStep) ?? []),
       ]);
+      const decision = task.plan.decision;
+      const choose = decision && this.#provider.choose;
+      const capture = decision && this.#host.captureWorkflowGuard;
+      let guard: (() => boolean) | undefined;
+      if (decision) {
+        if (typeof choose !== "function") fault("workflow_decision_provider_required");
+        if (typeof capture !== "function") fault("workflow_decision_guard_required");
+        // The observation as well as the executed candidate must pass both verifiers.
+        for (let i = decision.afterStep; i < task.plan.steps.length; i++) referenced.add(i);
+      }
+      const checkObservation = () => {
+        if (guard && guard() !== true) fault("workflow_observation_changed");
+        this.#check(task);
+      };
 
+      let stepEnteredHost = false;
       task.child = new AgentSession({
         provider: { plan: async () => {
           this.#check(task);
@@ -212,11 +268,13 @@ export class AgentWorkflowSession {
             const fresh = await this.#host.describe(childSignal);
             this.#check(task);
             const current = json(fresh, "catalog", CATALOG_LIMIT);
-            if (JSON.stringify(current) !== snapshot) fault("workflow_catalog_changed");
+            if (!sameJson(current, owned)) fault("workflow_catalog_changed");
             return current;
           },
           execute: async (plan, childSignal) => {
             this.#check(task);
+            if (guard) checkObservation();
+            stepEnteredHost = true;
             task.enteredExecute = true;
             this.#state = Object.freeze({ ...this.#state, possiblePartialEffects: true });
             return task.log ? this.#host.execute(plan, childSignal, task.log.forTask(task.id, task.stepIndex))
@@ -224,6 +282,7 @@ export class AgentWorkflowSession {
           },
           verify: async (report, plan, childSignal) => {
             this.#check(task);
+            if (decision && task.stepIndex === decision.afterStep) checkObservation();
             if (referenced.has(task.stepIndex!) && !catalog.prepare(plan.task!, plan.arguments).verify(report)) return false;
             this.#check(task);
             const verified = await this.#host.verify(report, plan, childSignal);
@@ -233,6 +292,7 @@ export class AgentWorkflowSession {
           ...(this.#host.verifyDetailed ? {
             verifyDetailed: async (report: AgentJson, plan: WorkflowPlan, childSignal: AbortSignal) => {
               this.#check(task);
+              if (decision && task.stepIndex === decision.afterStep) checkObservation();
               if (referenced.has(task.stepIndex!)) {
                 const checked = catalog.prepare(plan.task!, plan.arguments).verifyDetailed(report);
                 if (!checked.verified) return checked;
@@ -250,10 +310,19 @@ export class AgentWorkflowSession {
           if (!["verified", "failed", "cancelled"].includes(state.phase)) this.#emit(task, state.phase, state.error);
         },
       });
-      for (let index = 0; index < task.plan.steps.length; index++) {
+      for (let index = 0; index < task.plan.steps.length;) {
         task.stepIndex = index;
         this.#check(task);
-        const outcome = await task.child.submit(message);
+        if (decision && index === decision.afterStep) {
+          guard = capture!.call(this.#host, Object.freeze(task.plan.steps.slice(index).map(step => step.task!)));
+          if (typeof guard !== "function") fault("workflow_decision_guard_required");
+          checkObservation();
+        }
+        stepEnteredHost = false;
+        const attempt = await task.child.submit(message);
+        // The child enters the wrapper before the freshness check admits the application call.
+        const outcome = attempt.possiblePartialEffects && !stepEnteredHost
+          ? Object.freeze({ ...attempt, possiblePartialEffects: false }) : attempt;
         task.outcomes.push(outcome);
         if (outcome.status === "verified") task.completed += 1;
         else {
@@ -263,13 +332,31 @@ export class AgentWorkflowSession {
           break;
         }
         this.#check(task);
-        if (index + 1 < task.plan.steps.length) {
-          // Expose the completed count before admitting the next step. A UI
-          // observer may cancel here and prevent every subsequent operation.
-          this.#emit(task, "verifying");
-          task.stepIndex = index + 1;
+        if (task.selection || index + 1 === task.plan.steps.length) {
+          status = "verified";
+          break;
+        }
+        // Observers can cancel after each verified step and before further work.
+        this.#emit(task, "verifying");
+        if (decision && index === decision.afterStep) {
           this.#check(task);
-        } else status = "verified";
+          this.#emit(task, "planning");
+          this.#check(task);
+          checkObservation();
+          const candidates = Object.freeze(task.plan.steps.slice(index + 1).map((step, offset) =>
+            Object.freeze({ step: index + 1 + offset, task: step.task! })));
+          const context = Object.freeze({ taskId: task.id, message, ...decision, candidates,
+            value: resultText(outcome, decision.format) });
+          const selected = await settleSelection(choose!.call(this.#provider, context, signal));
+          this.#check(task);
+          checkObservation();
+          if (selected === null) fault("workflow_decision_declined");
+          if (selected !== index + 1 && selected !== index + 2) fault("invalid_workflow_selection");
+          task.selection = Object.freeze({ afterStep: index, step: selected });
+          index = selected;
+        } else index += 1;
+        task.stepIndex = index;
+        this.#check(task);
       }
     } catch (failure) {
       status = signal.aborted ? "cancelled" : "failed";
@@ -284,6 +371,7 @@ export class AgentWorkflowSession {
       possiblePartialEffects: status !== "verified" && task.enteredExecute,
       ...(task.plan ? { plan: task.plan } : {}),
       steps: Object.freeze([...task.outcomes]),
+      ...(task.selection ? { selection: task.selection } : {}),
       ...(task.requirements.length ? { requirements: Object.freeze([...task.requirements]) } : {}),
       ...(error ? { error } : {}),
       ...(status === "failed" && verificationFailure ? { verificationFailure } : {}),

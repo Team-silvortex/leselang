@@ -121,6 +121,29 @@ export function json(value: unknown, label: string, limit = JSON_LIMIT): AgentJs
   return result;
 }
 
+const isJsonArray: (value: object) => value is readonly AgentJson[] = Array.isArray;
+
+/** Compare values already owned by json(), including field order and signed zero. */
+export function sameJson(left: AgentJson, right: AgentJson): boolean {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (isJsonArray(left)) {
+    if (!isJsonArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (!sameJson(left[i]!, right[i]!)) return false;
+    }
+    return true;
+  }
+  if (isJsonArray(right)) return false;
+  const keys = Object.keys(left), other = Object.keys(right);
+  if (keys.length !== other.length) return false;
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]!;
+    if (key !== other[index] || !sameJson(left[key]!, right[key]!)) return false;
+  }
+  return true;
+}
+
 export function errorText(error: unknown): string {
   try {
     const message = error instanceof Error ? error.message : typeof error === "string" ? error : "agent_task_failed";

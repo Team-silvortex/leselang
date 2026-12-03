@@ -8,12 +8,16 @@ compiles the submitted Lese source against those declarations and drives each
 Effect through `poll → authorize → dispatch → accept`. The host and evaluator
 can share a process or exchange messages.
 
-Nuis is the intended primary application host. A Nuis application can implement
-the host role using its own types, state and event loop and run the existing
-evaluator as a separate executable. Rust embedding and the Node, C#, Python,
-C and C++ Consumers exercise the shared meter fixtures. A new host can use
-the same fixtures with its own SDK. The [local object protocol](host-protocol.md)
-covers live GUI references, generations and leases separately.
+Nuis is LeseLang's only planned native host. A new language binding can
+implement this contract using its own types, state and event loop. Start with
+the shared meter program and compare the returned value, remaining Fuel and
+actual writes against the fixtures. The Rust, Node, C#, Python, C and C++
+Consumers provide working examples. Live GUI references, generations and
+leases have their own [local object protocol](host-protocol.md).
+
+For a task that continues after a window closes, see the
+[guarded job reference](guarded-jobs.md). Its Rust and Node hosts compile
+the same submit, lookup and observe programs.
 
 ### Discover and run a scalar operation
 
@@ -181,5 +185,8 @@ against the fixture. The successful run verifies the typed integer, two
 accepted Effects and remaining Fuel against the host's own balance. Missing
 write authority must leave both handlers untouched. When a write commits and
 its handler returns a string, each host must retain the increment and record
-zero subsequent reads. Each run saves the observed rows under a fresh
-`target/verification/scalar-consumers.*` directory.
+zero subsequent reads. Two additional cases start the same program one below
+the maximum `u64` balance and at the maximum. The first must read back
+`18446744073709551615` after one committed write. The second must refuse
+the add, keep the balance and stop before the read. Each run saves the observed
+rows under a fresh `target/verification/scalar-consumers.*` directory.

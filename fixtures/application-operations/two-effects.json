@@ -10,5 +10,24 @@
     "effects": 2,
     "result": {"type":"integer","value":"9007199254740993"},
     "fuel_remaining": 9994
-  }
+  },
+  "balance_cases": [
+    {
+      "id": "reaches-u64-max",
+      "initial_balance": "18446744073709551614",
+      "expected": {
+        "outcome": "reported", "effects": 2, "fuel_remaining": 9994,
+        "result": {"type": "integer", "value": "18446744073709551615"},
+        "add_calls": 1, "read_calls": 1, "committed_writes": 1, "balance": "18446744073709551615"
+      }
+    },
+    {
+      "id": "balance-overflow",
+      "initial_balance": "18446744073709551615",
+      "expected": {
+        "outcome": "failed", "add_calls": 1, "read_calls": 0,
+        "committed_writes": 0, "balance": "18446744073709551615"
+      }
+    }
+  ]
 }

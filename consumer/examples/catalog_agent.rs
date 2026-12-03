@@ -294,8 +294,6 @@ fn workflow(options: &Options, directory: &Path, progress: &mut Progress) -> Res
     }
 
     progress.phase = "execution";
-    // Once a run is launched, a missing report is not evidence of zero effects.
-    progress.execution_started = true;
     let mut arguments = options.host_args.clone();
     arguments.extend([
         "--run".into(),
@@ -328,6 +326,8 @@ fn workflow(options: &Options, directory: &Path, progress: &mut Progress) -> Res
     }
     arguments.push("--report-json".into());
     let execution = process::capture(&options.host, &arguments, REPORT_LIMIT, HOST_TIMEOUT)?;
+    // capture returns Ok for every launched child, including failed or partial runs.
+    progress.execution_started = true;
     save(directory, "run.json", &execution.stdout)?;
     save(directory, "run.stderr", &execution.stderr)?;
     execution.require_success()?;

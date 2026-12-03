@@ -276,11 +276,12 @@ budget or reruns a task to obtain a successful result.
 Unsupported catalog or semantic versions, unsupported legacy profiles, missing operations, incompatible
 parameters, results or fields, malformed JSON and oversized output stop the
 workflow. Output limits and wall time are external process bounds, not a
-language scheduler or a substitute for Fuel. If execution has started, an
-error, timeout, nonzero exit, partial report or failed postcondition is treated
-as potentially having delivered side effects. Killing or cancelling the
-process cannot undo a text replacement, callback or Calculator press already
-performed.
+language scheduler or a substitute for Fuel. If the operating system cannot
+launch the execution process after discovery, the failure record sets both
+`execution_started` and `possible_partial_effects` to false. After the process
+starts, an error, timeout, nonzero exit, partial report or failed postcondition
+leaves open the possibility that the host delivered side effects. A text
+replacement, callback or Calculator press can survive process termination.
 
 There is no automatic retry, repair prompt, rollback or replay. Inspect the
 saved evidence and current state before deciding whether another invocation

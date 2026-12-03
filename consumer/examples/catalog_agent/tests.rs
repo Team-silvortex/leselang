@@ -300,6 +300,32 @@ exit "$(cat "$0.exit")"
     }
 
     #[test]
+    fn unavailable_host_after_discovery_leaves_execution_unstarted() {
+        let fixture = Fixture::new();
+        fixture.script(
+            r#"#!/bin/sh
+if [ "$1" = "--describe" ]; then
+  chmod 600 "$0" || exit 1
+  cat "$0.catalog"
+  exit $?
+fi
+touch "$0.ran"
+"#,
+        );
+
+        let error = run(fixture.options(true, "hello")).unwrap_err();
+        assert!(error.contains("cannot start host"), "{error}");
+        let record = fixture.result();
+        assert_eq!(record["status"], "failed");
+        assert_eq!(record["phase"], "execution");
+        assert_eq!(record["execution_started"], false);
+        assert_eq!(record["possible_partial_effects"], false);
+        assert!(fixture.0.join("artifacts/program.lese").is_file());
+        assert!(!fixture.0.join("artifacts/run.json").exists());
+        assert!(!fixture.0.join("host.ran").exists());
+    }
+
+    #[test]
     fn explicit_run_uses_one_source_and_literal_argv_then_verifies_native_evidence() {
         let fixture = Fixture::new();
         let text = "保存 \"quoted\" \\ $(no shell)\n--execute";

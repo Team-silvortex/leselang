@@ -11,12 +11,12 @@ const moduleTag = `<script id="lese-wasm-module" type="application/octet-stream"
 const moduleSlot = "<!--registered-wasm-->";
 const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'";
 
-async function renderPage(directory, assets, contentPolicy = policy) {
+async function renderPage(directory, assets, contentPolicy = policy, entry = "app.mjs") {
   const [template, css, bundle] = await Promise.all([
     readFile(new URL("index.html", directory), "utf8"),
     readFile(new URL("style.css", directory), "utf8"),
     build({
-      entryPoints: [fileURLToPath(new URL("app.mjs", directory))],
+      entryPoints: [fileURLToPath(new URL(entry, directory))],
       platform: "browser", format: "esm", target: "es2022",
       bundle: true, minify: true, write: false, supported: { "inline-script": false },
     }),
@@ -64,3 +64,5 @@ await writeArtifact("workflow.html", workflow);
 // The tab launcher contains only the coordinator. Each sibling application
 // opens as its own top-level document and contains its own Rust runtime.
 await writeArtifact("tab-workflow.html", await renderPage(new URL("tabs/", browser), ""));
+// Only the Chromium acceptance fixture loads the separate decision harness over the draft markup.
+await writeArtifact("draft-decision.acceptance.html", await renderPage(browser, moduleTag, policy, "draft-decision-page.mjs"));

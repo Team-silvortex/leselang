@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startBrowserConsumer } from "./server.mjs";
 import { launchChrome, withAgentPage } from "./chrome-test.mjs";
+import { runDraftDecisions } from "./draft-decision-acceptance.mjs";
 import { runQueue } from "./queue-acceptance.mjs";
 import { runIndependentTabs } from "./tabs-acceptance.mjs";
 import { runPageWorkflow } from "./workflow-acceptance.mjs";
@@ -94,6 +95,7 @@ try {
         assert.deepEqual(wasm, native[name], `Offline Wasm diverged from the native ${name} run`);
         output.wasm[name] = wasm.summary;
       }
+      output.decisions = await runDraftDecisions(browser, new URL("draft-decision.acceptance.html", artifact), browserContextId);
       const queue = new URL("queue.html", artifact);
       output.queue = {};
       for (const name of ["success", "failure"]) {

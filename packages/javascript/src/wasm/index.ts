@@ -144,6 +144,7 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
       let exports: RegisteredExports;
       let serial = 0;
       let resumeDeadline = runDeadline;
+      let dispatchFailure: { reason: unknown } | undefined;
       // No typed array into Wasm memory survives the suspended exchange.
       async function exchange(ptr: number, length: number, replyPtr: number, capacity: number): Promise<number> {
         if (!live() || current.pending || length <= 0 || length > wireLimit) return 0;
@@ -153,17 +154,26 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
         request.budget_ms = Math.min(request.budget_ms, Math.floor(runDeadline - start));
         if (request.budget_ms < 1) { expire(); return 0; }
         const deadline = start + request.budget_ms;
-        let rejectDispatch!: (reason: unknown) => void;
-        const promise = new Promise<Uint8Array | null>((resolve, reject) => {
-          current.pending = { id: serial, deadline, resolve };
-          rejectDispatch = reject;
+        let failDispatch!: (reason: unknown) => void;
+        const promise = new Promise<Uint8Array | null>((resolve) => {
+          const pending = { id: serial, deadline, resolve };
+          current.pending = pending;
+          failDispatch = (reason) => {
+            if (current.pending !== pending || lifetime.aborted) return;
+            current.pending = null;
+            dispatchFailure = { reason };
+            // Resume Rust with an interrupted exchange so it can record the terminal Effect.
+            resolve(null);
+          };
         });
         const timer = setTimeout(expire, request.budget_ms);
         try {
           // Only reply() supplies bytes. A returned promise may report a
           // dispatch failure, and can settle after this request is retired.
-          const dispatched: unknown = onRequest(request);
-          if (dispatched !== undefined) void Promise.resolve(dispatched).catch(rejectDispatch);
+          try {
+            const dispatched: unknown = onRequest(request);
+            if (dispatched !== undefined) void Promise.resolve(dispatched).catch(failDispatch);
+          } catch (error) { failDispatch(error); }
           const bytes = await promise;
           if (!live(deadline) || !bytes || bytes.length > capacity) return 0;
           new Uint8Array(exports.memory.buffer, replyPtr, bytes.length).set(bytes);
@@ -202,6 +212,7 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
             } catch { /* Incomplete observations cannot affect the execution result. */ }
           }
         } else length = await jspi.promising(exports.lese_run)(start.length);
+        if (dispatchFailure) throw dispatchFailure.reason;
         if (!live()) lifetime.throwIfAborted();
         const report = output(exports, length, 128 * 1024);
         if (!live()) lifetime.throwIfAborted();

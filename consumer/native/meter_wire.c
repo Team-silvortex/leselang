@@ -9,7 +9,7 @@
 
 typedef struct {
     cJSON *success, *failures;
-    const cJSON *grants, *expected;
+    const cJSON *grants, *arguments, *expected;
     const char *id, *source;
     char session[33], last_challenge[65];
     unsigned requests, accepted;
@@ -29,6 +29,17 @@ static bool granted(const cJSON *grants, const char *capability) {
     return false;
 }
 
+static const cJSON *find_case(const cJSON *cases, const char *id) {
+    const cJSON *item, *found = NULL;
+    cJSON_ArrayForEach(item, cases) {
+        if (same(string_field(item, "id"), id)) {
+            require(!found, "duplicate fixture case");
+            found = item;
+        }
+    }
+    return found;
+}
+
 static void open_run(Run *run, const char *directory, const char *id, const char *session) {
     require(strlen(session) == 32 && strspn(session, "0123456789abcdef") == 32, "invalid session ID");
     memcpy(run->session, session, sizeof(run->session));
@@ -36,29 +47,31 @@ static void open_run(Run *run, const char *directory, const char *id, const char
     run->success = read_fixture(directory, "two-effects.json");
     run->failures = read_fixture(directory, "failure-vectors.json");
     require(same(string_field(run->failures, "entry"), "main"), "unexpected fixture entry");
-    run->success_case = same(id, "two-effects");
+    run->source = string_field(run->success, "source");
+    run->grants = field(run->success, "grants");
+    run->arguments = field(run->success, "arguments");
     const cJSON *sample = run->success;
+    const char *initial = string_field(run->failures, "initial_balance");
     bool invalid_result = false;
-    if (!run->success_case) {
-        require(same(id, "missing-grant") || same(id, "post-write-invalid-result"), "unknown case ID");
-        sample = NULL;
-        const cJSON *item;
-        cJSON_ArrayForEach(item, field(run->failures, "cases")) {
-            if (same(string_field(item, "id"), id)) {
-                require(!sample, "duplicate fixture case");
-                sample = item;
-            }
+    if (!same(id, "two-effects")) {
+        sample = find_case(cJSON_GetObjectItemCaseSensitive(run->success, "balance_cases"), id);
+        if (sample) {
+            initial = string_field(sample, "initial_balance");
+        } else {
+            sample = find_case(field(run->failures, "cases"), id);
+            require(sample != NULL, "unknown case ID");
+            run->source = string_field(run->failures, "source");
+            run->grants = field(sample, "grants");
+            run->arguments = cJSON_GetObjectItemCaseSensitive(sample, "arguments");
+            const char *mode = string_field(sample, "write_reply");
+            invalid_result = same(mode, "string");
+            require(invalid_result || same(mode, "balance"), "unknown reply mode");
         }
-        require(sample != NULL, "missing failure fixture case");
-        const char *mode = string_field(sample, "write_reply");
-        invalid_result = same(mode, "string");
-        require(invalid_result || same(mode, "balance"), "unknown reply mode");
     }
-    run->source = string_field(run->success_case ? run->success : run->failures, "source");
-    run->grants = field(sample, "grants");
     require(cJSON_IsArray(run->grants), "invalid grants");
     run->expected = field(sample, "expected");
-    meter_reset(decimal(string_field(run->failures, "initial_balance")), invalid_result);
+    run->success_case = sample == run->success || same(string_field(run->expected, "outcome"), "reported");
+    meter_reset(decimal(initial), invalid_result);
 }
 
 static cJSON *envelope(const char *kind) {
@@ -81,8 +94,7 @@ static void start(const Run *run) {
     put(outer, "scope", scope);
     put(outer, "profile", cJSON_CreateString("lese.operations"));
     put(outer, "source", cJSON_CreateString(run->source));
-    put(outer, "arguments", run->success_case ? cJSON_Duplicate(field(run->success, "arguments"), 1)
-                                              : cJSON_CreateObject());
+    put(outer, "arguments", run->arguments ? cJSON_Duplicate(run->arguments, 1) : cJSON_CreateObject());
     put(outer, "operations", cJSON_Duplicate(field(run->success, "operations"), 1));
     put(outer, "grants", cJSON_Duplicate(run->grants, 1));
     send_frame(outer, 128 * 1024);

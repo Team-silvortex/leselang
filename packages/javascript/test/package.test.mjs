@@ -31,12 +31,14 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
       "dist/agent/registered-application.d.ts", "dist/agent/registered-application.js",
       "dist/agent/workflow-bindings.d.ts", "dist/agent/workflow-bindings.js", "dist/agent/workflow.d.ts", "dist/agent/workflow.js",
       "dist/bridge.d.ts", "dist/bridge.js",
+      "dist/native-promise.d.ts", "dist/native-promise.js",
       "dist/index.d.ts", "dist/index.js",
       "dist/dom/index.d.ts", "dist/dom/index.js", "dist/dom/controls.d.ts", "dist/dom/controls.js",
       "dist/wasm/index.d.ts", "dist/wasm/index.js",
       "dist/verification.d.ts", "dist/verification.js",
       "dist/node/index.d.ts", "dist/node/index.js", "dist/node/transport.d.ts", "dist/node/transport.js",
       "dist/node/worker-profile.d.ts", "dist/node/worker-profile.js",
+      "dist/node/worker-protocol.d.ts", "dist/node/worker-protocol.js",
       "dist/node/operation-host.d.ts", "dist/node/operation-host.js",
       "dist/operations/index.d.ts", "dist/operations/index.js",
       "dist/providers/model.d.ts", "dist/providers/model.js", "dist/providers/semantic.d.ts", "dist/providers/semantic.js",
@@ -301,6 +303,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   type AgentWorkflowProvider, type AgentWorkflowPlan, type AgentWorkflowOutcome, type AgentWorkflowState, type AgentWorkflowSessionOptions, prepareSemanticWorkflow, type SemanticWorkflowStep,
   type WorkflowResultReference, type WorkflowResultFormat, type AgentWorkflowBinding, type ModelWorkflowProviderOptions,
   type WorkflowResultRequirement, type AgentWorkflowRequirement, type AgentWorkflowRequirementOutcome,
+  type AgentWorkflowDecision, type AgentWorkflowDecisionContext, type AgentWorkflowSelection,
   createRegisteredAgentHost, createRegisteredApplication, createDynamicRegisteredApplication, type RegisteredApplication, type DynamicRegisteredApplication,
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
@@ -468,6 +471,22 @@ const requiredPlan: AgentWorkflowPlan = { steps: [], requirements: [required] };
 const requirementOptions: ModelWorkflowProviderOptions = { ...modelOptions, resultRequirements: true };
 const decisions = (outcome: AgentWorkflowOutcome): readonly AgentWorkflowRequirementOutcome[] => outcome.requirements ?? [];
 void requiredStep; void decision; void requiredPlan; void requirementOptions; void decisions;
+const observation: AgentWorkflowDecision = { afterStep: 0, format: "string" };
+const selection = (result: AgentWorkflowOutcome): AgentWorkflowSelection | undefined => result.selection;
+const applicationProvider: AgentWorkflowProvider = {
+  async plan({ catalog }) {
+    return prepareSemanticWorkflow(catalog, [semanticStep, semanticStep, semanticStep], observation);
+  },
+  async choose(context: AgentWorkflowDecisionContext, signal) {
+    const candidate: number = context.candidates[0].step;
+    return signal.aborted ? null : candidate;
+  },
+};
+const hostGuard: NonNullable<AgentHost["captureWorkflowGuard"]> = (tasks: readonly string[]) =>
+  () => tasks.length > 0;
+// @ts-expect-error the agent returns a candidate index or null
+const invalidChoose: AgentWorkflowProvider["choose"] = () => ({ step: 1 });
+void applicationProvider; void selection; void hostGuard; void invalidChoose;
 // @ts-expect-error expected text uses explicit conversion, not implicit numeric coercion
 const invalidRequirement: WorkflowResultRequirement = { fromStep: 0, format: "decimal", equals: 3 };
 void invalidRequirement;

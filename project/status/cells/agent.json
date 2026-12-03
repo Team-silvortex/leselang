@@ -351,6 +351,66 @@
       ]
     },
     {
+      "id": "agent/workflow/provider-decision",
+      "architecture": "agent",
+      "module": "workflow",
+      "function": "provider-decision",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "In the SDK workflow, an external agent receives a verified read-only scalar and two fully admitted final candidates. Its explicit selection controls which candidate can execute on the registered Node worker or Wasm transport. The host guards freshness through entry to the selected task, enforces live grants and verifies the result.",
+      "dependencies": [
+        "agent/workflow/plan-admission",
+        "agent/workflow/verified-result-binding"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/agent/workflow-bindings.ts",
+          "anchor": "export function admitWorkflowDecision("
+        },
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/agent/workflow.ts",
+          "anchor": "export interface AgentWorkflowDecisionContext"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/workflow-decision.test.mjs",
+          "anchor": "two providers can choose different admitted terminal tasks from exactly the same verified value"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/draft-decision-checks.mjs",
+          "anchor": "export async function checkDraftDecisions(transportFor)"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/draft-decision-acceptance.mjs",
+          "anchor": "export async function runDraftDecisions("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-03 — Agent-selected continuations on Node and Wasm",
+          "date": "2026-12-03",
+          "version": "Development checkout following the LeseLang 0.2.5 source release, registered GUI protocol 3",
+          "platform": "macOS arm64, native Node worker and Node JSPI with registered in-memory controls, offline Chrome 158 with DOM controls and Rust Wasm"
+        }
+      ],
+      "next_action": "Rerun the shared draft cases on both transports when changing step admission, provider selection or host freshness checks.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/agent/draft-decision-checks.mjs",
+      "acceptance_criteria": [
+        "An external agent can select either admitted candidate after the same verified observation without changing the driver.",
+        "An already saved draft verifies with zero writes and a draft needing a save verifies after one save on both transports.",
+        "An invalid selection, cancellation or replacement while the decision is pending leaves both candidate tasks unexecuted."
+      ]
+    },
+    {
       "id": "agent/reports/execution-reports",
       "architecture": "agent",
       "module": "reports",

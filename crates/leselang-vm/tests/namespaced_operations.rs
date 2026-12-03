@@ -61,6 +61,59 @@ fn registered_multi_segment_operation_drives_two_explicit_effects() {
 }
 
 #[test]
+fn registration_and_source_calls_share_the_same_name_bounds() {
+    let mut builder = HostBuilder::new();
+    let long_name = "x".repeat(100);
+    let longest = "y".repeat(128);
+    let qualified = format!("app.{}", "z".repeat(124));
+    for invalid in [format!("{longest}x"), format!("{qualified}x")] {
+        assert!(
+            builder
+                .register(&invalid, vec![], ScalarType::None, GRANT, |_, _| {
+                    Ok(ScalarValue::None)
+                })
+                .is_err(),
+            "{invalid}"
+        );
+    }
+    for name in [&long_name, &longest, &qualified] {
+        builder
+            .register(name, vec![], ScalarType::None, GRANT, |_, _| {
+                Ok(ScalarValue::None)
+            })
+            .unwrap();
+    }
+    let host = builder.build();
+    assert_eq!(host.describe().operations().len(), 3);
+    for name in [&long_name, &longest, &qualified] {
+        let program = host
+            .compile(&format!("fn main() = {name}()"), &[GRANT])
+            .unwrap();
+        let mut session = host.start(&program, &[GRANT], Fuel::new(100)).unwrap();
+        let Poll::Request(request) = session.poll().unwrap() else {
+            panic!("expected request")
+        };
+        assert_eq!(request.operation(), name);
+        let authorized = session.authorize(request).unwrap();
+        let receipt = session.dispatch(authorized).unwrap();
+        session.accept(receipt).unwrap();
+        assert!(matches!(
+            session.poll().unwrap(),
+            Poll::Value(ScalarValue::None)
+        ));
+    }
+    // Host operation names and lexical names have separate budgets.
+    let local = "n".repeat(65);
+    for source in [
+        format!("fn {local}() = 1\nfn main() = {local}()"),
+        format!("fn main({local}: integer) = {local}"),
+        format!("fn main() = bind({local}: 1, body: {local})"),
+    ] {
+        assert!(host.compile_task(&source, "main", &[GRANT]).is_err());
+    }
+}
+
+#[test]
 fn cold_multi_segment_calls_keep_capability_and_signature_admission() {
     let total = Cell::new(0);
     let calls = RefCell::new(Vec::new());

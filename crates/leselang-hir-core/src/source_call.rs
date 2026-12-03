@@ -285,10 +285,9 @@ pub type SourceCallResult<'source, 'schema, Key, Domain, Result, Capability, Nod
 
 fn valid_identifier(name: &str) -> bool {
     let mut bytes = name.bytes();
-    name.len() <= MAX_LOCAL_NAME_BYTES
-        && bytes
-            .next()
-            .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+    bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 pub(crate) fn span(expression: &Expression) -> Span {
@@ -360,7 +359,9 @@ pub(crate) fn preflight<Error>(
                     return Err(fail(SourceShapeError::ArgumentLimit));
                 }
                 for argument in arguments {
-                    if !valid_identifier(&argument.name) {
+                    if argument.name.len() > MAX_LOCAL_NAME_BYTES
+                        || !valid_identifier(&argument.name)
+                    {
                         return Err(SourceCallError::Shape {
                             span: argument.span,
                             error: SourceShapeError::InvalidName,
@@ -377,7 +378,9 @@ pub(crate) fn preflight<Error>(
                         .map(|argument| (&argument.value, depth + 1)),
                 );
             }
-            Expression::Reference { name, .. } if !valid_identifier(name) => {
+            Expression::Reference { name, .. }
+                if name.len() > MAX_LOCAL_NAME_BYTES || !valid_identifier(name) =>
+            {
                 return Err(fail(SourceShapeError::InvalidName));
             }
             Expression::String { value, .. } if value.len() > MAX_SCALAR_STRING_BYTES => {

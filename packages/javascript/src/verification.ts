@@ -1,3 +1,5 @@
+import { consumePromiseRejection } from "./native-promise.js";
+
 /** Bounded verification outcomes. Diagnostics carry no report values or exception text. */
 export type VerificationFailureCode =
   | "invalid_report"
@@ -102,5 +104,9 @@ export function settleVerificationResult(value: unknown): VerificationResult | P
   if (value instanceof Promise) {
     return Promise.prototype.then.call(value, admitVerificationResult) as Promise<VerificationResult>;
   }
-  return admitVerificationResult(value);
+  const result = admitVerificationResult(value);
+  // A foreign Promise is refused immediately, but its later rejection must
+  // still be observed after this attempt has returned its diagnostic.
+  if (result === invalid) consumePromiseRejection(value);
+  return result;
 }

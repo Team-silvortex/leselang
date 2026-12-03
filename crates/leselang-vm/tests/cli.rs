@@ -963,6 +963,32 @@ fn option_terminator_allows_a_path_starting_with_a_hyphen() {
 }
 
 #[test]
+fn only_the_literal_dash_selects_standard_input() {
+    let fixture = Fixture::new();
+    let input = fixture.write("stdin.lese", "fn main() = 42");
+    let run = |path: &str| {
+        fixture
+            .command()
+            .args(["run", "--diagnostic-format", "json", "--", path])
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
+            .unwrap()
+    };
+
+    assert_success(&run("-"), b"42\n");
+    for path in ["-/", "-/."] {
+        let output = run(path);
+        assert_code(&output, 1);
+        assert!(output.stdout.is_empty());
+        let records = json_diagnostics(&output);
+        assert_eq!(records[0]["code"], "LSI0001");
+        assert_eq!(records[0]["path"], path);
+    }
+    fixture.write("-", "fn main() = 7");
+    assert_success(&run("./-"), b"7\n");
+}
+
+#[test]
 fn malformed_cli_arguments_use_the_usage_exit_code_without_reading_source() {
     let cases: &[&[&str]] = &[
         &[],

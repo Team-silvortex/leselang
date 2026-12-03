@@ -72,8 +72,11 @@ cargo build --locked --release --target wasm32-unknown-unknown --target-dir targ
 Install the resulting `leselang-bridge-0.1.0.tgz` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.2.5 and the package
-manifest version is 0.1.0.
+application's dependency lock. The project baseline is 0.2.5 and that source
+release declares bridge package version 0.1.0.
+
+Use `build-manifest.mjs create --wasm … --bridge …` to inventory the
+deployed pair and `verify` at installation. [Artifact verification](versioning.md#identify-the-actual-build)
 
 Import `createWasmTransport` from the optional `@leselang/bridge/wasm` entry.
 Supply a compiled `hosts/wasm` module and a `SemanticDescription`. Write the
@@ -183,6 +186,12 @@ adapter that bypasses `context.commit`, undo network requests, or preempt
 arbitrary JavaScript computation. `context.signal` supports application work
 that cooperates with cancellation. Existing side effects survive cancellation
 and errors; the bridge never retries an uncertain action.
+
+If the application calls `bridge.revoke()` while an invoked action is waiting,
+the reply carries `status: "uncertain"` and `error: "revoked"`. A later
+`context.commit` is refused. An earlier commit still counts, so an agent
+needs independent readback to establish the result. If the action deadline
+has already elapsed when the application revokes, the cause is `deadline`.
 
 ## Generic Rust Execution And Object Lifetimes
 

@@ -66,9 +66,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24.6.0'
+      - name: Check version records, build inventories and published source ancestry
+        run: |
+          sh scripts/check.sh versions
+          node scripts/check-version.mjs --history
       - run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
       - run: npm ci --prefix packages/javascript --ignore-scripts
       - run: npm ci --prefix hosts/tauri --ignore-scripts

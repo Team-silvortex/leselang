@@ -208,9 +208,14 @@ public sealed class OperationHost
         // An extra stdout byte or EOF while the reply is pending retires this handler.
         // After sending the reply, let this same lookahead supply the next frame.
         var nextOutput = reader.PeekAsync(token);
-        bool Allows(string cap) => admitted.Contains(cap) && CurrentGrants().Contains(cap)
-            && !actionToken.IsCancellationRequested && !nextOutput.IsCompleted
-            && Stopwatch.GetElapsedTime(began).TotalMilliseconds < budget;
+        const string deadlineMessage = "Operation Effect deadline exceeded";
+        bool Allows(string cap)
+        {
+            bool granted = admitted.Contains(cap) && CurrentGrants().Contains(cap);
+            actionToken.ThrowIfCancellationRequested();
+            if (Stopwatch.GetElapsedTime(began).TotalMilliseconds >= budget) throw new TimeoutException(deadlineMessage);
+            return granted && !nextOutput.IsCompleted;
+        }
         Task<JsonElement>? operation = null;
         try
         {
@@ -225,12 +230,14 @@ public sealed class OperationHost
             if (!Allows(capability)) throw new InvalidOperationException("Operation authority was lost");
             await SendAsync(stdin, reply, actionToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception error)
         {
             // A handler can finish after cancellation, and the read can fail during
             // process teardown. Observe both tasks without delaying retirement.
             if (operation is not null) ObserveRetired(operation);
             ObserveRetired(nextOutput);
+            if (error is OperationCanceledException && actionToken.IsCancellationRequested && !token.IsCancellationRequested)
+                throw new TimeoutException(deadlineMessage, error);
             throw;
         }
         finally { action.Cancel(); }

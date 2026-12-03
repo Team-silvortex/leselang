@@ -1,6 +1,7 @@
 import { createPageProxy, servePagePort } from "./page-link.mjs";
 
 const protocol = "lese-tab-grant-v1";
+const handshakeMs = 20_000;
 const invitationPrefix = "#lese-grant=";
 const nonce = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const validName = (value) => typeof value === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(value);
@@ -30,7 +31,7 @@ export function openTabGrant({ url, page, task, onRetired = () => {} }) {
   const { promise: ready, resolve, reject } = Promise.withResolvers();
   let port, endpoint, retired = false;
   const watch = setInterval(() => { if (tab.closed) retire("closed"); }, 250);
-  const handshake = setTimeout(() => retire("timeout"), 20_000);
+  const handshake = setTimeout(() => retire("timeout"), handshakeMs);
   owner.addEventListener("message", introduce);
   owner.addEventListener("pagehide", close, { once: true });
 
@@ -41,12 +42,14 @@ export function openTabGrant({ url, page, task, onRetired = () => {} }) {
     clearTimeout(handshake);
     owner.removeEventListener("message", introduce);
     owner.removeEventListener("pagehide", close);
+    port?.removeEventListener("close", lost);
     if (endpoint) endpoint.close();
     else if (port) { port.postMessage({ kind: "close" }); port.close(); }
     reject(new Error(reason));
     onRetired(reason);
   }
   function close() { retire("caller_closed"); }
+  function lost() { retire(tab.closed ? "closed" : "link_lost"); }
   function introduce(event) {
     const hello = event.data;
     if (event.source !== tab || !localSender(event.origin) || hello?.protocol !== protocol ||
@@ -56,10 +59,12 @@ export function openTabGrant({ url, page, task, onRetired = () => {} }) {
     owner.removeEventListener("message", introduce);
     clearTimeout(handshake);
     port = event.ports[0];
-    port.onmessageerror = () => retire("link_lost");
+    port.onmessageerror = lost;
+    port.addEventListener("close", lost, { once: true });
     port.onmessage = ({ data }) => {
-      if (data?.kind === "retired") return retire(data.reason === "denied" ? "denied" : "document_left");
+      if (data?.kind === "retired") return retire(["denied", "timeout"].includes(data.reason) ? data.reason : "document_left");
       if (data?.kind !== "granted" || data.epoch !== hello.epoch || tab.closed) return retire("link_lost");
+      port.removeEventListener("close", lost);
       endpoint = createPageProxy(port, () => !retired && !tab.closed, (error) => {
         const cause = error.message;
         retire(tab.closed ? "closed" : cause === "page_link_timeout" ? "timeout" :
@@ -120,13 +125,16 @@ export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey
   outcome.textContent = "正在核对本地工作流邀请…";
   let originChecked = false, proofChecked = false, closed = false, closeRpc;
   const watch = setInterval(() => { if (opener.closed) retire("closed"); }, 250);
+  const handshake = setTimeout(() => retire("timeout"), handshakeMs);
 
   function cleanup() {
     if (closed) return;
     closed = true;
     clearInterval(watch);
+    clearTimeout(handshake);
     owner.removeEventListener("message", identify);
     owner.removeEventListener("pagehide", leave);
+    port.removeEventListener("close", leave);
     grant.disabled = deny.disabled = revoke.disabled = true;
     outcome.dataset.status = "retired";
     outcome.textContent = "此文档的工作流授权已结束。";
@@ -142,6 +150,8 @@ export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey
   function leave() { retire("document_left"); }
   function permitChoice() {
     if (originChecked && proofChecked && !closed) {
+      // Pairing has completed; the time for a human decision is unrestricted.
+      clearTimeout(handshake);
       grant.disabled = false;
       outcome.textContent = "此授权仅限当前文档，刷新或关闭即失效。";
     }
@@ -155,6 +165,7 @@ export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey
     permitChoice();
   }
   port.onmessageerror = leave;
+  port.addEventListener("close", leave, { once: true });
   port.onmessage = ({ data }) => {
     if (data?.kind !== "proof" || data.issuerKey !== issuerKey || data.epoch !== epoch || proofChecked) return leave();
     proofChecked = true;
@@ -170,6 +181,7 @@ export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey
     outcome.textContent = "已允许此工作流使用当前文档。";
     port.postMessage({ kind: "granted", epoch });
     // Until this transition the port handler only admits an invitation proof.
+    port.removeEventListener("close", leave);
     closeRpc = servePagePort(host, port, cleanup);
   });
   owner.addEventListener("message", identify);

@@ -383,6 +383,48 @@ test("partial attachment failure retires the bridge and never calls the carrier"
   f.starts[0].resolve("{}"); await next;
 });
 
+test("asynchronous connection callbacks cannot publish evidence and a fresh submission can recover", async () => {
+  for (const method of ["attach", "detach", "observe", "bindingRevision"]) {
+    const f = fixture({ bindings: true });
+    await f.ready();
+    const delayed = deferred();
+    const target = method === "bindingRevision" ? f.hooks : f.application;
+    const previous = target[method];
+    target[method] = function (...args) {
+      previous?.apply(this, args);
+      return delayed.promise;
+    };
+    const wire = JSON.stringify(evidence());
+    try {
+      const execution = f.host.execute(plan, signal());
+      if (f.starts.length) {
+        f.visible = evidence().native_after;
+        f.starts[0].resolve(wire);
+      }
+      const expected = { attach: /async_registered_application_callback/, detach: /async_registered_application_callback/,
+        observe: /invalid_application_evidence/, bindingRevision: /invalid_registered_binding_revision/ };
+      await assert.rejects(execution, expected[method]);
+      assert.equal(f.starts.length, method === "detach" ? 1 : 0);
+      assert.equal(f.active, null);
+      assert.ok(f.bridges.every(bridge => bridge.closed));
+      assert.equal(f.host.verifyDetailed(wire, plan, signal()).diagnostic.code, "completion_unavailable");
+
+      target[method] = previous;
+      f.visible = evidence().native_before;
+      const next = f.host.execute(plan, signal());
+      const current = f.starts.at(-1);
+      delayed.reject(new Error("retired application callback failed"));
+      await tick();
+      assert.equal(current.signal.aborted, false);
+      assert.equal((await f.call(current, "gui.list")).status, "ok");
+      f.visible = evidence().native_after;
+      current.resolve(wire);
+      assert.equal(await next, wire);
+      assert.equal(f.host.verify(wire, plan, signal()), true);
+    } finally { delayed.resolve(); f.host.close(); }
+  }
+});
+
 test("cancellation fences pending mutations despite transport errors and stays busy until settlement", async () => {
   for (const mode of ["throw", "reject"]) {
     const f = fixture(); await f.ready();
@@ -747,4 +789,31 @@ test("unconfigured registered hosts preserve legacy status fields and minimal fa
   legacy.starts.at(-1).resolve(failure); await pending;
   assert.deepEqual(legacy.host.verifyDetailed(failure, plan, signal()),
     { verified: false, diagnostic: { code: "report_budget_mismatch" } });
+});
+
+test("a workflow guard pins the endpoint, public observations and structural generation", () => {
+  for (const change of ["state", "generation", "close", "invalid evidence", "reenter"]) {
+    const f = fixture({ bindings: true });
+    const guard = f.host.captureWorkflowGuard(["read", "check", "save"]);
+    f.visible.reverse();
+    assert.equal(guard(), true, "control enumeration order has no semantic meaning");
+    if (change === "state") f.visible[0].value = "manually edited";
+    if (change === "generation") f.bindingRevision++;
+    if (change === "close") f.host.close();
+    if (change === "invalid evidence") f.hooks.observe = () => { throw new Error("old document"); };
+    if (change === "reenter") f.hooks.observe = () => { assert.equal(guard(), false); };
+    assert.equal(guard(), false, change);
+    f.hooks.observe = undefined;
+    assert.equal(guard(), false, "a refused observation stays invalid");
+    assert.deepEqual(f.starts, []);
+    assert.equal(f.writes, 0);
+  }
+});
+
+test("a changing generation during guard capture cannot pin a mixed snapshot", () => {
+  const f = fixture({ bindings: true });
+  f.hooks.observe = () => { f.bindingRevision++; };
+  assert.throws(() => f.host.captureWorkflowGuard(["read", "check", "save"]), /workflow_observation_stale/);
+  f.hooks.observe = undefined;
+  assert.equal(f.host.captureWorkflowGuard(["read", "check", "save"])(), true);
 });

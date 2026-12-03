@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
-import { connectPage, exposePage } from "./page-link.mjs";
+import { connectPage, createPageProxy, exposePage, servePagePort } from "./page-link.mjs";
 
 // Browser shell fixture with real MessagePorts. Window routing is explicit so
 // a different document can attempt to introduce its own port during pairing.
@@ -105,5 +106,64 @@ test("cancellation waits for the owning host to settle and a frame reload retire
   } finally {
     release.resolve();
     endpoint.close();
+  }
+});
+
+test("leaving the launcher while an embedded page loads retires the pending connection", async () => {
+  const owner = new EventTarget(), child = new EventTarget();
+  const frame = Object.assign(new EventTarget(), { contentWindow: child, isConnected: true });
+  const key = crypto.randomUUID(), channel = new MessageChannel();
+  globalThis.window = owner;
+  try {
+    const connection = connectPage(frame, "draft", key);
+    owner.dispatchEvent(new Event("pagehide"));
+    owner.dispatchEvent(Object.assign(new Event("message"), { source: child, origin: "null",
+      data: { protocol: "lese-workflow-page-v1", page: "draft", key }, ports: [channel.port1] }));
+    await assert.rejects(connection, /document_left/);
+  } finally {
+    channel.port1.close(); channel.port2.close();
+    delete globalThis.window;
+  }
+});
+
+test("either side of a pending RPC retires on peer port close without a final message", async () => {
+  for (const leaving of ["host", "launcher"]) {
+    const { port1, port2 } = new MessageChannel();
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    let hostClosed = 0, proxyClosed = 0, writes = 0;
+    globalThis.window = new EventTarget();
+    const closeHost = servePagePort({
+      async execute(_plan, signal) {
+        entered.resolve(signal);
+        await release.promise;
+        signal.throwIfAborted();
+        writes++;
+        return "{}";
+      },
+      close() { hostClosed++; },
+    }, port1);
+    const endpoint = createPageProxy(port2, () => true, () => { proxyClosed++; });
+    const result = endpoint.execute({}, new AbortController().signal).catch(error => error.message);
+    try {
+      const signal = await entered.promise;
+      const peerClose = once(leaving === "host" ? port2 : port1, "close");
+      (leaving === "host" ? port1 : port2).close();
+      await peerClose;
+      if (leaving === "launcher") {
+        assert.equal(signal.aborted, true);
+        assert.equal(hostClosed, 1);
+        release.resolve();
+        await new Promise(setImmediate);
+        assert.equal(writes, 0);
+      } else {
+        assert.equal(proxyClosed, 1);
+        assert.equal(await result, "page_link_closed");
+      }
+    } finally {
+      closeHost();
+      endpoint.close();
+      release.resolve();
+      delete globalThis.window;
+    }
   }
 });

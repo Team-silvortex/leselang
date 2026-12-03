@@ -81,7 +81,9 @@ A custom provider can also implement the same interface:
 - `host.describe(signal)` supplies the current capability catalog.
 - `host.execute(plan, signal)` compiles and runs the plan, returning evidence.
 - `host.verify(report, plan, signal)` checks the application's postcondition.
-- `onEvent` reports the current task phase to the UI.
+- `onEvent` reports the current task phase to the UI. Both agent session types
+  continue immediately after invoking it. A thrown exception or a later
+  rejection from an async observer leaves task execution and verification intact.
 
 `submit` returns a verified, failed or cancelled outcome. `cancel()` signals
 the active task; `busy` stays true until the current awaited provider or host

@@ -1,4 +1,5 @@
 import { boundedText, fault, fields } from "../agent/data.js";
+import { consumePromiseRejection } from "../native-promise.js";
 
 /** Application-owned scalar operations shared by GUI and CLI hosts. */
 export type OperationScalarType = "string" | "integer" | "boolean" | "none" | "optional_string" | "string_list";
@@ -170,11 +171,8 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
       committing = true;
       try {
         const value = mutation();
-        if (value instanceof Promise) {
-          void Promise.prototype.then.call(value, undefined, () => {});
-          fault("operation_async_commit");
-        }
-        if (value !== null && (typeof value === "object" || typeof value === "function") && "then" in value) {
+        if (consumePromiseRejection(value)
+          || (value !== null && (typeof value === "object" || typeof value === "function") && "then" in value)) {
           fault("operation_async_commit");
         }
         return value;
@@ -185,7 +183,9 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
     check();
     const invocation = entry.handle(Object.freeze(args), context);
     // Validate synchronous values directly so a malformed thenable cannot run application code.
-    const value = invocation instanceof Promise ? await invocation : invocation;
+    let value = invocation;
+    if (invocation instanceof Promise) value = await invocation;
+    else consumePromiseRejection(invocation);
     handlerActive = false;
     const wire = writeValue(result, value);
     check();

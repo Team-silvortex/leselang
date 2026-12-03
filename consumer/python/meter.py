@@ -46,6 +46,10 @@ def wire_integer(text):
     return number
 
 
+class BalanceOverflow(Exception):
+    """The add handler refused the operation before changing the balance."""
+
+
 class Meter:
     def __init__(self, initial_balance, write_reply):
         require(write_reply in ("balance", "string"), "unknown write reply mode")
@@ -61,8 +65,9 @@ class Meter:
         require(operation == "meter.add", "unknown operation")
         fields(arguments, "amount")
         amount = wire_integer(arguments["amount"])
-        require(self.balance + amount <= MAX_U64, "balance exceeds u64")
         self.add_calls += 1
+        if self.balance + amount > MAX_U64:
+            raise BalanceOverflow()
         self.balance += amount
         self.committed_writes += 1
         return "wrong type" if self.write_reply == "string" else self.balance
@@ -119,11 +124,15 @@ async def exchange(worker, operations, source, arguments, grants, meter):
         require(op["capability"] in grants, "ungranted request reached the application")
         require(op["result"] == "integer", "unsupported meter result declaration")
         challenges.add(challenge)
-        value = meter.dispatch(name, req["arguments"])
-        if type(value) is int:
-            reply = dict(**identity, status="ok", value=str(value), error=None)
+        try:
+            value = meter.dispatch(name, req["arguments"])
+        except BalanceOverflow:
+            reply = dict(**identity, status="rejected", value=None, error="balance_overflow")
         else:
-            reply = dict(**identity, status="uncertain", value=None, error="invalid_result")
+            if type(value) is int:
+                reply = dict(**identity, status="ok", value=str(value), error=None)
+            else:
+                reply = dict(**identity, status="uncertain", value=None, error="invalid_result")
         expect_error = reply["status"] != "ok"
         await send(worker.stdin, dict(agent_worker_version=4, kind="reply", challenge=challenge,
                                       reply=reply), 64 * KIB)
@@ -165,9 +174,10 @@ async def run(worker_path, fixture_dir):
                         grants=success["grants"], write_reply="balance",
                         expected=dict(outcome="reported", **expected, balance=expected["result"]["value"],
                                       add_calls=1, read_calls=1, committed_writes=1))
-    for case in [success_case, *failures["cases"]]:
+    balance_cases = [{**success_case, **case} for case in success.get("balance_cases", [])]
+    for case in [success_case, *failures["cases"], *balance_cases]:
         source = case.get("source", failures["source"])
-        meter = Meter(failures["initial_balance"], case["write_reply"])
+        meter = Meter(case.get("initial_balance", failures["initial_balance"]), case["write_reply"])
         worker = await asyncio.create_subprocess_exec(
             str(worker_path), "--serve", stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, limit=512 * KIB)

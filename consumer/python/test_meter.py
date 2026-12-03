@@ -36,6 +36,19 @@ async def run_exchange(worker, app):
 
 
 class TerminalChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_balance_overflow_is_rejected_before_commit(self):
+        for write_reply in ("balance", "string"):
+            with self.subTest(write_reply=write_reply):
+                app = meter.Meter(str(meter.MAX_U64), write_reply)
+                worker = worker_with([request(1, "meter.add", {"amount": "1"}),
+                                      dict(agent_worker_version=4, kind="error", error="balance_overflow")])
+                observed = await run_exchange(worker, app)
+                self.assertEqual(observed, dict(outcome="failed", add_calls=1, read_calls=0,
+                                                committed_writes=0, balance=str(meter.MAX_U64)))
+                reply = json.loads(worker.stdin.write.call_args.args[0])["reply"]
+                self.assertEqual((reply["status"], reply["value"], reply["error"]),
+                                 ("rejected", None, "balance_overflow"))
+
     async def test_uncertain_write_disallows_a_followup_read_or_success_report(self):
         for followup in (request(2, "meter.read", {}), dict(agent_worker_version=4, kind="report")):
             with self.subTest(kind=followup["kind"]):

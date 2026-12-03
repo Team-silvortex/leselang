@@ -20,6 +20,31 @@ function deferred() {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const report = (step) => JSON.parse(step.report);
 
+test("a late diagnostic sink failure leaves a verified write readable by the next worker", async t => {
+  const queued = Promise.withResolvers();
+  let subscribed = false, reading = false, rejected = false;
+  const app = createPublicationAgent({ onStderr: async () => {
+    if (!subscribed) {
+      subscribed = true;
+      await queued.promise;
+    } else if (reading && !rejected) {
+      rejected = true;
+      queued.reject(new Error("diagnostic storage unavailable"));
+    }
+  } });
+  t.after(() => { queued.resolve(); app.close(); });
+  const saved = await app.session.submit("task publish_article:Retained draft");
+  assert.equal(saved.status, "verified", saved.error);
+  assert.equal(subscribed, true);
+  reading = true;
+  const read = await app.session.submit("task read_publication");
+  await tick();
+  assert.equal(rejected, true);
+  assert.equal(read.status, "verified", read.error);
+  assert.deepEqual(report(read).result, { type: "string", value: "Retained draft" });
+  assert.equal(app.application.snapshot().publishes, 1);
+});
+
 test("an authored u64 literal survives catalog serialization, generated source and the real VM report", async () => {
   const maximum = 18_446_744_073_709_551_615n;
   const description = {
@@ -285,6 +310,62 @@ test("the real worker compiles before exchanging requests and preserves exact u6
     assert.match(raw, /"value":18446744073709551615/);
     assert.equal(requests, 1, "the pure task only needs the host's empty-registry bootstrap");
   } finally { transport.close(endpoint); }
+});
+
+test("callback failures belong to their own pending worker exchange", async t => {
+  const transport = createNodeAgentTransport({ executable: defaultWorker, catalog: raw => raw, timeoutMs: 3000 });
+  const endpoint = { window: "async-delivery", epoch: randomUUID() };
+  t.after(() => transport.close(endpoint));
+  const run = (session, source, onRequest) => transport.execute({
+    scope: { ...endpoint, session }, source, arguments: {}, onRequest,
+  }, new AbortController().signal);
+  const listReply = request => transport.reply({ ...endpoint, session: request.session, request_id: request.request_id,
+    transport_version: 1, status: "ok", value: [], error: null });
+
+  const failure = new Error("application could not deliver the inventory");
+  await assert.rejects(run("before_reply", "fn main() = true", () => { throw failure; }),
+    error => error === failure);
+  const deliveries = [];
+  const serials = [];
+  const delivered = await run("after_reply", "fn main() = bind(ids: gui.list(), body: true)", request => {
+    serials.push(request.request_id);
+    deliveries.push(listReply(request));
+    throw failure;
+  });
+  await Promise.all(deliveries);
+  assert.deepEqual(serials, [1, 2]);
+  assert.deepEqual(JSON.parse(delivered).result, { type: "boolean", value: true });
+
+  await assert.rejects(run("first", "fn main() = true", async () => {
+    await tick();
+    throw failure;
+  }), error => error === failure);
+
+  const firstTail = Promise.withResolvers(), secondTail = Promise.withResolvers(), secondRequest = deferred();
+  const twoReads = run("second", "fn main() = bind(ids: gui.list(), body: true)", async request => {
+    assert.equal(request.operation, "gui.list");
+    if (request.request_id === 1) {
+      await listReply(request);
+      await firstTail.promise;
+    } else {
+      secondRequest.resolve(request);
+      await secondTail.promise;
+    }
+  });
+  const second = await Promise.race([secondRequest.promise, twoReads.then(() => assert.fail("second request missing"))]);
+  assert.equal(second.request_id, 2);
+  firstTail.reject(failure);
+  await tick();
+  await listReply(second);
+  assert.deepEqual(JSON.parse(await twoReads).result, { type: "boolean", value: true });
+
+  const nextRequest = deferred();
+  const nextRun = run("third", "fn main() = true", nextRequest.resolve);
+  const next = await Promise.race([nextRequest.promise, nextRun.then(() => assert.fail("request missing"))]);
+  secondTail.reject(failure);
+  await tick();
+  await listReply(next);
+  assert.deepEqual(JSON.parse(await nextRun).result, { type: "boolean", value: true });
 });
 
 test("the actual worker bounds both missing startup and missing Bridge replies", { timeout: 12_000 }, async () => {

@@ -183,6 +183,72 @@ fn denied_authorization_and_wrong_result_preserve_side_effects_and_report_recove
 }
 
 #[test]
+fn explicit_cancellation_records_only_the_outstanding_effect() {
+    let writes = Cell::new(0);
+    let mut builder = HostBuilder::new();
+    builder
+        .register("app.save", vec![], ScalarType::None, "write", |_, _| {
+            writes.set(writes.get() + 1);
+            Ok(ScalarValue::None)
+        })
+        .unwrap();
+    let host = builder.build();
+    let program = host.compile("fn main() = app.save()", &["write"]).unwrap();
+    for stage in ["fresh", "requested", "dispatched", "accepted"] {
+        writes.set(0);
+        let lines = RefCell::new(Vec::new());
+        let sink = |record: LogRecord<'_>| lines.borrow_mut().push(record.to_string());
+        let log = SessionLog::new("save", LogLevel::Warn, &sink).unwrap();
+        let mut session = host
+            .start_logged(&program, &["write"], Fuel::new(100), log)
+            .unwrap();
+        let mut late = None;
+        if stage != "fresh" {
+            let r = request(session.poll().unwrap());
+            if stage != "requested" {
+                let a = session.authorize(r).unwrap();
+                let receipt = session.dispatch(a).unwrap();
+                if stage == "accepted" {
+                    session.accept(receipt).unwrap();
+                } else {
+                    late = Some(receipt);
+                }
+            }
+        }
+        let fuel = session.fuel_remaining();
+        assert!(session.cancel());
+        if let Some(receipt) = late {
+            assert!(session.accept(receipt).is_err());
+        }
+        assert!(matches!(
+            session.poll().unwrap(),
+            Poll::Terminal(EffectSessionEnd::Cancelled)
+        ));
+        assert_eq!(session.fuel_remaining(), fuel);
+        assert_eq!(
+            writes.get(),
+            usize::from(matches!(stage, "dispatched" | "accepted"))
+        );
+        assert_eq!(lines.borrow().len(), 1);
+        let record: Value = serde_json::from_str(&lines.borrow()[0]).unwrap();
+        assert_eq!(record["event"], "session_cancelled");
+        assert_eq!(record["stage"], "cancel");
+        assert_eq!(record["fuel_remaining"], fuel);
+        let pending = matches!(stage, "requested" | "dispatched");
+        assert_eq!(
+            record.get("effect_index"),
+            pending.then_some(&json!(1)),
+            "{stage}"
+        );
+        assert_eq!(
+            record.get("operation"),
+            pending.then_some(&json!("app.save")),
+            "{stage}"
+        );
+    }
+}
+
+#[test]
 fn uncertain_dispatch_emits_one_failure_and_omits_native_error_details() {
     let mut builder = HostBuilder::new();
     builder

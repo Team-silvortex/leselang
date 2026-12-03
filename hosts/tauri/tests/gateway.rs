@@ -418,6 +418,26 @@ fn registered_fixture() -> (Fake, Rc<RefCell<Model>>) {
 }
 
 #[test]
+fn pure_helper_passes_the_found_object_to_observe_on_the_real_vm() {
+    let (mut transport, shared) = registered_fixture();
+    shared.borrow_mut().values[2]["value"] = json!("draft from the host");
+    let source = r#"
+        fn identity(target: object) = target
+        fn main() = bind(found: gui.find(name: "draft"), body:
+            bind(snapshot: gui.observe(target: identity(target: found)), body:
+                field(value: snapshot, name: "value")))
+    "#;
+    let report = leselang_tauri_host::run_task(&mut transport, scope(), source, vec![]).unwrap();
+    assert_eq!(report["effects"], 2);
+    assert_eq!(
+        report["result"],
+        json!({"type": "string", "value": "draft from the host"})
+    );
+    assert_eq!(report["native_before"], report["native_after"]);
+    assert_eq!(shared.borrow().writes, 0);
+}
+
+#[test]
 fn generic_runner_controls_five_application_names_without_form_verification() {
     let (mut transport, shared) = registered_fixture();
     let source = SOURCE

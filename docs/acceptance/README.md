@@ -70,3 +70,212 @@ throwing sink also preserved the result. A Python process read the CLI JSON
 Lines directly, with counts of 10, 2, 0 and 0 at the four thresholds and
 identical program output. These checks ran locally. [Session log contract](../session-logging.md) ·
 [Benchmark procedure and measurements](../../benchmarks/session-log.md)
+
+## 2026-12-03 — Host boundaries and Effect outcomes
+
+On macOS arm64, a Tauri gateway test used the Rust VM and an in-memory
+transport to find a draft, pass the returned object through a pure helper
+and observe it. The program read back `draft from the host` in two Effects
+and the host counted zero writes. The HIR tests also checked that a snapshot
+of the wrong type and a helper performing an additional Effect are rejected.
+[Gateway test](../../hosts/tauri/tests/gateway.rs)
+
+The Rust embedding registered and called single-segment operations of 100 and
+128 bytes and a dotted name with a long segment. Registration rejected a
+129-byte name. A separate callback charged 3 Fuel, wrote once and panicked.
+The subscriber observed one `session_failed` at dispatch for the
+first Effect, with the updated Fuel. The caller caught the original panic
+and observed `HostUncertain` on the next poll.
+[Embedding tests](../../crates/leselang-vm/tests/embedding.rs)
+
+The independent Rust agent discovered a test host and saved a plan. The
+host executable lost its execute permission before the run. The agent
+reported an execution-phase failure with `execution_started` and
+`possible_partial_effects` both false. The execution marker and report
+were absent. [Catalog agent tests](../../consumer/examples/catalog_agent/tests.rs)
+
+Python, C11 and C++17 each ran five meter cases against the registered
+worker. Starting at `u64::MAX - 1`, each host committed one add, read back
+the exact maximum and had 9994 Fuel left. Starting at the maximum, each
+host counted one add attempt, zero commits and zero reads. The balance
+remained at the maximum. The other cases covered an ordinary success,
+a missing grant and a wrong result type after a write.
+[Shared meter cases](../../fixtures/application-operations/two-effects.json)
+
+The local `language` and `consumer` check groups passed 2,424 and 861 tests,
+respectively, including the original 100-byte catalog discovery case. The
+registered GUI comparison matched all 15 cases across Rust, Node and C#.
+
+## 2026-12-03 — Reply delivery, request deadlines and CLI input
+
+On macOS arm64, the Node worker and the in-page Wasm VM each completed a
+read-only program when the application replied to every request and then
+threw during cleanup. Each transport delivered two inventory requests,
+including bootstrap. An exception before reply reached the caller. The
+Wasm error subscriber also received exactly one dispatch failure for
+`gui.list`, Effect 1. [Node worker test](../../consumer/javascript/agent/integration.test.mjs)
+· [Wasm tests](../../packages/javascript/test/wasm/registered.mjs)
+
+A C# protocol test gave a handler 250 ms. The handler committed once and
+then waited for its request token. Expiry faulted the task with
+`TimeoutException`. The same host completed a subsequent zero-Effect task.
+The CLI tests supplied different programs on stdin and in a file named
+`-`. The literal argument `-` returned 42 from stdin and `./-` returned 7
+from the file. Missing paths `-/` and `-/.` produced `LSI0001` and empty
+stdout. [C# deadline test](../../consumer/dotnet/ProtocolChecks.cs)
+· [CLI tests](../../crates/leselang-vm/tests/cli.rs)
+
+Two Release runs used the same local Apple M2 build, fixtures and runtime
+versions, with 3 warm-ups and 30 measured rounds each. In the ordinary
+15-case GUI suite, median process times were 8.54 ms for embedded Rust,
+194.07 ms for Node and 850.43 ms for C#. In the separate profiled run,
+worker launch through the ready handshake took 42.1% of total suite time
+for Node and 77.2% for C#. The ordinary and instrumented raw samples are in
+`target/benchmarks/registered-gui.ut4P5Y` and `target/benchmarks/worker-phases.3BD0m5`.
+Each summary includes the .NET apphost, both assemblies, dependency manifest
+and runtime configuration hashes. [Benchmark method](../../benchmarks/README.md)
+
+## 2026-12-03 — Cancellation and observers in application hosts
+
+On macOS arm64, the independent Node publication Consumer ran
+`publish_article` followed by `read_publication` against the Rust worker.
+The first run's asynchronous stderr subscriber rejected during the second run.
+Node in strict unhandled-rejection mode previously failed this check. Both
+tasks now verified, the read returned `Retained draft`, and the application's
+publish count stayed at one. Separate tests delivered a late UI observer
+rejection to both the single-task and workflow session during the next task.
+[Node Consumer](../../consumer/javascript/agent/integration.test.mjs) ·
+[Agent sessions](../../packages/javascript/test/workflow.test.mjs)
+
+A profiled Node worker fixture returned its original report when the timing
+subscriber threw, and an explicitly cancelled run still reported cancellation.
+A late rejection from the timing subscriber also preserved both outcomes.
+Invalid timing frames continued to fail the transport checks.
+[Worker tests](../../packages/javascript/test/node-transport.test.mjs)
+
+The JavaScript GUI bridge was revoked while an invoked click waited, both
+before and after its commit. Both replies carried `uncertain/revoked`.
+The first action left zero writes and the second left one click. Revoking
+at the deadline returned `uncertain/deadline`. In the Rust embedding,
+cancelling before a request, while it awaited authorization, after dispatch,
+and after accepting its receipt preserved the remaining Fuel. Only the
+two outstanding requests appeared in cancellation metadata. The Consumer
+also checked the committed write count and rejection of the late receipt.
+[GUI bridge](../../packages/javascript/test/bridge.test.mjs) ·
+[Rust Consumer](../../consumer/tests/session_logging.rs)
+
+The C# Consumer rejected direct `async void` log subscribers at construction,
+including either position in a two-subscriber multicast delegate. Two
+synchronous subscribers each received 10 debug records, 2 info records,
+and 0 error records across three runs of the same two-Effect meter.
+Each run committed one write and used the same Fuel as the ordinary run.
+[C# Consumer](../../consumer/dotnet/Program.cs)
+
+Kyuubiki's own `hub-leselang-navigation.test.mjs` loaded this checkout's
+JavaScript SDK and native worker. It exercised the Hub frontend in headless
+Chrome with the test desktop backend and the bundled project fixture.
+Opening the project library and opening Tools each issued one click on the
+initial run and zero on repeat. Changing the visible page between click and
+readback returned false. The project lookup also passed during sync, failure
+and retry. Both tests passed with zero skips.
+
+In the browser Consumer, the same draft workflow used 10 Effects with
+the native worker and with offline Wasm. Both retained one save when
+the acknowledgement stayed pending and reported the failed predicate
+`save_acknowledged`. Across independent tabs, refreshing or closing the
+draft before its write left zero saves. Closing it after its save retained
+the committed write. All three replacement pages received zero input and
+click events. Rust, Node and C# also matched all 15 shared registered-GUI
+cases, including their application readbacks and commit counts.
+[Browser acceptance](../../consumer/javascript/browser/acceptance.mjs) ·
+[Shared GUI cases](../../fixtures/registered-gui/publication.json)
+
+## 2026-12-03 — Node protocol module and build cache cleanup
+
+On macOS arm64, the packed SDK and an external JS/TS Consumer exercised the
+Node entry after GUI and scalar worker decoding moved into a private module.
+The SDK passed 384 tests, the Tauri frontend 115, and the Node Consumer 94.
+The scalar Consumer's five cases produced byte-identical Python, C and C++
+observation files. Removing the native intermediates after a successful run
+reduced one run directory from 116 KiB to 12 KiB. A simulated C++ compiler
+failure retained the C executable and both object files for inspection.
+
+Cargo removed 3,244 files (788.1 MiB) from the lean build of 211 Tauri
+desktop dependency packages. The allocated size of `target/` went from
+2,841,568 to 2,024,216 KiB immediately across cleanup. SHA-256 checks matched
+for 1,565 files, including the existing workers, desktop bundles, offline Wasm
+artifacts and recorded verification and benchmark outputs.
+
+After cleanup, Kyuubiki's `hub-leselang-navigation.test.mjs` used the existing
+native worker and the rebuilt SDK to navigate the real Hub frontend in
+headless Chrome. The first navigation to the library clicked once. Repeating
+it clicked zero times, and changing tabs before readback returned false.
+Both tests passed with the local backend fixture. The existing Rust, Node
+and C# Consumers also matched on all 15 registered GUI cases after cleanup,
+including actual edits and clicks when a write lost its acknowledgement.
+
+## 2026-12-03 — Human edits and receipt-scoped long jobs
+
+The independent reference submitted a human-confirmed draft through a native
+GUI worker and used a scalar worker to observe the application-owned job. In
+headless Chrome 158 on macOS arm64, the button initially admitted `350 N`.
+After the VM observed the button, the test entered `37 N` using a browser
+input event. The stale click was refused, the disabled button exposed
+`draft_conflict`, the model and input retained `37 N`, and zero jobs were
+submitted. After a human confirmation, the submit handler created one job
+and reported an uncertain outcome when its acknowledgement was interrupted.
+
+Once the first Chrome target disappeared, the application advanced the job
+to `running` and then `failed`. Lookup in the second window was refused until
+the user granted read access. The window first displayed a different job's
+successful output, then recovered the submitted job's receipt. Selecting
+that receipt cleared the old output. A verified observation showed `failed`
+and an empty result on screen. A write was refused under the new read grant.
+[Chrome acceptance](../../consumer/javascript/browser/receipt-job-acceptance.mjs)
+
+The Node and embedded Rust Consumers used the same submit, lookup and
+observe programs. Node closed the submitting host after recording the job
+and before delivery of the worker reply. Rust dropped the dispatched receipt
+before VM acceptance, and separately dropped a request before dispatch. A
+fresh read found one job after the former cut and no job after the latter.
+Independent checks also covered a late success after window closure and a
+job changing status between the handler's snapshot and the verifier's read.
+The host remained alive across window closure in these runs.
+[Shared fixture](../../fixtures/application-operations/receipt-jobs.json) ·
+[Integration guide](../guarded-jobs.md)
+
+The Workbench feedback also identified two follow-ups for future acceptance.
+A release manifest should bind the source revision and development dirty flag
+to hashes of the exact worker and shipped SDK artifact. For large reports,
+a reader should obtain a summary and snapshot ID, then read numbered pages
+from that immutable snapshot or receive an explicit expiry. Both remain open.
+
+## 2026-12-03 — Source release and downstream build identity
+
+On macOS arm64, a local Git archive of the published `0.2.5` implementation
+at `642cbc348a3896cd3218d5048aa1705bf8763d56` supplied the reference worker
+and SDK sources. The build used the locked offline Rust dependencies and
+the pinned TypeScript compiler with matching SDK lockfile bytes. The current
+working checkout separately built its own worker and packed SDK.
+
+The released SDK with the development worker passed the installed Node
+Consumer, and the development SDK with the released worker passed the same
+Consumer. Each run installed one tarball in a fresh application and tested
+typed public imports, scalar Effects, GUI publication, a failed write with
+a committed side effect, and cancellation followed by readback.
+
+The local development inventory identified checkout `07007c2` as dirty and
+the published source baseline as `642cbc3`. Its native worker, packed
+`@leselang/bridge@0.1.0` and Wasm digests verified against the delivered
+bytes. Substituting the tarball built from the published source kept the
+package name and version identical and failed with `Artifact mismatch: bridge`.
+This qualifies the two tested Node-worker pairings and the artifact identity
+check. Browser runtime execution and independent product workflows have
+their own acceptance records. [Upgrade procedure](../versioning.md)
+
+Workbench's existing `describeLeselang` probe also recognized the source
+version and registered GUI catalog. Its SHA-256 for the compatibility
+example worker matched the inventory for that executable. Its existing
+single-module bridge digest and the new tarball digest cover different
+files. Local artifacts and the two installed-Consumer runs are under
+`target/verification/version-line.rsR21s/`.

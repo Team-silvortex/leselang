@@ -8,7 +8,7 @@
 
 use std::{borrow::Borrow, fmt, rc::Rc};
 
-use crate::logging::{LogEvent, LogStage, SessionLog};
+use crate::logging::{LogEvent, LogStage};
 
 mod observation;
 
@@ -33,7 +33,8 @@ use crate::native::{
         effect_stack::{EffectStackFailure, EffectStackLimits},
         ir,
         pure_evaluation::{PureEvaluationLimits, PureValue},
-        source_call::{SourceCallHost, SourceCallLimits},
+        pure_typing::MAX_LOCAL_NAME_BYTES,
+        source_call::{MAX_SOURCE_CALL_NAME_BYTES, SourceCallHost, SourceCallLimits},
     },
     syntax::{Diagnostic, Span, parse},
 };
@@ -208,7 +209,7 @@ impl<'a> HostBuilder<'a> {
         capability: &str,
         callback: impl Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, HostFailure> + 'a,
     ) -> Result<(), RegistrationError> {
-        if name.len() > 128
+        if name.len() > MAX_SOURCE_CALL_NAME_BYTES
             || !name.split('.').all(valid_name)
             || crate::native::core::BinaryOperator::parse(name).is_some()
             || crate::native::core::UnaryOperator::parse(name).is_some()
@@ -231,7 +232,7 @@ impl<'a> HostBuilder<'a> {
             || capability.len() > 128
             || parameters
                 .iter()
-                .any(|p| p.name.len() > 64 || !valid_name(&p.name))
+                .any(|p| p.name.len() > MAX_LOCAL_NAME_BYTES || !valid_name(&p.name))
         {
             return Err(RegistrationError::InvalidName);
         }
@@ -260,10 +261,9 @@ impl<'a> HostBuilder<'a> {
 
 fn valid_name(name: &str) -> bool {
     let mut bytes = name.bytes();
-    name.len() <= 128
-        && bytes
-            .next()
-            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !matches!(name, "fn" | "true" | "false" | "none")
 }
@@ -762,7 +762,7 @@ pub struct Session<'p, 'h, 'a> {
     vm: ScalarVm<'p, 'h>,
     environment: Env<'h, 'a>,
     dispatched: Option<u64>,
-    log: Option<SessionLog<'h>>,
+    log: Option<observation::Observation<'h>>,
 }
 
 impl<'h> Session<'_, 'h, '_> {
@@ -777,8 +777,12 @@ impl<'h> Session<'_, 'h, '_> {
     }
     pub fn cancel(&mut self) -> bool {
         let cancelled = self.vm.cancel();
-        if cancelled && self.log.is_some() {
-            self.log_terminal(EffectSessionEnd::Cancelled, None, Some(LogStage::Cancel));
+        if cancelled && let Some(log) = &self.log {
+            self.log_terminal(
+                EffectSessionEnd::Cancelled,
+                log.pending_effect,
+                Some(LogStage::Cancel),
+            );
         }
         cancelled
     }
@@ -798,13 +802,13 @@ impl<'h> Session<'_, 'h, '_> {
             Ok(EffectSessionPoll::Value(_)) => Err(Error::Unsupported),
             Err(error) => Err(Error::Evaluation(Box::new(error))),
         };
-        if self.log.is_some() {
+        if let Some(log) = &mut self.log {
             match &outcome {
-                Ok(Poll::Request(request)) => self.log_effect(
-                    LogEvent::EffectRequested,
-                    Some((request.identity.serial, request.identity.operation)),
-                    None,
-                ),
+                Ok(Poll::Request(request)) => {
+                    let effect = Some((request.identity.serial, request.identity.operation));
+                    log.pending_effect = effect;
+                    self.log_effect(LogEvent::EffectRequested, effect, None);
+                }
                 Ok(Poll::Value(_)) => self.log_terminal(EffectSessionEnd::Completed, None, None),
                 Ok(Poll::Terminal(end)) => self.log_terminal(*end, None, Some(LogStage::Poll)),
                 Err(_) => self.log_terminal(EffectSessionEnd::Failed, None, Some(LogStage::Poll)),
@@ -870,23 +874,38 @@ impl<'h> Session<'_, 'h, '_> {
         ));
         let operation = &self.environment.host.operations[authorized.request.identity.operation];
         self.dispatched = Some(authorized.request.identity.serial);
-        let outcome = self
-            .vm
-            .with_metered_host_outcome(authorized, |authorized, fuel| {
-                let request = authorized.request;
-                match (operation.callback)(&request.arguments, fuel) {
-                    Ok(value) => HostWorkOutcome::Pending(Ok(Receipt {
-                        identity: request.identity,
-                        value,
-                    })),
-                    Err(error @ HostFailure::Failed(_)) => HostWorkOutcome::Failed(Err(error)),
-                    Err(error @ HostFailure::Uncertain(_)) => {
-                        HostWorkOutcome::Uncertain(Err(error))
+        let dispatch = || {
+            self.vm
+                .with_metered_host_outcome(authorized, |authorized, fuel| {
+                    let request = authorized.request;
+                    match (operation.callback)(&request.arguments, fuel) {
+                        Ok(value) => HostWorkOutcome::Pending(Ok(Receipt {
+                            identity: request.identity,
+                            value,
+                        })),
+                        Err(error @ HostFailure::Failed(_)) => HostWorkOutcome::Failed(Err(error)),
+                        Err(error @ HostFailure::Uncertain(_)) => {
+                            HostWorkOutcome::Uncertain(Err(error))
+                        }
+                        Err(error @ HostFailure::Cancelled) => {
+                            HostWorkOutcome::Cancelled(Err(error))
+                        }
                     }
-                    Err(error @ HostFailure::Cancelled) => HostWorkOutcome::Cancelled(Err(error)),
+                })
+        };
+        let outcome = if self.log.is_some() {
+            let outcome = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(dispatch)) {
+                Ok(outcome) => outcome,
+                Err(payload) => {
+                    // LocalVm has already sealed the session and retained its meter.
+                    self.log_terminal(
+                        EffectSessionEnd::HostUncertain,
+                        effect,
+                        Some(LogStage::Dispatch),
+                    );
+                    std::panic::resume_unwind(payload);
                 }
-            });
-        if self.log.is_some() {
+            };
             match (&outcome, self.vm.status()) {
                 (_, EffectSessionStatus::Terminal(end)) => {
                     self.log_terminal(end, effect, Some(LogStage::Dispatch))
@@ -894,7 +913,10 @@ impl<'h> Session<'_, 'h, '_> {
                 (Ok(Ok(_)), _) => self.log_effect(LogEvent::EffectDispatched, effect, None),
                 _ => self.log_effect(LogEvent::EffectRejected, effect, Some(LogStage::Dispatch)),
             }
-        }
+            outcome
+        } else {
+            dispatch()
+        };
         match outcome {
             Ok(Ok(receipt)) => Ok(receipt),
             Ok(Err(error)) => Err(DispatchError {
@@ -914,7 +936,10 @@ impl<'h> Session<'_, 'h, '_> {
     pub fn accept(&mut self, receipt: Receipt) -> Result<(), Rejected<Receipt>> {
         let Receipt { identity, value } = receipt;
         let outcome = self.vm.try_accept(&identity, value, &self.environment);
-        if self.log.is_some() {
+        if let Some(log) = &mut self.log {
+            if outcome.is_ok() {
+                log.pending_effect = None;
+            }
             let effect = self.local_effect(&identity);
             match (&outcome, self.vm.status()) {
                 (Ok(()), _) => self.log_effect(LogEvent::EffectAccepted, effect, None),

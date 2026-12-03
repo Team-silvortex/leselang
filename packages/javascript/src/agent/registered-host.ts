@@ -5,8 +5,9 @@ import { fault, json, proposal } from "./data.js";
 import { observations, samePlan, snapshots } from "./registered-evidence.js";
 import type { AgentHost } from "./session.js";
 import { VERIFICATION_SUCCESS, rejectVerification, type VerificationResult } from "../verification.js";
+import { consumePromiseRejection } from "../native-promise.js";
 
-/** The application retains ownership of its objects and independent evidence. */
+/** Application-owned synchronous registration, teardown and independent evidence. */
 export interface RegisteredApplicationConnection {
   attach(bridge: Bridge): void;
   detach(bridge: Bridge): void;
@@ -52,12 +53,23 @@ export interface RegisteredAgentHostOptions extends RegisteredAgentEndpoint {
 }
 
 export interface RegisteredAgentHost extends AgentHost {
+  captureWorkflowGuard: NonNullable<AgentHost["captureWorkflowGuard"]>;
   verifyDetailed: NonNullable<AgentHost["verifyDetailed"]>;
   /** Fence this endpoint immediately; outstanding transport work still settles. */
   close(): void;
 }
 
 interface Slot { stop(): void }
+
+/** TypeScript permits Promise-returning callbacks in void positions. */
+function synchronous<T>(result: T, code = "async_registered_application_callback"): T {
+  if (result !== null && (typeof result === "object" || typeof result === "function") && "then" in result) {
+    consumePromiseRejection(result);
+    fault(code);
+  }
+  return result;
+}
+
 interface Completion {
   readonly prepared: PreparedSemanticTask;
   readonly before: string;
@@ -112,7 +124,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
   function readBindingRevision(): number | undefined {
     if (!bindingRevision) return undefined;
     let revision: unknown;
-    try { revision = bindingRevision(); }
+    try { revision = synchronous(bindingRevision()); }
     catch { fault("invalid_registered_binding_revision"); }
     if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
       fault("invalid_registered_binding_revision");
@@ -136,6 +148,26 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
   function quietly(callback: () => void | Promise<void>): void {
     try { void Promise.resolve(callback()).catch(() => {}); }
     catch { /* Local fences never depend on a transport acknowledgement. */ }
+  }
+
+  const observe = () => snapshots(synchronous(application.observe(), "invalid_application_evidence"));
+
+  // Sample between tasks under the same exclusivity fence as verification.
+  // Readers are application callbacks and may close the endpoint or replace a
+  // control while producing evidence. Pin the structural identity on both sides.
+  function workflowSnapshot() {
+    if (closed || active) fault("workflow_observation_stale");
+    const current: Slot = { stop() {} };
+    active = current;
+    try {
+      const revision = readBindingRevision();
+      if (closed) fault("workflow_observation_stale");
+      const state = observe();
+      if (closed) fault("workflow_observation_stale");
+      const unchanged = sameBindings(revision);
+      if (!unchanged || closed) fault("workflow_observation_stale");
+      return { revision, state };
+    } finally { active = null; }
   }
 
   function verifyDetailed(report: unknown, plan: Parameters<AgentHost["verify"]>[1], signal: AbortSignal): VerificationResult {
@@ -163,7 +195,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       if (!initialBindings) return rejectVerification("application_bindings_changed");
       if (!evidence.verification.verified) return evidence.verification;
       const observed = observations(report, observationFields);
-      const after = snapshots(application.observe());
+      const after = observe();
       if (!live()) return rejectVerification("verification_interrupted");
       const finalBindings = sameBindings(evidence.bindingRevision);
       if (!live()) return rejectVerification("verification_interrupted");
@@ -180,6 +212,19 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
   }
 
   const host: RegisteredAgentHost = {
+    captureWorkflowGuard() {
+      const initial = workflowSnapshot();
+      let live = true;
+      return () => {
+        if (live) {
+          try {
+            const current = workflowSnapshot();
+            live = live && current.revision === initial.revision && current.state === initial.state;
+          } catch { live = false; }
+        }
+        return live;
+      };
+    },
     async describe(signal) {
       available(signal);
       const controller = new AbortController();
@@ -230,7 +275,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       const detach = () => {
         if (!attachmentStarted || attaching || detached) return;
         detached = true;
-        try { application.detach(bridge); }
+        try { synchronous(application.detach(bridge)); }
         catch (error) { cleanupFailed = true; cleanupError = error; throw error; }
       };
       const current: Slot = {
@@ -281,12 +326,12 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         const prepared = selectedCatalog.prepare(ownedPlan.task, ownedPlan.arguments);
         if (!samePlan(prepared.plan, ownedPlan)) fault("registered_plan_mismatch");
         checkRun();
-        const before = snapshots(application.observe());
+        const before = observe();
         checkRun();
         checkBindings();
         attachmentStarted = true;
         attaching = true;
-        try { application.attach(bridge); } finally { attaching = false; }
+        try { synchronous(application.attach(bridge)); } finally { attaching = false; }
         checkRun();
         checkBindings();
         onSource?.(prepared.plan.source);

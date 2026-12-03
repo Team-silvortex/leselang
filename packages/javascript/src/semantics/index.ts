@@ -67,7 +67,8 @@ export function prepareSemanticCatalog(value: unknown, options?: SemanticReportO
       const task = catalog.tasks.get(taskId);
       if (!task) fail("undeclared task");
       const inputs = taskInputs(task, catalog.semanticVersion);
-      const raw = record(decode(arguments_, catalog.semanticVersion === 3n ? 128 * 1024 : 16 * 1024), inputs);
+      // A valid 4 KiB input may require 24 KiB of JSON string escapes.
+      const raw = record(decode(arguments_, catalog.semanticVersion === 3n ? 128 * 1024 : 32 * 1024), inputs);
       const args: Record<string, string> = Object.create(null);
       let bytes = 0;
       for (const input of inputs) {

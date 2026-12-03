@@ -620,6 +620,19 @@ fn forged_names_and_noncall_nodes_never_query_native_keys() {
             })
         ));
     }
+    let long_local = "x".repeat(65);
+    for source in [
+        format!("fn main() = device.move({long_local}: 1)"),
+        format!("fn main() = device.move(a: {long_local})"),
+    ] {
+        assert!(matches!(
+            lower_source_call(&expression(&source), &host, LIMITS, operand),
+            Err(SourceCallError::Shape {
+                error: SourceShapeError::InvalidName,
+                ..
+            })
+        ));
+    }
     assert_eq!(queries.get(), 0);
     assert!(events.borrow().is_empty());
 }

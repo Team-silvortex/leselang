@@ -94,8 +94,10 @@ their native work.
 
 The worker starts with 10,000 Fuel and permits up to 256 exchanges, with a
 five-second budget per Effect. The parent bounds the worker lifetime to 15
-seconds. These budgets apply to the worker and cooperative code. A blocking
-application callback must implement its own work limit.
+seconds. An expired request or worker deadline faults `ExecuteAsync` with
+`TimeoutException`. Cancellation through the caller's token produces
+`OperationCanceledException`. These budgets apply to the worker and
+cooperative code. A blocking application callback must implement its own work limit.
 
 `ExecuteAsync` returns VM evidence after a complete report and clean worker exit.
 The application compares that evidence with a fresh read of its state. Use the

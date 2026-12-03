@@ -83,6 +83,10 @@ search, URL, telephone, email or password); button controls require
 `RegisteredControl` handlers. Binding the same element twice is rejected;
 dispose the old binding before binding that instance again.
 
+The binding checks the browser's effective disabled state before dispatch
+and before each commit. This includes controls disabled by an enclosing
+`fieldset` and follows the browser's exception for its first `legend`.
+
 ## Text And Button Completion
 
 Text assignment and `onInput` run in one synchronous commit. `validateText` runs
