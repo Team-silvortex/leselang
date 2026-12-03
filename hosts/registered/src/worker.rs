@@ -1,4 +1,4 @@
-//! One bounded Rust VM execution owned by an independent JavaScript parent.
+//! One bounded Rust VM execution driven by an independent host process.
 //! stdout is a carrier only; no Tauri runtime, child application or evaluator.
 mod json_lines;
 mod operations;
@@ -12,7 +12,7 @@ use crate::{
     task::run_registered_task,
 };
 use json_lines::{Correlation, challenge, read_record};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -145,6 +145,35 @@ struct Outgoing {
     receipt: SyncSender<Result<(), String>>,
 }
 
+// Field order matches the compact JSON previously emitted from a Value map.
+#[derive(Serialize)]
+struct RequestFrame<'a> {
+    agent_worker_version: u32,
+    challenge: &'a str,
+    kind: &'static str,
+    request: &'a Value,
+}
+
+impl<'a> RequestFrame<'a> {
+    fn new(version: u32, challenge: &'a str, request: &'a Value) -> Self {
+        Self {
+            agent_worker_version: version,
+            challenge,
+            kind: "request",
+            request,
+        }
+    }
+}
+
+fn encode_frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = serde_json::to_vec(value).map_err(|_| "worker encoding failed")?;
+    bytes.push(b'\n');
+    if bytes.len() > limit {
+        return Err("worker output exceeds wire limit".into());
+    }
+    Ok(bytes)
+}
+
 /// Dedicated bounded readers/writers keep both empty and blocked pipes inside
 /// the main thread's deadline. They are deliberately not joined on retirement:
 /// returning from main ends the one-task process even if an OS read is blocked.
@@ -212,12 +241,8 @@ impl StdioTransport {
         }
     }
 
-    fn write(&self, value: Value, limit: usize) -> Result<(), String> {
-        let mut bytes = serde_json::to_vec(&value).map_err(|_| "worker encoding failed")?;
-        bytes.push(b'\n');
-        if bytes.len() > limit {
-            return Err("worker output exceeds wire limit".into());
-        }
+    fn write(&self, value: impl Serialize, limit: usize) -> Result<(), String> {
+        let bytes = encode_frame(&value, limit)?;
         let (receipt, done) = sync_channel(1);
         self.outgoing
             .try_send(Outgoing { bytes, receipt })
@@ -299,7 +324,10 @@ impl Transport for StdioTransport {
                     challenge: challenge.clone(),
                 });
             }
-            self.write(json!({"agent_worker_version":self.version,"kind":"request","challenge":challenge,"request":request}), WIRE_LIMIT)?;
+            self.write(
+                RequestFrame::new(self.version, &challenge, &request),
+                WIRE_LIMIT,
+            )?;
             let remaining = TIMEOUT
                 .checked_sub(began.elapsed())
                 .ok_or("worker request deadline exceeded")?;
@@ -529,6 +557,8 @@ pub fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    mod frame_benchmark;
+
     use super::*;
     use crate::run_prepared_registered_task;
 
@@ -710,6 +740,55 @@ mod tests {
             .unwrap(),
             json!({"a":[true,null,1]})
         );
+    }
+
+    #[test]
+    fn request_frames_match_the_original_json_envelope_in_every_version() {
+        let challenge = "0123456789abcdef".repeat(4);
+        for version in 1..=4 {
+            let (operation, arguments) = if version == 4 {
+                ("meter.add", json!({"amount":"9007199254740993"}))
+            } else {
+                (
+                    "gui.set_text",
+                    json!({"target":{"name":"draft","generation":2},
+                    "expected_revision":3,"text":"行\n\"A\"\\🦀\u{0001}"}),
+                )
+            };
+            let request = json!({"window":"main","epoch":"e","session":"s","transport_version":1,
+                "request_id":2,"budget_ms":5000,"operation":operation,"arguments":arguments});
+            let frame = RequestFrame::new(version, &challenge, &request);
+            assert_eq!(
+                encode_frame(&frame, WIRE_LIMIT).unwrap(),
+                original_request_frame(version, &challenge, &request)
+            );
+        }
+    }
+
+    fn original_request_frame(version: u32, challenge: &str, request: &Value) -> Vec<u8> {
+        let envelope = json!({"agent_worker_version":version,"kind":"request",
+            "challenge":challenge,"request":request});
+        let mut bytes = serde_json::to_vec(&envelope).unwrap();
+        bytes.push(b'\n');
+        bytes
+    }
+
+    #[test]
+    fn request_frame_size_includes_the_terminating_lf() {
+        let challenge = "a".repeat(64);
+        let request = |padding| json!({"text":format!("雪\t{}", "x".repeat(padding))});
+        let overhead = original_request_frame(3, &challenge, &request(0)).len();
+        for size in [65_536, 65_537] {
+            let request = request(size - overhead);
+            let original = original_request_frame(3, &challenge, &request);
+            assert_eq!(original.len(), size);
+            let result = encode_frame(&RequestFrame::new(3, &challenge, &request), WIRE_LIMIT);
+            if size == 65_536 {
+                assert_eq!(result.unwrap(), original);
+            } else {
+                assert_eq!(result.unwrap_err(), "worker output exceeds wire limit");
+            }
+        }
     }
 
     #[test]

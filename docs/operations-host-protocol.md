@@ -141,6 +141,13 @@ objects at 32 KiB. The report text is bounded at 128 KiB and its outer frame
 at 512 KiB. Allow space for LF in each frame. The reference worker waits up
 to five seconds for the start and sets a five-second deadline per exchange.
 
+The gateway counts the compact UTF-8 JSON representation of each inner
+object, including field names and string escapes. Exactly 32,768 bytes fit.
+An oversized request fails before the transport receives it. If the host
+has already written and its reply exceeds the limit, the gateway retires the
+connection and the host retains that write. A newly authorized session can
+read back the application state.
+
 Run the wire conformance checks from the repository root against an
 independently supplied worker executable.
 

@@ -178,7 +178,7 @@ check_group() {
             run node benchmarks/registered-gui.mjs "$@"
             ;;
         node-consumer)
-            run node --test benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs
+            run node --test benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host

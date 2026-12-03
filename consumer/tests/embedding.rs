@@ -712,6 +712,55 @@ fn program_cannot_be_started_against_a_different_host() {
 }
 
 #[test]
+fn unselected_operation_requires_its_own_live_grant_before_poll_exposes_work() {
+    use leselang_vm::embedding::diagnostics::{self, DiagnosticKind};
+
+    let calls = Cell::new(0);
+    let mut builder = HostBuilder::new();
+    builder
+        .register("cold", vec![], ScalarType::Integer, "other", |_, _| {
+            panic!("unselected operation ran");
+        })
+        .unwrap();
+    builder
+        .register("selected", vec![], ScalarType::Integer, "run", |_, _| {
+            calls.set(calls.get() + 1);
+            Ok(ScalarValue::Integer(7))
+        })
+        .unwrap();
+    let host = builder.build();
+    let grants = ["run", "other"];
+    let source = "fn main() = choose(when: true, then: selected(), otherwise: cold())";
+    let program = host.compile(source, &grants).unwrap();
+    let mut denied = host.start(&program, &grants, Fuel::new(1000)).unwrap();
+    denied.set_grants(&["run"]);
+    let error = denied.poll().unwrap_err();
+    assert_eq!(
+        diagnostics::runtime(&error).kind,
+        DiagnosticKind::CapabilityDenied
+    );
+    assert_eq!(
+        denied.status(),
+        EffectSessionStatus::Terminal(EffectSessionEnd::Failed)
+    );
+    assert_eq!(calls.get(), 0);
+
+    let mut session = host.start(&program, &grants, Fuel::new(1000)).unwrap();
+    let work = request(session.poll().unwrap());
+    assert_eq!(work.operation(), "selected");
+    let span = work.source_span();
+    assert_eq!(&source[span.start..span.end], "selected()");
+    let authorized = session.authorize(work).unwrap();
+    let receipt = session.dispatch(authorized).unwrap();
+    session.accept(receipt).unwrap();
+    assert!(matches!(
+        session.poll().unwrap(),
+        Poll::Value(ScalarValue::Integer(7))
+    ));
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
 fn denied_poll_is_terminal_and_never_invokes_the_host() {
     let total = Cell::new(0);
     let calls = Cell::new(0);

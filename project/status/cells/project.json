@@ -26,6 +26,11 @@
           "anchor": "fn language_consumer_and_gui_hosts_remain_separate_mit_and_repository_local()"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/tests/repository_boundary.rs",
+          "anchor": "fn patched_transitive_dependencies_are_checked_by_source_and_dependency_kind()"
+        },
+        {
           "kind": "integration-test",
           "path": "tools/leselang-dev/tests/cli.rs",
           "anchor": "fn tool_and_language_resolve_independent_cargo_graphs()"

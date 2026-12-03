@@ -1,0 +1,215 @@
+{
+  "suite": "registered-worker-pairs",
+  "driver_checkout": "0269dd8cfe6684ad14d538182376c19cab5be989",
+  "dirty": true,
+  "source": "Both builds include the same in-progress embedding changes. The runtime difference is hosts/registered/src/gateway.rs.",
+  "gateway_sha256": {
+    "before": "b4765923a38d92b5d91ef8d0cfa885063ac33e2781b9d166e46b788e271b230e",
+    "after": "269aeb3262d3d55a178af7a430ff574a88f6ddfc9f959d32d6b03e7899db964a"
+  },
+  "environment": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "macos": "27.0.1",
+    "node": "v24.6.0",
+    "dotnet_sdk": "10.0.201",
+    "dotnet_runtimes": [
+      "Microsoft.AspNetCore.App 10.0.5 [/usr/local/share/dotnet/shared/Microsoft.AspNetCore.App]",
+      "Microsoft.NETCore.App 10.0.5 [/usr/local/share/dotnet/shared/Microsoft.NETCore.App]"
+    ]
+  },
+  "configuration": {
+    "driver": "benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs",
+    "warmup_pairs": 3,
+    "measured_pairs": 30,
+    "cases_per_suite": 15,
+    "worker_sessions_per_suite": 45,
+    "modes": [
+      "profile",
+      "control",
+      "control-repeat",
+      "control-reversed"
+    ],
+    "control_reversed_labels": {
+      "raw_before": "candidate",
+      "raw_after": "baseline",
+      "summary": "normalized to the actual binaries"
+    }
+  },
+  "inputs_sha256": {
+    "fixtures/registered-gui/publication.json": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+    "fixtures/host-semantics/javascript-publish-article.lese": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+    "fixtures/host-semantics/javascript-read-draft.lese": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+    "fixtures/host-semantics/javascript-read-publication.lese": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc"
+  },
+  "worker_sha256": {
+    "before": "dd19a912c5c48f69cd3139b336022e738071be70efe90c6cde5cfdfa09766d85",
+    "after": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58"
+  },
+  "consumer_artifacts_sha256": {
+    "consumer/javascript/agent/registered-gui.mjs": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+    "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer": "d98937ed4b13a1cd686a41690b5a0340fd5154553b9cb6d7b2fa83e3f0a54ffc",
+    "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.dll": "e98f264b50d0065176463d963bf21da559e6858e38b72a3de972de86299c8426",
+    "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Operations.dll": "44d7ba3745be1b52c9a20e23ee405919e827a1826cbfa5ab46855e64929df484",
+    "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.deps.json": "5190cdac6e801c27d1b5fb61107e91c49837a121d6ab61a1cec287572608252e",
+    "target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.runtimeconfig.json": "9950d4583cfc9a106857c0d5b8a75b53e8774852b57b80bc3823a74d44a4d87f",
+    "packages/javascript/dist (*.js)": "378d38672d09c052b5080b84671da7f6a04b577cfef81e45c71fa6de23be17a5"
+  },
+  "samples_sha256_uncompressed": {
+    "profile": "c253a0a98b01eb3887c3f1a52f99ab967126419d101734bf642d976b53c21a01",
+    "control": "a57cbf59f6cab86034c91009446cfe49888ae261537617e2ec5faf9d9704a4f7",
+    "control-repeat": "8a8f3cd09215762f23d1d012a43be7431f9174790176d2f59cd415cfe1f60711",
+    "control-reversed": "800882b7cd55b7a5fb64399ce3dccd1dd66f1a9e11e19ea3f9321e2873e758bc"
+  },
+  "results": {
+    "profile": {
+      "node": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 197181146.0,
+            "p95": 200604959
+          },
+          "after_ns": {
+            "p50": 197063791.5,
+            "p95": 205420084
+          },
+          "paired_median_change_pct": 0.25464217562143343,
+          "faster_pairs": 13
+        },
+        "vm_local_ns_per_suite": {
+          "before_ns": {
+            "p50": 2859353.0,
+            "p95": 2961752
+          },
+          "after_ns": {
+            "p50": 2887459.0,
+            "p95": 2966586
+          },
+          "paired_median_change_pct": 1.356119234459885,
+          "faster_pairs": 7
+        },
+        "completed_exchanges_per_build": 12690
+      },
+      "dotnet": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 795631375.0,
+            "p95": 1104795125
+          },
+          "after_ns": {
+            "p50": 784177603.5,
+            "p95": 1171291583
+          },
+          "paired_median_change_pct": 4.31245114672858,
+          "faster_pairs": 14
+        },
+        "vm_local_ns_per_suite": {
+          "before_ns": {
+            "p50": 3534167.0,
+            "p95": 3662206
+          },
+          "after_ns": {
+            "p50": 3501111.0,
+            "p95": 3774046
+          },
+          "paired_median_change_pct": -1.1289944517699269,
+          "faster_pairs": 17
+        },
+        "completed_exchanges_per_build": 12690
+      }
+    },
+    "control": {
+      "node": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 195434021.0,
+            "p95": 199495334
+          },
+          "after_ns": {
+            "p50": 195890104.0,
+            "p95": 207599375
+          },
+          "paired_median_change_pct": 0.21037129650283148,
+          "faster_pairs": 8
+        }
+      },
+      "dotnet": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 889018042.0,
+            "p95": 1097040291
+          },
+          "after_ns": {
+            "p50": 882014708.0,
+            "p95": 1169407041
+          },
+          "paired_median_change_pct": -3.5357732913437467,
+          "faster_pairs": 18
+        }
+      }
+    },
+    "control-repeat": {
+      "node": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 190817229.0,
+            "p95": 206691792
+          },
+          "after_ns": {
+            "p50": 191929854.5,
+            "p95": 213506166
+          },
+          "paired_median_change_pct": 0.4243287355473524,
+          "faster_pairs": 5
+        }
+      },
+      "dotnet": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 847688729.5,
+            "p95": 1057517583
+          },
+          "after_ns": {
+            "p50": 740500167.0,
+            "p95": 1222821792
+          },
+          "paired_median_change_pct": 0.006345153948528193,
+          "faster_pairs": 15
+        }
+      }
+    },
+    "control-reversed": {
+      "node": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 201621104.0,
+            "p95": 219640834
+          },
+          "after_ns": {
+            "p50": 204220937.5,
+            "p95": 257541750
+          },
+          "paired_median_change_pct": 0.780548347080201,
+          "faster_pairs": 8
+        }
+      },
+      "dotnet": {
+        "suite_ns": {
+          "before_ns": {
+            "p50": 905610375.0,
+            "p95": 1280883875
+          },
+          "after_ns": {
+            "p50": 782193208.0,
+            "p95": 1186594167
+          },
+          "paired_median_change_pct": -3.718061837386455,
+          "faster_pairs": 18
+        }
+      }
+    }
+  }
+}

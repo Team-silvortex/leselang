@@ -71,3 +71,42 @@ variation. The measured tasks contain no process launch or external I/O.
 [Second-run samples](baselines/2026-12-02-macos-arm64/session-log/samples.ndjson.gz) ·
 [First run](baselines/2026-12-02-macos-arm64/session-log/first.summary.json) ·
 [First-run samples](baselines/2026-12-02-macos-arm64/session-log/first.samples.ndjson.gz)
+
+## Frozen operation lookup, 2026-12-03
+
+The Rust embedding resolved a compiled call by name during preflight and again
+during preparation. It also rebound the argument names during preflight.
+The optimized build keeps the operation's index in its originating host.
+Preflight still checks the live grants for every branch. Preparation checks the
+selected call's evaluated arguments against the registered signature.
+
+On an Apple M2 running macOS 27.0.1 and Rust 1.98.0, the existing Rust
+two-Effect workload compared `0269dd8` with the working tree. Each of 32
+pairs launched both binaries in alternating before/after order. Each process
+warmed up for two rounds, then timed one batch of 4,000 sessions per mode.
+The table gives medians of batch means and the median within-pair percentage
+change. The host registered a single counter operation. These samples measure
+the combined execution-path changes at that catalog size. Compilation,
+process startup and external I/O were outside the timer.
+
+| Subscriber | Before (µs/session) | After (µs/session) | Paired change |
+| --- | ---: | ---: | ---: |
+| Off | 1.874 | 1.510 | −19.6% |
+| Filtered | 1.891 | 1.533 | −19.5% |
+| Count debug records | 1.942 | 1.589 | −18.3% |
+| Encode debug records as JSONL | 4.386 | 3.918 | −10.6% |
+
+Each mode improved in all 32 pairs. The benchmark asserts a final counter
+value of three and two handler calls per session. Worker and GUI timings have
+their own [end-to-end suite](worker-phases.md).
+[Build digests and distributions](baselines/2026-12-03-macos-arm64/embedding/summary.json) ·
+[Paired samples](baselines/2026-12-03-macos-arm64/embedding/samples.ndjson.gz)
+
+To repeat the comparison, build the same workload in each checkout and save
+the executable path printed by Cargo. If the checkouts share a target
+directory, copy the first executable before building the second.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench session-log --no-run
+node benchmarks/compare-embedding.mjs BEFORE_BINARY AFTER_BINARY
+```

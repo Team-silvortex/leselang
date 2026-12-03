@@ -33,6 +33,22 @@ worker binding and reads its own saved state in fresh sessions.
 The `dotnet-consumer` command exercises this entry point as well.
 [Shared GUI fixture](../fixtures/registered-gui/README.md)
 
+The Consumer targets `net10.0`. A macOS application can choose its .NET
+runtime at deployment. To exercise the GUI fixture with the measured .NET 11
+runtime, point `DOTNET11` at that installation's `dotnet` executable and use
+the Release artifacts from the GUI benchmark.
+
+```sh
+"$DOTNET11" exec --fx-version 11.0.0 --roll-forward Disable \
+  target/dotnet/bin/LeseLang.Consumer/release/LeseLang.Consumer.dll \
+  --registered-gui "$PWD/target/release/leselang-agent-worker" \
+  "$PWD/fixtures/registered-gui/publication.json"
+```
+
+The exact version identifies the build used for this comparison. For a
+different deployment, select the installed runtime version you intend to test.
+[Startup timings and reproduction steps](../benchmarks/dotnet-startup.md)
+
 ## Declare and call an operation
 
 The following method is an example for an application that keeps a list of

@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 export type WorkerVersion = 1 | 2 | 3 | 4;
 export const DEFAULT_WORKER_VERSION = 1;
 export const FRAME_LIMIT = 512 * 1024;
+const frameDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export function validText(value: unknown, limit: number): value is string {
   if (typeof value !== "string" || Buffer.byteLength(value) > limit) return false;
@@ -18,13 +19,24 @@ export function validText(value: unknown, limit: number): value is string {
 
 /** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
 export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEFAULT_WORKER_VERSION): unknown {
-  const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  const source = frameDecoder.decode(bytes);
+  const stringBoundary = /["\\\x00-\x1f]/g;
   let offset = 0, nodes = 0;
   const invalid = (): never => { throw new Error("node_worker_invalid_json"); };
   const whitespace = () => { while (/[\x20\t\r\n]/.test(source[offset] ?? "x")) offset++; };
   const string = (): string => {
     if (source[offset] !== '"') invalid();
     const start = offset++;
+    stringBoundary.lastIndex = offset;
+    if (!stringBoundary.test(source)) return invalid();
+    offset = stringBoundary.lastIndex - 1;
+    if (source[offset] === '"') {
+      // Fatal UTF-8 decoding yielded well-formed text. A UTF-16 code unit
+      // accounts for at most three UTF-8 bytes, including units in pairs.
+      const plain = source.slice(start + 1, offset++);
+      if (plain.length > FRAME_LIMIT / 3 && Buffer.byteLength(plain) > FRAME_LIMIT) invalid();
+      return plain;
+    }
     while (offset < source.length) {
       const unit = source[offset++];
       if (unit === "\\") offset++;

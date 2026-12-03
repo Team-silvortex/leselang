@@ -175,3 +175,116 @@ to repeat the ordinary comparison.
 node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs BEFORE_CHECKOUT AFTER_CHECKOUT
 node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs BEFORE_CHECKOUT AFTER_CHECKOUT control
 ```
+
+## Registered gateway size checks, 2026-12-03
+
+The registered gateway checks each request and reply against a 32 KiB
+budget. The original check serialized a complete compact JSON buffer and read
+its length. The candidate sends the same serializer's output to a byte counter.
+Both builds used the same working tree based on `0269dd8`, including the
+preceding scalar embedding optimization. The machine was an Apple M2 running
+macOS 27.0.1 with Rust 1.98.0.
+
+The in-process benchmark uses the public GUI backend to set and observe an
+editor's text. Each mode warms up for two sessions, then times 32 sessions
+of 64 edits and 64 observations each. Text alternates between the supplied
+value and that value with a trailing ASCII character so every edit changes
+state. Each session checks the final observed text and revision, host state and
+exact exchange count. The timer includes both ends of each in-memory exchange
+and the gateway's snapshot updates. Setup and final assertions run outside it.
+
+| Payload (base text) | Before, µs/exchange | After, µs/exchange | Paired change |
+| --- | ---: | ---: | ---: |
+| 5 UTF-8 bytes of ASCII | 2.886 | 2.459 | −15.0% |
+| 4,080 UTF-8 bytes with multibyte text, quotes, backslashes and control characters | 6.920 | 5.370 | −22.1% |
+
+The columns show medians of batch means and the median within-pair change.
+Both workloads improved in all 32 pairs, alternating the build and payload
+order. To reproduce, build the same benchmark source in each checkout, then
+pass the two saved executable paths to the driver.
+[Build hashes and distributions](baselines/2026-12-03-macos-arm64/registered-wire/summary.json) ·
+[In-process samples](baselines/2026-12-03-macos-arm64/registered-wire/samples.ndjson.gz)
+
+```sh
+cargo bench --locked --offline --manifest-path hosts/registered/Cargo.toml --bench registered-wire --no-run
+node benchmarks/compare-registered-wire.mjs BEFORE_BINARY AFTER_BINARY
+```
+
+The Node and C# Consumers also ran the 15-case publication suite with each
+Release worker, including two independent reads per case. The paired worker
+driver above ran three warm-up and 30 measured pairs for each mode. Every
+case matched the fixture. Each host and build supplied 12,690 completed
+exchanges in the profiled run. Two further ordinary runs used the same 30
+pairs. The last run swapped the executable paths to reverse their order at
+each fixture position. The table identifies builds by their actual binaries.
+
+| Ordinary 15-case suite | Before p50, ms | After p50, ms | Before p95, ms | After p95, ms | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Node | 195.43 | 195.89 | 199.50 | 207.60 | 8/30 |
+| C# | 889.02 | 882.01 | 1,097.04 | 1,169.41 | 18/30 |
+| Node, repeat | 190.82 | 191.93 | 206.69 | 213.51 | 5/30 |
+| C#, repeat | 847.69 | 740.50 | 1,057.52 | 1,222.82 | 15/30 |
+| Node, reversed | 201.62 | 204.22 | 219.64 | 257.54 | 8/30 |
+| C#, reversed | 905.61 | 782.19 | 1,280.88 | 1,186.59 | 18/30 |
+
+Node's ordinary suite took 0.21%, 0.42% and 0.78% longer in the within-pair
+medians, and p95 rose on all three passes. C#'s paired changes were −3.54%,
++0.01% and −3.72%, with higher p95 on two passes. The consistent speedup
+observed here applies to the in-process gateway.
+[Worker and Consumer hashes and results](baselines/2026-12-03-macos-arm64/registered-wire/workers.json) ·
+[Profiled samples](baselines/2026-12-03-macos-arm64/registered-wire/profile.ndjson.gz) ·
+[Ordinary samples](baselines/2026-12-03-macos-arm64/registered-wire/control.ndjson.gz) ·
+[Repeat ordinary samples](baselines/2026-12-03-macos-arm64/registered-wire/control-repeat.ndjson.gz) ·
+[Reversed ordinary samples](baselines/2026-12-03-macos-arm64/registered-wire/control-reversed.ndjson.gz)
+
+## Outgoing request frames, 2026-12-03
+
+The standalone worker wraps each request with a protocol version and a fresh
+challenge. Both encoders start with the same request value. The original
+encoder builds a second JSON tree. The new encoder borrows the request while
+serializing the envelope. Both produce a compact JSON record with a trailing
+LF and check its byte length before sending it to the writer.
+
+The Release microbenchmark includes envelope construction, encoding and the
+size check. It verifies byte equality before timing, warms up with two pairs,
+then alternates encoder order over 32 measured pairs per workload. Run the
+benchmark from the repository root.
+
+```sh
+cargo test --release --locked --offline --target-dir target --manifest-path hosts/registered/Cargo.toml --lib outgoing_request_frame_cost -- --ignored --nocapture
+```
+
+Each worker pair used the same Node and C# Consumer artifacts and the same
+publication fixture. Each suite included 15 workflows and two independent
+readbacks per workflow. The driver checked the Effect trace, outcome, readback
+and committed edits and clicks on every run. Each pass recorded 30 pairs
+after three warm-up pairs. These commands use prepared before/after layouts
+with the respective Release worker in each.
+
+```sh
+node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs BEFORE AFTER both
+node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs AFTER BEFORE control
+node benchmarks/baselines/2026-12-02-macos-arm64/measure.mjs AFTER BEFORE profile
+```
+
+| Release encoding workload | Bytes including LF | Before p50, ns/frame | After p50, ns/frame | Median paired change | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Observe one control | 327 | 1,194 | 364 | −69.37% | 32/32 |
+| Set text, 4,080 input bytes including Unicode and escapes | 7,160 | 4,956 | 3,953 | −20.40% | 32/32 |
+
+| Ordinary suite | Before p50, ms | After p50, ms | Before p95, ms | After p95, ms | Median paired change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Node | 199.72 | 198.26 | 218.65 | 256.95 | −0.15% |
+| Node, reversed | 217.74 | 207.64 | 323.74 | 311.06 | −2.37% |
+| C# | 889.57 | 980.52 | 1,196.41 | 1,194.09 | +8.93% |
+| C#, reversed | 1,036.28 | 1,074.48 | 1,864.07 | 1,900.96 | +0.38% |
+
+The profiled runs recorded 12,690 completed exchanges per Consumer and build
+in each order. After subtracting time inside host handlers, the median paired
+change in time per exchange was −1.99% and −1.48% for Node, and −1.29% and
++0.33% for C#. Worker startup through the ready handshake accounted for
+77–79% of C# suite wall time (median of per-suite shares across the four
+profiled build/order groups). Encoding improved in every measured pair.
+The ordinary C# suites took longer in both orders, and Node's p95 moved in
+opposite directions across the two passes.
+[Measurements, build identities and sample hashes](baselines/2026-12-03-macos-arm64/request-frame/summary.json)

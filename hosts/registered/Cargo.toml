@@ -13,6 +13,10 @@ leselang-vm = { path = "../../crates/leselang-vm" }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.150"
 
+[[bench]]
+name = "registered-wire"
+harness = false
+
 [profile.lean]
 inherits = "dev"
 debug = 0

@@ -57,16 +57,6 @@ impl<'host, 'callback> Env<'host, 'callback> {
         }
         Ok(operation)
     }
-
-    fn operation(&self, name: &str) -> Result<(usize, &'host Operation<'callback>), Error> {
-        let index = self
-            .host
-            .operations
-            .iter()
-            .position(|operation| operation.name.as_ref() == name)
-            .ok_or(Error::Unsupported)?;
-        Ok((index, self.check_operation(index)?))
-    }
 }
 
 impl ReplyAuthority<Identity> for Env<'_, '_> {
@@ -187,8 +177,8 @@ impl<'source, 'schema> CatalogSourceEnvironment<'source, 'schema, (), OperationK
 
     fn source_operation_at(&self, key: &OperationKey, span: Span) -> Result<OperationKey, Error> {
         Ok(OperationKey {
-            name: key.name.clone(),
             span: Some(span),
+            ..key.clone()
         })
     }
 
@@ -243,25 +233,12 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), OperationKey, (), ()> for Env<'_,
     type Capture = RestoredEffectBindings<'ir, ()>;
 
     fn preflight_effect(&self, node: &'ir Node) -> Result<(), Error> {
-        let Node::Call {
-            operation,
-            arguments,
-        } = node
-        else {
+        let Node::Call { operation, .. } = node else {
             return Err(Error::Unsupported);
         };
-        let (_, operation) = self.operation(&operation.name)?;
-        operation.with_schema(|schema| {
-            schema
-                .bind_arguments(
-                    &arguments
-                        .iter()
-                        .map(|argument| argument.name.as_str())
-                        .collect::<Vec<_>>(),
-                )
-                .map(|_| ())
-                .map_err(|error| Error::Execution(error.to_string()))
-        })
+        // The compiler bound every call's names to this immutable host before
+        // creating the private Program. Only the lease and grants can change.
+        self.check_operation(operation.slot).map(|_| ())
     }
 
     fn prepare_effect(
@@ -278,31 +255,32 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), OperationKey, (), ()> for Env<'_,
             return Err(Error::Unsupported.into());
         };
         let source_span = operation.span.ok_or(Error::Unsupported)?;
-        let (index, operation) = self.operation(&operation.name)?;
-        operation.with_schema(|schema| {
-            let prepared = evaluate_call_arguments_in_scope(
-                arguments,
-                schema,
-                scope,
-                self,
-                fuel,
-                CallEvaluationLimits {
-                    pure: self.host.limits.execution.effects.pure,
-                    max_arguments: self.host.limits.execution.effects.max_arguments,
-                },
-            )
-            .map_err(preparation_error)?;
-            let (_, values) = prepared.into_parts();
-            Ok(Prepared {
-                operation: index,
-                source_span,
-                arguments: Arguments {
-                    values: values
-                        .into_iter()
-                        .map(|argument| (argument.name.to_owned(), argument.value))
-                        .collect(),
-                },
-            })
+        let index = operation.slot;
+        let operation = self.check_operation(index)?;
+        let parameters = operation.borrowed_parameters();
+        let schema = operation.schema(index, &parameters);
+        let prepared = evaluate_call_arguments_in_scope(
+            arguments,
+            &schema,
+            scope,
+            self,
+            fuel,
+            CallEvaluationLimits {
+                pure: self.host.limits.execution.effects.pure,
+                max_arguments: self.host.limits.execution.effects.max_arguments,
+            },
+        )
+        .map_err(preparation_error)?;
+        let (_, values) = prepared.into_parts();
+        Ok(Prepared {
+            operation: index,
+            source_span,
+            arguments: Arguments {
+                values: values
+                    .into_iter()
+                    .map(|argument| (argument.name.to_owned(), argument.value))
+                    .collect(),
+            },
         })
     }
 

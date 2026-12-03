@@ -279,3 +279,100 @@ example worker matched the inventory for that executable. Its existing
 single-module bridge digest and the new tarball digest cover different
 files. Local artifacts and the two installed-Consumer runs are under
 `target/verification/version-line.rsR21s/`.
+
+## 2026-12-03 — Compiled scalar operations and live authority
+
+On macOS arm64, we built the CLI from an archive of `0269dd8` and from the
+optimized working tree. Both ran `examples/two_effects.lese` with JSON
+diagnostics and Effect tracing at Fuel budgets 0 through 64 and 10,000,
+with and without permission for `stdio`. All 132 pairs produced identical
+stdout, stderr and exit status. With permission and 15 Fuel, the first line
+was written and the second dispatch failed. At 22 Fuel both lines were written.
+Without permission the host wrote zero lines at every budget.
+
+An independent Rust Consumer registered two integer-returning operations
+with different grants and compiled a program choosing between them. Revoking
+the unselected branch's grant before the first poll failed the session with
+zero handler calls. A fresh session with both grants returned the selected
+operation and its original source span, then dispatched once and returned 7.
+The [paired benchmark](../../benchmarks/session-log.md#frozen-operation-lookup-2026-12-03)
+records the in-process execution cost and the measured artifacts.
+
+Rust, Node and C# matched all 15 registered GUI cases, including cancellation
+after one edit and a grant revoked before a write. Python, C and C++ matched
+all five scalar cases through the native worker. Missing authority left zero
+commits, while a bad result after a write left one. The release Wasm module
+also passed all nine transport tests under Node with JSPI enabled.
+
+## 2026-12-03 — Registered gateway byte limits
+
+The original and optimized gateways ran the same three wire-boundary tests on
+macOS arm64. A transport recorded each write. A 32,769-byte request left zero
+writes, and the next 32,768-byte request reached the host with request ID 2.
+A 32,768-byte reply returned the full value. After a 32,769-byte reply, the
+connection was retired and a second call left the host's write count at one.
+When the host also revoked authority during the write, revocation took
+precedence. The tests sized the complete encoded objects with nested values,
+multibyte UTF-8, quotes, backslashes and control characters.
+
+The independent Rust, Node and C# GUI Consumers agreed on outcomes, readbacks
+and commits in all 15 cases. Python, C and C++ matched all five scalar cases
+using the real worker.
+
+On Chrome 158.0.8127.107, native and offline Wasm draft runs agreed on both
+the report and actual page state. A verified save took 10 Effects and left
+9,535 Fuel. With acknowledgement pending, verification failed after one
+committed save and left 9,525 Fuel. Closing a tab after the save preserved
+that write, and the replacement page recorded zero input and click events.
+The [gateway measurements](../../benchmarks/worker-phases.md#registered-gateway-size-checks-2026-12-03)
+include in-process write/read exchanges and both independent worker Consumers.
+
+## 2026-12-03 — Node worker string decoding
+
+On macOS arm64, the original and optimized Node SDKs passed the same three
+decoder tests. Both accepted the same Unicode strings at the 512 KiB limit
+and rejected oversized strings, duplicate keys with different spellings and
+invalid UTF-8. A subsequent valid frame decoded successfully after a failure.
+The independent installed SDK Consumer passed workflow, partial-write and
+cancellation checks. The Rust, Node and C# Consumers agreed on all 15
+registered GUI cases.
+
+Chrome 158.0.8127.107 used the native worker through the Node relay to save
+`草稿 "A" ✓` once and verify the result with 9,535 Fuel remaining. A second
+draft remained saved exactly once when acknowledgement stayed pending.
+Verification reported failure with 9,525 Fuel remaining. Both runs accepted
+10 Effects. The [decoder and real-worker measurements](../../benchmarks/node-worker-decoding.md)
+cover the same-worker SDK comparison and the combined gateway and SDK changes.
+
+## 2026-12-03 — Standalone worker request encoding
+
+On macOS arm64 the locked worker build produced identical compact request
+bytes to the previous encoder for protocol versions 1–4. A record of 65,536
+bytes including LF was accepted. Adding one byte produced the existing
+wire-limit error. With each Release worker, the Node and C# Consumers matched
+all 15 publication scenarios, including committed mutations and readbacks
+from fresh sessions. The independent Rust Consumer agreed with both hosts
+on all 15 cases. Python, C11 and C++17 matched the five scalar scenarios.
+Missing authorization left the balance untouched, while a bad return value
+after a write left exactly one committed change.
+
+Chrome 158.0.8127.107 saved once and verified the draft with 9,535 Fuel
+remaining. With acknowledgement pending, verification failed with one
+committed save and 9,525 Fuel remaining. The guarded job fixture preserved the
+human's `37 N` edit, submitted once, and displayed an empty result when the
+reopened job reported failure.
+[Encoding and end-to-end results](../../benchmarks/worker-phases.md#outgoing-request-frames-2026-12-03)
+
+## 2026-12-03 — C# host runtime and worker startup
+
+On macOS 27.0.1 arm64, the same Release `net10.0` Consumer and registered
+worker passed all 15 publication scenarios under .NET 10.0.5 and 11.0.0.
+Both runs matched the authorized operations, committed edits and clicks,
+failure or cancellation outcome, and two fresh readbacks in every case.
+Cancellation before an edit left zero writes. Cancellation after an edit
+left one edit and zero clicks. In 60 ordinary paired comparisons the
+.NET 11 host finished the entire suite sooner in every pair.
+Both runtimes also passed the scalar Consumer's grant, post-write failure,
+revocation, lost-reply and cancellation checks. The Rust, Node and C#
+Consumers agreed on the same 15 GUI observations in the cross-language check.
+[Startup measurements and runtime fingerprints](../../benchmarks/dotnet-startup.md)

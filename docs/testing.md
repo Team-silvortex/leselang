@@ -75,9 +75,12 @@ sh scripts/check.sh --list all
 sh scripts/check.sh all
 ```
 
-The consumer is deliberately a separate Cargo workspace. Its repository-boundary
-test checks actual Cargo metadata, including all-features builds, so a sibling
-checkout or optional product dependency cannot silently become a prerequisite.
+The consumer is a separate Cargo workspace. Its repository-boundary tests
+check declared dependencies and Cargo's locked, all-features resolution.
+They follow normal and build dependencies transitively, including
+target-specific edges. A local package on those paths must resolve to its
+canonical language-crate manifest. Tests cover registry dependencies patched
+to a host directory and development-only edges in the same graph.
 
 Use the `lean` profile for local checks. The independent workspaces share the repository's
 `target/` through `.cargo/config.toml`; their independence concerns dependencies

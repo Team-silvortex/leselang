@@ -1,4 +1,8 @@
-use std::{collections::BTreeSet, path::Path, process::Command};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    process::Command,
+};
 
 use serde_json::{Value, json};
 
@@ -70,9 +74,14 @@ fn validate(metadata: &Value, root: &Path, expected: &[&str]) -> Result<(), Stri
 }
 
 fn metadata(manifest: &Path) -> Value {
+    cargo_metadata(manifest, &["--no-deps"])
+}
+
+fn cargo_metadata(manifest: &Path, extra_args: &[&str]) -> Value {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .args(["metadata", "--format-version", "1"])
+        .args(extra_args)
         .args(["--all-features", "--locked", "--offline", "--manifest-path"])
         .arg(manifest)
         .current_dir(root())
@@ -84,6 +93,128 @@ fn metadata(manifest: &Path) -> Value {
         String::from_utf8_lossy(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).unwrap()
+}
+
+// Inspect the packages Cargo actually selected, including registry patches
+// and transitive build dependencies. Keep dev-only branches out of this check.
+fn validate_core_resolution(metadata: &Value, root: &Path) -> Result<(), String> {
+    fn by_id(items: &Value) -> BTreeMap<&str, &Value> {
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| (item["id"].as_str().unwrap(), item))
+            .collect()
+    }
+    let root = root.canonicalize().map_err(|error| error.to_string())?;
+    let packages = by_id(&metadata["packages"]);
+    let nodes = by_id(&metadata["resolve"]["nodes"]);
+    let mut pending: Vec<_> = metadata["workspace_members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|member| member.as_str().unwrap())
+        .collect();
+    let mut seen = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let package = packages[id];
+        let name = package["name"].as_str().unwrap();
+        match package["source"].as_str() {
+            None => {
+                let manifest = Path::new(package["manifest_path"].as_str().unwrap())
+                    .canonicalize()
+                    .map_err(|error| format!("{id}: {error}"))?;
+                if !CRATES.contains(&name)
+                    || manifest != root.join("crates").join(name).join("Cargo.toml")
+                {
+                    return Err(format!(
+                        "core resolves to non-core local package {id} at {}",
+                        manifest.display()
+                    ));
+                }
+            }
+            Some(source) if source.starts_with("registry+") || source.starts_with("sparse+") => {}
+            Some(source) => {
+                return Err(format!(
+                    "core resolves to non-registry package {id} from {source}"
+                ));
+            }
+        }
+        for dep in nodes[id]["deps"].as_array().unwrap() {
+            if dep["dep_kinds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|edge| edge["kind"] != "dev")
+            {
+                pending.push(dep["pkg"].as_str().unwrap());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn core_build_resolves_only_language_packages_and_registry_dependencies() {
+    validate_core_resolution(&cargo_metadata(&root().join("Cargo.toml"), &[]), root()).unwrap();
+}
+
+fn resolved_fixture() -> Value {
+    json!({
+        "workspace_members": ["vm"],
+        "packages": [
+            {"id": "vm", "name": "leselang-vm", "source": null,
+             "manifest_path": root().join("crates/leselang-vm/Cargo.toml")},
+            {"id": "utility", "name": "utility", "source": "registry+https://example.invalid/index"},
+            {"id": "helper", "name": "helper", "source": "registry+https://example.invalid/index"}
+        ],
+        "resolve": {"nodes": [
+            {"id": "vm", "deps": [{"pkg": "utility", "dep_kinds": [{"kind": null}]}]},
+            {"id": "utility", "deps": [{"pkg": "helper", "dep_kinds": [{"kind": null}]}]},
+            {"id": "helper", "deps": []}
+        ]}
+    })
+}
+
+#[test]
+fn patched_transitive_dependencies_are_checked_by_source_and_dependency_kind() {
+    let mut value = resolved_fixture();
+    validate_core_resolution(&value, root()).unwrap();
+    let helper = &mut value["packages"][2];
+    helper["source"] = Value::Null;
+    helper["manifest_path"] = json!(root().join("hosts/registered/Cargo.toml"));
+    assert!(
+        validate_core_resolution(&value, root())
+            .unwrap_err()
+            .contains("helper")
+    );
+
+    value["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = json!([{"kind": "dev"}]);
+    validate_core_resolution(&value, root()).unwrap();
+    value["resolve"]["nodes"][1]["deps"][0]["dep_kinds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind": "build", "target": "cfg(windows)"}));
+    value["packages"][2]["name"] = json!("leselang-syntax");
+    assert!(
+        validate_core_resolution(&value, root())
+            .unwrap_err()
+            .contains("helper")
+    );
+}
+
+#[test]
+fn rejects_a_git_replacement_for_a_registry_dependency() {
+    let mut value = resolved_fixture();
+    value["packages"][2]["source"] = json!("git+https://example.invalid/helper");
+    assert!(
+        validate_core_resolution(&value, root())
+            .unwrap_err()
+            .contains("git+")
+    );
 }
 
 #[test]

@@ -6,7 +6,8 @@ The session logging benchmark times a precompiled two-Effect program in Rust
 and an in-process JavaScript agent task. Both run with logging off, with all
 success events filtered, with a counting subscriber, and with a subscriber
 that encodes each event as JSON Lines in memory.
-[Method and measurements](session-log.md)
+[Method and measurements](session-log.md) ·
+[Before/after comparison of compiled operation lookup](session-log.md#frozen-operation-lookup-2026-12-03)
 
 ## Registered GUI publication
 
@@ -20,6 +21,16 @@ To measure worker launch, protocol round trips, GUI handlers, Lese
 compilation and VM execution for Node and C#, run this benchmark with
 `--worker-phases`. [Worker phase timings](worker-phases.md) ·
 [Paired transport measurements](worker-phases.md#paired-protocol-measurements-2026-12-02)
+
+The [registered gateway benchmark](worker-phases.md#registered-gateway-size-checks-2026-12-03)
+compares individual in-process exchanges with ordinary Node and C# suite times.
+The [worker request encoder comparison](worker-phases.md#outgoing-request-frames-2026-12-03)
+measures encoding one frame and running both Consumers with each worker build.
+The [C# startup comparison](dotnet-startup.md) measures synchronous process
+creation and the subsequent wait for readiness under two pinned .NET runtimes.
+
+The [Node decoder comparison](node-worker-decoding.md) measures frame decoding,
+the same 15 cases against one fixed worker, and the combined SDK and gateway changes.
 
 Attribute a speedup to the layer measured. For a compiler or VM change, time
 the same Lese program with the same catalog, grants and Fuel budget, then

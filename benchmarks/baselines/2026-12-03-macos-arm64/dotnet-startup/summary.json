@@ -1,0 +1,420 @@
+{
+  "suite": "dotnet-worker-startup",
+  "schema_version": 1,
+  "inputs_sha256": {
+    "common": {
+      "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+      "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+      "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+      "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+      "worker": "082d2e8ae62b3f9069175b40616d85fed7acbd46a26fe2609ef8e84302ccb52d",
+      "LeseLang.Consumer.dll": "e98f264b50d0065176463d963bf21da559e6858e38b72a3de972de86299c8426",
+      "LeseLang.Consumer.deps.json": "5190cdac6e801c27d1b5fb61107e91c49837a121d6ab61a1cec287572608252e",
+      "LeseLang.Consumer.runtimeconfig.json": "9950d4583cfc9a106857c0d5b8a75b53e8774852b57b80bc3823a74d44a4d87f",
+      "LeseLang.Operations.dll": "44d7ba3745be1b52c9a20e23ee405919e827a1826cbfa5ab46855e64929df484"
+    },
+    "before": {
+      "version": "10.0.5",
+      "sha256": {
+        "dotnet": "ed548b55647ac4a72abe824947d276544072d895d3ec46cbdd036429134fbf98",
+        "System.Diagnostics.Process.dll": "231378e10daf44d7246fb95514ad2689136d57c06f7aee79e57be8c497f380ce",
+        "System.Private.CoreLib.dll": "2f516ce22a74b943436d016af0483801fd407dd42b49b86fdd12fe290ac6258c",
+        "Microsoft.NETCore.App.deps.json": "be875a8f281f01b81b2375aa826614f60792f15869a3dac24603fe5a70816cc7",
+        "libcoreclr.dylib": "b8e194e4f087941fdd5628f3bc271cc8043d37a712a472f197d58ecb058428d4",
+        "libhostpolicy.dylib": "32decdba36cdb9d822c0e1184b1810a58c904533e5ecda1017065eac4f406c68",
+        "libSystem.Native.dylib": "9f0abc3ab4ab75284096632d00ca7fac7dcb4a165edd57e5abd2592739609190",
+        "host/fxr/10.0.5/libhostfxr.dylib": "358a0ede25007e7d12c85e420077e690c577dc3e941362014bbe36272829229b"
+      }
+    },
+    "after": {
+      "version": "11.0.0",
+      "sha256": {
+        "dotnet": "747662f4b2421b718c8da43775e2ba6e9716f4c3939d201421fe6af591e832ed",
+        "System.Diagnostics.Process.dll": "84f092c879bdc679172e53c535897b1b424a764b67b894742a2792eb5f9d27c7",
+        "System.Private.CoreLib.dll": "d451f2404d38cb248647bb1374193e50aa1e33708a26c72fbdc31bf6d136483f",
+        "Microsoft.NETCore.App.deps.json": "d006c3b2e3e7b354734cee87fbb19c7f30b5972b2adba50c70c27cd8af8c2c87",
+        "libcoreclr.dylib": "7a42c04e5a0e640d3b0094e27f9a63d8d0be46f15be1d46c17a70226acc93f9c",
+        "libhostpolicy.dylib": "a063797e98031dadfc3c188811fa00592930e6741c41c0bd33c2ed5eb358ec5c",
+        "libSystem.Native.dylib": "a99cce01fc0975cbed14c04940df081b6f5a7d38dd0f9e9a9b18c025698f378c",
+        "host/fxr/11.0.0/libhostfxr.dylib": "8d8529976b89a6c587d77b362e9a03177f0146cae7ee22c44f2596bffa494607"
+      }
+    }
+  },
+  "revision": "0269dd8cfe6684ad14d538182376c19cab5be989",
+  "dirty_worktree": true,
+  "environment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "cpu": "Apple M2",
+    "node": "v24.6.0"
+  },
+  "macos": "27.0.1",
+  "logical_cpus": 8,
+  "runtime_archive": {
+    "osx_arm64": "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0/dotnet-runtime-11.0.0-osx-arm64.tar.gz",
+    "sha512": "1e09943c0fc580e4781726a9b7264b35e5052c78129619b102b295952f6a87e1805dce85864eda0dd913ab38da47649ba96a8043a638dc0be979685ea6fcc72d",
+    "release_metadata": "https://github.com/dotnet/core/blob/main/release-notes/11.0/releases.json"
+  },
+  "driver_sha256": {
+    "benchmarks/compare-dotnet-startup.mjs": "20a6893691e03e610effe948e9336bf09562b467c7c067feffe23b53d6be59a0",
+    "benchmarks/worker-phases.mjs": "d6b88b14835ff38a5bf4f94b6f3d155d40cde9aff9e66958be2341bf86f5adf1",
+    "benchmarks/registered-gui-stats.mjs": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "scripts/registered-gui-consumers.mjs": "103f1d72d291e5efc1a45d0c66cf6ded3b588c2dbb2385db8efb657f8716379d"
+  },
+  "fixture": "fixtures/registered-gui/publication.json",
+  "warmup_pairs_per_pass": 3,
+  "measured_pairs_per_pass": 30,
+  "cases_per_suite": 15,
+  "sessions_per_suite": 45,
+  "statistics": {
+    "p50": "median",
+    "p95": "nearest rank",
+    "paired_median_change_pct": "median of 100*(after/before-1) on matched rounds",
+    "per_worker_ns": "all 1350 launches for one runtime in one profile pass",
+    "per_suite_shares_pct": "distributions of 30 ratios, one per suite and runtime",
+    "suite_results": "distributions and paired changes of per-suite totals; times in ns"
+  },
+  "passes": {
+    "profile-ab": {
+      "started_utc": "2026-12-03T12:07:59.375Z",
+      "mode": "profile",
+      "reverse_first_build": false,
+      "suite_results": {
+        "suite_ns": {
+          "before": {
+            "p50": 977915020.5,
+            "p95": 1302713291
+          },
+          "after": {
+            "p50": 258223500,
+            "p95": 338345750
+          },
+          "paired_median_change_pct": -72.53427408916755,
+          "faster_pairs": 30
+        },
+        "spawn_call_ns": {
+          "before": {
+            "p50": 689814269.5,
+            "p95": 1009753835
+          },
+          "after": {
+            "p50": 12964648,
+            "p95": 16218038
+          },
+          "paired_median_change_pct": -98.02677926540932,
+          "faster_pairs": 30
+        },
+        "ready_wait_ns": {
+          "before": {
+            "p50": 88983789,
+            "p95": 102281627
+          },
+          "after": {
+            "p50": 77710041,
+            "p95": 104982793
+          },
+          "paired_median_change_pct": -12.333493706868847,
+          "faster_pairs": 28
+        },
+        "startup_ns": {
+          "before": {
+            "p50": 778814414,
+            "p95": 1105509543
+          },
+          "after": {
+            "p50": 90482250.5,
+            "p95": 119934084
+          },
+          "paired_median_change_pct": -87.8293225215983,
+          "faster_pairs": 30
+        }
+      },
+      "observations_per_runtime": {
+        "before": {
+          "sessions": 1350,
+          "cancelled_primaries": 60,
+          "sessions_with_terminal_profile": 1290,
+          "completed_exchanges_in_terminal_profiles": 12690,
+          "observed_requests_all_sessions": 13230
+        },
+        "after": {
+          "sessions": 1350,
+          "cancelled_primaries": 60,
+          "sessions_with_terminal_profile": 1290,
+          "completed_exchanges_in_terminal_profiles": 12690,
+          "observed_requests_all_sessions": 13230
+        }
+      },
+      "per_worker_ns": {
+        "before": {
+          "spawn_call_ns": {
+            "p50": 15157396.0,
+            "p95": 22681791
+          },
+          "ready_wait_ns": {
+            "p50": 1879104.0,
+            "p95": 2428417
+          },
+          "startup_ns": {
+            "p50": 17077292.0,
+            "p95": 25066875
+          }
+        },
+        "after": {
+          "spawn_call_ns": {
+            "p50": 237479.0,
+            "p95": 419750
+          },
+          "ready_wait_ns": {
+            "p50": 1546938.0,
+            "p95": 2118125
+          },
+          "startup_ns": {
+            "p50": 1788354.5,
+            "p95": 2533250
+          }
+        }
+      },
+      "per_suite_shares_pct": {
+        "before": {
+          "spawn_pct_of_startup": {
+            "p50": 88.58144956209006,
+            "p95": 91.33831918445954
+          },
+          "spawn_pct_of_wall": {
+            "p50": 69.46004912224421,
+            "p95": 77.51159383849412
+          },
+          "ready_pct_of_wall": {
+            "p50": 9.141032835019217,
+            "p95": 12.905910325362957
+          },
+          "startup_pct_of_wall": {
+            "p50": 78.90751726513565,
+            "p95": 84.86207599458659
+          }
+        },
+        "after": {
+          "spawn_pct_of_startup": {
+            "p50": 14.284270163856952,
+            "p95": 16.06596695290745
+          },
+          "spawn_pct_of_wall": {
+            "p50": 4.99664195753473,
+            "p95": 5.669749197170329
+          },
+          "ready_pct_of_wall": {
+            "p50": 29.86500921049678,
+            "p95": 32.30649421021511
+          },
+          "startup_pct_of_wall": {
+            "p50": 35.00297464783266,
+            "p95": 36.907474831170205
+          }
+        }
+      },
+      "samples": {
+        "file": "profile-ab.ndjson.gz",
+        "rows": 60,
+        "sha256_uncompressed": "ee5924578ec598797d7120d03c73375257842a7dd142b093d96ff1ff4f2a0463",
+        "sha256_compressed": "5102d940d8e29adcce235b0647e45385bc955a5f8f85c9de0245da411fc1cd1a"
+      }
+    },
+    "control-ab": {
+      "started_utc": "2026-12-03T12:08:39.764Z",
+      "mode": "control",
+      "reverse_first_build": false,
+      "suite_results": {
+        "suite_ns": {
+          "before": {
+            "p50": 1036546458,
+            "p95": 1429218750
+          },
+          "after": {
+            "p50": 261224562.5,
+            "p95": 544916916
+          },
+          "paired_median_change_pct": -69.4203334156579,
+          "faster_pairs": 30
+        }
+      },
+      "samples": {
+        "file": "control-ab.ndjson.gz",
+        "rows": 60,
+        "sha256_uncompressed": "3ab3efcc3f8e9f56dd1a018cc5f89aa65e17d7ffff5e36296e9158fd7610d1b1",
+        "sha256_compressed": "93d0d61536c1a90abb054c68f3f079917ba5d57a36d9a785cffdbf4d605dc313"
+      }
+    },
+    "profile-ba": {
+      "started_utc": "2026-12-03T12:09:23.560Z",
+      "mode": "profile",
+      "reverse_first_build": true,
+      "suite_results": {
+        "suite_ns": {
+          "before": {
+            "p50": 957218458.5,
+            "p95": 1384626041
+          },
+          "after": {
+            "p50": 268723917,
+            "p95": 388389083
+          },
+          "paired_median_change_pct": -70.56976052347625,
+          "faster_pairs": 30
+        },
+        "spawn_call_ns": {
+          "before": {
+            "p50": 646763854.5,
+            "p95": 982471788
+          },
+          "after": {
+            "p50": 13696024.5,
+            "p95": 19569669
+          },
+          "paired_median_change_pct": -97.83594772393937,
+          "faster_pairs": 30
+        },
+        "ready_wait_ns": {
+          "before": {
+            "p50": 92315419,
+            "p95": 139033040
+          },
+          "after": {
+            "p50": 79596498,
+            "p95": 108097957
+          },
+          "paired_median_change_pct": -12.592430849323327,
+          "faster_pairs": 28
+        },
+        "startup_ns": {
+          "before": {
+            "p50": 743953914.5,
+            "p95": 1089195124
+          },
+          "after": {
+            "p50": 93210726,
+            "p95": 128964748
+          },
+          "paired_median_change_pct": -87.01511793657667,
+          "faster_pairs": 30
+        }
+      },
+      "observations_per_runtime": {
+        "before": {
+          "sessions": 1350,
+          "cancelled_primaries": 60,
+          "sessions_with_terminal_profile": 1290,
+          "completed_exchanges_in_terminal_profiles": 12690,
+          "observed_requests_all_sessions": 13230
+        },
+        "after": {
+          "sessions": 1350,
+          "cancelled_primaries": 60,
+          "sessions_with_terminal_profile": 1290,
+          "completed_exchanges_in_terminal_profiles": 12690,
+          "observed_requests_all_sessions": 13230
+        }
+      },
+      "per_worker_ns": {
+        "before": {
+          "spawn_call_ns": {
+            "p50": 14119916.5,
+            "p95": 22252417
+          },
+          "ready_wait_ns": {
+            "p50": 1901604.0,
+            "p95": 2964917
+          },
+          "startup_ns": {
+            "p50": 16135187.5,
+            "p95": 24701834
+          }
+        },
+        "after": {
+          "spawn_call_ns": {
+            "p50": 244458.5,
+            "p95": 464250
+          },
+          "ready_wait_ns": {
+            "p50": 1601916.5,
+            "p95": 2463167
+          },
+          "startup_ns": {
+            "p50": 1846750.0,
+            "p95": 2897125
+          }
+        }
+      },
+      "per_suite_shares_pct": {
+        "before": {
+          "spawn_pct_of_startup": {
+            "p50": 86.91999145848686,
+            "p95": 90.59605455719992
+          },
+          "spawn_pct_of_wall": {
+            "p50": 67.23715329443161,
+            "p95": 74.63739627713433
+          },
+          "ready_pct_of_wall": {
+            "p50": 10.1595232783783,
+            "p95": 14.46541916122401
+          },
+          "startup_pct_of_wall": {
+            "p50": 77.35581550558629,
+            "p95": 82.61734326337208
+          }
+        },
+        "after": {
+          "spawn_pct_of_startup": {
+            "p50": 14.281325532668927,
+            "p95": 16.18022856912805
+          },
+          "spawn_pct_of_wall": {
+            "p50": 4.914791588175673,
+            "p95": 5.642930001614998
+          },
+          "ready_pct_of_wall": {
+            "p50": 29.484865613530452,
+            "p95": 29.923321762802857
+          },
+          "startup_pct_of_wall": {
+            "p50": 34.48662342180653,
+            "p95": 35.05921916770188
+          }
+        }
+      },
+      "samples": {
+        "file": "profile-ba.ndjson.gz",
+        "rows": 60,
+        "sha256_uncompressed": "6b62c97029464169b0185f6ad44a2ec4f512d81219734c2dd0c5a0eebb3e152b",
+        "sha256_compressed": "5fe965dba13ff937c57c9188c67686fdeda6002119342884c884599b09b0a5a8"
+      }
+    },
+    "control-ba": {
+      "started_utc": "2026-12-03T12:10:05.904Z",
+      "mode": "control",
+      "reverse_first_build": true,
+      "suite_results": {
+        "suite_ns": {
+          "before": {
+            "p50": 896050187.5,
+            "p95": 1126329875
+          },
+          "after": {
+            "p50": 249209208,
+            "p95": 276583041
+          },
+          "paired_median_change_pct": -71.85383115539105,
+          "faster_pairs": 30
+        }
+      },
+      "samples": {
+        "file": "control-ba.ndjson.gz",
+        "rows": 60,
+        "sha256_uncompressed": "3f06878c0463207976e0a08a1ce92f498128062afb752ba5e591ec273c772d28",
+        "sha256_compressed": "d9d25de4f6b9e982ed8004e7ab0386e8c667f71d40064b0629b232323af57820"
+      }
+    }
+  }
+}

@@ -47,11 +47,12 @@ pub use entry_arguments::{EntryArgumentError, EntryParameter, bind_entry_argumen
 mod environment;
 use environment::{Env, SourceCompiler};
 
-// Schemas and compiled calls share the operation name. Only the call carries
-// a source range; neither catalog identity nor authorization depends on it.
+// Names identify operations during catalog validation. Compiled calls also
+// retain their slot in the frozen host whose identity is checked at start.
 #[derive(Clone)]
 struct OperationKey {
     name: Rc<str>,
+    slot: usize,
     span: Option<Span>,
 }
 impl PartialEq for OperationKey {
@@ -66,9 +67,9 @@ impl Borrow<str> for OperationKey {
 }
 
 type Node = ir::Computation<(), OperationKey, (), ()>;
-type Schema<'a> = OperationSchema<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
+type Schema<'a> = OperationSchema<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, &'a str>;
 type Catalog<'a> =
-    OperationCatalog<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, String>;
+    OperationCatalog<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, &'a str>;
 type Callback<'a> = dyn Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, HostFailure> + 'a;
 
 /// Owned parameter metadata. Optional parameters are omitted, never defaulted.
@@ -142,13 +143,6 @@ struct Operation<'a> {
 }
 
 impl Operation<'_> {
-    fn key(&self) -> OperationKey {
-        OperationKey {
-            name: self.name.clone(),
-            span: None,
-        }
-    }
-
     fn borrowed_parameters(&self) -> Vec<NamedParameter<&str, ScalarTypeSet>> {
         self.parameters
             .iter()
@@ -160,14 +154,21 @@ impl Operation<'_> {
             .collect()
     }
 
-    fn with_schema<T>(&self, use_schema: impl FnOnce(&Schema<'_>) -> T) -> T {
-        let parameters = self.borrowed_parameters();
-        use_schema(&OperationSchema {
-            key: self.key(),
-            parameters: &parameters,
+    fn schema<'s>(
+        &'s self,
+        slot: usize,
+        parameters: &'s [NamedParameter<&'s str, ScalarTypeSet>],
+    ) -> Schema<'s> {
+        OperationSchema {
+            key: OperationKey {
+                name: self.name.clone(),
+                slot,
+                span: None,
+            },
+            parameters,
             result: self.result,
-            required_capability: self.capability.clone(),
-        })
+            required_capability: &self.capability,
+        }
     }
 }
 
@@ -394,12 +395,8 @@ impl<'a> Host<'a> {
             .operations
             .iter()
             .zip(&parameters)
-            .map(|(op, params)| OperationSchema {
-                key: op.key(),
-                parameters: params.as_slice(),
-                result: op.result,
-                required_capability: op.capability.clone(),
-            })
+            .enumerate()
+            .map(|(slot, (op, params))| op.schema(slot, params))
             .collect();
         use_schemas(&schemas)
     }
@@ -442,7 +439,6 @@ impl<'a> Host<'a> {
             return Err(CompileError::Syntax(parsed.diagnostics));
         }
         let declarations: Vec<_> = parsed.function.iter().chain(&parsed.helpers).collect();
-        let grants: Vec<String> = grants.iter().map(|s| (*s).into()).collect();
         let (node, result_type) = self.with_catalog(|catalog| {
             compile_catalog_program::<(), _, (), (), _, _, _, _>(
                 &declarations,
@@ -451,7 +447,7 @@ impl<'a> Host<'a> {
                 &SourceCallHost {
                     catalog,
                     version: 1,
-                    granted: &grants,
+                    granted: grants,
                 },
                 &SourceCompiler(self),
             )
@@ -490,7 +486,6 @@ impl<'a> Host<'a> {
             return Err(CompileError::Syntax(parsed.diagnostics));
         }
         let declarations: Vec<_> = parsed.function.iter().chain(&parsed.helpers).collect();
-        let grants: Vec<String> = grants.iter().map(|grant| (*grant).into()).collect();
         let compiled = self.with_catalog(|catalog| {
             compile_catalog_typed_program::<(), _, (), (), _, _, _, _>(
                 &declarations,
@@ -499,7 +494,7 @@ impl<'a> Host<'a> {
                 &SourceCallHost {
                     catalog,
                     version: 1,
-                    granted: &grants,
+                    granted: grants,
                 },
                 &SourceCompiler(self),
             )

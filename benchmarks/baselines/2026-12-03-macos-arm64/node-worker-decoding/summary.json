@@ -1,0 +1,267 @@
+{
+  "description": "Node SDK decoder in isolation, on a fixed registered worker, and together with the registered gateway byte-count change.",
+  "revision": "0269dd8cfe6684ad14d538182376c19cab5be989",
+  "working_tree_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "macos": "27.0.1"
+  },
+  "source": {
+    "before_worker_protocol_ts": "d188ab06392202e64b77023eabdaaaebc58ef44bce0f2b8d9a461f429c4dce47",
+    "after_worker_protocol_ts": "a5311dcc4e9fe2d8b4f8cde90b0dece5c55ebbc8f3c810bc68b5624810febdc0",
+    "decode_benchmark_sha256": "71b12a32f87e5063c384afece7f561a8317a11b91e4e35a5ffc7a78d5c7089ea"
+  },
+  "runs": {
+    "decode": {
+      "suite": "node-worker-decode",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:32:39.484Z",
+      "driver_checkout": "0269dd8cfe6684ad14d538182376c19cab5be989",
+      "driver_checkout_dirty": true,
+      "machine": {
+        "cpu": "Apple M2",
+        "arch": "arm64",
+        "kernel": "27.0.0",
+        "platform": "darwin",
+        "node": "v24.6.0"
+      },
+      "configuration": {
+        "pairs": 32,
+        "warmup_frames": 2048,
+        "frames": 4096
+      },
+      "binaries_sha256": {
+        "before": "7f464f12398d4113d7343c4b6f5632e1be113432828c3444dca85d55e4a624dc",
+        "after": "322c49e420457bc04e5d30e1e272efc45afdfad9ba744e4e39b1ce341a5606d4"
+      },
+      "samples_sha256": "c45ec2bc4aaf4820c4e359043203b26683aaecbabb39853ed1be6dfdb93f803c",
+      "results": {
+        "gui_request": {
+          "before_ns": {
+            "p50": 6879.9896240234375,
+            "p95": 7075.84619140625
+          },
+          "after_ns": {
+            "p50": 5216.537353515625,
+            "p95": 5448.984619140625
+          },
+          "paired_change_pct": -24.14848201098018,
+          "faster_pairs": 32
+        },
+        "escaped_report": {
+          "before_ns": {
+            "p50": 4813.9954833984375,
+            "p95": 5066.152099609375
+          },
+          "after_ns": {
+            "p50": 4419.560791015625,
+            "p95": 4647.674560546875
+          },
+          "paired_change_pct": -8.944348846944145,
+          "faster_pairs": 32
+        }
+      }
+    },
+    "control": {
+      "suite": "node-worker-pairs",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:31:47.379Z",
+      "node": "v24.6.0",
+      "mode": "control",
+      "samples": 30,
+      "warmup": 3,
+      "reversed": false,
+      "inputs_sha256": {
+        "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+        "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+        "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+        "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+        "consumer": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+        "worker": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58"
+      },
+      "sdk_sha256": {
+        "before": "9df4d3f6bdcae94e76adff9c2e2760d6e772b3f34885387b26ce77b9f38eb31f",
+        "after": "fb93b99328a65311889f341e541a316709bab92799a170a4c9635a822b81b8fb"
+      },
+      "samples_sha256": "038794cc40ede22d86b0529f55d50d87875fc68bcb48f4450057dbb886a85f99",
+      "results": {
+        "suite_ns": {
+          "before": {
+            "p50": 193880667,
+            "p95": 199717167
+          },
+          "after": {
+            "p50": 193168979,
+            "p95": 199126833
+          },
+          "paired_median_change_pct": -0.792674891006484,
+          "faster_pairs": 21
+        }
+      }
+    },
+    "profile": {
+      "suite": "node-worker-pairs",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:32:01.091Z",
+      "node": "v24.6.0",
+      "mode": "profile",
+      "samples": 30,
+      "warmup": 3,
+      "reversed": false,
+      "inputs_sha256": {
+        "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+        "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+        "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+        "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+        "consumer": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+        "worker": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58"
+      },
+      "sdk_sha256": {
+        "before": "9df4d3f6bdcae94e76adff9c2e2760d6e772b3f34885387b26ce77b9f38eb31f",
+        "after": "fb93b99328a65311889f341e541a316709bab92799a170a4c9635a822b81b8fb"
+      },
+      "samples_sha256": "325e260ecbbc52860ec1a926ccbc77213e18f0f494efcfce26640df52434f3ce",
+      "results": {
+        "suite_ns": {
+          "before": {
+            "p50": 206477416.5,
+            "p95": 228462333
+          },
+          "after": {
+            "p50": 203919437.5,
+            "p95": 217308375
+          },
+          "paired_median_change_pct": -0.5570978917022518,
+          "faster_pairs": 18
+        },
+        "before": {
+          "count": 12690,
+          "mean_rtt_ns": 80449.90094562648,
+          "mean_protocol_ns": 64011.76288416076
+        },
+        "after": {
+          "count": 12690,
+          "mean_rtt_ns": 75217.94089834516,
+          "mean_protocol_ns": 58806.36721828211
+        }
+      }
+    },
+    "reverse": {
+      "suite": "node-worker-pairs",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:32:14.723Z",
+      "node": "v24.6.0",
+      "mode": "control",
+      "samples": 30,
+      "warmup": 3,
+      "reversed": true,
+      "inputs_sha256": {
+        "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+        "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+        "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+        "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+        "consumer": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+        "worker": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58"
+      },
+      "sdk_sha256": {
+        "before": "9df4d3f6bdcae94e76adff9c2e2760d6e772b3f34885387b26ce77b9f38eb31f",
+        "after": "fb93b99328a65311889f341e541a316709bab92799a170a4c9635a822b81b8fb"
+      },
+      "samples_sha256": "4658346eebc33a98ffaee91ede3b7ce8c480552b41e449a9593a5e117f10277e",
+      "results": {
+        "suite_ns": {
+          "before": {
+            "p50": 202224041.5,
+            "p95": 216269416
+          },
+          "after": {
+            "p50": 201379083.5,
+            "p95": 219253000
+          },
+          "paired_median_change_pct": -0.2227736490352905,
+          "faster_pairs": 17
+        }
+      }
+    },
+    "combined": {
+      "suite": "node-worker-pairs",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:33:32.883Z",
+      "node": "v24.6.0",
+      "mode": "control",
+      "samples": 30,
+      "warmup": 3,
+      "reversed": false,
+      "inputs_sha256": {
+        "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+        "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+        "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+        "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+        "consumer": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+        "worker": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58",
+        "baseline_worker": "dd19a912c5c48f69cd3139b336022e738071be70efe90c6cde5cfdfa09766d85"
+      },
+      "sdk_sha256": {
+        "before": "9df4d3f6bdcae94e76adff9c2e2760d6e772b3f34885387b26ce77b9f38eb31f",
+        "after": "fb93b99328a65311889f341e541a316709bab92799a170a4c9635a822b81b8fb"
+      },
+      "samples_sha256": "99827e0ce5bf7e4804bbcff375f5d3d6f65c61a2cd1aa352fad7d34dff2202bc",
+      "results": {
+        "suite_ns": {
+          "before": {
+            "p50": 205392291.5,
+            "p95": 234838542
+          },
+          "after": {
+            "p50": 201825104.5,
+            "p95": 219190666
+          },
+          "paired_median_change_pct": -1.3850086504513859,
+          "faster_pairs": 21
+        }
+      }
+    },
+    "combined-reverse": {
+      "suite": "node-worker-pairs",
+      "schema_version": 1,
+      "measured_utc": "2026-12-03T11:33:46.805Z",
+      "node": "v24.6.0",
+      "mode": "control",
+      "samples": 30,
+      "warmup": 3,
+      "reversed": true,
+      "inputs_sha256": {
+        "fixture": "be5846eca548d97e95f8ca8f5c455984307867bff75d05c4c16aac28a8bf72ae",
+        "program": "d77002de20f45c14362417dd00d36023a056d11abb44c5c09df73bc197961ec1",
+        "read_draft": "7891150e3d2e29911c4ac3032ef9c5c2a115a0759e47f88c9b7026ef00be3d19",
+        "read_publication": "9bbbb2f8c93fc7c544e31cc243423f94a391ffae2e624d302d996c3cf64a34cc",
+        "consumer": "cfdf52ba29c79a97741054e9d0179c5cd1ed0071e4a3190071c9cb783e2a0881",
+        "worker": "d8f1b6a39b04058b59f7dfe943a9b8660d832bb12286fbb86a50c92b58fa0e58",
+        "baseline_worker": "dd19a912c5c48f69cd3139b336022e738071be70efe90c6cde5cfdfa09766d85"
+      },
+      "sdk_sha256": {
+        "before": "9df4d3f6bdcae94e76adff9c2e2760d6e772b3f34885387b26ce77b9f38eb31f",
+        "after": "fb93b99328a65311889f341e541a316709bab92799a170a4c9635a822b81b8fb"
+      },
+      "samples_sha256": "19d7d3ffe1bb6d1eccbd497d87da3d4c22a28fd1996402be92af951b859c6162",
+      "results": {
+        "suite_ns": {
+          "before": {
+            "p50": 202865479,
+            "p95": 246878333
+          },
+          "after": {
+            "p50": 201563021,
+            "p95": 235850291
+          },
+          "paired_median_change_pct": -1.0774147294513148,
+          "faster_pairs": 24
+        }
+      }
+    }
+  }
+}

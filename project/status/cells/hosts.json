@@ -122,6 +122,16 @@
           "anchor": "a fresh Node-owned worker preserves raw integer report bytes and scoped replies"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "plain and escaped worker strings retain their contents and key identity"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/compare-node-worker.mjs",
+          "anchor": "verifiedObservations(stdout, expected"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "The steps used 2 / 9 / 2 / 1 Effects, with 14 native",

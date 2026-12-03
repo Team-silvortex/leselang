@@ -1,20 +1,20 @@
 #![forbid(unsafe_code)]
-#![cfg_attr(
-    not(feature = "leserpent-profile"),
-    doc = r#"
-The native profile does not expose the product-specialized evaluator or journals:
-
-```compile_fail
-use leselang_vm::{Vm, EffectOperation, PresentationOperation};
-```
-"#
-)]
-
 //! Host-neutral embedded entry points for explicitly adapted native hosts.
 //!
-//! Default and all-features builds remain native and in-memory. Product evaluators
-//! and journals belong to their hosts, not this language workspace. Native
-//! execution uses the existing HIR sessions, not a duplicate evaluator.
+//! Default and all-features builds execute in memory using HIR sessions.
+//! Host adapters own product-specific evaluators and journals.
+//!
+//! ```compile_fail
+//! use leselang_vm::Vm;
+//! ```
+//!
+//! ```compile_fail
+//! use leselang_vm::EffectOperation;
+//! ```
+//!
+//! ```compile_fail
+//! use leselang_vm::PresentationOperation;
+//! ```
 
 pub mod native;
 

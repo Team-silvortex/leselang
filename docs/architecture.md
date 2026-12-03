@@ -23,6 +23,12 @@ independent applications implement and test Lese's contracts. Acceptance of
 the future Nuis integration requires a Nuis application to own the handlers,
 exercise the shared cases and read back its own state.
 
+A native Nuis adapter would declare operations and result types, check live
+grants at dispatch and return observations through the same public contracts
+as other hosts. Nuis types, scheduling and storage belong in that adapter.
+An integration that needs a new language primitive should specify its behavior
+using Lese values and exercise it with an independent host.
+
 When an adapter exposes a gap in shared behavior, describe what an agent or
 host can observe in the Lese contract and capture it in a language-independent
 fixture. Put checks that depend only on Lese state in the shared compiler or

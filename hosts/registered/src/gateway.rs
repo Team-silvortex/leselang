@@ -2,12 +2,51 @@
 use crate::{Error, Scope, Transport};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    io::{self, Write},
+};
 
 pub const WIDGET_COUNT: usize = 3;
 pub const MAX_REGISTERED_OBJECTS: usize = 64;
 const NAMES: [&str; WIDGET_COUNT] = ["save", "other", "input"];
 const MAX_WIRE_BYTES: usize = 32 * 1024;
+
+// Count the exact compact JSON bytes, including escaping, without retaining them.
+struct WireBudget {
+    remaining: usize,
+}
+
+impl Write for WireBudget {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.remaining = self
+            .remaining
+            .checked_sub(bytes.len())
+            .ok_or(io::ErrorKind::FileTooLarge)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn check_wire_size(
+    value: &Value,
+    size_error: &'static str,
+    encoding_error: &'static str,
+) -> Result<(), Error> {
+    let budget = WireBudget {
+        remaining: MAX_WIRE_BYTES,
+    };
+    serde_json::to_writer(budget, value).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+            Error::Native(size_error)
+        } else {
+            Error::Native(encoding_error)
+        }
+    })
+}
 
 pub(crate) fn valid_name(name: &str) -> bool {
     (1..=64).contains(&name.len())
@@ -147,25 +186,17 @@ impl<'a> Connection<'a> {
         let request = json!({"transport_version":1,"window":self.scope.window,"epoch":self.scope.epoch,
             "session":self.scope.session,"request_id":self.serial,"budget_ms":5000,
             "operation":operation,"arguments":arguments});
-        if serde_json::to_vec(&request)
-            .map_err(|_| Error::Native("request encoding failed"))?
-            .len()
-            > MAX_WIRE_BYTES
-        {
-            return Err(Error::Native("wire request size limit"));
-        }
+        check_wire_size(
+            &request,
+            "wire request size limit",
+            "request encoding failed",
+        )?;
         let result = (|| {
             let raw = self.transport.exchange(request).map_err(Error::Transport)?;
             if !self.transport.is_live() {
                 return Err(Error::Native("JavaScript authority revoked before reply"));
             }
-            if serde_json::to_vec(&raw)
-                .map_err(|_| Error::Native("reply encoding failed"))?
-                .len()
-                > MAX_WIRE_BYTES
-            {
-                return Err(Error::Native("wire reply size limit"));
-            }
+            check_wire_size(&raw, "wire reply size limit", "reply encoding failed")?;
             let reply: WireReply =
                 serde_json::from_value(raw).map_err(|_| Error::Native("malformed wire reply"))?;
             if reply.transport_version != 1
@@ -443,3 +474,6 @@ impl Backend for RemoteGui<'_> {
         self.action(slot, identity, Some(text))
     }
 }
+
+#[cfg(test)]
+mod wire_tests;
