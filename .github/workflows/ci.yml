@@ -63,9 +63,27 @@ jobs:
       - run: rustup toolchain install 1.98.0 --profile minimal
       - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
+      - name: Identify revision, fixture and toolchains
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          rustc -vV
+          dotnet --info
+          git cat-file blob HEAD:fixtures/application-operations/lost-reply.json | sha256sum
+          sha256sum fixtures/application-operations/lost-reply.json
       - name: Run native worker and independent C# Consumer
         shell: bash
         run: sh scripts/check.sh dotnet-consumer
+      - name: Identify tested binaries
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          sha256sum target/lean/leselang-agent-worker.exe target/lean/examples/lost_reply_relay.exe \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Consumer.exe \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Consumer.dll \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Operations.dll
   typescript-host:
     strategy:
       fail-fast: false
