@@ -1,6 +1,7 @@
 import { wasmLogLine } from "../agent/log.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { Request, Scope } from "../bridge.js";
+import { consumePromiseRejection } from "../native-promise.js";
 import { defineSemanticCatalog } from "../semantics/authoring.js";
 import type { SemanticDescription } from "../semantics/declarations.js";
 import { prepareSemanticCatalog } from "../semantics/index.js";
@@ -107,13 +108,14 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
       signal.throwIfAborted();
       if (closed || active) throw new Error("wasm_transport_unavailable");
       const runDeadline = now() + runBudgetMs;
-      const { task, source, arguments: args, inputMode, scope: selected, onRequest } = run;
+      const { task, source, arguments: args, inputMode, scope: selected, onRequest, onInterrupted } = run;
       if (typeof task !== "string") throw new Error("undeclared_plan");
       const plan = catalog.prepare(task, args).plan;
       if (plan.source !== source || plan.inputMode !== inputMode) throw new Error("undeclared_plan");
       const scope = Object.freeze({ window: selected?.window, epoch: selected?.epoch, session: selected?.session });
       const validLabel = (label: unknown) => typeof label === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(label);
-      if (!validLabel(scope.window) || !validLabel(scope.epoch) || typeof onRequest !== "function") {
+      if (!validLabel(scope.window) || !validLabel(scope.epoch) || typeof onRequest !== "function"
+        || (onInterrupted !== undefined && typeof onInterrupted !== "function")) {
         throw new Error("wasm_invalid_scope");
       }
       const match = typeof scope.session === "string" && /^run_([1-9][0-9]{0,9})$/.exec(scope.session);
@@ -138,7 +140,19 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
       endpoint ??= scope;
       lastSession = number;
       const current: Run = { scope, controller, live, pending: null };
-      const settleAbort = () => current.pending?.resolve(null);
+      // Closing the bridge must precede any queued application commit. The
+      // host can also cancel this transport from inside the notification.
+      let interruption = onInterrupted;
+      function notifyInterruption() {
+        const callback = interruption;
+        interruption = undefined;
+        try { consumePromiseRejection(callback?.()); }
+        catch { /* Preserve the original transport failure. */ }
+      }
+      const settleAbort = () => {
+        notifyInterruption();
+        current.pending?.resolve(null);
+      };
       lifetime.addEventListener("abort", settleAbort, { once: true });
       active = current;
       let exports: RegisteredExports;
@@ -163,6 +177,7 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
             current.pending = null;
             dispatchFailure = { reason };
             // Resume Rust with an interrupted exchange so it can record the terminal Effect.
+            notifyInterruption();
             resolve(null);
           };
         });
@@ -217,6 +232,9 @@ export function createWasmTransport(module: WebAssembly.Module, options: WasmTra
         const report = output(exports, length, 128 * 1024);
         if (!live()) lifetime.throwIfAborted();
         return report;
+      } catch (error) {
+        notifyInterruption();
+        throw error;
       } finally {
         lifetime.removeEventListener("abort", settleAbort);
         active = null;

@@ -69,3 +69,64 @@ the balance, the original key still returned its own receipt. The coordinate
 moved to `stable` at 100 for settled writes in the same live application.
 `tensor next` reported two closed goals out of two and 80 closed contracts
 out of 91.
+
+## 2026-12-03 — Worker interruption evidence
+
+This review used the working tree based on `c235f943a17c3203ae8cdf46db956ab19d25aacf`,
+including the uncommitted worker fixes. The registered source baseline was
+still `0.2.5` at `642cbc3`. The audit compared all eight architecture shards
+with their owners, test commands, prerequisites and dated receipts.
+The inventory SHA-256, using the file-list method above, was
+`419b35637b0adb1777214570810e9aafbea8eb846a3d82217d688314cf7427cd`.
+
+| Scope | Before review | After review |
+| --- | ---: | ---: |
+| Closed contracts | 87 / 100 | 86 / 100 |
+| Modules with all registered contracts closed | 28 / 39 | 27 / 39 |
+| Closed ordered goals | 2 / 2 | 2 / 3 |
+| Mean progress across all contracts | 88 | 88 |
+| Priority-weighted delivery progress | 97 across 90 cells | 98 across 89 cells |
+
+The weighted figure rose because the proposed Nuis Consumer moved from
+active to deferred priority. Its progress remains zero. Windows worker
+progress moved from 100 to 67 on an expanded, three-part gate. The earlier
+Windows x64 CI receipt covers the original worker baseline. The four current
+commit-boundary cases have a macOS reference run. A Windows x64 run on a
+revision containing the interruption and inherited-pipe tests is still due.
+The planner selected `hosts/dotnet/windows-worker` with all prerequisites
+closed. [Original Windows run](agents.md#2026-11-27--native-windows-worker-and-c-consumer) ·
+[Four interruption cases](agents.md#2026-12-03--worker-exit-and-late-completion-during-a-ledger-write)
+
+On macOS 27.0.1 arm64, `sh scripts/check.sh tensor` passed its eight validator
+tests, seven CLI tests and strict Clippy check. A separate traversal of the
+shards reproduced the aggregate values and the CLI selected the expected
+third goal. The Rust, Node and C# records matched all four fixture rows;
+the registered GUI comparison matched all 15 cases. Python, C and C++
+matched the five scalar cases. The checks also exercised the named-source
+fixtures, direct and routed agent guards, and browser Wasm.
+
+### Windows follow-up on the same day
+
+The native Windows x64 job on `8a70d110c88c0c802affc880caba1f6b5095ecdf`
+closed the worker interruption gate. The same Consumer checked all three
+log thresholds and compared both application state and Fuel after a
+subscriber threw. With both receipts recorded, the tensor validated 100
+contracts, of which 88 were closed. The planner reported all three ordered
+goals complete. [Windows run and measured outcomes](agents.md#2026-12-03--windows-x64-worker-interruption-and-session-logs)
+
+## 2026-12-03 — Documentation link check
+
+On macOS 27.0.1 arm64 with Python 3.14.3, `sh scripts/check.sh docs` checked
+201 local links in the documentation index and all six Markdown files under
+`docs/acceptance/`. All targets resolved, including 26 heading fragments.
+The working tree was based on `c235f943a17c3203ae8cdf46db956ab19d25aacf`.
+The SHA-256 of `scripts/check-doc-links.py` was
+`722c599eaf6c2ef1a0019ec3869ef45730c5e3bb7e7489bd53a23874e9ff4e1e`.
+
+All seven CLI regression tests passed offline. In one fixture, the
+index and a nested acceptance record both linked to an existing Lese
+program. After the test removed it, the checker exited with an error and
+identified both references at `docs/README.md:3` and
+`docs/acceptance/2026/draft.md:2`. In another fixture, renaming the second
+of two identical headings invalidated the numbered fragment while its
+Markdown file still existed.

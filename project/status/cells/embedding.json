@@ -328,8 +328,8 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-gui.test.mjs",
-          "anchor": "the Node GUI Consumer verifies the shared publication cases"
+          "path": "consumer/javascript/agent/registered-gui.mjs",
+          "anchor": "export async function checkRegisteredGui("
         },
         {
           "kind": "benchmark",
@@ -340,10 +340,23 @@
           "kind": "benchmark",
           "path": "benchmarks/worker-phases.md",
           "anchor": "## Registered gateway size checks, 2026-12-03"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/dotnet-startup.md",
+          "anchor": "## Apple M2, macOS 27.0.1"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-03 — C# host runtime and worker startup",
+          "date": "2026-12-03",
+          "version": "Release net10.0 Consumer and registered worker, fingerprints in benchmarks/baselines/2026-12-03-macos-arm64/dotnet-startup/summary.json",
+          "platform": "Apple M2, macOS 27.0.1 arm64, .NET 10.0.5 and 11.0.0, 15 registered GUI cases"
         }
       ],
       "next_action": "The independent registered-host Consumer builds and exercises task execution without a desktop framework.",
-      "validation_command": "sh scripts/check.sh registered",
+      "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh registered-gui",
       "expected_artifact": "hosts/registered/tests/consumer/src/main.rs",
       "acceptance_criteria": [
         "The independent registered-host Consumer builds and exercises task execution without a desktop framework."
@@ -420,8 +433,18 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/tests/receipt_jobs.rs",
-          "anchor": "fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window()"
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn rust_meter_matches_the_js_and_dotnet_operation_fixture()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/Program.cs",
+          "anchor": "the worker report differs from the shared fixture"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/check-scalar-consumers.py",
+          "anchor": "def run_native_case(host, worker, case_id, outcome):"
         },
         {
           "kind": "native-acceptance",
@@ -438,10 +461,18 @@
           "date": "2026-11-27",
           "version": "lese.operations v4 reference worker, two-effects.json fixture",
           "platform": "macOS 27.0.1 arm64, detached Node 24.6.0 host using only the standard library"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-11-27 — scalar hosts in Python, C and C++",
+          "date": "2026-11-27",
+          "version": "two-effects.json shared meter, lese.operations worker v4",
+          "platform": "macOS arm64, Python, C and C++ scalar Consumers"
         }
       ],
       "next_action": "Rerun the external-worker check and the independent Consumers when declaration fields, scalar encoding, scoped replies or report admission change.",
-      "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh consumer",
+      "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh consumer && sh scripts/check.sh scalar-consumers",
       "expected_artifact": "docs/operations-host-protocol.md",
       "acceptance_criteria": [
         "A host using the shared fixture and an externally supplied executable handles meter.add and meter.read in order through the documented v4 messages.",
@@ -476,8 +507,8 @@
         }
       ],
       "next_action": "Specify an ABI ownership and versioning contract and decide its release target before implementing a Foreign Function Interface.",
-      "validation_command": "cargo test --manifest-path consumer/ffi/Cargo.toml",
-      "expected_artifact": "consumer/ffi/Cargo.toml",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh scalar-consumers",
+      "expected_artifact": "A versioned C ABI with documented ownership and error lifetimes, exercised by an independently compiled C Consumer.",
       "acceptance_criteria": [
         "An independent C application links only the exported ABI, completes two Effects and rejects stale handles."
       ]

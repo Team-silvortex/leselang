@@ -37,7 +37,7 @@
         }
       ],
       "next_action": "Recheck byte-exact values, oversize payload refusal and all six entry types on encoding changes.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Scalar wire and public input conformance cases.",
       "acceptance_criteria": [
         "Accepted wire values round-trip exactly and oversized string lists fail without truncation."
@@ -74,7 +74,7 @@
         }
       ],
       "next_action": "Recheck exact and insufficient debits and session re-entry on any metering change.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Fuel accounting and no-refill Consumer regressions.",
       "acceptance_criteria": [
         "A refused debit preserves the original counter and a terminal VM never grants fresh Fuel."
@@ -235,7 +235,7 @@
         }
       ],
       "next_action": "Exercise identity and domain refusal before any change to reply admission.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Reply validation tests covering wrong identity, live policy and returned native buffers.",
       "acceptance_criteria": [
         "An ordinary refusal returns the original receipt and cannot re-enter or replace another pending request."
@@ -311,13 +311,19 @@
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn cancelled_authorization_never_dispatches_and_late_receipt_retains_committed_value()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/lost_reply.rs",
+          "anchor": "fn session_exit_and_cancellation_fence_queued_writes_and_late_replies()"
         }
       ],
       "next_action": "Cancel before dispatch, while pending and after acceptance whenever session state changes.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Consumer cancellation cases with retained committed values and fenced late replies.",
       "acceptance_criteria": [
-        "Cancelled work never runs its tail and a late reply never rolls back a completed mutation."
+        "Cancelled work never runs its tail and a late reply never rolls back a completed mutation.",
+        "Once the embedded session retires, its queued commit requires a live lease. A subsequent session at the same request number rejects the old receipt and retains its Fuel."
       ]
     },
     {
@@ -351,7 +357,7 @@
         }
       ],
       "next_action": "Keep live, closed, dropped and sibling lease cases in the local-scope regression suite.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Local execution lease lifetime tests.",
       "acceptance_criteria": [
         "All stale leases remain closed and a sibling scope remains independently usable."
@@ -489,15 +495,13 @@
       "progress": 0,
       "priority": "deferred",
       "confidence": "high",
-      "contract": "Target a production runtime that owns persistent sessions, crash settlement and replay decisions across process restarts. Existing primitives work with host-managed persistence.",
+      "contract": "Target a host-driven restart contract for persisted sessions. Lese would expose the pending Effect identity and validate restored state and fresh authority. The application owns persistence, reconciliation and any decision to resubmit.",
       "dependencies": [
         "runtime/leselang-runtime-core/checkpoint-primitives",
         "runtime/leselang-vm/continuation-recovery",
         "runtime/leselang-vm/partial-effects"
       ],
-      "blockers": [
-        "A production persistence and replay contract is still open. Host-owned checkpoint tests exercise a narrower boundary."
-      ],
+      "blockers": [],
       "evidence": [
         {
           "kind": "documentation-contract",
@@ -510,11 +514,11 @@
           "anchor": "or a complete durable owning VM,"
         }
       ],
-      "next_action": "Define storage ownership, settlement ordering and duplicate-delivery rules for one crash between dispatch and acknowledgement.",
+      "next_action": "Specify what the host can observe on restart when a crash occurs between dispatch and acknowledgement. Exercise recovery with independently persisted application state and an external commit counter.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "A reviewed crash-boundary contract and a restart fixture with an external effect counter.",
       "acceptance_criteria": [
-        "The fixture kills and restarts a real process on both sides of the selected commit boundary and verifies the specified observable outcome."
+        "Restart the application on either side of a commit, restore the known pending identity, and require fresh authority to inspect its receipt. Readback preserves zero or one durable write across restart without an implicit retry."
       ]
     },
     {
@@ -533,9 +537,7 @@
         "runtime/leselang-vm/execution-session",
         "runtime/leselang-vm/partial-effects"
       ],
-      "blockers": [
-        "There is no admitted bytecode format or interpreter. A parity corpus is required to compare a future implementation against HIR."
-      ],
+      "blockers": [],
       "evidence": [
         {
           "kind": "documentation-contract",
@@ -550,9 +552,9 @@
       ],
       "next_action": "Specify a minimal instruction format and a differential corpus covering arithmetic, suspension, acceptance and exhausted Fuel before proposing an interpreter.",
       "validation_command": "sh scripts/check.sh language",
-      "expected_artifact": "A proposed instruction contract and HIR-versus-bytecode parity fixture.",
+      "expected_artifact": "An instruction specification, an interpreter and a fixture that runs each reference program through both the HIR VM and the bytecode interpreter.",
       "acceptance_criteria": [
-        "The proposed corpus states the expected value, Effect sequence and Fuel cutoff for every reference program."
+        "For each reference program, the two implementations produce the same value or failure, ordered Effect requests and remaining Fuel at each cutoff. The host explicitly authorizes, dispatches and accepts each request."
       ]
     },
     {
@@ -561,8 +563,8 @@
       "module": "leselang-vm",
       "function": "session-logging",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 85,
+      "status": "stable",
+      "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
       "contract": "Emit opt-in versioned metadata at actual VM boundaries and correlate it with agent phases under a host-selected label. The subscriber controls minimum severity and retention.",
@@ -598,9 +600,17 @@
           "date": "2026-12-02",
           "version": "LeseLang 0.2.4 development checkout",
           "platform": "macOS arm64, Node worker, WebAssembly JSPI and .NET 10"
+        },
+        {
+          "kind": "ci-receipt",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "47116303974/job/144288123599",
+          "date": "2026-12-03",
+          "version": "8a70d110c88c0c802affc880caba1f6b5095ecdf, worker v4",
+          "platform": "Windows Server 2022 Datacenter x64 build 20348, .NET SDK 10.0.201 and runtime 10.0.15"
         }
       ],
-      "next_action": "Repeat the independent C# log subscription on Windows and record the platform-specific result.",
+      "next_action": "Rerun the C# log checks on Windows when changing subscription, filtering or worker stderr handling. Compare the throwing subscriber's balance, commit count and Fuel with the ordinary run.",
       "validation_command": "sh scripts/check.sh dotnet-consumer",
       "expected_artifact": "A dated Windows receipt for the two-Effect log thresholds and the throwing subscriber.",
       "acceptance_criteria": [

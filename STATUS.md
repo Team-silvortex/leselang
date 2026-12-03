@@ -10,8 +10,11 @@ The versioned [development tensor](project/status/catalog.json) is the
 authoritative inventory of current capability status. Each coordinate has
 an owner, a scoped contract, prerequisites, evidence and an acceptance gate.
 Use `summary` for closure counts across the registered contracts and modules.
-`next` reports completion of the ordered mainline goals. Its output includes
-both populations so an individual milestone can be read in context.
+`next` selects the next ready task and reports how many ordered goals have
+closed. The [December 3 calibration](docs/acceptance/development-tensor.md#2026-12-03--worker-interruption-evidence)
+identified the Windows worker acceptance gate. The subsequent
+[Windows x64 run](docs/acceptance/agents.md#2026-12-03--windows-x64-worker-interruption-and-session-logs)
+verified all four interruption cases, inherited pipes and C# session logging.
 Historical runs retain their dates and platform boundaries in the
 [acceptance archive](docs/acceptance/README.md).
 

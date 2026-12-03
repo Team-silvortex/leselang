@@ -47,6 +47,12 @@ If the source endpoint reports a failed predicate, the destination program
 stays unstarted. The outcome retains the attempted step and its possible
 partial effects.
 
+Direct callers can supply separate abort signals for execution and
+verification. Cancelling either signals the endpoint's pending verification.
+If the original execution ends through cancellation during readback, the
+router waits for the verifier to settle and returns `verification_interrupted`
+to a still-active verification caller.
+
 The offline browser Consumer uses this router in a launcher tab. The queue
 and draft each grant one task to a document-owned port. When either document
 leaves, the launcher cancels the current submission and discards its router.

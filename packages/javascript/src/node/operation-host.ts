@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { isPromise } from "node:util/types";
 import { json, proposal } from "../agent/data.js";
 import { samePlan } from "../agent/registered-evidence.js";
 import type { AgentHost, AgentJson, WorkflowPlan } from "../agent/session.js";
+import { consumePromiseRejection } from "../native-promise.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
   type OperationWireValue } from "../operations/index.js";
 import { createWorkerTransport, type NodeAgentTransportOptions } from "./transport.js";
@@ -103,7 +105,10 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
 
   function currentGrants(): ReadonlySet<string> {
     const permitted = grants();
-    if (!Array.isArray(permitted) || permitted.length > caps.size) throw new Error("operation_invalid_grants");
+    if (!Array.isArray(permitted) || permitted.length > caps.size) {
+      consumePromiseRejection(permitted);
+      throw new Error("operation_invalid_grants");
+    }
     const unique = new Set<string>();
     for (const cap of permitted) {
       if (!caps.has(cap) || unique.has(cap)) throw new Error("operation_invalid_grants");
@@ -117,7 +122,15 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     if (busy) throw new Error("operation_host_busy");
   }
 
-  const snapshot = () => observe && json(observe(), "operation_observation");
+  function snapshot(): AgentJson | undefined {
+    if (!observe) return undefined;
+    const value = observe();
+    if (isPromise(value)) {
+      consumePromiseRejection(value);
+      throw new Error("invalid_agent_record");
+    }
+    return json(value, "operation_observation");
+  }
 
   return {
     async describe(signal) {

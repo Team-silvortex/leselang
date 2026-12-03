@@ -30,6 +30,9 @@ export interface RegisteredAgentRun {
   readonly arguments: Readonly<Record<string, string>>;
   readonly inputMode?: "named_strings";
   readonly onRequest: (request: unknown) => void;
+  /** Fence pending application mutations as soon as the carrier detects a terminal failure.
+   * Process and stream cleanup may still be in progress. */
+  readonly onInterrupted?: () => void;
 }
 
 /** Transport owns compilation, explicit VM driving and actual settlement. */
@@ -48,7 +51,7 @@ export interface RegisteredAgentHostOptions extends RegisteredAgentEndpoint {
   readonly transport: RegisteredAgentTransport;
   /** Distinct top-level report field names, chosen by the trusted application. */
   readonly observations: { readonly before: string; readonly after: string };
-  /** A throwing callback refuses execution; it cannot authorize another plan. */
+  /** A synchronous throw refuses execution. An asynchronous preview may finish after the run. */
   readonly onSource?: (source: string) => void;
 }
 
@@ -334,12 +337,13 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         try { synchronous(application.attach(bridge)); } finally { attaching = false; }
         checkRun();
         checkBindings();
-        onSource?.(prepared.plan.source);
+        if (onSource) consumePromiseRejection(onSource(prepared.plan.source));
         checkRun();
         checkBindings();
         const run: RegisteredAgentRun = Object.freeze({
           scope: bridge.scope, ...(log ? { log } : {}), task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
           ...(prepared.plan.inputMode ? { inputMode: prepared.plan.inputMode } : {}),
+          onInterrupted: current.stop,
           onRequest(request: unknown) {
             // This closure always retains its own bridge and stop function.
             // Late requests receive rejection without affecting a later run.

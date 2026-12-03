@@ -135,6 +135,14 @@ successfully. An error frame has exactly `agent_worker_version`,
 Failure can also surface as EOF, timeout or nonzero exit. Stop dispatching
 and retain evidence of any application commits.
 
+While an Effect is pending, observe the lifetime of the direct worker process
+as well as its stdout. A descendant can inherit the pipe and keep it open
+after the worker exits. Retire the pending operation's commit authority on
+worker exit or cancellation. A handler can finish later, even while a fresh
+session is waiting on the same request number. Discard that completion in
+its original scope. Reconcile possible writes by querying the application's
+receipt from a freshly authorized read-only session.
+
 The reference binding allows up to 256 requests. It bounds the start frame
 at 128 KiB, request and reply frames at 64 KiB and their inner encoded
 objects at 32 KiB. The report text is bounded at 128 KiB and its outer frame

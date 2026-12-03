@@ -11,9 +11,11 @@ internal static class GuiWorker
     internal static async Task<JsonElement> RunAsync(string executable, string source, JsonElement arguments,
         Func<string, JsonElement, Reply> dispatch, CancellationToken binding = default, GuiPhaseTiming? phases = null)
     {
+        binding.ThrowIfCancellationRequested();
         if (!Path.IsPathFullyQualified(executable)) throw new ArgumentException("Expected an absolute worker path");
         var scope = new { window = "editor", epoch = "opened", session = Guid.NewGuid().ToString("N") };
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(binding);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
         var token = deadline.Token;
         var start = new ProcessStartInfo(executable)
         {
@@ -25,9 +27,14 @@ internal static class GuiWorker
         phases?.OnLaunch();
         using var child = Process.Start(start) ?? throw new IOException("GUI worker did not start");
         phases?.OnSpawnReturn();
+        using var registration = token.Register(() =>
+        {
+            try { if (!child.HasExited) child.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (child.HasExited) { }
+        });
         try
         {
-            var input = child.StandardInput.BaseStream;
+            using var input = child.StandardInput.BaseStream;
             using var stdout = child.StandardOutput.BaseStream;
             var output = new WorkerWire(stdout);
             if (phases is not null)
@@ -63,7 +70,7 @@ internal static class GuiWorker
                         {
                             await output.RequireEndAsync(token);
                             await child.WaitForExitAsync(token);
-                            phases?.OnClose();
+                            token.ThrowIfCancellationRequested();
                             if (child.ExitCode != 0) throw new InvalidDataException($"GUI worker exit code {child.ExitCode}");
                             return report.RootElement.Clone();
                         }
@@ -88,29 +95,25 @@ internal static class GuiWorker
                 string operation = Text(request, "operation");
                 var inputs = request.GetProperty("arguments");
                 long handlerStart = phases is null ? 0 : Stopwatch.GetTimestamp();
+                token.ThrowIfCancellationRequested();
                 var response = dispatch(operation, inputs);
                 phases?.OnDispatch(handlerStart);
-                if (binding.IsCancellationRequested)
-                {
-                    // The app retired its binding with a request still outstanding. Do not send an ACK.
-                    phases?.OnTerminal();
-                    child.Kill(entireProcessTree: true);
-                    await child.WaitForExitAsync(token);
-                    await output.RequireEndAsync(token);
-                    phases?.OnClose();
-                    if (child.ExitCode == 0) throw new InvalidDataException("Cancelled GUI worker completed successfully");
-                    throw new OperationCanceledException(binding);
-                }
+                token.ThrowIfCancellationRequested();
                 var reply = new { transport_version = 1, scope.window, scope.epoch, scope.session, request_id = serial,
                     status = response.Error is null ? "ok" : "rejected", value = response.Value, error = response.Error };
                 await WriteFrameAsync(input, new { agent_worker_version = 3, kind = "reply", challenge, reply }, RequestLimit, token);
             }
         }
+        catch (Exception) when (binding.IsCancellationRequested)
+        {
+            phases?.OnTerminal();
+            throw new OperationCanceledException(binding);
+        }
         finally
         {
-            try { if (!child.HasExited) child.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) when (child.HasExited) { }
+            deadline.Cancel();
             await child.WaitForExitAsync();
+            phases?.OnClose();
         }
     }
 }

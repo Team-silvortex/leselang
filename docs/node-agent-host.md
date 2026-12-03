@@ -305,14 +305,15 @@ settling the execution. Adapters must reenter `context.commit` after awaits.
 Late completion cannot mutate through that retired Bridge, and old replies or
 cancel requests cannot terminate a later execution's worker.
 
-A process failure is a different event from explicit SDK cancellation. On a
-carrier deadline or malformed output, the transport starts terminating the
-worker and rejects when the child closes. During that interval, a previously
-authorized JavaScript callback can still reach its commit gate before the host
-observes settlement. Killing Rust does not itself revoke JavaScript authority.
-Such a failure must preserve possible partial effects; it must never be treated
-as proof that nothing happened. After settlement, the host retires the Bridge
-and subsequent late commits are refused.
+When the Node carrier detects a worker failure, it immediately notifies the
+registered host through the run's optional `onInterrupted` callback. The host
+closes the Bridge before the carrier finishes draining output and reaping the
+worker. This also applies to an unexpected exit or output EOF with an Effect
+pending. An adapter resuming after that notification finds its commit gate
+closed. If the adapter had already committed, its mutation remains visible
+to a fresh read-only session. On failure the carrier closes its remaining
+output pipes after the 100 ms termination grace period, even if another
+process inherited the write ends.
 
 `--fault-after-commit` demonstrates the complementary case: the application
 mutation has already happened before the handler throws. Its state survives the

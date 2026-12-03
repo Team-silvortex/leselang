@@ -1,6 +1,7 @@
 # Testing And Compatibility Requirements
 
-Use [the contributor guide](../CONTRIBUTING.md#verification) to select checks by
+Start behavior changes with the [strict TDD workflow](../CONTRIBUTING.md#strict-test-driven-development).
+Use the [verification matrix](../CONTRIBUTING.md#verification) to select checks by
 changed layer. [`scripts/check.sh`](../scripts/README.md) is the common local and
 CI entry point: `--list` prints commands without executing them, and a group runs
 only its explicit checks. It uses pinned dependencies, offline Cargo and the

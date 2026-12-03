@@ -127,6 +127,16 @@
           "anchor": "plain and escaped worker strings retain their contents and key identity"
         },
         {
+          "kind": "integration-test",
+          "path": "packages/javascript/test/node-worker-interruption.test.mjs",
+          "anchor": "a registered application's suspended click loses its commit authority when its worker exits"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/lost-reply.test.mjs",
+          "anchor": "Node fences pending writes and late completions across cancellation or worker exit"
+        },
+        {
           "kind": "benchmark",
           "path": "benchmarks/compare-node-worker.mjs",
           "anchor": "verifiedObservations(stdout, expected"
@@ -140,11 +150,12 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit.",
-      "validation_command": "sh scripts/check.sh node-consumer",
+      "next_action": "Rerun the pipe-inheritance and installed-worker checks after changing process lifetime, request correlation or reply delivery.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
-        "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit."
+        "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit.",
+        "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]
     },
     {
@@ -221,6 +232,11 @@
           "kind": "integration-test",
           "path": "packages/javascript/test/wasm/registered.mjs",
           "anchor": "one Wasm host executes both named article inputs and reads their independent values"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/wasm-transport.test.mjs",
+          "anchor": "the save commits preserves the actual draft state"
         },
         {
           "kind": "consumer-test",
@@ -723,6 +739,11 @@
           "anchor": "async Task CheckAwaitedWrite(bool cancel)"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/InterruptionChecks.cs",
+          "anchor": "private static async Task CheckInterruption("
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "including the exact final integer, two Effects and 9,994 Fuel remaining.",
@@ -747,11 +768,12 @@
           "platform": "macOS hosted runner, native Rust worker and C# console Consumer"
         }
       ],
-      "next_action": "The C# application verifies a two-Effect meter run, six scalar types and fences cancellation/revocation even while a handler awaits work.",
+      "next_action": "Rerun the independent C# Consumer when changing worker lifetime, cancellation or commit checks. Compare the read-only receipt and the committed balance after the old callback returns.",
       "validation_command": "sh scripts/check.sh dotnet-consumer",
       "expected_artifact": "consumer/dotnet/Program.cs",
       "acceptance_criteria": [
-        "The C# application verifies a two-Effect meter run, six scalar types and fences cancellation/revocation even while a handler awaits work."
+        "The C# application verifies a two-Effect meter run, six scalar types and fences cancellation/revocation even while a handler awaits work.",
+        "Premature worker exit or caller cancellation retires a pending handler while preserving its earlier commits. A read-only lookup on a fresh worker receives its own reply."
       ]
     },
     {
@@ -764,9 +786,10 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The native Windows x64 worker supports challenge generation and scoped child replies for the C# console Consumer. The dated Windows Server run builds an MSVC worker and launches both native executables.",
+      "contract": "The Windows x64 MSVC worker and C# console Consumer support scoped v4 replies and preserve committed application state when the worker exits or a caller cancels before or after commit, including when a descendant holds a pipe open.",
       "dependencies": [
-        "hosts/dotnet/scalar-operations"
+        "hosts/dotnet/scalar-operations",
+        "hosts/conformance/write-reconciliation"
       ],
       "blockers": [],
       "evidence": [
@@ -778,7 +801,20 @@
         {
           "kind": "consumer-test",
           "path": "consumer/dotnet/ProtocolChecks.cs",
-          "anchor": "public static async Task RunAsync()"
+          "anchor": "public static async Task RunAsync(string executable)"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/InterruptionChecks.cs",
+          "anchor": "private static async Task CheckInterruption("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "Worker exit and late completion during a ledger write",
+          "date": "2026-12-03",
+          "version": "lost-reply.json SHA-256 4449ded3aaed2250907b7036e5d2b9323fa568f1bea200fe33c315b39be2f3dc, worker v4",
+          "platform": "macOS 27.0.1 arm64, .NET 10.0.5; reference run for the Windows interruption cases"
         },
         {
           "kind": "ci-receipt",
@@ -787,13 +823,23 @@
           "date": "2026-11-27",
           "version": "34502cb3a9b621f55f760426b28af1673487f9e4",
           "platform": "Windows Server 2022 Datacenter x64 build 20348; Rust 1.98.0 MSVC and .NET 10.0.15"
+        },
+        {
+          "kind": "ci-receipt",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "47116303974/job/144288123599",
+          "date": "2026-12-03",
+          "version": "8a70d110c88c0c802affc880caba1f6b5095ecdf, worker v4",
+          "platform": "Windows Server 2022 Datacenter x64 build 20348, Rust 1.98.0 MSVC, .NET SDK 10.0.201 and runtime 10.0.15"
         }
       ],
-      "next_action": "Run on Windows x64, verify fresh challenges, stale reply rejection, the exact two-Effect result and retained post-write failure effects.",
-      "validation_command": "sh scripts/check.sh dotnet-consumer",
-      "expected_artifact": "consumer/dotnet/Program.cs",
+      "next_action": "Repeat the Windows x64 job when changing worker teardown, reply correlation or the C# SDK. Compare all four ledger rows and require the post-exit pipe handshake.",
+      "validation_command": "test \"$OS\" = Windows_NT && sh scripts/check.sh dotnet-consumer",
+      "expected_artifact": "Dated Windows x64 interruption receipt in docs/acceptance/agents.md for the tested worker and C# Consumer revision.",
       "acceptance_criteria": [
-        "Run on Windows x64, verify fresh challenges, stale reply rejection, the exact two-Effect result and retained post-write failure effects."
+        "A native Windows x64 run establishes the worker baseline for fresh challenges, scoped replies, a two-Effect result and retained post-write failure effects.",
+        "The shared four-case fixture and the C# Consumer have a reference run measuring readback and commit counts on both sides of caller cancellation and worker exit.",
+        "A Windows x64 run of the interruption suite records four matching LESE_INTERRUPTION rows with zero tail reads and 0/1 commits, refuses late commits despite inherited pipes, preserves caller cancellation and the next session's result."
       ]
     },
     {
@@ -804,7 +850,7 @@
       "lifecycle": "target",
       "status": "early",
       "progress": 0,
-      "priority": "active",
+      "priority": "deferred",
       "confidence": "high",
       "contract": "An independent Nuis application serves its own declared operations and checks the resulting application state through the language-neutral lese.operations profile.",
       "dependencies": [
@@ -1007,7 +1053,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "While the application stays alive, three independent Consumers reconcile an interrupted write by its business key. For a host operation offering same-key replay, a new session can resubmit a settled write and recover its receipt with one total commit.",
+      "contract": "While the application stays alive, Rust, Node and C# Consumers reconcile an interrupted write by its business key. The four-case interruption receipt covers macOS arm64, with Rust dropping or cancelling an embedded session and Node and C# using real workers. For an operation offering same-key replay, a fresh session can recover the receipt with one total commit.",
       "dependencies": ["hosts/conformance/shared-failure-vectors"],
       "blockers": [],
       "evidence": [
@@ -1066,6 +1112,14 @@
           "date": "2026-11-27",
           "version": "lost-reply.json SHA-256 113349da6422d9937e309db06976a3f37f6bd35ceaf26807a28d7eb9c2ecb2e3, worker v4",
           "platform": "macOS 27.0.1 arm64, Rust 1.98.0, Node 24.6.0, .NET 10.0.5"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "Worker exit and late completion during a ledger write",
+          "date": "2026-12-03",
+          "version": "lost-reply.json SHA-256 4449ded3aaed2250907b7036e5d2b9323fa568f1bea200fe33c315b39be2f3dc, worker v4",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0, Node 24.6.0, .NET 10.0.5"
         }
       ],
       "next_action": "Rerun all three Consumers when changing receipt storage, reply delivery or session re-entry. Compare commit counts and returned receipts for the original and second keys with the fixture.",
@@ -1074,7 +1128,8 @@
       "acceptance_criteria": [
         "Across both cuts, the first run produces no result or tail read. A fresh lookup-only session finds the submitted key exactly when the write committed and misses an unrelated key.",
         "Blind replay of the ordinary committed write increments the balance twice across two sessions.",
-        "For an operation offering same-key replay, resubmission after either cut yields the receipt for one increment and exactly one committed write in each Consumer."
+        "For an operation offering same-key replay, resubmission after either cut yields the receipt for one increment and exactly one committed write in each Consumer.",
+        "Exit or cancellation while the handler is pending leaves zero or one commit according to the actual commit boundary. A late completion cannot change either the read-only receipt or the next session's result."
       ]
     }
   ]

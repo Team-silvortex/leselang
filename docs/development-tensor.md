@@ -70,6 +70,14 @@ acceptance criteria. Historical desktop execution, portable fake backends, offli
 planning, model transport fixtures and real model inference each have separate
 scope. A real host receiving an offline plan proves host execution only.
 
+When recalibrating, compare each current acceptance criterion with the
+revision, environment and observable result in its receipt. For example, an
+older Windows worker run covers the cases available on that revision. When
+new cases exercise inherited pipes and late replies, keep the old receipt,
+record the platforms on which the new fixture ran, and reopen the Windows
+contract until the current cases run there. Recompute the summary and next
+card after reviewing priorities and dependencies.
+
 ## Reading the hierarchy
 
 Use `tensor tree` for root → architecture → module → function. Each node
@@ -118,9 +126,7 @@ Run `sh scripts/check.sh tensor` and the affected capability checks. The
 tensor check validates all coordinates, evidence anchors, dependencies,
 hierarchy coverage and selected card, including when a query uses filters.
 
-The design references are the Nuis development tensor in
-`docs/reference/nuis-development-tensor.md` (reviewed checkout
-`335e49bbf9a2add3323b55ebd0dfdfe8fab30180`) and the Gewyvern status protocol
-in `docs/project-status-system.md` (reviewed checkout
-`aba115a2a346808c792b8ee61c84d817651b3408`). The standalone tool uses the
-LeseLang checkout and its locked Rust dependencies.
+The standalone tool uses the LeseLang checkout and its locked Rust dependencies.
+The design references are the [Nuis development tensor](https://github.com/Team-silvortex/nuislang/blob/335e49bbf9a2add3323b55ebd0dfdfe8fab30180/docs/reference/nuis-development-tensor.md)
+and the [Gewyvern status protocol](https://github.com/Team-silvortex/gewyvern/blob/aba115a2a346808c792b8ee61c84d817651b3408/docs/project-status-system.md)
+at their reviewed revisions.

@@ -11,6 +11,7 @@ Usage: sh scripts/check.sh GROUP
        sh scripts/check.sh --list [GROUP]
 
 Groups:
+  docs            Offline local link and heading checks for documentation navigation and acceptance records
   versions        Published source pin, package locks and build-inventory checks
   tensor          Development tensor validation, query tests and strict Clippy
   language        Language workspace: format, all-feature tests, strict Clippy
@@ -102,6 +103,10 @@ build_dotnet_consumer() {
 
 check_group() {
     case "$1" in
+        docs)
+            run python3 -B scripts/check-doc-links.py
+            run python3 -B -m unittest discover -s scripts/tests -p test_doc_links.py
+            ;;
         versions)
             run node scripts/check-version.mjs
             run node --test scripts/check-version.test.mjs scripts/build-manifest.test.mjs
@@ -265,7 +270,7 @@ check_group() {
                 --task calculate_one_plus_two --output "$plan_root/calculator"
             ;;
         all)
-            for group in versions tensor language consumer appkit macos-ax javascript registered tauri-portable node-consumer dotnet-consumer; do
+            for group in docs versions tensor language consumer appkit macos-ax javascript registered tauri-portable node-consumer dotnet-consumer; do
                 check_group "$group"
             done
             case "$(uname -s)" in

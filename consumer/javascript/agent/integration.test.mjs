@@ -45,6 +45,35 @@ test("a late diagnostic sink failure leaves a verified write readable by the nex
   assert.equal(app.application.snapshot().publishes, 1);
 });
 
+test("a late source preview failure leaves the next worker's readback intact", async t => {
+  const application = createPublicationApplication();
+  const preview = Promise.withResolvers();
+  let onSource = () => { throw new Error("preview unavailable"); };
+  const host = createRegisteredAgentHost({
+    window: "preview", epoch: randomUUID(), application,
+    transport: createNodeAgentTransport({ executable: defaultWorker, catalog: createPublicationAgentCatalog }),
+    observations: { before: "objects_before", after: "objects_after" },
+    onSource: () => onSource(),
+  });
+  const session = new AgentSession({ host, provider: createSemanticProvider() });
+  t.after(() => { preview.resolve(); session.cancel(); host.close(); });
+
+  const refused = await session.submit("task publish_article:First");
+  assert.equal(refused.status, "failed");
+  assert.equal(refused.error, "preview unavailable");
+  assert.equal(application.snapshot().publishes, 0);
+
+  onSource = () => preview.promise;
+  const saved = await session.submit("task publish_article:Retained draft");
+  assert.equal(saved.status, "verified", saved.error);
+  onSource = () => preview.reject(new Error("previous preview closed"));
+  const read = await session.submit("task read_publication");
+  await tick();
+  assert.equal(read.status, "verified", read.error);
+  assert.deepEqual(report(read).result, { type: "string", value: "Retained draft" });
+  assert.equal(application.snapshot().publishes, 1);
+});
+
 test("an authored u64 literal survives catalog serialization, generated source and the real VM report", async () => {
   const maximum = 18_446_744_073_709_551_615n;
   const description = {

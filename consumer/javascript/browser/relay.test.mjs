@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import test from "node:test";
+import { checkDraftInterruption } from "./draft-interruption-check.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepareSemanticCatalog } from "@leselang/bridge";
 import { startBrowserConsumer } from "./server.mjs";
+import { createBrowserTransport } from "./transport.mjs";
 
 async function post(url, path, body, options = {}) {
   return fetch(new URL(path, url), {
@@ -118,4 +120,43 @@ test("overlap, foreign replies and a late reply cannot take over a pending brows
     first.abort();
     second.abort();
   }
+});
+
+for (const closeBeforeSave of [true, false]) {
+  test(`closing the native relay ${closeBeforeSave ? "before" : "after"} the save commits preserves the draft`,
+    { timeout: 12_000 }, async (t) => {
+      const server = await startBrowserConsumer();
+      t.after(() => server.close());
+      const fetchPage = globalThis.fetch;
+      // Node needs the document URL and Origin a browser supplies to fetch.
+      t.mock.method(globalThis, "fetch", (path, options) => fetchPage(new URL(path, server.url), {
+        ...options, headers: { ...options.headers, origin: new URL(server.url).origin },
+      }));
+      await checkDraftInterruption(createBrowserTransport(), closeBeforeSave);
+    });
+}
+
+test("cancelling a stalled response body wakes the relay reader with the caller's reason", { timeout: 2000 }, async (t) => {
+  const entered = Promise.withResolvers(), discarded = Promise.withResolvers();
+  // Deliver one frame and leave the underlying stream open until its reader cancels.
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"kind":"request","request":{}}\n'));
+    },
+    cancel(reason) { discarded.resolve(reason); },
+  });
+  t.mock.method(globalThis, "fetch", async () => new Response(body, { headers: { "x-lese-run": "fixture" } }));
+  const controller = new AbortController(), transport = createBrowserTransport();
+  const scope = { window: "draft", epoch: "reader", session: "run_1" };
+  let notifications = 0;
+  const run = transport.execute({ scope, source: "fn main() = true", arguments: {}, onRequest: entered.resolve,
+    onInterrupted() { notifications++; transport.cancel(scope); },
+  }, controller.signal);
+  await entered.promise;
+  const reason = new DOMException("Document left", "AbortError");
+  controller.abort(reason);
+  assert.equal(notifications, 1);
+  await assert.rejects(run, error => error === reason);
+  assert.equal(await discarded.promise, reason);
+  assert.equal(notifications, 1);
 });

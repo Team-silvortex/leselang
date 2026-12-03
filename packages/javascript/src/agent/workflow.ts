@@ -1,7 +1,7 @@
 import { taskLog, type SessionLog } from "./log.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import {
-  AgentSession, type AgentContext, type AgentHost, type AgentJson, type AgentOutcome,
+  AgentSession, admitWorkflowGuard, type AgentContext, type AgentHost, type AgentJson, type AgentOutcome,
   type AgentPhase, type AgentState, type WorkflowPlan,
 } from "./session.js";
 import { boundedText, errorText, fault, fields, json, proposal, sameJson } from "./data.js";
@@ -314,8 +314,8 @@ export class AgentWorkflowSession {
         task.stepIndex = index;
         this.#check(task);
         if (decision && index === decision.afterStep) {
-          guard = capture!.call(this.#host, Object.freeze(task.plan.steps.slice(index).map(step => step.task!)));
-          if (typeof guard !== "function") fault("workflow_decision_guard_required");
+          guard = admitWorkflowGuard(capture!.call(this.#host,
+            Object.freeze(task.plan.steps.slice(index).map(step => step.task!))));
           checkObservation();
         }
         stepEnteredHost = false;

@@ -25,6 +25,34 @@ must copy the compiled SDK module tree recursively. Edit TypeScript under
 belongs in `hosts/tauri/src/desktop/`; portable host APIs must continue to build
 with `--no-default-features`.
 
+## Strict test-driven development
+
+Develop each bug fix or new behavior in a red, green, refactor cycle.
+
+1. **Red.** Before editing the implementation, write or select a focused test
+   for one observable outcome. Run it against the current implementation and
+   confirm the expected failure. If it passes, check whether the contract is
+   already met or the test missed the triggering condition. Resolve unrelated
+   build or environment failures and rerun before proceeding.
+2. **Green.** Make the smallest implementation change that satisfies the
+   contract. Run the same test with the same assertions and fixture.
+3. **Refactor.** Once green, simplify where helpful. Rerun the focused test
+   after any refactor, then run the affected groups listed under Verification.
+   Start the next behavior with its own red test.
+
+For a shared protocol change, express the expected behavior in the
+language-independent fixture and exercise it through the affected Consumers.
+For interruption bugs, control the order of events and assert the caller's
+result **and** the state the host actually retained. For example, start a
+meter at 10 and interrupt a write of 1 on either side of its commit. Check
+the final balance and the exact number of writes in each case.
+
+In the change summary or PR, give the focused test command, the observed red
+failure, the green result and the affected regression group results.
+For a behavior-preserving refactor, establish a green baseline first, adding
+a test for the existing behavior if coverage is missing. For documentation
+edits, run the applicable documentation checks.
+
 ## Verification
 
 Record a capability change in its [development tensor](docs/development-tensor.md)
@@ -43,6 +71,7 @@ sh scripts/check.sh language
 
 | Changed layer | Check groups |
 | --- | --- |
+| Documentation navigation, acceptance records or local link checker | `docs` |
 | Development catalog, evidence identity, mainline goals or planning CLI | `tensor` and the cell's validation command when its capability changes |
 | Language, runtime contracts or Rust public APIs | `language`, `consumer`; also `smoke` after its AppKit/AX build prerequisites, and affected hosts when contracts change |
 | Independent Rust catalog agent | `consumer`; include its affected host groups |

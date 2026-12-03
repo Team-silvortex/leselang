@@ -330,7 +330,7 @@
         }
       ],
       "next_action": "Run the comment-placement and independent execution equivalence cases on formatter changes.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Formatter tests covering idempotence and the original partial Effect boundary.",
       "acceptance_criteria": [
         "Formatting twice produces identical bytes and formatted programs retain their original Fuel cutoffs."

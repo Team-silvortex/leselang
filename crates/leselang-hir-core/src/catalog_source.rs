@@ -588,7 +588,7 @@ impl<
                     };
                     return Ok((node, Some(ty)));
                 }
-                if matches!(child, Expression::Reference { .. }) {
+                if !matches!(child, Expression::Call { callee, .. } if matches!(callee.as_str(), "field" | "member")) {
                     return Err(CatalogSourceError::NonScalar { span: span(child) });
                 }
                 let (node, ty) = self.projection(child, &extended)?;

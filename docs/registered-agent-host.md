@@ -238,6 +238,13 @@ The scope identifies the exact endpoint and execution. Source and literal
 arguments travel separately. Each Bridge handles its run's requests and
 delivers responses through `reply`.
 
+A transport that detects an interruption before its `execute` Promise
+settles can call the optional `run.onInterrupted?.()` immediately. The
+registered host uses this notification to retire that run's pending GUI
+operations. For example, a Node worker can exit while another process
+still holds its stderr pipe open. A handler resuming during pipe cleanup
+must go through its original context's commit check.
+
 The transport must enforce its own bounds, deadlines, message correlation and
 authentic endpoint routing. An aborted signal or a requested cancellation is
 not evidence that a remote action stopped. Keep the execution Promise pending
@@ -299,8 +306,10 @@ remain bound to their original run, so they cannot close a later run.
 The transport receives an execution-local `AbortSignal`. Closing the host or
 aborting the caller's signal also aborts that signal during a pending
 description; its slot likewise stays occupied until the description Promise
-settles. Optional `onSource(source)` can display the canonical program before
-execution, but cannot replace it or change the application's contract.
+settles. Optional `onSource(source)` displays the canonical program before
+execution. A synchronous throw stops the run before transport dispatch. If
+the preview returns a Promise, execution continues immediately and the host
+handles a later rejection, even after another run starts.
 
 The packed-package Consumer exercises this public helper with an independent
 in-memory application and transport, including TypeScript declarations. It

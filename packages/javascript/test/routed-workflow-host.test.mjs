@@ -90,6 +90,41 @@ test("the owner can refuse a semantically valid report before the downstream hos
   assert.deepEqual(destination.state.calls, ["describe", "describe"]);
 });
 
+for (const method of ["verify", "verifyDetailed"]) {
+  test(`retiring a routed execution interrupts its pending ${method} readback`, async () => {
+    const source = endpoint("read_count"), dest = endpoint("save_count");
+    const execution = new AbortController(), verification = new AbortController();
+    const cleanup = Promise.withResolvers();
+    let observedSignal, writes = 0;
+    const execute = dest.host.execute;
+    dest.host.execute = (...args) => { writes++; return execute(...args); };
+    if (method === "verify") delete dest.host.verifyDetailed;
+    dest.host[method] = async (_report, _plan, signal) => {
+      observedSignal = signal;
+      await cleanup.promise;
+      signal.throwIfAborted();
+      return method === "verify" ? true : { verified: true };
+    };
+    const router = createRoutedWorkflowHost([source.host, dest.host]);
+    const catalog = prepareSemanticCatalog(await router.describe(execution.signal));
+    const plan = catalog.prepare("save_count", { content: "7" }).plan;
+    const report = await router.execute(plan, execution.signal);
+    const pending = router.verifyDetailed(report, plan, verification.signal);
+    try {
+      execution.abort(new Error("the original page was closed"));
+      assert.equal(observedSignal.aborted, true);
+      assert.equal(observedSignal.reason, execution.signal.reason);
+      assert.equal(verification.signal.aborted, false);
+      await assert.rejects(router.describe(signal), /workflow_host_busy/);
+    } finally { cleanup.resolve(); }
+    assert.deepEqual(await pending, { verified: false, diagnostic: { code: "verification_interrupted" } });
+    await router.describe(signal);
+    const read = catalog.prepare("read_count", {}).plan;
+    assert.equal(await router.verify(await router.execute(read, signal), read, signal), true);
+    assert.equal(writes, 1);
+  });
+}
+
 test("refusing a page's foreign verification Promise also handles its late rejection", async () => {
   const source = endpoint("read_count"), destination = endpoint("save_count");
   let rejectVerification;
@@ -244,4 +279,24 @@ test("a participating route without a guard refuses capture before sampling anot
   await router.describe(signal);
   assert.throws(() => router.captureWorkflowGuard(["read_count", "save_count"]), /workflow_decision_guard_required/);
   assert.equal(sampled, 0);
+});
+
+test("a routed guard refuses an asynchronous participant and contains its late rejection", async () => {
+  for (const stage of ["capture", "probe"]) {
+    const source = endpoint("read_count"), destination = endpoint("save_count");
+    const pending = Promise.withResolvers();
+    source.host.captureWorkflowGuard = () => stage === "capture" ? pending.promise : () => pending.promise;
+    const router = createRoutedWorkflowHost([source.host, destination.host]);
+    await router.describe(signal);
+    if (stage === "capture") {
+      assert.throws(() => router.captureWorkflowGuard(["read_count"]), /workflow_decision_guard_required/);
+    } else {
+      const guard = router.captureWorkflowGuard(["read_count"]);
+      assert.equal(guard(), false);
+      assert.equal(guard(), false);
+    }
+    pending.reject(new Error("page closed"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(source.state.calls.some(Array.isArray), false);
+  }
 });

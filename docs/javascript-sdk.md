@@ -110,6 +110,12 @@ return an integer for an advance and a string for a read. The [standalone build]
 produces both standalone pages and a [two-page workflow](../consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
 that passes a verified ticket into the draft editor.
 
+When the Wasm transport detects cancellation, expiry or a failed dispatch, it
+calls the active run's `onInterrupted` hook before waiting for the VM to
+return. The registered host uses this hook to close pending controls' commit
+gates. Closing the endpoint after the title edit preserves the edited title.
+A save handler that has already committed leaves one save in the model.
+
 ## Register An Application Adapter
 
 Import the public package entry in either JavaScript or TypeScript:

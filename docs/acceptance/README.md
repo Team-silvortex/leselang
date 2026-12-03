@@ -7,7 +7,7 @@ Current setup and contract instructions remain in the linked guides.
 
 | Record | Milestones and evidence |
 | --- | --- |
-| [Development tensor](development-tensor.md) | 2026-11-27 local Phase I catalog validation, task selection, dependency isolation and language and host regressions |
+| [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). |
 | [AppKit](appkit.md) | 2026-11-13 native form inspection, typed inputs and native helpers |
 | [macOS Accessibility](macos-ax.md) | 2026-11-13 TextEdit, Calculator, Stickies, Finder, Preview and explicit wait checks |
 | [JavaScript and Tauri](javascript.md) | 2026-11-13 independent Node Consumer and real Tauri form execution, 2026-12-02 [native browser drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab), [offline Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity), [one agent in two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications), [verified transfers between offline pages](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) and [explicit grants across independent tabs](javascript.md#2026-12-02--explicit-grants-across-independent-tabs) |
@@ -376,3 +376,27 @@ Both runtimes also passed the scalar Consumer's grant, post-write failure,
 revocation, lost-reply and cancellation checks. The Rust, Node and C#
 Consumers agreed on the same 15 GUI observations in the cross-language check.
 [Startup measurements and runtime fingerprints](../../benchmarks/dotnet-startup.md)
+
+## 2026-12-03 — Repeated worker sessions and failed host callbacks
+
+On macOS arm64 with .NET 10.0.5, 24 real worker sessions exercised scalar
+success, compilation failure and registered GUI success. The C# Consumer's
+open descriptor count rose from 82 to 100 before the fix. Closing the
+redirected streams at session exit kept the count at 81 across the same run.
+[Consumer regression](../../consumer/dotnet/ProtocolChecks.cs)
+
+The Node scalar host was tested with a synchronously required grant or
+observation callback returning a Promise that rejected after the task failed.
+The direct and routed agent workflows also exercised this mistake during guard
+capture and freshness checks. The late rejection stayed inside the failed
+attempt. The direct workflow made zero writes and a fresh attempt made one
+verified write.
+[Scalar host](../../packages/javascript/test/operation-host.test.mjs) ·
+[Direct workflow](../../packages/javascript/test/workflow-decision.test.mjs) ·
+[Routed workflow](../../packages/javascript/test/routed-workflow-host.test.mjs)
+
+An embedded host with a string-to-string operation now gets a purity
+diagnostic at the inner call when two Effects are nested directly. Binding
+the result first compiles. Malformed `field` and `member` calls retain their
+own diagnostics and source locations.
+[Compiler regression](../../crates/leselang-vm/src/embedding/diagnostics.rs)

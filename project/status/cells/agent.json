@@ -76,8 +76,13 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/catalog-fixtures.test.mjs",
-          "anchor": "the public registered task builder reproduces the shared publication catalog"
+          "path": "consumer/examples/catalog_agent/semantic/v3_tests.rs",
+          "anchor": "fn shared_registered_host_fixture_has_identical_source_and_typed_named_or_empty_entries()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/multi-input.test.mjs",
+          "anchor": "multi-input declarations and source match the independent Rust Consumer fixtures"
         },
         {
           "kind": "compatibility-fixture",
@@ -85,8 +90,8 @@
           "anchor": "fn main("
         }
       ],
-      "next_action": "Both planners produce the archived source from the v3 catalog with separate named title and content values.",
-      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh javascript",
+      "next_action": "Compare both planners with the v3 source fixture when changing named arguments or source generation.",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "fixtures/host-semantics/multi-input-save.lese",
       "acceptance_criteria": [
         "Both planners produce the archived source from the v3 catalog with separate named title and content values."
@@ -122,9 +127,19 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/agent.test.mjs",
           "anchor": "a cancelled uncooperative provider cannot execute its late valid proposal"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent.test.mjs",
+          "anchor": "cancelling asynchronous verification prevents a late true from becoming success"
+        },
+        {
+          "kind": "integration-test",
+          "path": "packages/javascript/test/node-worker-interruption.test.mjs",
+          "anchor": "a registered application's suspended click loses its commit authority when its worker exits"
         }
       ],
-      "next_action": "A cancelled provider or verifier cannot publish a later result, and a new submission receives its own identity.",
+      "next_action": "Recheck cancellation during planning and verification, and interrupt a suspended registered click before the worker pipes close.",
       "validation_command": "sh scripts/check.sh javascript",
       "expected_artifact": "packages/javascript/test/agent.test.mjs",
       "acceptance_criteria": [
@@ -286,6 +301,16 @@
           "anchor": "the owner can refuse a semantically valid report before the downstream host receives a task"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/routed-workflow-host.test.mjs",
+          "anchor": "retiring a routed execution interrupts its pending"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/workflow/page-link.test.mjs",
+          "anchor": "verification on a page port stays bound to the signal of the completed write"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/browser/workflow-acceptance.mjs",
           "anchor": "export async function runPageWorkflow("
@@ -383,6 +408,16 @@
           "anchor": "two providers can choose different admitted terminal tasks from exactly the same verified value"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/workflow-decision.test.mjs",
+          "anchor": "a late rejection from an asynchronous workflow guard"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/routed-workflow-host.test.mjs",
+          "anchor": "a routed guard refuses an asynchronous participant and contains its late rejection"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/draft-decision-checks.mjs",
           "anchor": "export async function checkDraftDecisions(transportFor)"
@@ -402,12 +437,13 @@
         }
       ],
       "next_action": "Rerun the shared draft cases on both transports when changing step admission, provider selection or host freshness checks.",
-      "validation_command": "sh scripts/check.sh browser-wasm",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm",
       "expected_artifact": "consumer/javascript/agent/draft-decision-checks.mjs",
       "acceptance_criteria": [
         "An external agent can select either admitted candidate after the same verified observation without changing the driver.",
         "An already saved draft verifies with zero writes and a draft needing a save verifies after one save on both transports.",
-        "An invalid selection, cancellation or replacement while the decision is pending leaves both candidate tasks unexecuted."
+        "An invalid selection, cancellation or replacement while the decision is pending leaves both candidate tasks unexecuted.",
+        "Direct and routed hosts refuse asynchronous guard capture or freshness checks. A delayed rejection cannot resume the refused workflow."
       ]
     },
     {

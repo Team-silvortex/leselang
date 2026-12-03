@@ -79,7 +79,7 @@
         }
       ],
       "next_action": "Keep HIR inference, runtime application and independent Consumer expectations in sync when adjusting operators.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Signature and Consumer regressions for bounded scalar expressions.",
       "acceptance_criteria": [
         "String-list membership matches complete items and rejects oversize operands."
@@ -198,7 +198,7 @@
         }
       ],
       "next_action": "Run cold type rejection and selected-arm Effect counts when adjusting choose.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "A checked source choice and a Consumer trace with zero writes on a false condition.",
       "acceptance_criteria": [
         "Both arms pass static typing and only the chosen arm can reach the host."
@@ -351,7 +351,7 @@
         }
       ],
       "next_action": "Exercise every saved-member mask and the original correlation barrier after parallel group changes.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Partial-barrier and out-of-order receipt cases.",
       "acceptance_criteria": [
         "Partial replies never expose completed results until all admitted members settle."
@@ -388,13 +388,19 @@
           "kind": "integration-test",
           "path": "crates/leselang-hir/tests/catalog_source.rs",
           "anchor": "fn complete_cold_catalog_versions_grants_and_names_precede_every_source_hook()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-vm/src/embedding/diagnostics.rs",
+          "anchor": "fn nested_host_call_reports_purity_at_the_inner_call_and_preserves_projection_diagnostics()"
         }
       ],
       "next_action": "Run unknown catalog, invalid argument and nested Effect cases before changing call admission.",
       "validation_command": "sh scripts/check.sh language",
       "expected_artifact": "Call admission tests for catalog, arguments and pure operand restrictions.",
       "acceptance_criteria": [
-        "An unknown or ill-typed call is rejected before any dispatch."
+        "An unknown or ill-typed call is rejected before any dispatch.",
+        "For nested host Effects the diagnostic marks the inner call as an impure operand. Binding its result first compiles, and malformed field and member projections retain their own messages and spans."
       ]
     },
     {
@@ -506,7 +512,7 @@
         }
       ],
       "next_action": "Recheck fresh and tightened admission at every size/depth cutoff after a limit changes.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Node, depth and helper expansion boundary tests.",
       "acceptance_criteria": [
         "An over-limit physical or expanded body fails before execution."
@@ -546,7 +552,7 @@
         }
       ],
       "next_action": "Check recoverable scalar failures beside Fuel and authority refusals after changing recovery classification.",
-      "validation_command": "sh scripts/check.sh language",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Typed recovery cases and independent refusals with preserved Fuel.",
       "acceptance_criteria": [
         "Only the admitted scalar failure class enters fallback. Fuel is never refunded."

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { AgentSession } from "@leselang/bridge";
@@ -13,7 +15,7 @@ const relay = fileURLToPath(new URL(`../../../target/lean/examples/lost_reply_re
 const workerExecutable = worker + suffix;
 const writeGrants = () => ["ledger.write", "ledger.read"];
 
-function createLedger(initialBalance, operation) {
+function createLedger(initialBalance, operation, interceptWrite, interceptLookup) {
   const state = { balance: BigInt(initialBalance), addCalls: 0, writes: 0, tailReads: 0, lookupKeys: [] };
   const receipts = new Map();
   const registry = createOperationRegistry([
@@ -21,17 +23,22 @@ function createLedger(initialBalance, operation) {
       handle({ key }, context) {
         state.addCalls++;
         if (operation === "ledger.add_once" && receipts.has(key)) return receipts.get(key);
-        context.commit(() => {
+        const commit = () => context.commit(() => {
           state.balance++;
           state.writes++;
           receipts.set(key, state.balance);
+          return state.balance;
         });
-        return state.balance;
+        return interceptWrite ? interceptWrite(context, commit) : commit();
       } },
     { name: "ledger.read", parameters: {}, result: "integer", capability: "ledger.read",
       handle() { state.tailReads++; return state.balance; } },
     { name: "ledger.lookup", parameters: { key: "string" }, result: "optional_string", capability: "ledger.lookup",
-      handle({ key }) { state.lookupKeys.push(key); return receipts.get(key)?.toString() ?? null; } },
+      handle({ key }) {
+        state.lookupKeys.push(key);
+        const value = receipts.get(key)?.toString() ?? null;
+        return interceptLookup ? interceptLookup(value) : value;
+      } },
   ]);
   return { state, registry };
 }
@@ -74,16 +81,91 @@ async function lookup(registry, source, key, expected) {
 }
 
 // Each submission owns a fresh carrier, worker and AgentSession. Only the application's ledger survives.
-async function submit(options, source, key, summary) {
+function start(options, source, key, summary) {
   const host = createNodeOperationHost({ profile: "lese.operations", ...options });
-  try {
-    const session = new AgentSession({ host, provider: { async plan({ catalog }) {
-      assert.equal(catalog.profile, "lese.operations");
-      return { source, arguments: { key }, summary };
-    } } });
-    return await session.submit(summary);
-  } finally { host.close(); }
+  const session = new AgentSession({ host, provider: { async plan({ catalog }) {
+    assert.equal(catalog.profile, "lese.operations");
+    return { source, arguments: { key }, summary };
+  } } });
+  return { host, session, outcome: session.submit(summary) };
 }
+
+async function submit(options, source, key, summary) {
+  const { host, outcome } = start(options, source, key, summary);
+  try { return await outcome; } finally { host.close(); }
+}
+
+test("Node fences pending writes and late completions across cancellation or worker exit", async (t) => {
+  const f = JSON.parse(await readFile(fixtureUrl, "utf8"));
+  for (const { id, key, expected } of f.interruptions) {
+    await t.test(id, { timeout: 10000 }, async (t) => {
+      const entered = Promise.withResolvers(), release = Promise.withResolvers(), finished = Promise.withResolvers();
+      const reading = Promise.withResolvers(), finishRead = Promise.withResolvers();
+      let pauseLookup = false;
+      const { registry, state } = createLedger(f.initial_balance, "ledger.add", async (context, commit) => {
+        if (id.endsWith("after-commit")) commit();
+        entered.resolve(context.signal);
+        await release.promise;
+        try { commit(); finished.resolve("committed"); }
+        catch (error) { finished.resolve(error.message); }
+        return state.balance;
+      }, value => {
+        if (!pauseLookup) return value;
+        pauseLookup = false;
+        reading.resolve();
+        return finishRead.promise.then(() => value);
+      });
+      const exiting = id.startsWith("exit-");
+      const directory = await mkdtemp(join(tmpdir(), "lese-node-interruption-"));
+      const gate = join(directory, "handler-entered");
+      const prior = process.env.LESE_TEST_EXIT_GATE;
+      if (exiting) process.env.LESE_TEST_EXIT_GATE = gate;
+      t.after(async () => {
+        if (exiting) {
+          if (prior === undefined) delete process.env.LESE_TEST_EXIT_GATE;
+          else process.env.LESE_TEST_EXIT_GATE = prior;
+        }
+        await rm(directory, { recursive: true, force: true });
+      });
+      let diagnostics = "";
+      const { host, session, outcome } = start({ executable: exiting ? relay : workerExecutable,
+        registry, grants: writeGrants, onStderr(chunk) { diagnostics += chunk; }, verify: () => false,
+      }, f.write_source, key, "Interrupt a pending ledger write");
+      try {
+        const signal = await Promise.race([entered.promise, outcome.then(result => {
+          throw new Error("worker stopped before dispatch: " + result.error);
+        })]);
+        if (exiting) await writeFile(gate, "", { flag: "wx" });
+        else assert.equal(session.cancel(), true);
+        const stopped = await outcome;
+        assert.equal(signal.aborted, true);
+        assert.equal(stopped.possiblePartialEffects, true);
+        if (exiting) assert.ok(diagnostics.split(/\r?\n/u).includes(`lese-test-cut ${id}`), diagnostics);
+        async function readback() {
+          return { outcome: stopped.status, run_report: stopped.report !== undefined,
+            add_calls: state.addCalls, committed_writes: state.writes, tail_reads: state.tailReads,
+            lookup_receipt: await lookup(registry, f.lookup_source, key, expected.lookup_receipt),
+            unknown_receipt: await lookup(registry, f.lookup_source, f.unknown_key, null),
+            balance: state.balance.toString() };
+        }
+        assert.deepEqual(await readback(), expected);
+        pauseLookup = true;
+        const fresh = lookup(registry, f.lookup_source, key, expected.lookup_receipt);
+        try {
+          await Promise.race([reading.promise, fresh.then(() => assert.fail("receipt handler did not pause"))]);
+          release.resolve();
+          assert.equal(await finished.promise, "operation_scope_closed");
+          await new Promise(resolve => setImmediate(resolve));
+        } finally { finishRead.resolve(); }
+        assert.equal(await fresh, expected.lookup_receipt);
+        const observed = await readback();
+        assert.deepEqual(observed, expected);
+        assert.deepEqual(state.lookupKeys, [key, f.unknown_key, key, key, f.unknown_key]);
+        t.diagnostic(`LESE_INTERRUPTION ${JSON.stringify({ id, observed })}`);
+      } finally { release.resolve(); host.close(); }
+    });
+  }
+});
 
 test("Node reconciles a lost worker reply with a read-only receipt lookup", async (t) => {
   const fixture = JSON.parse(await readFile(fixtureUrl, "utf8"));

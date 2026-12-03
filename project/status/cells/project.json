@@ -75,6 +75,11 @@
           "anchor": "## What belongs on the line"
         },
         {
+          "kind": "source",
+          "path": "project/version.json",
+          "anchor": "\"source_revision\":"
+        },
+        {
           "kind": "unit-test",
           "path": "scripts/check-version.test.mjs",
           "anchor": "a coordinated SDK-only version change can retain the same project release baseline"
@@ -93,8 +98,8 @@
           "platform": "macOS arm64, native Rust worker and installed Node SDK"
         }
       ],
-      "next_action": "At release registration, verify the published Git pin, inventory the exact deliverables, and exercise the affected Consumer against the candidate.",
-      "validation_command": "sh scripts/check.sh versions",
+      "next_action": "At the next source registration, record the frozen implementation SHA and verify its ancestry. Build the candidate inventory and run the affected Consumer against those artifacts.",
+      "validation_command": "sh scripts/check.sh versions && node scripts/check-version.mjs --history",
       "expected_artifact": "Published source record and byte-verified inventories for the delivery sets under test.",
       "acceptance_criteria": [
         "Missing packages or a mismatched consumer version are rejected.",
@@ -148,7 +153,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "CI and contributors invoke named repository checks with platform-specific prerequisites. Historical CI receipts qualify only the job and revision recorded.",
+      "contract": "Contributors can list the named repository checks. The CI matrix runs the groups declared in its jobs. Browser Wasm and the three-way registered GUI comparison also have dedicated local checks. CI receipts identify their job, platform and revision.",
       "dependencies": [
         "project/build/offline-build"
       ],
@@ -177,7 +182,7 @@
       "validation_command": "sh scripts/check.sh --list all",
       "expected_artifact": "Platform-specific command listing and matching CI steps.",
       "acceptance_criteria": [
-        "Each named group resolves to executable commands and CI runs the relevant platform groups."
+        "Each named group resolves to executable commands. The jobs in the CI matrix invoke the corresponding platform checks."
       ]
     },
     {
@@ -190,7 +195,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Exercise public Rust embedding, installed JS package entry points and the separate C# application through the shared operation fixture.",
+      "contract": "Independent Rust, Node, C#, Python, C and C++ applications exercise the same scalar two-Effect fixture. A separate installed Node Consumer checks the packed SDK entry points against a real worker.",
       "dependencies": [
         "project/workspace/dependency-boundaries"
       ],
@@ -198,30 +203,56 @@
       "evidence": [
         {
           "kind": "consumer-test",
-          "path": "consumer/tests/repository_boundary.rs",
-          "anchor": "fn language_consumer_and_gui_hosts_remain_separate_mit_and_repository_local()"
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn rust_meter_matches_the_js_and_dotnet_operation_fixture()"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations-conformance.test.mjs",
-          "anchor": "two-effects.json"
+          "anchor": "the Node meter matches the Rust and .NET operation fixture"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/package.test.mjs",
+          "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/dotnet/Program.cs",
-          "anchor": "async Task CheckFilterSelection()"
+          "anchor": "the worker report differs from the shared fixture"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/check-scalar-consumers.py",
+          "anchor": "def run_native_case("
         },
         {
           "kind": "compatibility-fixture",
           "path": "fixtures/application-operations/two-effects.json",
           "anchor": "\"9007199254740993\""
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-11-27 — Rust, Node and .NET operation conformance",
+          "date": "2026-11-27",
+          "version": "lese.operations scalar profile, .NET SDK 10.0.201",
+          "platform": "macOS arm64, embedded Rust, Node and C# Consumers"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-11-27 — scalar hosts in Python, C and C++",
+          "date": "2026-11-27",
+          "version": "worker v4, Python 3.14.3, Apple Clang 21.0.0, cJSON 1.7.18",
+          "platform": "macOS 27.0.1 arm64, Python, C11 and C++17 Consumers"
         }
       ],
-      "next_action": "Run the three independent consumer groups after changing a public boundary.",
-      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer",
+      "next_action": "Run all four check groups after changing the shared scalar fixture, and recheck the packed SDK through its installed Consumer.",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh scalar-consumers",
       "expected_artifact": "Consumer reports for the embedded and worker entry points.",
       "acceptance_criteria": [
-        "The same shared success fixture yields the expected observable effect count, Fuel and value."
+        "The same scalar program yields two Effects, 9994 remaining Fuel and the exact integer 9007199254740993 in all six applications. The installed Node Consumer exercises a packaged public entry point."
       ]
     },
     {
@@ -230,8 +261,8 @@
       "module": "documentation",
       "function": "contracts-and-records",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 75,
+      "status": "stable",
+      "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
       "contract": "Keep normative guides linked to reproducible checks and preserve historical source, platform, version and acceptance conditions.",
@@ -252,11 +283,29 @@
           "kind": "source",
           "path": "docs/provenance/bootstrap-verification.json",
           "anchor": "\"observed_on\": \"2026-10-28\""
+        },
+        {
+          "kind": "source",
+          "path": "scripts/check-doc-links.py",
+          "anchor": "def check(root):"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/tests/test_doc_links.py",
+          "anchor": "def test_removed_target_reports_both_index_and_nested_archive_locations(self):"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "2026-12-03 — Documentation link check",
+          "date": "2026-12-03",
+          "version": "Working tree based on c235f943a17c3203ae8cdf46db956ab19d25aacf, checker SHA-256 in receipt",
+          "platform": "macOS 27.0.1 arm64, Python 3.14.3"
         }
       ],
-      "next_action": "Add an automated check of local Markdown links in the documentation index and acceptance archive.",
-      "validation_command": "sh scripts/check.sh tensor",
-      "expected_artifact": "A repeatable local-link check for the two indexes.",
+      "next_action": "Rerun the documentation check when moving a linked file, renaming a heading or adding an acceptance record.",
+      "validation_command": "sh scripts/check.sh docs",
+      "expected_artifact": "A passing offline link check and a regression that reports every reference to a removed fixture file.",
       "acceptance_criteria": [
         "A fixture with a removed local target causes the documentation check to fail."
       ],
@@ -326,12 +375,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/package.test.mjs",
-          "anchor": "external-node-agent-consumer"
+          "path": "consumer/examples/catalog_agent/semantic/v3_tests.rs",
+          "anchor": "fn shared_registered_host_fixture_has_identical_source_and_typed_named_or_empty_entries()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/multi-input.test.mjs",
+          "anchor": "multi-input declarations and source match the independent Rust Consumer fixtures"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/named_inputs.rs",
+          "anchor": "fn generated_two_field_fixture_is_admitted_by_the_actual_registered_host()"
         }
       ],
-      "next_action": "Run fixture comparisons and the independent package checks for every intentional contract change.",
-      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh javascript",
+      "next_action": "Run the planners, the registered-host compilation test and the installed Consumer for every intentional catalog or generated-source change.",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh javascript && sh scripts/check.sh node-consumer && sh scripts/check.sh registered",
       "expected_artifact": "Reviewed catalog and program compatibility fixtures.",
       "acceptance_criteria": [
         "Both planners agree with the canonical bytes for the supported versions."
@@ -372,6 +431,14 @@
           "kind": "source",
           "path": ".github/workflows/ci.yml",
           "anchor": "run: sh scripts/check.sh tensor"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "2026-12-03 — Worker interruption evidence",
+          "date": "2026-12-03",
+          "version": "leselang-dev 0.1.0, v1 inventory in the working tree based on c235f943a17c3203ae8cdf46db956ab19d25aacf",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0"
         }
       ],
       "next_action": "Run catalog validation and exercise the query and refusal paths when adding a cell.",

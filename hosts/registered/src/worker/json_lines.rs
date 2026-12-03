@@ -71,9 +71,11 @@ pub(super) fn parse_record(bytes: &[u8]) -> Result<Value, String> {
 pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, String> {
     let mut bytes = Vec::new();
     loop {
-        let available = reader
-            .fill_buf()
-            .map_err(|e| format!("read JSON record: {e}"))?;
+        let available = match reader.fill_buf() {
+            Ok(buffer) => buffer,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(format!("read JSON record: {error}")),
+        };
         if available.is_empty() {
             return Err("JSON record closed or truncated".into());
         }
@@ -202,5 +204,38 @@ mod tests {
             );
         }
         assert_ne!(first, second);
+    }
+}
+
+#[cfg(test)]
+mod framing_tests {
+    use super::read_record;
+    use std::io::{self, BufReader, Read};
+
+    struct InterruptOnce(bool);
+
+    impl Read for InterruptOnce {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.0) {
+                Err(io::ErrorKind::Interrupted.into())
+            } else {
+                Ok(0)
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_read_preserves_the_partial_reply_and_the_following_frame() {
+        let stream = b"{\"id\":"
+            .as_slice()
+            .chain(InterruptOnce(true))
+            .chain(b"1}\n{\"id\":2}\n".as_slice());
+        let mut reader = BufReader::new(stream);
+        for id in [1, 2] {
+            assert_eq!(
+                read_record(&mut reader, 9).unwrap(),
+                serde_json::json!({"id": id})
+            );
+        }
     }
 }

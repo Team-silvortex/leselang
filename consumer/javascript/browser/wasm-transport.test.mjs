@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { checkDraftInterruption } from "./draft-interruption-check.mjs";
 import { createSessionLog, prepareSemanticCatalog } from "@leselang/bridge";
 import { createWasmTransport } from "@leselang/bridge/wasm";
 import { draftSemantics, draftTaskId } from "./catalog.mjs";
@@ -100,13 +101,26 @@ test("a throwing GUI dispatch retires its JSPI exchange; endpoint close settles 
   await assert.rejects(transport.execute(run, signal), /wasm_transport_unavailable/);
 });
 
+for (const closeBeforeSave of [true, false]) {
+  const when = closeBeforeSave ? "before" : "after";
+  test(`closing the Wasm endpoint ${when} the save commits preserves the actual draft state`, async () => {
+    await checkDraftInterruption(createWasmTransport(module, { semantics: draftSemantics }), closeBeforeSave);
+  });
+}
+
 test("an async GUI dispatch failure settles its own exchange and leaves the transport reusable", async () => {
   const { transport, signal, run } = await draft();
   const failure = new Error("GUI dispatch failed asynchronously");
-  await assert.rejects(transport.execute({ ...run, async onRequest() {
+  let interruptions = 0;
+  await assert.rejects(transport.execute({ ...run, async onInterrupted() {
+    interruptions++;
+    transport.cancel(run.scope);
+    throw new Error("observer disconnected");
+  }, async onRequest() {
     await Promise.resolve();
     throw failure;
   } }, signal), (error) => error === failure);
+  assert.equal(interruptions, 1);
 
   // A callback can send its explicit reply before its own asynchronous work
   // finishes. A later rejection must not affect the next session.

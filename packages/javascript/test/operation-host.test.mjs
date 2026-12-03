@@ -10,9 +10,22 @@ import { createInterface } from "node:readline";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const start = JSON.parse((await lines.next()).value);
 const frame = (kind, fields) => process.stdout.write(JSON.stringify({kind, agent_worker_version:4, ...fields}) + "\\n");
-const request = (serial) => frame("request", {challenge:"a".repeat(64), request:{
-  ...start.scope, transport_version:1, request_id:serial, budget_ms:5000, operation:"test.touch", arguments:{}
+const request = (serial, operation = "test.touch") => frame("request", {challenge:"a".repeat(64), request:{
+  ...start.scope, transport_version:1, request_id:serial, budget_ms:5000, operation, arguments:{}
 }});
+let result = "4", effects = 0;
+if (start.source === "write-eof" || start.source === "read-back") {
+  request(1, start.source === "write-eof" ? "test.touch" : "test.read");
+  const {reply} = JSON.parse((await lines.next()).value);
+  if (reply.status !== "ok") process.exit(7);
+  if (start.source === "write-eof") {
+    process.stdout.end();
+    await lines.next(); // The worker stays alive after dropping the report stream.
+    process.exit(0);
+  }
+  result = reply.value;
+  effects = 1;
+}
 if (start.source.startsWith("failure")) {
   request(1);
   const {reply} = JSON.parse((await lines.next()).value);
@@ -23,18 +36,19 @@ if (start.profile === "javascript.operations") process.exit(6); // Older v4 reje
 const profile = start.profile ?? "javascript.operations";
 const report = {schema_version:1,kind:"operation_task_run",
   profile:start.source === "swap_profile" ? (profile === "lese.operations" ? "javascript.operations" : "lese.operations") : profile,
-  effects:start.source === "extra_effect" ? 1 : 0, fuel_remaining:9999,
-  result:{type:"integer",value:start.source === "number" ? 4 : "4"}};
+  effects:start.source === "extra_effect" ? 1 : effects, fuel_remaining:9999,
+  result:{type:"integer",value:start.source === "number" ? 4 : result}};
 frame("report", {report_json:JSON.stringify(report)});
 process.stdin.destroy();
 `;
-function fixture(t, verifier, profile) {
+function fixture(t, verifier, profile, application = {}) {
   let calls = 0, checks = 0;
   const host = createNodeOperationHost({ executable: process.execPath, profile,
     args: ["--input-type=module", "-e", peer, "--"], registry: createOperationRegistry([
       { name: "test.touch", parameters: {}, result: "boolean", capability: "test.write",
         handle(_, context) { context.commit(() => { calls++; }); throw new Error("after commit"); } },
-    ]), grants: () => ["test.write"], verify(evidence) { checks++; return verifier ? verifier(evidence) : true; } });
+    ]), grants: () => ["test.write"], ...application,
+    verify(evidence) { checks++; return verifier ? verifier(evidence) : true; } });
   t.after(() => host.close());
   const signal = new AbortController().signal;
   const plan = (source) => ({ source, summary: source, arguments: {} });
@@ -65,6 +79,24 @@ test("a worker cannot continue or complete after a failed operation", async (t) 
   }
   assert.equal(f.calls(), 2, "only each run's first side effect happened");
   assert.equal(f.checks(), 0);
+});
+
+test("early stdout EOF after a write releases the worker for a fresh read-only run", async (t) => {
+  let writes = 0n, grants = ["test.write"];
+  const f = fixture(t, ({ report }) => report.effects === 1 && report.result.value === writes.toString(),
+    "lese.operations", { timeoutMs: 2000, grants: () => grants, registry: createOperationRegistry([
+      { name: "test.touch", parameters: {}, result: "integer", capability: "test.write",
+        handle(_, context) { return context.commit(() => ++writes); } },
+      { name: "test.read", parameters: {}, result: "integer", capability: "test.read", handle: () => writes },
+    ]) });
+  await assert.rejects(f.host.execute(f.plan("write-eof"), f.signal), /node_worker_incomplete_result/);
+  assert.equal(writes, 1n);
+  assert.equal(f.checks(), 0);
+  grants = ["test.read"];
+  const plan = f.plan("read-back"), signal = new AbortController().signal;
+  const report = await f.host.execute(plan, signal);
+  assert.equal(await f.host.verify(report, plan, signal), true);
+  assert.equal(writes, 1n);
 });
 
 test("the parent rejects invented effect counts and ill-typed result reports", async (t) => {
@@ -107,6 +139,32 @@ test("closing a host fences a verifier awaiting application evidence", async (t)
   } finally { release.resolve(); }
   assert.equal(await pending, false);
 });
+
+for (const stage of ["grant", "before", "after"]) {
+  test(`a refused async ${stage} callback can reject after the host call finishes`, async (t) => {
+    const late = Promise.withResolvers();
+    let pending = stage !== "after";
+    const f = fixture(t, undefined, undefined, {
+      grants: () => pending && stage === "grant" ? late.promise : ["test.write"],
+      observe: () => pending && stage !== "grant" ? late.promise : "current",
+    });
+    const plan = f.plan("ok");
+    if (stage === "after") {
+      const raw = await f.host.execute(plan, f.signal);
+      pending = true;
+      await assert.rejects(f.host.verify(raw, plan, f.signal), /invalid_agent_record/);
+      assert.equal(await f.host.verify(raw, plan, f.signal), false);
+    } else {
+      await assert.rejects(f.host.execute(plan, f.signal),
+        stage === "grant" ? /operation_invalid_grants/ : /invalid_agent_record/);
+    }
+    late.reject(new Error("application callback failed later"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.checks(), 0);
+    pending = false;
+    assert.equal(await f.host.verify(await f.host.execute(plan, f.signal), plan, f.signal), true);
+  });
+}
 
 test("v4 refuses rounded numeric tokens before dispatch and before admitting a report", async (t) => {
   const peer = `

@@ -123,6 +123,8 @@ async def exchange(worker, operations, source, arguments, grants, meter):
         # Dispatch, commit and reply construction run together, before the next await.
         require(op["capability"] in grants, "ungranted request reached the application")
         require(op["result"] == "integer", "unsupported meter result declaration")
+        # stdout can still contain a request after asyncio observes child exit.
+        require(worker.returncode is None, "worker exited before dispatch")
         challenges.add(challenge)
         try:
             value = meter.dispatch(name, req["arguments"])

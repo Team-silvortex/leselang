@@ -35,7 +35,7 @@ interface ActiveWorker {
   fail(reason: unknown): void;
   reply(reply: WorkerReply): Promise<void>;
 }
-type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "log"> & { readonly version: WorkerVersion };
+type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "onInterrupted" | "log"> & { readonly version: WorkerVersion };
 
 interface WorkerTransport extends RegisteredAgentTransport {
   execute(run: RegisteredAgentRun, signal: AbortSignal): Promise<string>;
@@ -152,9 +152,16 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           error = reason instanceof Error ? reason : failure("node_worker_failed");
           pending = null;
           operationMode?.retire();
+          notifyObserver(run?.onInterrupted, undefined);
           child.stdin.destroy();
           try { child.kill("SIGTERM"); } catch { /* The close event owns settlement. */ }
-          forceKill = setTimeout(() => { try { child.kill("SIGKILL"); } catch {} }, 100);
+          forceKill = setTimeout(() => {
+            try { child.kill("SIGKILL"); } catch {}
+            // A descendant may retain the worker's pipe handles after its exit.
+            // Drain diagnostics during the kill grace period, then detach our ends.
+            child.stdout.destroy();
+            child.stderr.destroy();
+          }, 100);
         },
         reply(reply) {
           if (error || !pending) throw failure("node_worker_unexpected_reply");
@@ -197,6 +204,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         }
         if (clock && clock.readyAt === undefined) throw failure("node_worker_missing_ready");
         if (message.kind === "request") {
+          if (child.exitCode !== null || child.signalCode !== null) throw failure("node_worker_incomplete_result");
           exact(message, ["agent_worker_version", "kind", "challenge", "request"]);
           if (bytes.length > REQUEST_LIMIT || pending || typeof message.challenge !== "string"
             || !/^[0-9a-f]{64}$/.test(message.challenge)) {
@@ -270,9 +278,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           }
         } catch (caught) { current.fail(caught); }
       });
+      child.stdout.once("end", () => {
+        // No terminal frame can follow EOF, even if the process is still running.
+        if (mode === "--serve" && !terminal) current.fail(failure("node_worker_incomplete_result"));
+      });
       let partialLogLine = "", skippingLogLine = false, logBytes = 0;
       child.stderr.on("data", (chunk) => {
-        if (error && !log) return;
+        if (error && !log && !onStderr) return;
         try {
           stderrBytes += chunk.length;
           if (stderrBytes > STDERR_LIMIT + (log ? LOG_LIMIT : 0)) throw failure("node_worker_stderr_limit");
@@ -301,6 +313,10 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       child.stdout.on("error", () => current.fail(failure("node_worker_read_failed")));
       child.stderr.on("error", () => current.fail(failure("node_worker_read_failed")));
       child.on("error", () => current.fail(failure("node_worker_spawn_failed")));
+      child.once("exit", (code, exitSignal) => {
+        if (exitSignal || code !== 0) current.fail(failure("node_worker_exit_failed"));
+        else if (pending) current.fail(failure("node_worker_incomplete_result"));
+      });
       child.on("close", (code, exitSignal) => {
         const closeAt = clock && process.hrtime.bigint();
         clearTimeout(timer); clearTimeout(forceKill);
@@ -349,9 +365,9 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     async execute(run, signal) {
       available(signal);
       if (!run) throw failure("node_worker_invalid_scope");
-      const selected = run.scope, onRequest = run.onRequest;
+      const selected = run.scope, onRequest = run.onRequest, onInterrupted = run.onInterrupted;
       const scope = Object.freeze({ window: selected?.window, epoch: selected?.epoch, session: selected?.session });
-      if (typeof onRequest !== "function" || !label(scope.window)
+      if (typeof onRequest !== "function" || (onInterrupted !== undefined && typeof onInterrupted !== "function") || !label(scope.window)
         || !label(scope.epoch) || !label(scope.session)) throw failure("node_worker_invalid_scope");
       if (endpoint && !sameEndpoint(endpoint, scope)) throw failure("node_worker_foreign_endpoint");
       const source = run.source, inputMode = run.inputMode, supplied = run.arguments;
@@ -378,7 +394,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         if (total > 16 * 1024) throw failure("node_worker_invalid_arguments");
         arguments_[name] = field.value;
       }
-      const captured: CapturedRun = { scope, onRequest, version, log: run.log };
+      const captured: CapturedRun = { scope, onRequest, onInterrupted, version, log: run.log };
       const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "start",
         scope, source, arguments: arguments_,
         ...(version === 3 ? { input_mode: namedInputs ? "named_strings" : "single_string" } : {}),

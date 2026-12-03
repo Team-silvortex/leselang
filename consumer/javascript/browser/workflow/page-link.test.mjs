@@ -109,6 +109,53 @@ test("cancellation waits for the owning host to settle and a frame reload retire
   }
 });
 
+test("verification on a page port stays bound to the signal of the completed write", async () => {
+  let writes = 0, reads = 0;
+  let pauseRead;
+  const { endpoint } = await pair({
+    execute() { return String(++writes); },
+    async verifyDetailed(report, _plan, signal) {
+      reads++;
+      if (pauseRead) await pauseRead(signal);
+      return { verified: String(writes) === report };
+    },
+    close() {},
+  });
+  const signal = new AbortController().signal;
+  const interrupted = { verified: false, diagnostic: { code: "verification_interrupted" } };
+  const release = Promise.withResolvers();
+  try {
+    const first = new AbortController();
+    const report = await endpoint.execute({}, first.signal);
+    first.abort();
+    assert.deepEqual(await endpoint.verifyDetailed(report, {}, signal), interrupted);
+    assert.equal(await endpoint.verify(report, {}, signal), false);
+    assert.equal(reads, 0);
+    assert.equal(writes, 1);
+
+    const second = new AbortController(), reading = Promise.withResolvers();
+    const secondReport = await endpoint.execute({}, second.signal);
+    pauseRead = (signal) => { reading.resolve(signal); return release.promise; };
+    const check = endpoint.verifyDetailed(secondReport, {}, signal);
+    const remoteSignal = await reading.promise;
+    const stopped = once(remoteSignal, "abort");
+    second.abort();
+    await stopped;
+    await assert.rejects(endpoint.execute({}, signal), /page_link_busy/);
+    release.resolve();
+    assert.deepEqual(await check, interrupted);
+    assert.equal(writes, 2);
+
+    const skipped = new AbortController();
+    await endpoint.execute({}, skipped.signal);
+    const latest = await endpoint.execute({}, signal);
+    skipped.abort();
+    assert.equal(await endpoint.verify(latest, {}, signal), true);
+    assert.equal(writes, 4);
+    assert.equal(reads, 2);
+  } finally { release.resolve(); endpoint.close(); }
+});
+
 test("leaving the launcher while an embedded page loads retires the pending connection", async () => {
   const owner = new EventTarget(), child = new EventTarget();
   const frame = Object.assign(new EventTarget(), { contentWindow: child, isConnected: true });

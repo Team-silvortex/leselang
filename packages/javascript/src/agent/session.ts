@@ -45,6 +45,20 @@ export interface AgentHost {
   verifyDetailed?(report: AgentJson, plan: WorkflowPlan, signal: AbortSignal): VerificationResult | Promise<VerificationResult>;
 }
 
+/** Guard capture and each freshness check must finish before a decision can proceed. */
+export function admitWorkflowGuard(probe: () => boolean): () => boolean {
+  if (typeof probe !== "function") {
+    consumePromiseRejection(probe);
+    fault("workflow_decision_guard_required");
+  }
+  return () => {
+    const result = probe();
+    if (result === true) return true;
+    consumePromiseRejection(result);
+    return false;
+  };
+}
+
 export type AgentPhase = "idle" | "describing" | "planning" | "executing" |
   "verifying" | "cancelling" | "verified" | "failed" | "cancelled";
 

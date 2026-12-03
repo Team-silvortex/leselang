@@ -105,10 +105,12 @@ export function exposePage(host, page, key) {
 export function createPageProxy(port, isLive, onRetired = () => {}) {
   let serial = 0;
   let pending;
+  let completedSignal;
   let closed = false;
   function close(reason = new Error("page_link_closed")) {
     if (closed) return;
     closed = true;
+    completedSignal = undefined;
     port.removeEventListener("close", retired);
     port.postMessage({ kind: "close" });
     port.close();
@@ -131,6 +133,13 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     signal.throwIfAborted();
     if (closed || !isLive() || serial === Number.MAX_SAFE_INTEGER) throw new Error("page_link_closed");
     if (pending) throw new Error("page_link_busy");
+    // The page has a separate AbortSignal for each RPC. Bind its one-shot
+    // verification to the original caller's execution as well as the read.
+    const execution = method === "verify" ? completedSignal : undefined;
+    completedSignal = undefined;
+    if (method === "verify" && !execution) return { verified: false, diagnostic: { code: "completion_unavailable" } };
+    if (execution?.aborted) return { verified: false, diagnostic: { code: "verification_interrupted" } };
+    const lifetime = execution && execution !== signal ? AbortSignal.any([execution, signal]) : signal;
     const id = ++serial;
     const deadline = clock() + deadlineMs;
     const cancel = () => port.postMessage({ kind: "cancel", id });
@@ -138,16 +147,20 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     const timer = setTimeout(() => close(new Error("page_link_timeout")), deadlineMs);
     try {
       const result = new Promise((resolve, reject) => { pending = { id, deadline, resolve, reject }; });
-      signal.addEventListener("abort", cancel, { once: true });
+      lifetime.addEventListener("abort", cancel, { once: true });
       port.postMessage({ kind: "call", id, method, deadline, plan, report });
-      const value = await result;
+      let value;
+      try { value = await result; }
+      catch (error) { if (!execution?.aborted || closed) throw error; }
       signal.throwIfAborted();
       if (closed || !isLive()) throw new Error("page_link_closed");
       if (clock() >= deadline) throw new Error("page_link_timeout");
+      if (execution?.aborted) return { verified: false, diagnostic: { code: "verification_interrupted" } };
+      if (method === "execute") completedSignal = signal;
       return value;
     } finally {
       clearTimeout(timer);
-      signal.removeEventListener("abort", cancel);
+      lifetime.removeEventListener("abort", cancel);
       pending = undefined;
     }
   }

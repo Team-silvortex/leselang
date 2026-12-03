@@ -1567,3 +1567,117 @@ save button with an identical-looking instance while the agent was deciding
 stopped the workflow after the two inspection Effects. DOM listeners saw
 zero input events and zero save clicks on that run. The page made zero
 network or sibling-file requests. [DOM and model assertions](../../consumer/javascript/browser/draft-decision-acceptance.mjs)
+
+## 2026-12-03 — Worker exit and late completion during a ledger write
+
+The Rust, Node and C# Consumers compared a pending write on both sides of
+the application's commit. The initial balance was `9007199254740992`.
+Each attempt entered the write handler exactly once. The interrupted program
+produced no report and never ran its trailing read. A fresh lookup for an
+unrelated key returned no receipt in all four cases.
+
+| Interruption | Outcome | Committed writes | Receipt from a fresh lookup | Application balance |
+| --- | --- | ---: | --- | --- |
+| Exit before commit | Failed | 0 | null | 9007199254740992 |
+| Exit after commit | Failed | 1 | 9007199254740993 | 9007199254740993 |
+| Cancel before commit | Cancelled | 0 | null | 9007199254740992 |
+| Cancel after commit | Cancelled | 1 | 9007199254740993 | 9007199254740993 |
+
+Node and C# used the real v4 worker. For exit cases a relay waited for the
+handler to signal the commit boundary, killed and reaped the worker, and
+recorded the cut. Both hosts released the abandoned callback while a new
+worker awaited its first lookup and checked the ledger again. Rust
+exercised the equivalent lifetime boundary by
+dropping or cancelling the embedded session. The live session rejected the old
+receipt at the same request number and retained its Fuel. Separate process
+tests kept inherited pipes open after worker exit. Node refused a late
+scalar write and GUI click. C# detected an abnormal exit before the first
+frame or after a successful write reply, and fenced a pending handler even
+on a clean exit.
+[Shared fixture](../../fixtures/application-operations/lost-reply.json) ·
+[Rust Consumer](../../consumer/tests/lost_reply.rs) ·
+[Node Consumer](../../consumer/javascript/agent/lost-reply.test.mjs) ·
+[C# Consumer](../../consumer/dotnet/InterruptionChecks.cs)
+
+## 2026-12-03 — Windows x64 worker interruption and session logs
+
+On Windows Server 2022 Datacenter x64 (build 20348), the independent C#
+Consumer ran the four ledger cuts against the Rust MSVC worker. Every
+attempt entered the write handler once, produced no run report and made zero
+trailing reads. In a fresh session, an unrelated key returned no receipt.
+Releasing the abandoned callback while a new worker awaited its own first
+lookup preserved each observed result.
+
+| Interruption | Outcome | Commits | Receipt for the submitted key | Application balance |
+| --- | --- | ---: | --- | --- |
+| Worker exit before commit | Failed | 0 | null | 9007199254740992 |
+| Worker exit after commit | Failed | 1 | 9007199254740993 | 9007199254740993 |
+| Caller cancellation before commit | Cancelled | 0 | null | 9007199254740992 |
+| Caller cancellation after commit | Cancelled | 1 | 9007199254740993 | 9007199254740993 |
+
+A separate C# process control generated a challenge after its direct child
+exited. Its descendant answered through the original stdin and stdout. With
+inherited pipes, worker exit and caller cancellation each fenced the pending
+callback with zero writes. Exiting after a successful write reply preserved
+exactly one commit. The registered GUI Consumer also matched all 15 fixture
+rows.
+
+The session log delivered 10 debug, 2 info and 0 error records. A subscriber
+threw on its first invocation. The ordinary run and the throwing-subscriber
+run both finished with two Effects, one commit, balance `9007199254740993`
+and 9,994 Fuel remaining.
+
+The first job installed SDK 10.0.201 and selected the runner's preinstalled
+11.0.100 for the build. The net10.0 application ran on .NET 10.0.15.
+[Initial Windows job](https://github.com/Team-silvortex/leselang/actions/runs/47115548363/job/144285440890) ·
+[Initial tested revision](https://github.com/Team-silvortex/leselang/commit/46e86f978a3f9364d8fd25cc09dcc9a04e284006)
+
+A second job pinned SDK 10.0.201, verified the selection, and built the
+same worker and Consumer sources with Rust 1.98.0 MSVC. The application
+again ran on .NET 10.0.15. Its four interruption records matched the
+shared fixture and the macOS Rust, Node and C# observations field for
+field. The worker test selection had 24 passing tests and one ignored
+test. The C# build reported zero warnings and errors.
+[Pinned-SDK Windows job and binary hashes](https://github.com/Team-silvortex/leselang/actions/runs/47116303974/job/144288123599) ·
+[Tested revision](https://github.com/Team-silvortex/leselang/commit/8a70d110c88c0c802affc880caba1f6b5095ecdf)
+
+| Input or binary on the pinned run | SHA-256 |
+| --- | --- |
+| `lost-reply.json`, Git blob contents | `4449ded3aaed2250907b7036e5d2b9323fa568f1bea200fe33c315b39be2f3dc` |
+| `lost-reply.json`, Windows checkout bytes | `8526ba6a14f61768337e4a6f34fa39a85b3089d688e645fedc46a3e4ea8df2e3` |
+| `leselang-agent-worker.exe` | `1f48927da2a09b1f6e76a83de0368815a426d1c7f63881a188e425974f4b2e69` |
+| `LeseLang.Consumer.dll` | `bfccb63cbfbb06405e9c30d5589907c022f76877158bf0cfb3966baed201f6f2` |
+
+## 2026-12-03 — Interruptions during a host operation
+
+This local run used the working tree based on `c235f943a17c3203ae8cdf46db956ab19d25aacf`
+on macOS 27.0.1 arm64, with Rust 1.98.0, Node 24.6.0 and .NET SDK 10.0.201.
+
+| Boundary exercised | Observed result |
+| --- | --- |
+| Registered Wasm host, real VM in Node JSPI | The title edit committed. Closing the transport before the suspended save handler committed left the old saved title and zero saves. Closing it after commit left the new saved title and one save. Both executions raised `AbortError` and supplied no verification evidence. |
+| Node operation host, controlled child process | The child accepted a write reply, closed stdout before its report and stayed alive. The host returned `node_worker_incomplete_result`. A new execution with only the read grant observed the value 1. |
+| Independent C# GUI Consumer | A token cancelled before launch produced zero dispatches and zero reports for two programs. Cancelling while a control peer waited for a request completed with the caller's token and zero writes. |
+| Native worker framing, deterministic interrupted read | The reader received half a JSON frame, one `ErrorKind::Interrupted`, then the remaining bytes and a second frame. It returned both complete frames in order. |
+
+All 15 shared registered-GUI cases matched across Rust, Node and C#. Chrome
+158.0.8127.107 also ran the native and offline Wasm draft cases with identical
+Effect counts, Fuel and final state. In the three tab-interruption cases,
+each replacement page received zero input events and zero clicks.
+
+## 2026-12-03 — Original execution lifetime during readback
+
+On macOS 27.0.1 arm64, the working tree based on
+`c235f943a17c3203ae8cdf46db956ab19d25aacf` exercised the four host
+interfaces and the two draft transports below.
+
+| Path | Observed outcome |
+| --- | --- |
+| Independent Python meter, controlled child | The meter started at 10. When asyncio had observed child exit before dispatching a buffered add, there were zero writes and the balance stayed at 10. After an acknowledged add, a buffered read at exit was skipped and the balance stayed at 11. A complete success report buffered at clean exit was accepted. |
+| Public JS host with a real Rust worker | A synchronous source-preview error left the publication count at zero. A later submission published once. Its asynchronous preview failed during the next read-only submission, which still verified the published text and observed one publication. |
+| Routed SDK host, separate execution and verification signals | Both verifier variants observed cancellation of the original execution during readback. The router remained busy through verifier cleanup and returned `verification_interrupted`. A subsequent read verified and the write count stayed at one. |
+| Page proxy over a real MessageChannel | Cancelling after a completed write and before verification produced `verification_interrupted` with zero verification reads. Cancelling during a read signalled the page. An overlapping call received `page_link_busy` until that read settled. A new execution verified after cancellation of an older, unverified run. |
+| Browser relay over loopback HTTP and the offline Wasm transport | Both ran the same draft fixture. Closing before the save committed left the edited title and zero saves. Closing after commit left one save. Both calls raised `AbortError` and exposed no completed report for verification. |
+
+The 15 registered-GUI cases matched across Rust, Node and C#. The five
+scalar cases matched across Python, C11 and C++17 with the real Rust worker.

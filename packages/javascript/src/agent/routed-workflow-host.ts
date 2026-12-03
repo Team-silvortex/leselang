@@ -1,10 +1,10 @@
-import type { AgentHost, AgentJson } from "./session.js";
+import { admitWorkflowGuard, type AgentHost, type AgentJson } from "./session.js";
 import { boundedText, fault, json, proposal, sameJson } from "./data.js";
 import { samePlan } from "./registered-evidence.js";
 import { prepareSemanticCatalog, type PreparedSemanticTask } from "../semantics/index.js";
 import { validate } from "../semantics/catalog.js";
 import { decode, encode, equal, list, record, type RecordValue } from "../semantics/json.js";
-import { rejectVerification, settleVerificationResult, VERIFICATION_SUCCESS } from "../verification.js";
+import { rejectVerification, settleVerificationResult, VERIFICATION_SUCCESS, type VerificationResult } from "../verification.js";
 
 const catalogLimit = 256 * 1024;
 interface CatalogSnapshot {
@@ -96,10 +96,20 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
       return rejectVerification("report_mismatch");
     }
     signal.throwIfAborted();
-    const result = item.owner.verifyDetailed
-      ? await settleVerificationResult(item.owner.verifyDetailed(item.report, item.prepared.plan, signal))
-      : await item.owner.verify(item.report, item.prepared.plan, signal) === true
-        ? VERIFICATION_SUCCESS : rejectVerification("host_verification_missing");
+    // An independent readback can have a shorter lifetime than the execution,
+    // and the original page can retire while that readback is still pending.
+    const lifetime = item.signal === signal ? signal : AbortSignal.any([item.signal, signal]);
+    let result: VerificationResult;
+    try {
+      result = item.owner.verifyDetailed
+        ? await settleVerificationResult(item.owner.verifyDetailed(item.report, item.prepared.plan, lifetime))
+        : await item.owner.verify(item.report, item.prepared.plan, lifetime) === true
+          ? VERIFICATION_SUCCESS : rejectVerification("host_verification_missing");
+    } catch (error) {
+      signal.throwIfAborted();
+      if (item.signal.aborted) return rejectVerification("verification_interrupted");
+      throw error;
+    }
     signal.throwIfAborted();
     if (item.signal.aborted) return rejectVerification("verification_interrupted");
     return result.verified ? item.prepared.verifyDetailed(item.report) : result;
@@ -126,7 +136,7 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
             if (!capture) fault("workflow_decision_guard_required");
             return () => capture(Object.freeze(names));
           });
-          const probes = captures.map(capture => capture());
+          const probes = captures.map(capture => admitWorkflowGuard(capture()));
           let live = true;
           return () => {
             if (busy || !live) { live = false; return false; }

@@ -8,6 +8,26 @@ const observation = { afterStep: 0, format: "string" };
 const candidates = [read(), read("read_flag"), write(undefined, { fromStep: 0, format: "string" })];
 const stable = () => () => true;
 
+for (const stage of ["capture", "probe"]) {
+  test(`a late rejection from an asynchronous workflow guard ${stage} stays within that attempt`, async () => {
+    const pending = Promise.withResolvers();
+    let repeat = false;
+    const f = fixture(candidates, { decision: observation, choose: () => 2, guard() {
+      if (repeat) return () => true;
+      return stage === "capture" ? pending.promise : () => pending.promise;
+    } });
+    const first = await f.session.submit("check this observation");
+    assert.equal(first.error, stage === "capture" ? "workflow_decision_guard_required" : "workflow_observation_changed");
+    assert.equal(first.possiblePartialEffects, false);
+    assert.equal(f.calls.execute, 0);
+    pending.reject(new Error("observation unavailable"));
+    await new Promise(resolve => setImmediate(resolve));
+    repeat = true;
+    assert.equal((await f.session.submit("try a fresh observation")).status, "verified");
+    assert.deepEqual(f.writes, ["expected"]);
+  });
+}
+
 test("two providers can choose different admitted terminal tasks from exactly the same verified value", async () => {
   for (const selected of [1, 2]) {
     const states = [];

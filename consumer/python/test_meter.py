@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -25,7 +26,7 @@ def worker_with(frames, code=1):
     for frame in frames:
         stdout.feed_data(meter.encode(frame) + b"\n")
     stdout.feed_eof()
-    return SimpleNamespace(stdout=stdout, stdin=SimpleNamespace(write=Mock(), drain=AsyncMock()),
+    return SimpleNamespace(stdout=stdout, stdin=SimpleNamespace(write=Mock(), drain=AsyncMock()), returncode=None,
                            wait=AsyncMock(return_value=code))
 
 
@@ -36,6 +37,54 @@ async def run_exchange(worker, app):
 
 
 class TerminalChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_worker_exit_before_dispatch_preserves_only_earlier_writes(self):
+        add = request(1, "meter.add", {"amount": "1"})
+        read = request(2, "meter.read", {})
+        report = dict(agent_worker_version=4, kind="report", report_json=json.dumps({
+            "schema_version": 1, "kind": "operation_task_run", "profile": meter.PROFILE,
+            "result": {"type": "integer", "value": "11"}, "effects": 2, "fuel_remaining": 9994,
+        }))
+        # Wait for start, then for one reply before sending each subsequent frame.
+        peer = """
+import sys
+for frame in sys.argv[1:]:
+    if not sys.stdin.buffer.readline():
+        sys.exit(2)
+    print(frame, flush=True)
+"""
+        for frames, writes, reads in [([add], 0, 0), ([add, read], 1, 0), ([add, read, report], 1, 1)]:
+            with self.subTest(frames=len(frames)):
+                worker = await asyncio.create_subprocess_exec(
+                    sys.executable, "-c", peer, *map(json.dumps, frames),
+                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+                app = meter.Meter("10", "balance")
+                readuntil = worker.stdout.readuntil
+                remaining = len(frames)
+
+                async def read_frame(separator):
+                    nonlocal remaining
+                    frame = await readuntil(separator)
+                    remaining -= 1
+                    if remaining == 0:
+                        # The last frame is buffered and direct child exit is already observable.
+                        await worker.wait()
+                    return frame
+
+                try:
+                    with patch.object(worker.stdout, "readuntil", read_frame):
+                        exchange = asyncio.wait_for(run_exchange(worker, app), 5)
+                        if frames[-1]["kind"] == "report":
+                            self.assertEqual((await exchange)["outcome"], "reported")
+                        else:
+                            with self.assertRaisesRegex(ValueError, "^worker exited before dispatch$"):
+                                await exchange
+                finally:
+                    if worker.returncode is None:
+                        worker.kill()
+                    await worker.communicate()
+                self.assertEqual(app.observations(), dict(add_calls=writes, read_calls=reads,
+                                                         committed_writes=writes, balance=str(10 + writes)))
+
     async def test_balance_overflow_is_rejected_before_commit(self):
         for write_reply in ("balance", "string"):
             with self.subTest(write_reply=write_reply):
