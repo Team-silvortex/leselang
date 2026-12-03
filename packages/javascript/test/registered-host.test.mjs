@@ -224,6 +224,33 @@ test("the trusted host chooses report fields without depending on Tauri names", 
   assert.equal(await f.host.verify(wire, plan, signal()), true);
 });
 
+for (const field of ["captured", "current"]) {
+  test(`registered observation counts require u32 integer tokens in ${field}`, async () => {
+    const f = fixture({ observations: { before: "captured", after: "current" } });
+    await f.ready();
+    for (const [token, count, valid] of [
+      ["0", 0, true], ["4294967295", 0xffff_ffff, true],
+      ["0.0", 0, false], ["-0", 0, false], ["1e-400", 0, false],
+      ["4294967295.0000001", 0xffff_ffff, false], ["4294967296", 0, false],
+    ]) {
+      const report = evidence();
+      report.captured = structuredClone(report.native_before);
+      report.current = structuredClone(report.native_after);
+      report.captured[0].clicks = report.current[0].clicks = count;
+      report.metrics = { clicks: 0.5 }; // Application-defined data outside the configured inventories.
+      f.visible = structuredClone(report.captured);
+      const run = f.host.execute(plan, signal());
+      f.visible = structuredClone(report.current);
+      report[field][0].clicks = JSON.rawJSON(token);
+      const wire = JSON.stringify(report);
+      f.starts.at(-1).resolve(wire);
+      assert.equal(await run, wire);
+      assert.deepEqual(f.host.verifyDetailed(wire, plan, signal()), valid
+        ? { verified: true } : { verified: false, diagnostic: { code: "observation_invalid" } }, token);
+    }
+  });
+}
+
 test("source admission rejects provider changes before attaching controls or executing", async () => {
   const f = fixture(); await f.ready();
   for (const candidate of [

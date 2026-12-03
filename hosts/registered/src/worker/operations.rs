@@ -3,11 +3,12 @@ use super::StartScope;
 use crate::{
     Transport,
     gateway::Connection,
-    task::{input_name, validate_inputs},
+    task::{self, input_name, validate_inputs},
 };
 use leselang_vm::embedding::{
     Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue, parameter,
 };
+use leselang_vm::native::core::{MAX_SCALAR_STRING_BYTES, MAX_STRING_LIST_ITEMS};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{
@@ -29,8 +30,18 @@ struct Start {
     grants: Vec<String>,
 }
 
+pub(super) const WORKER_VERSION: u32 = 4;
+const DEFAULT_PROFILE: &str = "javascript.operations";
+const PROFILES: [&str; 2] = ["lese.operations", DEFAULT_PROFILE];
+const ENTRY: &str = "main";
+const MIN_OPERATIONS: usize = 1;
+const MAX_OPERATIONS: usize = 32;
+const MAX_PARAMETERS: usize = 8;
+const MAX_QUALIFIED_NAME_BYTES: usize = 128;
+const INITIAL_FUEL: u64 = 10_000;
+
 fn legacy_profile() -> String {
-    "javascript.operations".into()
+    DEFAULT_PROFILE.into()
 }
 
 #[derive(Deserialize)]
@@ -43,31 +54,70 @@ struct Declaration {
 }
 
 fn qualified_name(name: &str) -> bool {
-    name.len() <= 128 && name.contains('.') && name.split('.').all(input_name)
+    name.len() <= MAX_QUALIFIED_NAME_BYTES && name.contains('.') && name.split('.').all(input_name)
 }
 
 // The v4 vocabulary is shared with other host languages. Rust's Serde
 // representation of ScalarType can evolve independently.
-const V4_SCALARS: &[(&str, ScalarType)] = &[
-    ("integer", ScalarType::Integer),
-    ("boolean", ScalarType::Boolean),
-    ("string", ScalarType::String),
-    ("none", ScalarType::None),
-    ("optional_string", ScalarType::OptionalString),
-    ("string_list", ScalarType::StringList),
+const V4_SCALARS: &[(&str, ScalarType, &str)] = &[
+    (
+        "integer",
+        ScalarType::Integer,
+        "canonical_u64_decimal_string",
+    ),
+    ("boolean", ScalarType::Boolean, "boolean"),
+    ("string", ScalarType::String, "string"),
+    ("none", ScalarType::None, "null"),
+    (
+        "optional_string",
+        ScalarType::OptionalString,
+        "string_or_null",
+    ),
+    ("string_list", ScalarType::StringList, "string_array"),
 ];
+
+pub(super) fn capabilities() -> Value {
+    let encodings: BTreeMap<_, _> = V4_SCALARS
+        .iter()
+        .map(|&(label, _, encoding)| (label, encoding))
+        .collect();
+    json!({
+        "schema_version": 1, "kind": "scalar_worker_capabilities",
+        "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": DEFAULT_PROFILE,
+        "entry": {
+            "name": ENTRY, "arguments": "named_strings", "max_arguments": task::MAX_NAMED_ARGUMENTS,
+            "max_argument_bytes": task::MAX_ARGUMENT_BYTES, "max_total_argument_bytes": task::MAX_TOTAL_ARGUMENT_BYTES,
+            "allow_nul": false
+        },
+        "catalog": {
+            "min_operations": MIN_OPERATIONS, "max_operations": MAX_OPERATIONS,
+            "max_parameters_per_operation": MAX_PARAMETERS, "max_identifier_bytes": task::MAX_IDENTIFIER_BYTES,
+            "max_qualified_name_bytes": MAX_QUALIFIED_NAME_BYTES
+        },
+        "scalar_encodings": encodings,
+        "limits": {
+            "max_source_bytes": task::MAX_SOURCE_BYTES, "max_scalar_string_bytes": MAX_SCALAR_STRING_BYTES,
+            "max_string_list_items": MAX_STRING_LIST_ITEMS, "max_string_list_total_bytes": MAX_SCALAR_STRING_BYTES,
+            "initial_fuel": INITIAL_FUEL, "max_requests": crate::gateway::MAX_REQUESTS,
+            "max_start_frame_bytes": super::START_LIMIT, "max_exchange_frame_bytes": super::WIRE_LIMIT,
+            "max_inner_message_bytes": crate::gateway::MAX_WIRE_BYTES,
+            "max_report_json_bytes": super::REPORT_LIMIT, "max_terminal_frame_bytes": super::TERMINAL_LIMIT,
+            "exchange_timeout_ms": super::TIMEOUT.as_millis()
+        }
+    })
+}
 
 fn scalar_type(name: &str) -> Result<ScalarType, String> {
     V4_SCALARS
         .iter()
-        .find_map(|&(label, ty)| (label == name).then_some(ty))
+        .find_map(|&(label, ty, _)| (label == name).then_some(ty))
         .ok_or_else(|| "unknown operation scalar type".into())
 }
 
 fn wire_type(ty: ScalarType) -> Result<&'static str, String> {
     V4_SCALARS
         .iter()
-        .find_map(|&(label, scalar)| (scalar == ty).then_some(label))
+        .find_map(|&(label, scalar, _)| (scalar == ty).then_some(label))
         .ok_or_else(|| "unsupported v4 operation result type".into())
 }
 
@@ -143,26 +193,24 @@ pub(super) fn execute(
     // Serde can also deserialize named structs from positional arrays; the
     // wire contract requires records so their field names remain explicit.
     if !initial["scope"].is_object()
-        || !initial["operations"]
-            .as_array()
-            .is_some_and(|ops| (1..=32).contains(&ops.len()) && ops.iter().all(Value::is_object))
+        || !initial["operations"].as_array().is_some_and(|ops| {
+            (MIN_OPERATIONS..=MAX_OPERATIONS).contains(&ops.len())
+                && ops.iter().all(Value::is_object)
+        })
     {
         return Err("invalid operation start record".into());
     }
     let start: Start =
         serde_json::from_value(initial).map_err(|_| "invalid operation start record")?;
-    if start.agent_worker_version != 4 || start.kind != "start" {
+    if start.agent_worker_version != WORKER_VERSION || start.kind != "start" {
         return Err("unsupported operation start record".into());
     }
-    if !matches!(
-        start.profile.as_str(),
-        "javascript.operations" | "lese.operations"
-    ) {
+    if !PROFILES.contains(&start.profile.as_str()) {
         return Err("unsupported operation profile".into());
     }
     let scope = start.scope.admit()?;
     let arguments: Vec<_> = start.arguments.into_iter().collect();
-    validate_inputs(&start.source, &arguments, 8)?;
+    validate_inputs(&start.source, &arguments, task::MAX_NAMED_ARGUMENTS)?;
     let grants: Vec<_> = start.grants.iter().map(String::as_str).collect();
     if grants.len() > start.operations.len()
         || grants.iter().copied().collect::<BTreeSet<_>>().len() != grants.len()
@@ -177,7 +225,7 @@ pub(super) fn execute(
     for op in &start.operations {
         if !qualified_name(&op.name)
             || !qualified_name(&op.capability)
-            || op.parameters.len() > 8
+            || op.parameters.len() > MAX_PARAMETERS
             || !op.parameters.keys().all(|name| input_name(name))
         {
             return Err("invalid operation declaration".into());
@@ -201,13 +249,13 @@ pub(super) fn execute(
     }
     let host = builder.build();
     let program = host
-        .compile_task(&start.source, "main", &grants)
+        .compile_task(&start.source, ENTRY, &grants)
         .map_err(|error| error.to_string())?;
     let arguments = arguments
         .into_iter()
         .map(|(key, value)| (key, ScalarValue::String(value)))
         .collect();
-    let fuel = Fuel::new(10_000);
+    let fuel = Fuel::new(INITIAL_FUEL);
     let mut session = match log {
         Some(log) => {
             host.start_with_arguments_logged(&program, arguments, &grants, fuel, log.clone())

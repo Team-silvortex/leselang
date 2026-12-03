@@ -62,6 +62,39 @@ fields throughout, keep stdin open until the worker exits and drain stderr
 separately. The application supplies its scalar catalog. The reference
 worker's separate `--describe` command describes its registered-object host.
 
+### Query the installed worker
+
+Run the executable that will evaluate the program. This offline mode writes
+one LF-terminated JSON object to stdout and exits before opening a session.
+
+```sh
+target/lean/leselang-agent-worker --describe-operations
+```
+
+Check `kind: "scalar_worker_capabilities"`, the discovery `schema_version`
+and `agent_worker_version` before using the record. Schema 1 describes the
+scalar stdio binding for worker v4. `profiles` lists accepted names and
+`default_profile` applies when the start frame omits `profile`. `entry`
+describes the fixed entry name and its named string inputs. `scalar_encodings`
+describes the JSON representations of operation parameters and results.
+`catalog` and `limits` give inclusive bounds. Wire frame byte limits include
+LF. The inner-message limit counts compact UTF-8 JSON, and the report-text
+limit counts UTF-8 bytes before enclosing the text in the terminal frame.
+[Complete schema-1 example](../fixtures/application-operations/worker-capabilities-v1.json)
+
+For example, a target that declares 21 operations has 11 slots left at the
+advertised limit of 32. Count only declarations the target actually serves.
+The application still supplies and authorizes its own catalog on each run.
+An older executable may exit unsuccessfully for this option. In that case
+discovery is unavailable. A Consumer can use a previously verified contract
+for that exact build or ask for a supported worker before executing.
+
+The [Rust embedding API](embedding.md) has configurable limits, selectable
+entries and typed entry arguments. Its default of 64 catalog operations
+applies to embedding. Extending stdio with entry selection or typed entry
+inputs requires an explicit versioned contract. For application-owned
+multi-call reads, see the [revision-fenced example](guarded-jobs.md#read-related-fields-from-one-owner-revision).
+
 ### Start
 
 Send one start object. This is the full first frame for the shared meter,

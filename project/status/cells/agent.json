@@ -530,13 +530,19 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/verification.test.mjs",
           "anchor": "real worker reports the failed host predicate and stops without retrying a completed publication"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/execution-failure.test.mjs",
+          "anchor": "a floating-point observation count cannot verify a committed publication"
         }
       ],
       "next_action": "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/verification.test.mjs",
       "acceptance_criteria": [
-        "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once."
+        "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once.",
+        "A malformed u32 click count in either registered report inventory yields observation_invalid after semantic verification. A fresh task can read back the committed state."
       ]
     },
     {

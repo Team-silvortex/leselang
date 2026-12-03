@@ -10,7 +10,8 @@ use std::{
 pub const WIDGET_COUNT: usize = 3;
 pub const MAX_REGISTERED_OBJECTS: usize = 64;
 const NAMES: [&str; WIDGET_COUNT] = ["save", "other", "input"];
-const MAX_WIRE_BYTES: usize = 32 * 1024;
+pub(crate) const MAX_WIRE_BYTES: usize = 32 * 1024;
+pub(crate) const MAX_REQUESTS: u32 = 256;
 
 // Count the exact compact JSON bytes, including escaping, without retaining them.
 struct WireBudget {
@@ -181,7 +182,7 @@ impl<'a> Connection<'a> {
         self.serial = self
             .serial
             .checked_add(1)
-            .filter(|id| *id <= 256)
+            .filter(|id| *id <= MAX_REQUESTS)
             .ok_or(Error::Native("wire request limit"))?;
         let request = json!({"transport_version":1,"window":self.scope.window,"epoch":self.scope.epoch,
             "session":self.scope.session,"request_id":self.serial,"budget_ms":5000,

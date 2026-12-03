@@ -203,6 +203,10 @@ invoking getters, custom serialization or coercion, and compares inventories
 by identifier rather than array position. These application observations do not
 include the protocol's execution-local `generation` and `revision` fields.
 
+In both report inventories, encode `clicks` as a JSON integer from `0` to
+`4294967295`. Decimal and exponent forms such as `0.0` and `0e0` fail the
+inventory check even when the task has no predicate on that control's count.
+
 The optional binding revision is separate from observations and wire data.
 The host checks it at execution boundaries and before/after independent
 verification. A changed identity stops execution or yields
@@ -293,8 +297,8 @@ Acceptance requires all of the following:
 
 Evidence is consumed once. Cancellation, closing, a mismatched report or plan,
 or a change in current application state prevents acceptance. Original report
-JSON preserves exact `u64` values; ordinary JavaScript parsing is used only for
-the independently bounded control observations, after semantic verification.
+JSON preserves exact `u64` values. Independent verification also checks each
+wire count as a `u32` before comparing it with the application's JS number.
 An already parsed report object is not accepted by this helper. Custom
 `AgentHost` implementations remain available for other evidence models.
 

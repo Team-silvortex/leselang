@@ -15,6 +15,32 @@ cargo run --example embedded_counter --locked --offline --profile lean
 cargo run --manifest-path consumer/Cargo.toml --example embedded_counter --locked --offline --profile lean
 ```
 
+## Cargo dependency compatibility
+
+For the current unpublished language crates, the embedding support policy
+covers the exact Serde versions tested for that source revision. Pin the
+LeseLang source revision and retain the embedding application's own `Cargo.lock`.
+Cargo resolves the application's requirements
+together with the library manifests. The repository lockfile records the
+versions used for LeseLang's own locked builds. [Versioning guide](versioning.md)
+
+The HIR, HIR core, syntax and runtime core crates require `serde = "=1.0.228"`
+in production. The VM lists Serde directly only for development and inherits
+the production requirement through those crates. A Consumer requiring
+`serde = "^1.0.229"` has no version in common with that requirement.
+`serde_json = "=1.0.150"` is a development dependency across the language
+crates. The registered worker uses it in production for its wire format.
+Running the worker as a separate executable lets each project keep its own
+dependency graph. [VM manifest](../crates/leselang-vm/Cargo.toml) ·
+[Runtime core manifest](../crates/leselang-runtime-core/Cargo.toml) ·
+[Worker manifest](../hosts/registered/Cargo.toml)
+
+A future source revision could widen the production Serde requirements and
+still reproduce repository builds from the committed lockfile with `--locked`.
+Evidence for that wider range would include an independent embedding Consumer
+resolving the newer Serde and running the embedding tests alongside the
+existing locked checks. [Independent Consumer](../consumer/Cargo.toml)
+
 ## Register, Compile And Start
 
 `HostBuilder::register` takes an operation name, named parameter declarations,

@@ -288,7 +288,7 @@ impl StdioTransport {
         if let Some(version @ 1..=4) = initial["agent_worker_version"].as_u64() {
             self.version = version as u32;
         }
-        if self.version == 4 {
+        if self.version == operations::WORKER_VERSION {
             return operations::execute(self, initial, log);
         }
         let (scope, prepared) = admit_start(initial, profile)?;
@@ -536,8 +536,10 @@ pub fn main() -> ExitCode {
         ["--describe"] => describe_registered().and_then(|catalog| {
             std::io::stdout().write_all(catalog.as_bytes()).map_err(|_| "cannot write worker catalog".into())
         }),
+        ["--describe-operations"] => writeln!(std::io::stdout().lock(), "{}", operations::capabilities())
+            .map_err(|_| "cannot write scalar worker capabilities".into()),
         [options @ .., "--serve"] => serve_options(options),
-        _ => Err("usage: leselang-agent-worker --describe | [--profile-gui] [--log-session ID --log-level LEVEL] --serve".into())
+        _ => Err("usage: leselang-agent-worker --describe | --describe-operations | [--profile-gui] [--log-session ID --log-level LEVEL] --serve".into())
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

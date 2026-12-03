@@ -7,6 +7,33 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-03 — Offline discovery of scalar worker capabilities
+
+Suzaku reported that its adapter had begun supplying named strings to worker
+v4 at LeseLang revision `1122a926b1aa80973dc526dc17180d39ff1fa577`. Its
+isolated and native targets each declare 21 operations, drawn from different
+subsets. The upstream check on macOS arm64 used an independent Node Consumer
+and a locally rebuilt Rust worker.
+
+The CLI fixture and Consumer test first failed because the old worker exited
+with a usage error for `--describe-operations`. Both passed after adding the
+offline query. The Consumer used the advertised limit to declare 32 operations
+and called the last one. One Effect returned its Unicode input, including
+spaces and an equals sign. Omitting the profile selected `javascript.operations`.
+With 33 declarations, or an extra `entry` field on the v4 start frame, the
+worker emitted an error before any host request. The offline CLI test also
+checked the separate registered-object catalog.
+[Discovery fixture](../../fixtures/application-operations/worker-capabilities-v1.json) ·
+[Consumer test](../../consumer/javascript/agent/worker-capabilities.test.mjs)
+
+Run the two focused checks from the repository root. The Cargo test also
+builds the worker used by the Node probe.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_capabilities
+node --test consumer/javascript/agent/worker-capabilities.test.mjs
+```
+
 ## Independent Catalog Agent
 
 Source guide: [agent-workflow.md](../agent-workflow.md).

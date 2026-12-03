@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "scalar_worker_capabilities",
+  "agent_worker_version": 4,
+  "profiles": ["lese.operations", "javascript.operations"],
+  "default_profile": "javascript.operations",
+  "entry": {
+    "name": "main",
+    "arguments": "named_strings",
+    "max_arguments": 8,
+    "max_argument_bytes": 4096,
+    "max_total_argument_bytes": 16384,
+    "allow_nul": false
+  },
+  "catalog": {
+    "min_operations": 1,
+    "max_operations": 32,
+    "max_parameters_per_operation": 8,
+    "max_identifier_bytes": 64,
+    "max_qualified_name_bytes": 128
+  },
+  "scalar_encodings": {
+    "integer": "canonical_u64_decimal_string",
+    "boolean": "boolean",
+    "string": "string",
+    "none": "null",
+    "optional_string": "string_or_null",
+    "string_list": "string_array"
+  },
+  "limits": {
+    "max_source_bytes": 16384,
+    "max_scalar_string_bytes": 4096,
+    "max_string_list_items": 64,
+    "max_string_list_total_bytes": 4096,
+    "initial_fuel": 10000,
+    "max_requests": 256,
+    "max_start_frame_bytes": 131072,
+    "max_exchange_frame_bytes": 65536,
+    "max_inner_message_bytes": 32768,
+    "max_report_json_bytes": 131072,
+    "max_terminal_frame_bytes": 524288,
+    "exchange_timeout_ms": 5000
+  }
+}

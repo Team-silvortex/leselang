@@ -19,12 +19,15 @@ From the repository root, with the pinned Rust dependencies available:
 ```sh
 cargo build --manifest-path hosts/registered/Cargo.toml --locked --offline --profile lean --bin leselang-agent-worker
 target/lean/leselang-agent-worker --describe
+target/lean/leselang-agent-worker --describe-operations
 sh scripts/check.sh registered
 ```
 
-The `--describe` command emits the `javascript.registered` base catalog without
-starting an execution. `--serve` admits exactly one task over bounded stdio and
-returns its original typed report. Use the public `@leselang/bridge/node`
+The `--describe` command emits the `javascript.registered` base catalog.
+`--describe-operations` emits the installed scalar worker's versioned
+[profiles, encodings and limits](../../docs/operations-host-protocol.md#query-the-installed-worker).
+Both commands exit after writing their descriptions. `--serve` admits exactly
+one task over bounded stdio and returns its original typed report. Use the public `@leselang/bridge/node`
 transport to drive that protocol from JavaScript. See the
 [Node host guide](../../docs/node-agent-host.md) for composition, installation,
 wire limits, cancellation and partial-effect semantics.

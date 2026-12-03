@@ -96,6 +96,34 @@ test("an explicit terminal failure preserves a real publication and all original
   } finally { workflow.cancel(); app.close(); }
 });
 
+test("a floating-point observation count cannot verify a committed publication", async () => {
+  let inject = true;
+  const app = fixture((wire) => {
+    if (!inject) return wire;
+    const report = JSON.parse(wire);
+    const title = report.objects_after.find((row) => row.identifier === "title");
+    assert.equal(title.clicks, 0);
+    title.clicks = JSON.rawJSON("0.0");
+    return JSON.stringify(report);
+  });
+  const args = { title: "Published once", content: "Retain this article" };
+  try {
+    const outcome = await app.session.submit(`task publish_article:${JSON.stringify(args)}`);
+    const task = prepareSemanticCatalog(app.catalog(), { executionReports: "v1" }).prepare("publish_article", args);
+    assert.equal(task.verify(outcome.report), true, "the publication predicates use the title's value and the publish button's count");
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.verificationFailure, { code: "observation_invalid" });
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.deepEqual(app.application.snapshot(), { ...args, savedTitle: args.title, savedContent: args.content,
+      publishes: 1, otherClicks: 0 });
+    inject = false;
+    const read = await app.session.submit("task read_content");
+    assert.equal(read.status, "verified", read.error);
+    assert.equal(JSON.parse(read.report).result.value, args.content);
+    assert.deepEqual(app.application.eventCounts(), { title: 1, content: 1, publish: 1, other: 0 });
+  } finally { app.close(); }
+});
+
 test("legacy Node worker errors retain their envelope and partial edits with report opt-in", async () => {
   const app = fixture();
   const args = { title: "Retained title", content: "Retained edit before missing button" };

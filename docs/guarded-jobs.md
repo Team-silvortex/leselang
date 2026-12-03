@@ -96,6 +96,41 @@ again before delivering verified data.
 [Receipt-bound view](../consumer/javascript/agent/receipt-view.mjs) ·
 [Joint Consumer regression](../consumer/javascript/agent/guarded-job.test.mjs)
 
+## Read related fields from one owner revision
+
+The reference `jobs.observe(receipt)` copies the receipt, status and result
+from one job in a single owner read. A concurrent implementation can take the
+same copy under its read lock, or read all three fields from one immutable
+frame. Once copied, the fields describe one instant even if the job advances
+before the reply arrives. The [readback test](../consumer/javascript/agent/receipt-jobs.test.mjs)
+also covers a job finishing between the observation and its verification.
+
+For a host that exposes metadata through separate operations, the application
+can declare a revision fence. This example catalog gives `records.revision`,
+`records.title` and `records.source` the same `records.read` capability.
+`key` is a string, the revision is a Lese `integer`, and both fields are strings.
+
+```lese
+fn main(key: string) =
+  bind(r: records.revision(key: key), body:
+    bind(title: records.title(key: key, revision: r), body:
+      bind(source: records.source(key: key, revision: r), body:
+        concat(left: title, right: concat(left: " — ", right: source)))))
+```
+
+The owner publishes all field changes and a fresh revision atomically. Each
+field handler checks the live read grant and copies the requested field only
+when the record and revision still match, in the same owner read. Revisions
+must stay distinct for as long as a reader can retain them, including through
+edits that restore an old value and deletion followed by reuse of a key.
+
+Suppose the title was read at revision 7 and the source changes at revision 8.
+The source handler rejects the request for revision 7, for example with
+`stale_context`. The program stops before concatenation. The caller discards
+the provisional title and decides whether to request a fresh read. A later
+write that depends on these fields needs its own grant and must recheck the
+expected revision when it commits.
+
 ## Run the reference
 
 With the [Consumer prerequisites](../scripts/README.md) installed, run

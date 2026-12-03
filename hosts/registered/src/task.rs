@@ -18,8 +18,14 @@ pub struct PreparedTask {
     arguments: Vec<(String, ScalarValue)>,
 }
 
+pub(crate) const MAX_SOURCE_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_NAMED_ARGUMENTS: usize = 8;
+pub(crate) const MAX_ARGUMENT_BYTES: usize = 4096;
+pub(crate) const MAX_TOTAL_ARGUMENT_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_IDENTIFIER_BYTES: usize = 64;
+
 pub(crate) fn input_name(name: &str) -> bool {
-    (1..=64).contains(&name.len())
+    (1..=MAX_IDENTIFIER_BYTES).contains(&name.len())
         && name.bytes().enumerate().all(|(index, byte)| {
             byte == b'_' || byte.is_ascii_alphabetic() || (index > 0 && byte.is_ascii_digit())
         })
@@ -43,7 +49,7 @@ pub fn prepare_named_task(
     source: &str,
     arguments: Vec<(String, String)>,
 ) -> Result<PreparedTask, String> {
-    prepare_inputs(source, arguments, 8)
+    prepare_inputs(source, arguments, MAX_NAMED_ARGUMENTS)
 }
 
 fn prepare_inputs(
@@ -91,18 +97,18 @@ pub(crate) fn validate_inputs(
     arguments: &[(String, String)],
     max_inputs: usize,
 ) -> Result<(), String> {
-    if source.len() > 16 * 1024 || source.contains('\0') {
+    if source.len() > MAX_SOURCE_BYTES || source.contains('\0') {
         return Err("task source exceeds 16 KiB or contains NUL".into());
     }
     if arguments.len() > max_inputs
-        || arguments
-            .iter()
-            .any(|(name, value)| !input_name(name) || value.len() > 4096 || value.contains('\0'))
+        || arguments.iter().any(|(name, value)| {
+            !input_name(name) || value.len() > MAX_ARGUMENT_BYTES || value.contains('\0')
+        })
         || arguments
             .iter()
             .map(|(_, value)| value.len())
             .sum::<usize>()
-            > 16 * 1024
+            > MAX_TOTAL_ARGUMENT_BYTES
     {
         return Err(if max_inputs == 1 {
             "task arguments require zero or one bounded named string"

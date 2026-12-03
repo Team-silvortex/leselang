@@ -7,6 +7,27 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-03 — Exact click counts in registered reports
+
+On macOS arm64, the independent Node Consumer published an article with the
+Rust worker. The test changed only the title control's click count in the
+returned after-state from `0` to `0.0`. The business predicates still passed.
+The previous host reported `verified`. The fixed host returned
+`observation_invalid` with possible partial effects. A new read-only task
+verified the saved article body, and application counters recorded one title
+edit, one body edit, and one publication. [Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+
+The SDK tests exercised both inventories with integer endpoints, decimal and
+exponent notation, negative zero and an out-of-range count. A floating-point
+metric named `clicks` outside the inventories retained its application meaning.
+The same three focused tests failed before the fix and passed afterward.
+With the SDK and worker built, run from the repository root.
+
+```sh
+node --test --test-name-pattern='registered observation counts require u32|a floating-point observation count' \
+  packages/javascript/test/registered-host.test.mjs consumer/javascript/agent/execution-failure.test.mjs
+```
+
 ## 2026-12-03 — A review button becomes an editor during a click
 
 On macOS arm64 the independent Node Consumer used the Rust worker to click a

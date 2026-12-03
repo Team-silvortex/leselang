@@ -427,6 +427,16 @@
           "anchor": "\"name\":\"meter.add\""
         },
         {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/worker-capabilities-v1.json",
+          "anchor": "\"kind\": \"scalar_worker_capabilities\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "anchor": "scalar worker discovery describes the executable catalog limit and named entry"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations-wire.test.mjs",
           "anchor": "a host can run the neutral two-Effect fixture against an external worker"
@@ -476,7 +486,8 @@
       "expected_artifact": "docs/operations-host-protocol.md",
       "acceptance_criteria": [
         "A host using the shared fixture and an externally supplied executable handles meter.add and meter.read in order through the documented v4 messages.",
-        "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel."
+        "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel.",
+        "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set."
       ]
     },
     {

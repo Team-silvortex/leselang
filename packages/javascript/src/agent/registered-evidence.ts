@@ -1,4 +1,5 @@
 import type { WorkflowPlan } from "./session.js";
+import { decode, list, record, uint, type Json } from "../semantics/json.js";
 
 /** Bounded data comparison; never invoke accessors, toJSON hooks or coercions. */
 function canonical(value: unknown): string {
@@ -52,9 +53,11 @@ function canonical(value: unknown): string {
 }
 
 export function snapshots(value: unknown): string {
-  // Own once before inspecting identifiers. Observations are registered-control
-  // records without dependencies on particular application control names.
-  const rows: unknown = JSON.parse(canonical(value));
+  // Own application data before inspecting fields or sorting the inventory.
+  return canonicalSnapshots(JSON.parse(canonical(value)));
+}
+
+function canonicalSnapshots(rows: unknown): string {
   if (!Array.isArray(rows) || rows.length > 64) throw new Error("invalid_application_observation");
   const identifiers = new Set<string>();
   const encoder = new TextEncoder();
@@ -84,15 +87,16 @@ export function samePlan(left: WorkflowPlan, right: WorkflowPlan): boolean {
     && canonical(left.arguments) === canonical(right.arguments);
 }
 
-/** Call only after lossless semantic verification of the complete raw report. */
+function reportSnapshots(value: Json | undefined): string {
+  const rows = list(value, 64).map((entry) => {
+    const row = record(entry);
+    // Only an exact wire u32 can be compared with the application's Number.
+    return { ...row, clicks: Number(uint(row.clicks, 0xffff_ffffn)) };
+  });
+  return canonicalSnapshots(rows);
+}
+
 export function observations(report: string, fields: { before: string; after: string }): { before: string; after: string } {
-  // JSON.parse inspects only registered controls, whose counts are bounded to
-  // u32 by snapshots(). Rounded u64 result numbers never participate here.
-  const record: unknown = JSON.parse(report);
-  if (!record || typeof record !== "object" || Array.isArray(record)
-    || !Object.hasOwn(record, fields.before) || !Object.hasOwn(record, fields.after)) {
-    throw new Error("invalid_application_evidence");
-  }
-  const data = record as Record<string, unknown>;
-  return { before: snapshots(data[fields.before]), after: snapshots(data[fields.after]) };
+  const data = record(decode(report, 128 * 1024));
+  return { before: reportSnapshots(data[fields.before]), after: reportSnapshots(data[fields.after]) };
 }
