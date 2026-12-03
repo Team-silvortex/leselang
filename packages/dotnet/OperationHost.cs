@@ -102,32 +102,59 @@ public sealed class OperationHost
         token.ThrowIfCancellationRequested();
         if (!child.Start()) throw new IOException("Worker did not start");
         using var registration = token.Register(() => Kill(child));
-        var stderr = DrainErrorAsync(child.StandardError.BaseStream, lifetime, log);
+        // Process leaves explicitly accessed standard streams for its caller to close.
+        using var stdin = child.StandardInput.BaseStream;
+        using var stdout = child.StandardOutput.BaseStream;
+        using var errorOutput = child.StandardError.BaseStream;
+        int stderrFailed = 0;
+        var stderr = DrainErrorAsync(errorOutput, token, log, () =>
+        {
+            Volatile.Write(ref stderrFailed, 1);
+            lifetime.Cancel();
+        });
+        int failedExit = 0;
+        async Task WatchExitAsync()
+        {
+            await child.WaitForExitAsync().ConfigureAwait(false);
+            // A nonzero exit can never yield a usable report. A clean exit can
+            // still have a complete terminal frame buffered in stdout.
+            if (child.ExitCode != 0 && !token.IsCancellationRequested)
+            {
+                Volatile.Write(ref failedExit, 1);
+                lifetime.Cancel();
+            }
+        }
+        var exited = WatchExitAsync();
         try
         {
-            Stream stdin = child.StandardInput.BaseStream;
             await SendAsync(stdin, start, token).ConfigureAwait(false);
-            var reader = new WorkerWire(child.StandardOutput.BaseStream);
-            var report = await ExchangeAsync(reader, stdin, scope, admitted, token).ConfigureAwait(false);
+            var reader = new WorkerWire(stdout);
+            var report = await ExchangeAsync(reader, stdin, scope, admitted, exited, token).ConfigureAwait(false);
             // Keep stdin open until the worker exits. Premature input EOF retires its live session.
-            await child.WaitForExitAsync(token).ConfigureAwait(false);
+            await exited.WaitAsync(token).ConfigureAwait(false);
             await stderr.WaitAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (child.ExitCode != 0) throw new InvalidDataException("Worker returned a nonzero exit code");
             return report;
         }
         catch (Exception) when (caller.IsCancellationRequested) { throw new OperationCanceledException(caller); }
-        catch (Exception) when (lifetime.IsCancellationRequested)
+        catch (Exception error) when (Volatile.Read(ref failedExit) != 0
+            && error is OperationCanceledException or IOException && error is not InvalidDataException)
+        { throw new InvalidDataException("Worker returned a nonzero exit code", error); }
+        catch (Exception) when (lifetime.IsCancellationRequested && Volatile.Read(ref failedExit) == 0)
         {
-            if (stderr.IsFaulted) await stderr.ConfigureAwait(false);
+            if (Volatile.Read(ref stderrFailed) != 0) await stderr.ConfigureAwait(false);
             throw new TimeoutException("Operation worker deadline exceeded");
         }
         finally
         {
             // Also fence abandoned handlers before releasing this host for another run.
             lifetime.Cancel();
-            await child.WaitForExitAsync().ConfigureAwait(false);
-            try { await stderr.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            await exited.ConfigureAwait(false);
+            stdin.Close();
+            // Success already drained stderr. On failure, a descendant may still own
+            // the writer. A retired drain cannot replace the primary protocol error.
+            if (!stderr.IsCompletedSuccessfully) ObserveRetired(stderr);
         }
     }
 
@@ -137,25 +164,26 @@ public sealed class OperationHost
         catch (InvalidOperationException) when (child.HasExited) { }
     }
 
-    private async Task DrainErrorAsync(Stream stderr, CancellationTokenSource lifetime, SessionLog? log)
+    private async Task DrainErrorAsync(Stream stderr, CancellationToken token, SessionLog? log, Action failed)
     {
         byte[] buffer = new byte[4096];
         var lines = log is null ? null : new SessionLog.Reader(log, registry);
         int count, total = 0;
         try
         {
-            while ((count = await stderr.ReadAsync(buffer, lifetime.Token).ConfigureAwait(false)) != 0)
+            while ((count = await stderr.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
             {
+                token.ThrowIfCancellationRequested();
                 total += count;
                 if (total > 128 * 1024) throw new InvalidDataException("Worker stderr exceeds the byte limit");
                 lines?.Read(buffer.AsSpan(0, count));
             }
         }
-        catch { lifetime.Cancel(); throw; }
+        catch (Exception) when (!token.IsCancellationRequested) { failed(); throw; }
     }
 
     private async Task<OperationReport> ExchangeAsync(WorkerWire reader, Stream stdin, Scope scope,
-        HashSet<string> admitted, CancellationToken token)
+        HashSet<string> admitted, Task exited, CancellationToken token)
     {
         int delivered = 0;
         while (true)
@@ -169,7 +197,7 @@ public sealed class OperationHost
                 case "request":
                     Fields(root, "agent_worker_version", "kind", "challenge", "request");
                     if (line.Length > RequestLimit || delivered >= 256) throw new InvalidDataException("Worker request limit exceeded");
-                    await DispatchAsync(reader, stdin, root, scope, delivered + 1, admitted, token).ConfigureAwait(false);
+                    await DispatchAsync(reader, stdin, root, scope, delivered + 1, admitted, exited, token).ConfigureAwait(false);
                     delivered++;
                     break;
                 case "report":
@@ -189,7 +217,7 @@ public sealed class OperationHost
     }
 
     private async Task DispatchAsync(WorkerWire reader, Stream stdin, JsonElement frame, Scope scope,
-        int serial, HashSet<string> admitted, CancellationToken token)
+        int serial, HashSet<string> admitted, Task exited, CancellationToken token)
     {
         var request = frame.GetProperty("request");
         Fields(request, "transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments");
@@ -214,14 +242,16 @@ public sealed class OperationHost
             bool granted = admitted.Contains(cap) && CurrentGrants().Contains(cap);
             actionToken.ThrowIfCancellationRequested();
             if (Stopwatch.GetElapsedTime(began).TotalMilliseconds >= budget) throw new TimeoutException(deadlineMessage);
-            return granted && !nextOutput.IsCompleted;
+            return granted && !nextOutput.IsCompleted && !exited.IsCompleted;
         }
         Task<JsonElement>? operation = null;
         try
         {
             if (!Allows(capability)) throw new InvalidOperationException("Operation authority is unavailable");
             operation = registry.DispatchAsync(name, request.GetProperty("arguments").Clone(), Allows, actionToken);
-            var ready = await Task.WhenAny(operation, nextOutput).WaitAsync(actionToken).ConfigureAwait(false);
+            // A descendant can inherit stdout and keep it open after this worker exits.
+            var ready = await Task.WhenAny(operation, nextOutput, exited).WaitAsync(actionToken).ConfigureAwait(false);
+            if (ready == exited) throw new InvalidDataException("Worker exited before the reply");
             if (ready == nextOutput) throw new InvalidDataException("Worker wrote output or closed before the reply");
             var result = await operation.ConfigureAwait(false);
             byte[] reply = Encode(new { agent_worker_version = 4, kind = "reply", challenge,

@@ -30,6 +30,36 @@
       }
     }
   ],
+  "interruptions": [
+    {
+      "id": "exit-before-commit", "key": "exit-before-commit",
+      "expected": {
+        "outcome": "failed", "run_report": false, "add_calls": 1, "committed_writes": 0, "tail_reads": 0,
+        "lookup_receipt": null, "unknown_receipt": null, "balance": "9007199254740992"
+      }
+    },
+    {
+      "id": "exit-after-commit", "key": "exit-after-commit",
+      "expected": {
+        "outcome": "failed", "run_report": false, "add_calls": 1, "committed_writes": 1, "tail_reads": 0,
+        "lookup_receipt": "9007199254740993", "unknown_receipt": null, "balance": "9007199254740993"
+      }
+    },
+    {
+      "id": "cancel-before-commit", "key": "cancel-before-commit",
+      "expected": {
+        "outcome": "cancelled", "run_report": false, "add_calls": 1, "committed_writes": 0, "tail_reads": 0,
+        "lookup_receipt": null, "unknown_receipt": null, "balance": "9007199254740992"
+      }
+    },
+    {
+      "id": "cancel-after-commit", "key": "cancel-after-commit",
+      "expected": {
+        "outcome": "cancelled", "run_report": false, "add_calls": 1, "committed_writes": 1, "tail_reads": 0,
+        "lookup_receipt": "9007199254740993", "unknown_receipt": null, "balance": "9007199254740993"
+      }
+    }
+  ],
   "replay_control": {"case": "reply-lost", "committed_writes": 2, "balance": "9007199254740994"},
   "key_isolation": {
     "other_key": "op-independent", "other_receipt": "9007199254740994",

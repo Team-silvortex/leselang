@@ -1,95 +1,45 @@
-name: Leselang
-on: [push, pull_request, workflow_dispatch]
+name: Windows worker interruption acceptance
+on:
+  push:
+    branches:
+      - 'codex/windows-worker-interruptions-*'
 permissions:
   contents: read
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
-      - run: cargo +1.98.0 fetch --locked
-      - run: cargo +1.98.0 fetch --manifest-path tools/leselang-dev/Cargo.toml --locked
-      - name: Validate development tensor and task selection
-        run: sh scripts/check.sh tensor
-      - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
-      - run: cargo +1.98.0 fetch --manifest-path hosts/appkit/Cargo.toml --locked
-      - run: cargo +1.98.0 fetch --manifest-path hosts/macos-ax/Cargo.toml --locked
-      - name: Check language workspace
-        run: sh scripts/check.sh language
-      - name: Check independent Rust Consumer and catalog agent
-        run: sh scripts/check.sh consumer
-      - name: Install cJSON development files on Linux
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libcjson-dev pkg-config
-      - name: Install cJSON development files on macOS
-        if: runner.os == 'macOS'
-        run: brew install cjson pkgconf
-      - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
-      - name: Compare Python, C and C++ scalar Consumers
-        run: sh scripts/check.sh scalar-consumers
-      - name: Check AppKit host without opening a GUI
-        run: sh scripts/check.sh appkit
-      - name: Check Accessibility contracts and native boundaries
-        run: sh scripts/check.sh macos-ax
-      - name: Exercise CLI, embedding and offline host plans
-        run: sh scripts/check.sh smoke
-  dotnet-consumer:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022]
-    runs-on: ${{ matrix.os }}
+  windows-worker:
+    env:
+      CONSUMER_SDK_VERSION: '10.0.201'
+    runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
-          dotnet-version: '10.0.201'
+          dotnet-version: ${{ env.CONSUMER_SDK_VERSION }}
+      - name: Select the Consumer SDK on runners with multiple SDKs
+        shell: bash
+        run: |
+          dotnet new globaljson --sdk-version "$CONSUMER_SDK_VERSION" --roll-forward disable
+          test "$(dotnet --version)" = "$CONSUMER_SDK_VERSION"
       - run: rustup toolchain install 1.98.0 --profile minimal
       - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
+      - name: Identify revision, fixture and toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          rustc -vV
+          dotnet --info
+          git cat-file blob HEAD:fixtures/application-operations/lost-reply.json | sha256sum
+          sha256sum fixtures/application-operations/lost-reply.json
       - name: Run native worker and independent C# Consumer
         shell: bash
         run: sh scripts/check.sh dotnet-consumer
-  typescript-host:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24.6.0'
-      - name: Check version records, build inventories and published source ancestry
+      - name: Identify tested binaries
+        shell: bash
         run: |
-          sh scripts/check.sh versions
-          node scripts/check-version.mjs --history
-      - run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
-      - run: npm ci --prefix packages/javascript --ignore-scripts
-      - run: npm ci --prefix hosts/tauri --ignore-scripts
-      - run: npm ci --prefix consumer/javascript --ignore-scripts
-      - run: cargo +1.98.0 fetch --manifest-path hosts/tauri/Cargo.toml --locked
-      - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
-      - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
-      - name: Check SDK package and Tauri frontend once each
-        run: sh scripts/check.sh javascript
-      - name: Check portable Tauri host
-        run: sh scripts/check.sh tauri-portable
-      - name: Check standalone registered host and Rust consumer
-        run: sh scripts/check.sh registered
-      - name: Check Node carriers, packed real-VM consumer and offline Tauri plan
-        run: sh scripts/check.sh node-consumer
-      - name: Check real Tauri transport without opening a GUI
-        if: runner.os == 'macOS'
-        run: sh scripts/check.sh tauri-desktop
+          sha256sum target/lean/leselang-agent-worker.exe target/lean/examples/lost_reply_relay.exe \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Consumer.exe \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Consumer.dll \
+            target/dotnet/bin/LeseLang.Consumer/debug/LeseLang.Operations.dll

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using LeseLang.Operations;
 
-internal static class LostReplyChecks
+internal static partial class LostReplyChecks
 {
     public static async Task RunAsync(string executable, string relay)
     {
@@ -73,6 +73,8 @@ internal static class LostReplyChecks
             }
         }
         if (remaining.Count != 0 || !replayed) throw new InvalidDataException("Missing lost-reply case or replay control");
+        foreach (var sample in fixture.GetProperty("interruptions").EnumerateArray())
+            await CheckInterruption(executable, relay, fixture, sample);
     }
 
     private static async Task CheckIdempotentRetry(string executable, Ledger ledger, string source, string lookupSource,
@@ -142,7 +144,7 @@ internal static class LostReplyChecks
         {
             Environment.SetEnvironmentVariable(variable, marker);
             try { await host.ExecuteAsync(source, arguments); }
-            catch (EndOfStreamException)
+            catch (Exception error) when (error is EndOfStreamException or InvalidDataException)
             {
                 if (!(await File.ReadAllLinesAsync(marker)).SequenceEqual([$"lese-test-cut {id}"]))
                     throw new InvalidDataException($"Worker EOF without the expected {id} cut");
@@ -166,29 +168,33 @@ internal static class LostReplyChecks
         public int TailReads { get; private set; }
         public List<string> LookupKeys { get; } = [];
         public OperationRegistry Registry { get; }
+        public Func<Task>? BeforeLookup { get; set; }
 
-        public Ledger(ulong initial, bool idempotent)
+        public Ledger(ulong initial, bool idempotent, Func<Func<ulong>, Task<ulong>>? interruptWrite = null)
         {
             Balance = initial;
             var writeOperation = idempotent ? "ledger.add_once" : "ledger.add";
             var key = new Dictionary<string, string> { ["key"] = "string" };
             Registry = new OperationRegistry([
-                new(writeOperation, key, "integer", "ledger.write", (args, context) =>
+                new(writeOperation, key, "integer", "ledger.write", async (args, context) =>
                 {
                     var writeKey = (string)args["key"]!;
-                    lock (receipts)
+                    lock (receipts) { AddCalls++; }
+                    return interruptWrite is null ? Write() : await interruptWrite(Write);
+                    ulong Write()
                     {
-                        AddCalls++;
-                        if (idempotent && receipts.TryGetValue(writeKey, out var saved))
-                            return ValueTask.FromResult<object?>(saved);
-                        var receipt = checked(Balance + 1);
-                        context.Commit(() =>
+                        lock (receipts)
                         {
-                            receipts[writeKey] = receipt;
-                            Balance = receipt;
-                            CommittedWrites++;
-                        });
-                        return ValueTask.FromResult<object?>(receipt);
+                            if (idempotent && receipts.TryGetValue(writeKey, out var saved)) return saved;
+                            var receipt = checked(Balance + 1);
+                            context.Commit(() =>
+                            {
+                                receipts[writeKey] = receipt;
+                                Balance = receipt;
+                                CommittedWrites++;
+                            });
+                            return receipt;
+                        }
                     }
                 }),
                 new("ledger.read", new Dictionary<string, string>(), "integer", "ledger.read", (_, _) =>
@@ -199,14 +205,14 @@ internal static class LostReplyChecks
                         return ValueTask.FromResult<object?>(Balance);
                     }
                 }),
-                new("ledger.lookup", key, "optional_string", "ledger.lookup", (args, _) =>
+                new("ledger.lookup", key, "optional_string", "ledger.lookup", async (args, _) =>
                 {
                     var lookupKey = (string)args["key"]!;
+                    if (BeforeLookup is { } pause) await pause();
                     lock (receipts)
                     {
                         LookupKeys.Add(lookupKey);
-                        return ValueTask.FromResult<object?>(receipts.TryGetValue(lookupKey, out var receipt)
-                            ? receipt.ToString(CultureInfo.InvariantCulture) : null);
+                        return receipts.TryGetValue(lookupKey, out var receipt) ? receipt.ToString(CultureInfo.InvariantCulture) : null;
                     }
                 })
             ]);

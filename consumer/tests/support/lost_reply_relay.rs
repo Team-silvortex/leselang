@@ -1,12 +1,14 @@
-//! Test-only carrier: withhold the real worker's first write request or its
-//! correlated successful reply. The application sees EOF in either case.
+//! Test-only carrier that kills a real worker at a selected ledger write boundary.
 use serde_json::{Value, json};
 use std::{
     env,
     error::Error,
     fs::OpenOptions,
     io::{self, BufRead, BufReader, Read, Write},
+    path::PathBuf,
     process::{Child, Command, ExitCode, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 type TestResult<T> = Result<T, Box<dyn Error>>;
@@ -60,11 +62,29 @@ fn inject(worker: &mut Child) -> TestResult<String> {
         .as_array()
         .unwrap()
         .iter()
+        .chain(fixture["interruptions"].as_array().unwrap())
         .find(|case| case["key"] == inner["arguments"]["key"])
         .ok_or("unknown ledger fixture key")?;
     let cut = case["id"].as_str().ok_or("missing cut")?;
     match cut {
         "request-lost" => {} // Keep the first request on this side of the pipe.
+        "exit-before-commit" | "exit-after-commit" => {
+            let gate =
+                PathBuf::from(env::var_os("LESE_TEST_EXIT_GATE").ok_or("missing exit gate")?);
+            if !gate.is_absolute() || gate.try_exists()? {
+                return Err("expected a new absolute exit gate path".into());
+            }
+            send(io::stdout().lock(), &request)?;
+            // The handler opens the gate only upon reaching the selected side of
+            // commit. Never use elapsed time to decide when to kill the worker.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !gate.try_exists()? {
+                if Instant::now() >= deadline {
+                    return Err("ledger handler did not open the exit gate".into());
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
         "reply-lost" => {
             send(io::stdout().lock(), &request)?;
             let reply = record(&mut app, 65536)?;

@@ -4,6 +4,16 @@ using System.Text.Json;
 using LeseLang.Operations;
 
 if (args is ["--serve"]) return await ProtocolChecks.ServeAsync();
+if (args is ["--hold-worker-pipes"])
+{
+    // Ordinary interruption checks release this peer by closing stdin. The
+    // positive control sends a fresh challenge after our parent has exited.
+    var challenge = Console.ReadLine();
+    if (challenge is null) return 0;
+    if (!Guid.TryParseExact(challenge, "N", out _)) return 1;
+    Console.WriteLine("held " + challenge);
+    return 0;
+}
 if (args is [var guiMode, var guiWorker, var publicationFixture]
     && guiMode is "--registered-gui" or "--benchmark-registered-gui" or "--profile-registered-gui")
 {
@@ -74,7 +84,7 @@ await CheckScalarRoundTrips();
 Console.WriteLine("Passed six scalar types, including exact u64 maximum and optional-string absence.");
 await CheckFilterSelection();
 Console.WriteLine("Passed exact list membership and conditional filter selection.");
-await ProtocolChecks.RunAsync();
+await ProtocolChecks.RunAsync(executable);
 Console.WriteLine("C# Consumer passed grant, partial-effect, revocation, cancellation, scalar and worker framing checks.");
 return 0;
 
@@ -322,8 +332,16 @@ async Task CheckSessionLogs()
                 .SequenceEqual(Enumerable.Repeat("meter.add", 4).Concat(Enumerable.Repeat("meter.read", 4))), "incorrect Effect grouping");
     }
     var failingSink = new Meter();
+    int sinkCalls = 0;
     var completed = await failingSink.Connect(executable).ExecuteLoggedAsync(source, inputs,
-        new SessionLog("dotnet.sink", LogLevel.Debug, _ => throw new IOException("sink closed")));
-    Check(failingSink.CommittedWrites == 1 && completed.Effects == 2, "throwing log sink changed execution");
+        new SessionLog("dotnet.sink", LogLevel.Debug, _ =>
+        {
+            sinkCalls++;
+            throw new IOException("sink closed");
+        }));
+    Check(sinkCalls > 0 && completed.Effects == report.Effects && completed.FuelRemaining == report.FuelRemaining
+        && JsonElement.DeepEquals(completed.Result, report.Result) && failingSink.Balance == meter.Balance
+        && failingSink.CommittedWrites == meter.CommittedWrites, "throwing log sink changed execution");
     Console.WriteLine("Session log: the two-Effect fixture delivered 10 / 2 / 0 records with identical state and Fuel.");
+    Console.WriteLine($"Throwing subscriber called {sinkCalls} times. Balance {failingSink.Balance}, commits {failingSink.CommittedWrites}, Effects {completed.Effects}, Fuel remaining {completed.FuelRemaining}.");
 }
