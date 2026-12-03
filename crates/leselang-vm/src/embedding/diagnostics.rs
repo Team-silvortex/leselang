@@ -650,6 +650,51 @@ mod tests {
     }
 
     #[test]
+    fn nested_host_call_reports_purity_at_the_inner_call_and_preserves_projection_diagnostics() {
+        let mut builder = HostBuilder::new();
+        builder
+            .register(
+                "text.echo",
+                vec![parameter("value", ScalarType::String)],
+                ScalarType::String,
+                "text",
+                |_, _| unreachable!("compilation must not dispatch"),
+            )
+            .unwrap();
+        let host = builder.build();
+        for (argument, expected, marked) in [
+            (
+                r#"text.echo(value: "x")"#,
+                "operand must be pure",
+                r#"text.echo(value: "x")"#,
+            ),
+            (
+                r#"field(value: 1, name: "value")"#,
+                "field input must observe a native result type",
+                "1",
+            ),
+            (
+                r#"member(value: 1, name: "value")"#,
+                "member requires a group reference and literal name",
+                r#"member(value: 1, name: "value")"#,
+            ),
+        ] {
+            let source = format!("fn main() = text.echo(value: {argument})");
+            let error = host.compile(&source, &["text"]).err().unwrap();
+            let diagnostic = compile(&error).remove(0);
+            assert_eq!(diagnostic.kind, DiagnosticKind::Compilation);
+            assert!(diagnostic.message.contains(expected), "{diagnostic:?}");
+            let span = diagnostic.span.unwrap();
+            assert_eq!(&source[span.start..span.end], marked);
+        }
+        host.compile(
+            r#"fn main() = bind(first: text.echo(value: "x"), body: text.echo(value: first))"#,
+            &["text"],
+        )
+        .unwrap();
+    }
+
+    #[test]
     fn cold_branch_and_unused_helper_errors_retain_the_original_call_span() {
         let host = HostBuilder::new().build();
         for source in [

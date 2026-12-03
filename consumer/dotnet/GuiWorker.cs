@@ -27,7 +27,7 @@ internal static class GuiWorker
         phases?.OnSpawnReturn();
         try
         {
-            var input = child.StandardInput.BaseStream;
+            using var input = child.StandardInput.BaseStream;
             using var stdout = child.StandardOutput.BaseStream;
             var output = new WorkerWire(stdout);
             if (phases is not null)
