@@ -45,6 +45,95 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-07 — Single-operand request ownership
+
+The allocation check first measured 3 allocations per single-argument poll
+against a limit of 2. After storing a short owned name directly in the VM
+argument row, both polls measured 2 allocations and zero reallocations.
+With zero arguments each poll still allocated once. The two programs made
+two writes each, returned the host's actual state (2 and 4 respectively),
+and left 997 and 995 Fuel.
+
+The independent Consumer detached a single supplied string after omitting
+an earlier optional parameter. After dropping the host, program and session,
+it could read the complete name and original value through both lookup and
+iteration. Shortened names and the omitted key returned no value. The same
+test body passed on both native builds and in a Wasm32 module executed by
+Node, for lengths 1, 4, 11, 12, 23, 24 and 64. The Rust language and
+Consumer checks passed, as did all 15 registered GUI cases across Rust,
+Node and C#, five scalar cases across Python, C and C++, and 16 tests of
+the rebuilt registered Wasm module.
+[Wasm32 ownership receipt](../../benchmarks/baselines/2026-12-07-macos-arm64/operand-storage-sessions/wasm-ownership.json)
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-polls
+cargo test --locked --offline --profile lean --manifest-path consumer/Cargo.toml --test embedding detached_single_argument_keeps_its_complete_name_and_value -- --exact
+```
+
+[Operand timings, allocation counts and whole-session measurements](../../benchmarks/second-poll/operand.md)
+
+## 2026-12-07 — Preparing a single declared Effect parameter
+
+The allocation check initially observed four allocations in each of the two
+request-producing polls when passing one integer. Its new limit of three
+failed. After moving the one-parameter borrowed signature to the stack, the
+same check measured three allocations in each poll across all three measured
+rounds. Each poll with zero arguments still allocated once. On macOS arm64,
+the allocator counted 24 fewer requested bytes per single-argument poll.
+Each run made exactly two writes. The zero-argument session returned and
+left 2 in the host with 997 Fuel remaining. The single-argument session
+returned and left 4 with 995 Fuel remaining.
+
+An independent Rust Consumer registered a single optional integer and
+compiled a call that omits it. With an execution parameter limit of zero
+the first poll failed before a write. A limit of one admitted the same
+source, delivered an empty argument list and produced one verified write.
+Both the baseline and candidate passed this Consumer test. The candidate
+passed the language and independent Consumer suites, all 15 registered GUI
+cases across Rust, Node and C#, all five scalar cases across Python, C and
+C++, and 16 transport and registered-host tests with the rebuilt Wasm module.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-polls
+cargo test --locked --offline --profile lean --manifest-path consumer/Cargo.toml --test embedding omitted_single_optional_parameter_counts_toward_the_execution_limit -- --exact
+```
+
+[Request preparation and paired session measurements](../../benchmarks/second-poll/README.md#preparing-the-next-request)
+
+## 2026-12-07 — Restoring a session for its second Effect
+
+On macOS arm64 the allocation check first failed in both request-producing
+polls. With zero arguments it measured 2 allocations per poll against a limit
+of 1. With one integer it measured 6 against a limit of 4. Repeating the
+check after retaining up to two candidate Effect sites inline and borrowing
+the zero- or one-element name slices measured 1 and 4 respectively on both
+polls. The HIR test checks traversal order and repeated visits across the
+inline/overflow boundary.
+
+An independent workload resumed into a tree of eight candidate operations.
+When all were granted, the first receipt selected `canvas.site0`. Both
+builds wrote twice, returned and left 4 in the host, with 991 Fuel left.
+Revoking only the unselected `canvas.site7` after the first receipt made
+the second poll fail. The first write of 1 remained the only side effect.
+The granted workload's median fell from 1.759 to 1.736 µs over 32 pairs.
+Local source, binary digests and samples are in
+`target/verification/cold-sites-spill.cI5S32Dq/`.
+
+The registered GUI runs matched all 15 cases across Rust, Node and C#, and
+the scalar runs matched all five cases across Python, C and C++. Rebuilding
+the Wasm module and running the transport and registered-host tests under
+Node passed all 16 tests. HIR regressions also cover revocation between
+acceptance and resume, cold denial before restoration and Fuel consumption,
+and cleanup after failure during restoration. The language and independent
+Rust Consumer check groups both passed, including strict Clippy.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-polls
+cargo test --locked --offline --profile lean -p leselang-hir-core --lib effect_evaluation::site_tests::cold_sites_preserve_order_and_repeated_visits_across_the_inline_boundary -- --exact
+```
+
+[Second-poll stages, full-session comparison and raw samples](../../benchmarks/second-poll/README.md)
+
 ## 2026-12-07 — Short Effect preflight
 
 An isolated allocator probe measured each public session boundary in three

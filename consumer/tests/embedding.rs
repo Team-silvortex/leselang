@@ -805,6 +805,92 @@ fn named_and_optional_parameters_are_bound_through_the_existing_catalog() {
 }
 
 #[test]
+fn omitted_single_optional_parameter_counts_toward_the_execution_limit() {
+    for max_arguments in [0, 1] {
+        let writes = Cell::new(0_u64);
+        let mut limits = Limits::default();
+        limits.execution.effects.max_arguments = max_arguments;
+        let mut builder = HostBuilder::with_limits(limits);
+        builder
+            .register(
+                "counter.write",
+                vec![NamedParameter::optional(
+                    "amount".into(),
+                    ScalarTypeSet::only(ScalarType::Integer),
+                )],
+                ScalarType::Integer,
+                "counter.write",
+                |arguments, _| {
+                    assert_eq!(arguments.iter().len(), 0);
+                    writes.set(writes.get() + 1);
+                    Ok(ScalarValue::Integer(writes.get()))
+                },
+            )
+            .unwrap();
+        let host = builder.build();
+        let program = host.compile("fn main() = counter.write()", GRANTS).unwrap();
+        let mut session = host.start(&program, GRANTS, Fuel::new(10)).unwrap();
+        if max_arguments == 0 {
+            assert!(matches!(session.poll(), Err(Error::Evaluation(_))));
+            assert_eq!(
+                session.status(),
+                EffectSessionStatus::Terminal(EffectSessionEnd::Failed)
+            );
+            assert_eq!(writes.get(), 0);
+        } else {
+            let work = request(session.poll().unwrap());
+            assert_eq!(work.arguments().iter().len(), 0);
+            let authorized = session.authorize(work).unwrap();
+            let receipt = session.dispatch(authorized).unwrap();
+            session.accept(receipt).unwrap();
+            assert!(matches!(
+                session.poll().unwrap(),
+                Poll::Value(ScalarValue::Integer(1))
+            ));
+            assert_eq!(writes.get(), 1);
+        }
+    }
+}
+
+#[test]
+fn detached_single_argument_keeps_its_complete_name_and_value() {
+    let expected = ScalarValue::String("stored text".into());
+    for length in [1, 4, 11, 12, 23, 24, 64] {
+        let name = "k".repeat(length);
+        let work = {
+            let mut builder = HostBuilder::new();
+            builder
+                .register(
+                    "draft.save",
+                    vec![
+                        NamedParameter::optional(
+                            "gap".into(),
+                            ScalarTypeSet::only(ScalarType::Integer),
+                        ),
+                        parameter(&name, ScalarType::String),
+                    ],
+                    ScalarType::Integer,
+                    "write",
+                    |_, _| panic!("polling must not dispatch"),
+                )
+                .unwrap();
+            let host = builder.build();
+            let source = format!(r#"fn main() = draft.save({name}: "stored text")"#);
+            let program = host.compile(&source, &["write"]).unwrap();
+            let mut session = host.start(&program, &["write"], Fuel::new(1000)).unwrap();
+            request(session.poll().unwrap())
+        };
+
+        let arguments = work.arguments();
+        assert_eq!(arguments.iter().len(), 1);
+        assert_eq!(arguments.iter().next(), Some((name.as_str(), &expected)));
+        assert_eq!(arguments.get(&name), Some(&expected));
+        assert!(arguments.get(&name[..length - 1]).is_none());
+        assert!(arguments.get("gap").is_none());
+    }
+}
+
+#[test]
 fn detached_request_retains_supplied_arguments_in_declaration_order() {
     let work = {
         let mut builder = HostBuilder::new();

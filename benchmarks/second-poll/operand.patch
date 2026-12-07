@@ -1,0 +1,36 @@
+--- a/crates/leselang-hir-core/src/lib.rs
++++ b/crates/leselang-hir-core/src/lib.rs
+@@ -75,3 +75,6 @@
+ 
+ #[cfg(test)]
+ mod source_preparation_contract_tests;
++
++#[doc(hidden)]
++pub mod second_poll_stamps;
+--- a/crates/leselang-hir-core/src/call_evaluation.rs
++++ b/crates/leselang-hir-core/src/call_evaluation.rs
+@@ -384,2 +384,3 @@
++    crate::second_poll_stamps::mark(1);
+     for (parameter_index, parameter) in schema.parameters.iter().enumerate() {
+         let Some(argument_index) = names.iter().position(|name| *name == parameter.name) else {
+@@ -388,2 +389,3 @@
++        crate::second_poll_stamps::mark(2);
+         let value = evaluate_preflighted_in_scope(
+             &arguments[argument_index].value,
+@@ -400,2 +402,3 @@
++        crate::second_poll_stamps::mark(3);
+         let PureValue::Scalar(value) = value else {
+             return Err(CallEvaluationError::NonScalar {
+@@ -406,2 +409,3 @@
+         fuel.charge(scalar_copy_cost(&value))
+             .map_err(|_| CallEvaluationError::FuelExhausted)?;
++        crate::second_poll_stamps::mark(4);
+@@ -415,2 +419,4 @@
++    crate::second_poll_stamps::mark(5);
++    crate::second_poll_stamps::mark(6);
+     // All values are evaluated before any native domain callback, matching the
+     // reference resolver's failure order and preventing partially prepared output.
+@@ -474,2 +480,3 @@
++    crate::second_poll_stamps::mark(0);
+     evaluate_arguments(arguments, &names, schema, scope, environment, fuel, limits)
+ }

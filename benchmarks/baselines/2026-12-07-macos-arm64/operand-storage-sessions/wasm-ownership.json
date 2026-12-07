@@ -1,0 +1,18 @@
+{
+  "node": "v24.6.0",
+  "pointer_bits": 32,
+  "string_bytes": 12,
+  "tested_name_bytes": [
+    1,
+    4,
+    11,
+    12,
+    23,
+    24,
+    64
+  ],
+  "imports": [],
+  "verified": true,
+  "case_sha256": "a6cf23c10f31ecc99b54fe3545bc5402c7724a3866c46f5a45b63d71cf679741",
+  "wasm_sha256": "f619e5aca709802720c11911b5229abc95e678120c0ac9883d87e6091ff5b5fa"
+}

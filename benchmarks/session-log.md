@@ -246,3 +246,9 @@ and −6.73% with JSONL encoding.
 [Execution samples](baselines/2026-12-07-macos-arm64/short-effects/samples.ndjson.gz) ·
 [Counter distributions](baselines/2026-12-07-macos-arm64/short-effects-logging/summary.json) ·
 [Counter samples](baselines/2026-12-07-macos-arm64/short-effects-logging/samples.ndjson.gz)
+
+The follow-up run split the second poll at the boundaries of continuation
+preflight, scope restoration, reply binding and request preparation. With
+zero arguments, restoration and binding were the largest interval. With
+one integer, preparing the request took the largest share.
+[Second-poll breakdown and whole-session comparison](second-poll/README.md)

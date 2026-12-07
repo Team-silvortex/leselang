@@ -256,7 +256,10 @@ that encodes each event as JSON Lines in memory.
 [Method and measurements](session-log.md) ·
 [Before/after comparison of compiled operation lookup](session-log.md#frozen-operation-lookup-2026-12-03) ·
 [Named argument validation during two Effects](session-log.md#named-argument-validation-2026-12-07) ·
-[Zero and one argument Effect timings](session-log.md#zero-and-one-argument-effects-2026-12-07)
+[Zero and one argument Effect timings](session-log.md#zero-and-one-argument-effects-2026-12-07) ·
+[Continuation restoration and next Effect preparation](second-poll/README.md) ·
+[Signature construction, operand evaluation and request ownership](second-poll/README.md#inside-request-preparation) ·
+[Evaluating and storing a single operand](second-poll/operand.md)
 
 ## Registered GUI publication
 

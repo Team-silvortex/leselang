@@ -1,0 +1,87 @@
+{
+  "suite": "effect-argument-pairs",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T06:39:39.101Z",
+  "driver_checkout": "39cffecfa222623fcc4277c2ca6aacdbf3517f87",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "warmup_rounds_per_mode": 2,
+    "sessions_per_batch": 4000
+  },
+  "binaries_sha256": {
+    "before": "0b5160728ea50efc34b1a6276ce4c768328b2b577e204b015d5a0677dc3e95b9",
+    "after": "84c9e351d0208d65e5ce60d4e5a6f6b45430a00268826a8dcaea5e66b4b5a53e"
+  },
+  "samples_sha256": "76ee0da21013b6c25cdd2182f4aadc64583e79d0cb2eee41280675a1b88fbba8",
+  "results": {
+    "args-0": {
+      "before_ns": {
+        "p50": 672.312375,
+        "p95": 714.47925
+      },
+      "after_ns": {
+        "p50": 672.53125,
+        "p95": 755.052
+      },
+      "paired_change_pct": 0.24260460212270907,
+      "faster_pairs": 14
+    },
+    "args-1": {
+      "before_ns": {
+        "p50": 965.7864999999999,
+        "p95": 1033.26025
+      },
+      "after_ns": {
+        "p50": 903.984375,
+        "p95": 981.58325
+      },
+      "paired_change_pct": -8.044773039398915,
+      "faster_pairs": 28
+    },
+    "args-8": {
+      "before_ns": {
+        "p50": 2074.84375,
+        "p95": 2367.4375
+      },
+      "after_ns": {
+        "p50": 2077.640625,
+        "p95": 2230.6875
+      },
+      "paired_change_pct": 0.04869396946666216,
+      "faster_pairs": 15
+    },
+    "args-8-reverse": {
+      "before_ns": {
+        "p50": 2077.3542500000003,
+        "p95": 2194.5415
+      },
+      "after_ns": {
+        "p50": 2064.536375,
+        "p95": 2209.53125
+      },
+      "paired_change_pct": 0.20399625058595827,
+      "faster_pairs": 13
+    },
+    "args-8-omit-scale": {
+      "before_ns": {
+        "p50": 2097.23425,
+        "p95": 2181.052
+      },
+      "after_ns": {
+        "p50": 2104.828125,
+        "p95": 2261.3125
+      },
+      "paired_change_pct": -0.1808245651647833,
+      "faster_pairs": 16
+    }
+  }
+}

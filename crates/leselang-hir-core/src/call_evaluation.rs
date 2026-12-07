@@ -1,6 +1,6 @@
 //! Shared atomic-call preparation. This module never dispatches host effects.
 
-use std::fmt;
+use std::{borrow::Cow, fmt};
 
 use leselang_runtime_core::{
     ArgumentTypeError, Fuel, OperationCatalog, OperationSchema, ScalarArgumentDomain,
@@ -312,11 +312,21 @@ impl<Native> std::error::Error for CallEvaluationError<Native> {}
 type Arguments<Field, Operation, HostEffect, IrResult> =
     [ComputedArgument<Computation<Field, Operation, HostEffect, IrResult>>];
 
-fn preflight<'expression, Field, Operation, HostEffect, IrResult, NativeResult, NativeError>(
+fn preflight<
+    'names,
+    'expression,
+    Field,
+    Operation,
+    HostEffect,
+    IrResult,
+    NativeResult,
+    NativeError,
+>(
     arguments: &'expression Arguments<Field, Operation, HostEffect, IrResult>,
     scope: &ScopeFrame<'_, 'expression, PureValue<NativeResult>>,
     limits: CallEvaluationLimits,
-) -> Result<Vec<&'expression str>, CallEvaluationError<NativeError>> {
+    single_name: &'names mut &'expression str,
+) -> Result<Cow<'names, [&'expression str]>, CallEvaluationError<NativeError>> {
     if limits.max_arguments > MAX_CALL_ARGUMENTS {
         return Err(CallEvaluationError::Preflight(CallTypeError::InvalidLimits));
     }
@@ -327,10 +337,19 @@ fn preflight<'expression, Field, Operation, HostEffect, IrResult, NativeResult, 
         .map_err(|error| CallEvaluationError::Preflight(CallTypeError::Structure(error)))?;
     preflight_arguments_with_budget(arguments, 1, &mut budget, limits.max_arguments)
         .map_err(CallEvaluationError::Preflight)?;
-    Ok(arguments
-        .iter()
-        .map(|argument| argument.name.as_str())
-        .collect())
+    Ok(match arguments {
+        [] => Cow::Borrowed(&[]),
+        [argument] => {
+            *single_name = argument.name.as_str();
+            Cow::Borrowed(std::slice::from_ref(single_name))
+        }
+        _ => Cow::Owned(
+            arguments
+                .iter()
+                .map(|argument| argument.name.as_str())
+                .collect(),
+        ),
+    })
 }
 
 pub(crate) fn evaluate_arguments<
@@ -448,7 +467,8 @@ where
     Domain: ScalarArgumentDomain,
     Environment: PureEvaluationEnvironment<Field, Operation>,
 {
-    let names = preflight(arguments, scope, limits)?;
+    let mut single_name = "";
+    let names = preflight(arguments, scope, limits, &mut single_name)?;
     preflight_signature(&names, schema, limits.max_arguments)
         .map_err(CallEvaluationError::Preflight)?;
     evaluate_arguments(arguments, &names, schema, scope, environment, fuel, limits)
@@ -639,7 +659,8 @@ pub fn evaluate_value_call_arguments_in_scope<
 where
     Environment: PureEvaluationEnvironment<Field, Operation>,
 {
-    let names = preflight(arguments, scope, limits)?;
+    let mut single_name = "";
+    let names = preflight(arguments, scope, limits, &mut single_name)?;
     preflight_signature(&names, schema, limits.max_arguments)
         .map_err(CallEvaluationError::Preflight)?;
     let mut values = Vec::with_capacity(arguments.len());
@@ -740,7 +761,8 @@ where
     else {
         return Err(CallEvaluationError::Preflight(CallTypeError::NotCall));
     };
-    let names = preflight(arguments, scope, limits)?;
+    let mut single_name = "";
+    let names = preflight(arguments, scope, limits, &mut single_name)?;
     let schema = host
         .catalog
         .authorize(operation, host.version, host.granted)

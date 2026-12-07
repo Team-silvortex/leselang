@@ -114,6 +114,11 @@
           "anchor": "fn binary_frontier_stays_inline_and_spilled_nodes_keep_depth_first_order()"
         },
         {
+          "kind": "unit-test",
+          "path": "crates/leselang-hir-core/src/effect_evaluation.rs",
+          "anchor": "fn cold_sites_preserve_order_and_repeated_visits_across_the_inline_boundary()"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn two_effects_require_every_explicit_step_and_reuse_the_original_session()"

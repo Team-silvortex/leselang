@@ -1,0 +1,136 @@
+{
+  "suite": "second-poll-operand",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T06:57:58.859Z",
+  "driver_checkout": "39cffecfa222623fcc4277c2ca6aacdbf3517f87",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "warmup_rounds_per_mode": 2,
+    "sessions_per_batch": 4000,
+    "clock_control": "adjacent marks after the operand loop and before domain validation"
+  },
+  "binaries_sha256": {
+    "before": "b810ac2f5dd0e85b6aab0e214a568327df9dd80269c0b2f5cde3aaaec4a7f913",
+    "after": "b80859c4b79f023c99ffc56ba076326646c30fa3ac4e5dae732081dcd644dd53"
+  },
+  "samples_sha256": "b25e465c4fbb04e065143ede03451c3b92867d4a68ec9a3c30e984940e35530c",
+  "results": {
+    "args-0/reserve": {
+      "before_ns": {
+        "p50": 17.998874999999998,
+        "p95": 20.7905
+      },
+      "after_ns": {
+        "p50": 18.203375,
+        "p95": 19.7345
+      },
+      "paired_change_pct": 1.4204733542074854,
+      "faster_pairs": 13
+    },
+    "args-0/empty-loop": {
+      "before_ns": {
+        "p50": 17.25725,
+        "p95": 17.953
+      },
+      "after_ns": {
+        "p50": 17.05,
+        "p95": 18.08675
+      },
+      "paired_change_pct": -0.2365752644459762,
+      "faster_pairs": 18
+    },
+    "args-0/clock": {
+      "before_ns": {
+        "p50": 20.603,
+        "p95": 21.47
+      },
+      "after_ns": {
+        "p50": 20.664875,
+        "p95": 21.3485
+      },
+      "paired_change_pct": 0.030516396422153313,
+      "faster_pairs": 15
+    },
+    "args-1/reserve": {
+      "before_ns": {
+        "p50": 31.44775,
+        "p95": 37.536
+      },
+      "after_ns": {
+        "p50": 30.956125,
+        "p95": 34.99575
+      },
+      "paired_change_pct": -0.950185044023355,
+      "faster_pairs": 20
+    },
+    "args-1/match": {
+      "before_ns": {
+        "p50": 23.630375,
+        "p95": 26.26425
+      },
+      "after_ns": {
+        "p50": 23.592374999999997,
+        "p95": 26.5065
+      },
+      "paired_change_pct": 0.3540327263111154,
+      "faster_pairs": 15
+    },
+    "args-1/interpret": {
+      "before_ns": {
+        "p50": 19.295875000000002,
+        "p95": 22.22825
+      },
+      "after_ns": {
+        "p50": 19.416375000000002,
+        "p95": 20.78175
+      },
+      "paired_change_pct": 0.3075038834215005,
+      "faster_pairs": 14
+    },
+    "args-1/charge": {
+      "before_ns": {
+        "p50": 18.01925,
+        "p95": 19.50525
+      },
+      "after_ns": {
+        "p50": 17.87825,
+        "p95": 20.46975
+      },
+      "paired_change_pct": -0.838122308402911,
+      "faster_pairs": 18
+    },
+    "args-1/store": {
+      "before_ns": {
+        "p50": 18.167749999999998,
+        "p95": 23.18675
+      },
+      "after_ns": {
+        "p50": 18.161375,
+        "p95": 19.42375
+      },
+      "paired_change_pct": 0.18395362680657668,
+      "faster_pairs": 15
+    },
+    "args-1/clock": {
+      "before_ns": {
+        "p50": 17.9165,
+        "p95": 19.8265
+      },
+      "after_ns": {
+        "p50": 18.286625,
+        "p95": 19.47125
+      },
+      "paired_change_pct": 2.2168950214967453,
+      "faster_pairs": 8
+    }
+  }
+}

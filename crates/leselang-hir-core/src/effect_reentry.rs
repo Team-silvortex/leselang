@@ -423,7 +423,7 @@ where
         if limits.pure.max_bindings == 0 {
             return Err(EffectEvaluationFault::Pure(PureEvaluationFault::BindingLimit).into());
         }
-        for effect in effects {
+        for effect in effects.in_order() {
             environment
                 .preflight_effect(effect)
                 .map_err(EffectEvaluationFault::Native)?;

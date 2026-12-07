@@ -143,16 +143,17 @@ struct Operation<'a> {
     callback: Box<Callback<'a>>,
 }
 
+fn borrow_parameter(parameter: &Parameter) -> NamedParameter<&str, ScalarTypeSet> {
+    NamedParameter {
+        name: parameter.name.as_str(),
+        domain: parameter.domain,
+        required: parameter.required,
+    }
+}
+
 impl Operation<'_> {
     fn borrowed_parameters(&self) -> Vec<NamedParameter<&str, ScalarTypeSet>> {
-        self.parameters
-            .iter()
-            .map(|p| NamedParameter {
-                name: p.name.as_str(),
-                domain: p.domain,
-                required: p.required,
-            })
-            .collect()
+        self.parameters.iter().map(borrow_parameter).collect()
     }
 
     fn schema<'s>(
@@ -515,13 +516,64 @@ impl std::error::Error for StartError {}
 /// Declaration-ordered, evaluated scalar operands. Values are read-only to handlers.
 #[derive(Debug)]
 pub struct Arguments {
-    values: Vec<(String, ScalarValue)>,
+    values: Vec<(ArgumentName, ScalarValue)>,
 }
+
+// Keep short names in the owned argument row. The pending request itself
+// still holds only the vector, regardless of how many arguments it carries.
+const INLINE_NAME_BYTES: usize = size_of::<String>() - 1;
+
+enum ArgumentName {
+    Inline {
+        len: u8,
+        bytes: [u8; INLINE_NAME_BYTES],
+    },
+    Long(Box<str>),
+}
+
+impl From<&str> for ArgumentName {
+    fn from(name: &str) -> Self {
+        if name.len() > INLINE_NAME_BYTES {
+            return Self::Long(name.into());
+        }
+        let mut bytes = [0; INLINE_NAME_BYTES];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        Self::Inline {
+            len: name.len() as u8,
+            bytes,
+        }
+    }
+}
+
+impl ArgumentName {
+    fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Inline { len, bytes } => &bytes[..usize::from(*len)],
+            Self::Long(name) => name.as_bytes(),
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Inline { .. } => {
+                str::from_utf8(self.as_bytes()).expect("copied from a complete str")
+            }
+            Self::Long(name) => name,
+        }
+    }
+}
+
+impl fmt::Debug for ArgumentName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
 impl Arguments {
     pub fn get(&self, name: &str) -> Option<&ScalarValue> {
         self.values
             .iter()
-            .find(|(key, _)| key == name)
+            .find(|(key, _)| key.as_bytes() == name.as_bytes())
             .map(|(_, value)| value)
     }
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &ScalarValue)> {

@@ -1,0 +1,59 @@
+--- a/crates/leselang-hir-core/src/lib.rs
++++ b/crates/leselang-hir-core/src/lib.rs
+@@ -75,3 +75,6 @@
+ 
+ #[cfg(test)]
+ mod source_preparation_contract_tests;
++
++#[doc(hidden)]
++pub mod second_poll_stamps;
+--- a/crates/leselang-hir-core/src/effect_evaluation.rs
++++ b/crates/leselang-hir-core/src/effect_evaluation.rs
+@@ -572,9 +572,14 @@
+             )
+         }
+         Computation::Host { .. } | Computation::Call { .. } | Computation::Group { .. } => {
++            crate::second_poll_stamps::mark(0);
+             environment
+                 .prepare_effect(expression, scope, fuel)
+-                .map(ControlOutcome::Request)
++                .map(|request| {
++                    crate::second_poll_stamps::mark(7);
++                    crate::second_poll_stamps::mark(8);
++                    ControlOutcome::Request(request)
++                })
+                 .map_err(native_failure)
+         }
+         _ => Err(invalid()),
+--- a/crates/leselang-hir-core/src/call_evaluation.rs
++++ b/crates/leselang-hir-core/src/call_evaluation.rs
+@@ -415,2 +415,3 @@
++    crate::second_poll_stamps::mark(5);
+     // All values are evaluated before any native domain callback, matching the
+     // reference resolver's failure order and preventing partially prepared output.
+@@ -467,10 +468,13 @@
+     Domain: ScalarArgumentDomain,
+     Environment: PureEvaluationEnvironment<Field, Operation>,
+ {
++    crate::second_poll_stamps::mark(2);
+     let mut single_name = "";
+     let names = preflight(arguments, scope, limits, &mut single_name)?;
++    crate::second_poll_stamps::mark(3);
+     preflight_signature(&names, schema, limits.max_arguments)
+         .map_err(CallEvaluationError::Preflight)?;
++    crate::second_poll_stamps::mark(4);
+     evaluate_arguments(arguments, &names, schema, scope, environment, fuel, limits)
+ }
+ 
+--- a/crates/leselang-vm/src/embedding/environment.rs
++++ b/crates/leselang-vm/src/embedding/environment.rs
+@@ -257,3 +257,4 @@
+         let source_span = operation.span.ok_or(Error::Unsupported)?;
+         let index = operation.slot;
+         let operation = self.check_operation(index)?;
++        crate::native::hir::second_poll_stamps::mark(1);
+@@ -271,3 +272,4 @@
+             },
+         )
+         .map_err(preparation_error)?;
++        crate::native::hir::second_poll_stamps::mark(6);

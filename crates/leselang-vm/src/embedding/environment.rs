@@ -24,7 +24,9 @@ use crate::native::{
     syntax::Span,
 };
 
-use super::{Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request};
+use super::{
+    Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request, borrow_parameter,
+};
 
 pub(super) struct Env<'host, 'callback> {
     pub(super) host: &'host Host<'callback>,
@@ -257,8 +259,20 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), OperationKey, (), ()> for Env<'_,
         let source_span = operation.span.ok_or(Error::Unsupported)?;
         let index = operation.slot;
         let operation = self.check_operation(index)?;
-        let parameters = operation.borrowed_parameters();
-        let schema = operation.schema(index, &parameters);
+        let single;
+        let many;
+        let parameters: &[_] = match operation.parameters.as_slice() {
+            [] => &[],
+            [parameter] => {
+                single = borrow_parameter(parameter);
+                std::slice::from_ref(&single)
+            }
+            _ => {
+                many = operation.borrowed_parameters();
+                &many
+            }
+        };
+        let schema = operation.schema(index, parameters);
         let prepared = evaluate_call_arguments_in_scope(
             arguments,
             &schema,
@@ -272,15 +286,18 @@ impl<'ir> EffectEvaluationEnvironment<'ir, (), OperationKey, (), ()> for Env<'_,
         )
         .map_err(preparation_error)?;
         let (_, values) = prepared.into_parts();
+        let values = if values.is_empty() {
+            Vec::new()
+        } else {
+            values
+                .into_iter()
+                .map(|argument| (argument.name.into(), argument.value))
+                .collect()
+        };
         Ok(Prepared {
             operation: index,
             source_span,
-            arguments: Arguments {
-                values: values
-                    .into_iter()
-                    .map(|argument| (argument.name.to_owned(), argument.value))
-                    .collect(),
-            },
+            arguments: Arguments { values },
         })
     }
 

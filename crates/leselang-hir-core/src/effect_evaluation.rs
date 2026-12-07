@@ -18,8 +18,36 @@ use crate::pure_typing::{PureTypeError, preflight_with_budget, valid_local_name}
 
 type Node<Field, Operation, HostEffect, IrResult> =
     Computation<Field, Operation, HostEffect, IrResult>;
-pub(crate) type EffectSites<'expression, Field, Operation, HostEffect, IrResult> =
-    Vec<&'expression Node<Field, Operation, HostEffect, IrResult>>;
+// Finish the structural walk before checking any host policy. A short program
+// can retain its sites in visit order without allocating a separate vector.
+pub(crate) struct EffectSites<'ir, N> {
+    inline: [Option<&'ir N>; 2],
+    overflow: Vec<&'ir N>,
+}
+
+type ComputationSites<'ir, Field, Operation, HostEffect, IrResult> =
+    EffectSites<'ir, Node<Field, Operation, HostEffect, IrResult>>;
+
+impl<'ir, N> EffectSites<'ir, N> {
+    pub(crate) fn new() -> Self {
+        Self {
+            inline: [None; 2],
+            overflow: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, node: &'ir N) {
+        if let Some(slot) = self.inline.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(node);
+        } else {
+            self.overflow.push(node);
+        }
+    }
+
+    pub(crate) fn in_order(self) -> impl Iterator<Item = &'ir N> {
+        self.inline.into_iter().flatten().chain(self.overflow)
+    }
+}
 
 pub(crate) enum ControlOutcome<Value, Request, Frame> {
     Value(PureValue<Value>),
@@ -196,12 +224,12 @@ pub(crate) fn preflight<
     scope: &ScopeFrame<'_, 'expression, PureValue<NativeResult>>,
     limits: EffectEvaluationLimits,
 ) -> Result<
-    EffectSites<'expression, Field, Operation, HostEffect, IrResult>,
+    ComputationSites<'expression, Field, Operation, HostEffect, IrResult>,
     EffectEvaluationFailure<NativeError>,
 > {
     preflight_scope(scope, limits)?;
     let mut budget = StructureBudget::new(limits.pure.max_nodes, limits.pure.max_depth);
-    let mut effects = Vec::new();
+    let mut effects = EffectSites::new();
     preflight_into(expression, limits, &mut budget, &mut effects)?;
     Ok(effects)
 }
@@ -221,7 +249,7 @@ pub(crate) fn preflight_into<'expression, Field, Operation, HostEffect, IrResult
     expression: &'expression Node<Field, Operation, HostEffect, IrResult>,
     limits: EffectEvaluationLimits,
     budget: &mut StructureBudget,
-    effects: &mut EffectSites<'expression, Field, Operation, HostEffect, IrResult>,
+    effects: &mut ComputationSites<'expression, Field, Operation, HostEffect, IrResult>,
 ) -> Result<(), EffectEvaluationFailure<Native>> {
     let mut pending = PreflightStack::new((expression, 0));
     while let Some((node, depth)) = pending.pop() {
@@ -361,7 +389,7 @@ where
     Environment: EffectEvaluationEnvironment<'expression, Field, Operation, HostEffect, IrResult>,
 {
     let effects = preflight(expression, scope, limits)?;
-    for effect in effects {
+    for effect in effects.in_order() {
         environment
             .preflight_effect(effect)
             .map_err(EffectEvaluationFault::Native)?;
@@ -550,5 +578,24 @@ where
                 .map_err(native_failure)
         }
         _ => Err(invalid()),
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::EffectSites;
+
+    #[test]
+    fn cold_sites_preserve_order_and_repeated_visits_across_the_inline_boundary() {
+        let nodes = [0, 1, 2];
+        let visits = [&nodes[2], &nodes[1], &nodes[2], &nodes[0]];
+        for count in 0..=visits.len() {
+            let mut sites = EffectSites::new();
+            for &node in &visits[..count] {
+                sites.push(node);
+            }
+            assert_eq!(sites.overflow.len(), count.saturating_sub(2));
+            assert!(sites.in_order().eq(visits[..count].iter().copied()));
+        }
     }
 }

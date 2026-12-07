@@ -76,6 +76,16 @@
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn detached_request_retains_supplied_arguments_in_declaration_order()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn detached_single_argument_keeps_its_complete_name_and_value()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn omitted_single_optional_parameter_counts_toward_the_execution_limit()"
         }
       ],
       "next_action": "Two unrelated native hosts resolve their own keys, reject duplicates and preserve declaration order.",

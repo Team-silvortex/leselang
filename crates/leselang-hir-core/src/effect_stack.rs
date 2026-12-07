@@ -9,8 +9,8 @@ use leselang_runtime_core::{
 
 use crate::effect_evaluation::{
     ControlOutcome, EffectEvaluationEnvironment, EffectEvaluationFailure, EffectEvaluationFault,
-    EffectEvaluationLimits, SuspensionProfile, evaluate_with_profile, preflight, preflight_into,
-    preflight_scope,
+    EffectEvaluationLimits, EffectSites, SuspensionProfile, evaluate_with_profile, preflight,
+    preflight_into, preflight_scope,
 };
 use crate::effect_reentry::{
     EffectContinuation, EffectReentryEnvironment, bind_effect_value,
@@ -139,7 +139,7 @@ pub(crate) fn preflight_saved_return_frames<Field, Operation, HostEffect, IrResu
     preflight_scope(&ScopeFrame::new(&mut empty), policy.effects).map_err(stack_failure)?;
     let mut budget =
         StructureBudget::new(policy.effects.pure.max_nodes, policy.effects.pure.max_depth);
-    let mut effects = Vec::new();
+    let mut effects = EffectSites::new();
     for frame in frames {
         if !valid_local_name(frame.name) {
             return Err(EffectStackFault::Control(EffectEvaluationFault::Pure(
@@ -363,7 +363,7 @@ where
 {
     limits(policy)?;
     let effects = preflight(expression, scope, policy.effects).map_err(stack_failure)?;
-    for effect in effects {
+    for effect in effects.in_order() {
         environment
             .preflight_effect(effect)
             .map_err(|error| EffectStackFault::Control(EffectEvaluationFault::Native(error)))?;
@@ -494,7 +494,7 @@ where
         preflight_scope(&ScopeFrame::new(&mut empty), policy.effects).map_err(stack_failure)?;
         let mut budget =
             StructureBudget::new(policy.effects.pure.max_nodes, policy.effects.pure.max_depth);
-        let mut effects = Vec::new();
+        let mut effects = EffectSites::new();
         for frame in frames.as_slice() {
             preflight_into(frame.body(), policy.effects, &mut budget, &mut effects)
                 .map_err(stack_failure)?;
@@ -505,7 +505,7 @@ where
             ))
             .into());
         }
-        for effect in effects {
+        for effect in effects.in_order() {
             environment
                 .preflight_effect(effect)
                 .map_err(|error| EffectStackFault::Control(EffectEvaluationFault::Native(error)))?;

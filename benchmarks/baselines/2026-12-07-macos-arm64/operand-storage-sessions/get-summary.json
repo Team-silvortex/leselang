@@ -1,0 +1,64 @@
+{
+  "suite": "operand-name-get",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T06:58:27.985Z",
+  "driver_checkout": "39cffecfa222623fcc4277c2ca6aacdbf3517f87",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "warmup_rounds_per_mode": 2,
+    "sessions_per_batch": 4000,
+    "successful_handler_gets_per_effect": 1
+  },
+  "binaries_sha256": {
+    "before": "326fb0a2560c664e272746f19785a6a5d7b1531d0bf21a576462bb8e44004d57",
+    "after": "ed4b7233e4e95c985ea99a1bc498431f32e5f87e9afe0398cee36acf900f5074"
+  },
+  "samples_sha256": "2d1953aebecaa7f1d503490f28639c1d7e18bcb49b4bdc3e79b19400b2f3e8cc",
+  "results": {
+    "name-23": {
+      "before_ns": {
+        "p50": 998.578125,
+        "p95": 1054.95825
+      },
+      "after_ns": {
+        "p50": 922.3541250000001,
+        "p95": 1035.57275
+      },
+      "paired_change_pct": -6.288371780008612,
+      "faster_pairs": 29
+    },
+    "name-24": {
+      "before_ns": {
+        "p50": 987.338625,
+        "p95": 1230.60425
+      },
+      "after_ns": {
+        "p50": 943.6978750000001,
+        "p95": 1061.125
+      },
+      "paired_change_pct": -4.744641572150077,
+      "faster_pairs": 25
+    },
+    "name-64": {
+      "before_ns": {
+        "p50": 1124.734375,
+        "p95": 1328.573
+      },
+      "after_ns": {
+        "p50": 1095.9791249999998,
+        "p95": 1180.052
+      },
+      "paired_change_pct": -2.831230774207044,
+      "faster_pairs": 24
+    }
+  }
+}

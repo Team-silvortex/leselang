@@ -62,7 +62,7 @@ const STAGES: [&str; 11] = [
     "drop",
 ];
 
-fn measure(single: bool) -> [usize; 2] {
+fn measure(single: bool) -> ([usize; 2], [usize; 2]) {
     let width = usize::from(single);
     let total = Cell::new(0);
     let calls = Cell::new(0);
@@ -106,6 +106,7 @@ fn measure(single: bool) -> [usize; 2] {
         .unwrap();
 
     let mut poll_max = [0; 2];
+    let mut poll_realloc_max = [0; 2];
     for round in 0..4 {
         total.set(0);
         calls.set(0);
@@ -136,8 +137,10 @@ fn measure(single: bool) -> [usize; 2] {
         drop(session);
         stamps[11] = snapshot();
         if round > 0 {
-            for (maximum, end) in poll_max.iter_mut().zip([2, 6]) {
-                *maximum = (*maximum).max(stamps[end][0] - stamps[end - 1][0]);
+            for (poll, end) in [2, 6].into_iter().enumerate() {
+                poll_max[poll] = poll_max[poll].max(stamps[end][0] - stamps[end - 1][0]);
+                poll_realloc_max[poll] =
+                    poll_realloc_max[poll].max(stamps[end][1] - stamps[end - 1][1]);
             }
             for (stage, pair) in STAGES.iter().zip(stamps.windows(2)) {
                 let [allocs, reallocs, frees, bytes] =
@@ -146,17 +149,22 @@ fn measure(single: bool) -> [usize; 2] {
             }
         }
     }
-    poll_max
+    (poll_max, poll_realloc_max)
 }
 
 fn main() {
     println!("arguments\tround\tstage\tallocs\treallocs\tfrees\trequested_bytes");
-    let plain = measure(false);
-    let single = measure(true);
+    let (plain, plain_realloc) = measure(false);
+    let (single, single_realloc) = measure(true);
     if std::env::args().skip(1).any(|arg| arg == "--check-polls") {
+        assert_eq!(
+            (plain_realloc, single_realloc),
+            ([0, 0], [0, 0]),
+            "request-producing polls reallocated argument storage"
+        );
         assert!(
-            plain[0] <= 2 && plain[1] <= 2 && single[0] <= 9 && single[1] <= 8,
-            "poll allocations {plain:?}, {single:?} exceeded zero-/one-argument limits [2, 2], [9, 8]"
+            plain[0] <= 1 && plain[1] <= 1 && single[0] <= 2 && single[1] <= 2,
+            "poll allocations {plain:?}, {single:?} exceeded zero-/one-argument limits [1, 1], [2, 2]"
         );
     }
 }
