@@ -1,11 +1,27 @@
 # Release lines and downstream upgrades
 
-**`0.2.x` is the current integration line.** Its latest published source
+**`0.3.x` is the current integration line.** Its registered source
 baseline is [recorded in JSON](../project/version.json). An application can
 keep a previous pin until its own workflow passes against an upgrade.
 The scope of each compatibility claim is the interface and the Consumer
 tested. Platform qualification and feature maturity have their own
 [evidence](../STATUS.md).
+
+## Upgrade from 0.2.x to 0.3.0
+
+Update the source pin or the packages your application consumes, regenerate
+its dependency locks and run its workflow against the chosen worker or Wasm
+module. The 0.3.0 worker advertises scalar protocol v4 and the registered GUI
+binding uses v3. Check `--describe-operations` for scalars or `--describe`
+for the GUI catalog before using an operation. [SDK entry points](../packages/README.md)
+
+For .NET, an SDK built from the older project without an explicit version
+produced a local `LeseLang.Operations` NuGet package numbered `1.0.0`.
+Pin its `PackageReference` (or central `PackageVersion`) with
+`Version="[0.3.0]"`, then restore from the feed containing it.
+The new library retains `AssemblyVersion` `1.0.0.0` for applications
+compiled against the previous assembly. Its file version is `0.3.0.0`.
+See the [local feed instructions](../packages/dotnet/README.md).
 
 ## Which identity to pin
 
@@ -40,8 +56,7 @@ different bytes and needs a new inventory and verification.
 Open a maintenance branch for an older line when a downstream needs a
 specific backport and there is an owner and a regression to run. List the
 line, patch scope and evidence when that happens. Historical pins can still
-be reproduced from Git. This first policy introduces one current line and
-sets no LTS term or backport timetable.
+be reproduced from Git.
 
 ## Register a source release
 
@@ -115,11 +130,10 @@ that exact development build matters.
 
 ## Check a mixed-version deployment
 
-The independent installed-package Consumer accepts a packed SDK and worker
-chosen by the caller. To qualify an upgrade that mixes versions, run its
-existing contract with the released SDK and candidate worker, then reverse
-the pair. From the current checkout, with SDK development dependencies
-installed, this command exercises the released SDK with the candidate worker.
+The independent installed-package Consumer accepts a packed SDK and worker.
+Use application code and catalog declarations that both SDKs support. When
+the current Consumer uses only shared APIs, run it from the checkout with
+the SDK development dependencies installed.
 
 ```sh
 LESE_COMPAT_BRIDGE=/path/to/released-bridge.tgz \
@@ -127,9 +141,27 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-The test installs the archive into a fresh application and runs against the
-specified executable. It covers public imports and declarations, scalar
-Effects, GUI readback, errors after a write, cancellation and late replies.
-Use programs and modes that the older release advertises when qualifying
-the shared contract. Also run the downstream's own workflow before adopting
-the new pin. [Installed Consumer](../consumer/javascript/agent/package.test.mjs)
+For the 0.2.5 and 0.3.0 source baselines, the 0.3.0 example catalog imports
+`createSemanticCatalogBuilder`, which the older SDK does not export.
+Use the Consumer from `0269dd8` to exercise the shared API in both directions.
+From the 0.3.0 repository root, set `OLD_BRIDGE` and `NEW_BRIDGE` to the
+two packed SDK paths and `OLD_WORKER` and `NEW_WORKER` to their respective
+executables. Use absolute paths. The Consumer uses the pinned TypeScript
+compiler already installed under `packages/javascript`.
+
+```sh
+mkdir -p target
+compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
+git archive 0269dd8cfe6684ad14d538182376c19cab5be989 consumer/javascript | tar -xf - -C "$compat_dir"
+mkdir -p "$compat_dir/packages/javascript"
+ln -s "$PWD/packages/javascript/node_modules" "$compat_dir/packages/javascript/node_modules"
+test_file="$compat_dir/consumer/javascript/agent/package.test.mjs"
+LESE_COMPAT_BRIDGE="$OLD_BRIDGE" LESE_COMPAT_WORKER="$NEW_WORKER" node --test "$test_file"
+LESE_COMPAT_BRIDGE="$NEW_BRIDGE" LESE_COMPAT_WORKER="$OLD_WORKER" node --test "$test_file"
+```
+
+Each run installs the selected tarball into a fresh application and drives
+the specified executable. The checks cover public imports and declarations,
+scalar Effects, GUI readback, errors after a write, cancellation and late
+replies. Run the downstream's own workflow before adopting the new pin.
+[Installed Consumer](../consumer/javascript/agent/package.test.mjs)

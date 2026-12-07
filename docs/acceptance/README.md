@@ -413,3 +413,28 @@ diagnostic at the inner call when two Effects are nested directly. Binding
 the result first compiles. Malformed `field` and `member` calls retain their
 own diagnostics and source locations.
 [Compiler regression](../../crates/leselang-vm/src/embedding/diagnostics.rs)
+
+## 2026-12-07 — LeseLang 0.3.0 downstream upgrade
+
+On macOS arm64, the CLI built from `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9`
+reported `leselang 0.3.0`. The build inventory verified the native worker,
+Wasm module and packed `@leselang/bridge@0.3.0` against that clean source
+revision. The Python wheel and NuGet package each declared version `0.3.0`.
+An application compiled against the previous .NET SDK loaded the DLL from
+the new package and read its request limit without recompilation.
+
+The same installed-package Consumer exercised both mixed deployments using
+the 0.2.5 artifacts recorded above. The old bridge with the new worker and
+the new bridge with the old worker each passed scalar Effects, GUI readback,
+cancellation and failure after a write. Importing the new example catalog
+with the old bridge failed at its `createSemanticCatalogBuilder` import.
+The shared-contract runs used the earlier application's catalog and public
+API. [Reproduce both pairings](../versioning.md#check-a-mixed-version-deployment)
+
+Rust, Node and C# agreed on all 15 registered GUI cases. Python, C and C++
+agreed on the five scalar cases, including the balance left by a write that
+returned an invalid result. Chrome 158 verified draft readback against both
+the native worker and offline Wasm. The offline workflow also passed queue
+verification and independent-tab interruption checks.
+[GUI fixture](../../fixtures/registered-gui/publication.json) ·
+[Browser acceptance](../../consumer/javascript/browser/acceptance.mjs)

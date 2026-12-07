@@ -1,6 +1,6 @@
 # Documentation
 
-These guides cover the [LeseLang 0.2.5 source baseline](../README.md#leselang). Choose a route by
+These guides cover the [LeseLang 0.3.0 source baseline](../README.md#leselang). Choose a route by
 what you are building. [Acceptance records](acceptance/README.md) identify the
 platforms, application versions and revisions used in each run.
 

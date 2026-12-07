@@ -565,12 +565,12 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.2.5 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.3.0 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "642cbc348a3896cd3218d5048aa1705bf8763d56" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.1.0` in the consuming application's lockfile.
+manifest version as `0.3.0` in the consuming application's lockfile.

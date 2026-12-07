@@ -72,8 +72,8 @@ cargo build --locked --release --target wasm32-unknown-unknown --target-dir targ
 Install the resulting `leselang-bridge-0.3.0.tgz` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.2.5 and that source
-release declares bridge package version 0.1.0.
+application's dependency lock. The project baseline is 0.3.0 and the
+package is `@leselang/bridge@0.3.0`.
 
 Use `build-manifest.mjs create --wasm … --bridge …` to inventory the
 deployed pair and `verify` at installation. [Artifact verification](versioning.md#identify-the-actual-build)

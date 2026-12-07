@@ -1,8 +1,7 @@
 # LeseLang development status
 
-## Priorities leading up to 0.3.0
+## Performance and security on the 0.3.x line
 
-Performance and security are the main priorities for the next release line.
 The [registered GUI benchmarks](benchmarks/README.md#registered-gui-publication)
 measure worker startup, protocol exchanges, VM execution and host verification.
 The [security boundaries](SECURITY.md) and [independent Consumer tests](docs/testing.md)
@@ -12,9 +11,9 @@ paths and platforms have been exercised.
 
 ## Cross-tab workflows and session logging
 
-The [0.2.5 project revision](README.md#leselang) runs a catalog-driven
-workflow across two explicitly authorized browser tabs. It adds session logs
-that correlate agent verification with VM Effect boundaries across hosts.
+The [0.3.0 project revision](README.md#leselang) runs a catalog-driven
+workflow across two explicitly authorized browser tabs. Its session logs
+correlate agent verification with VM Effect boundaries across hosts.
 The host selects the severity and storage. [Browser acceptance](docs/acceptance/javascript.md#2026-12-02--explicit-grants-across-independent-tabs) ·
 [Session logging](docs/session-logging.md) · [Logging benchmarks](benchmarks/session-log.md)
 

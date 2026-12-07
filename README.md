@@ -1,8 +1,8 @@
 # LeseLang
 
-**Project version 0.2.5** · [Source revision `642cbc3`](https://github.com/Team-silvortex/leselang/commit/642cbc348a3896cd3218d5048aa1705bf8763d56)
+**Project version 0.3.0** · [Source revision `fb5e28c`](https://github.com/Team-silvortex/leselang/commit/fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9)
 
-Downstream integrations can read the [published source pin](project/version.json)
+Downstream integrations can read the [registered source pin](project/version.json)
 and verify the worker, packed SDK or Wasm they install. [Release lines and upgrade checks](docs/versioning.md)
 
 An embeddable agent control language with GUI control as its first host target
