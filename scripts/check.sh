@@ -22,7 +22,7 @@ Groups:
   browser-wasm-build  Build the offline draft, ticket queue, embedded and independent-tab workflow pages
   browser-wasm      Check Wasm/native parity, cross-page workflows and tab grant lifetimes in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
-  registered-gui  Compare registered GUI observations from Rust, Node and C# Consumers
+  registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
   benchmark-registered-gui  Opt-in Release benchmark [--worker-phases] [--warmup N] [--samples N]
   node-consumer   Portable Node carrier, failure tests, real VM Consumer, Tauri plan
   dotnet-consumer C# application against the real worker and shared contract (.NET 10 SDK)
@@ -172,6 +172,7 @@ check_group() {
             cargo_checked build --manifest-path hosts/registered/tests/consumer/Cargo.toml
             run npm run build --prefix packages/javascript
             build_dotnet_consumer
+            run node --test consumer/javascript/agent/first-gui.test.mjs
             run node scripts/compare-registered-gui.mjs
             ;;
         benchmark-registered-gui)

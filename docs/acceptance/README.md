@@ -438,3 +438,46 @@ the native worker and offline Wasm. The offline workflow also passed queue
 verification and independent-tab interruption checks.
 [GUI fixture](../../fixtures/registered-gui/publication.json) ·
 [Browser acceptance](../../consumer/javascript/browser/acceptance.mjs)
+
+## 2026-12-07 — Inspecting a worker before the first session
+
+On macOS arm64, the registered 0.3.0 worker returned exit status 1 and a
+partial-effect warning for `--help` and `--version`. In the subsequent
+development build, both queries exited successfully with empty stderr
+and closed stdin. The version line was `leselang-agent-worker 0.3.0`.
+An independent Node probe copied outside the source checkout used help
+to identify the GUI catalog and scalar capability queries, then read each
+JSON response. Invalid command combinations produced no protocol frames.
+An interrupted `--serve` invocation retained its partial-outcome diagnostic.
+[Worker tests](../../hosts/registered/tests/worker_capabilities.rs) ·
+[Independent probe](../../consumer/javascript/agent/worker-capabilities.test.mjs)
+
+The first-host walkthrough ran the independent Python meter against this
+executable. A granted add and read left one write, a missing grant left
+zero, and an invalid reply after the add left one. The Python, C and C++
+Consumers agreed on all five shared scalar cases. One diagnostic still
+misidentified the caller: the Python write with an invalid reply printed
+`JavaScript uncertain: invalid_result` on worker stderr.
+
+## 2026-12-07 — First registered GUI workflow
+
+On macOS arm64, the post-0.3.0 Node Consumer ran the same review-button
+program against the standalone Rust worker in three fresh processes.
+Each started with a pending review. The read-only worker and the Node
+model agreed on every final state. The documented commands also ran from
+a clean source copy using locked dependencies from local caches.
+
+| Host grant and behavior | Click reply | Verified | State | Commits |
+| --- | --- | --- | --- | ---: |
+| Grant `review.click` | `ok` | true | done | 1 |
+| Provide read access only | `rejected` | false | pending | 0 |
+| Grant the click and throw after commit | `uncertain` | false | done | 1 |
+
+Interrupting delivery of a successful local click reply left one completed
+review. A new read-only worker confirmed it while execution remained
+unverified. When a readback was unavailable or disagreed with the model,
+the Consumer preserved the model and refused verification. The separate
+Rust, Node and C# comparison still matched all 15 shared GUI scenarios.
+[Run the example](../node-agent-host.md#first-gui-workflow) ·
+[Independent Consumer tests](../../consumer/javascript/agent/first-gui.test.mjs)
+[Run the walkthrough](../../packages/README.md#run-a-first-host-from-source)

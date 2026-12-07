@@ -173,7 +173,8 @@
           "id": "registered",
           "owner": "hosts/registered",
           "functions": [
-            "object-runtime"
+            "object-runtime",
+            "worker-inspection"
           ]
         },
         {
@@ -293,6 +294,7 @@
           "id": "consumers",
           "owner": "consumer/ and installed JS/TS and .NET applications",
           "functions": [
+            "first-gui-workflow",
             "independent-applications"
           ]
         },

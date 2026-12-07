@@ -29,9 +29,9 @@ exercise the shared contracts through their own bindings.
 | --- | --- |
 | Find the current capability status or next development task | [Project status](STATUS.md) and the [development mainline](docs/development-mainline.md) |
 | Write and run a LeseLang program | [Language and CLI](docs/language.md), or the quickstart below |
-| Embed Lese in an application or implement a host in a new language | [Host SDKs by language](packages/README.md) and the [scalar host contract](docs/operations-host-protocol.md) |
+| Embed Lese in an application or implement a host in a new language | [Run a first host and check its writes](packages/README.md#run-a-first-host-from-source), [choose a binding](packages/README.md), or read the [scalar host contract](docs/operations-host-protocol.md) |
 | Embed the compiler and VM in Rust | [Rust embedding](docs/embedding.md) |
-| Expose JavaScript or TypeScript application controls | [JavaScript SDK](docs/javascript-sdk.md) |
+| Expose JavaScript or TypeScript application controls | [Run a first GUI workflow](docs/node-agent-host.md#first-gui-workflow) or explore the [JavaScript SDK](docs/javascript-sdk.md) |
 | Give an agent typed JS/TS application commands | [Application operations](docs/application-operations.md) |
 | Give an agent C# application commands | [.NET host and three-host conformance example](docs/dotnet-host.md) |
 | Give an application an agent conversation entry | [Agent entry](docs/agent-entry.md), then [sequential workflows](docs/agent-workflows.md) |

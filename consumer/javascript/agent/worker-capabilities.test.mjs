@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import test from "node:test";
@@ -36,6 +36,23 @@ function runEcho(start) {
     send(start);
   });
 }
+
+test("an installed worker identifies its package before either protocol is selected", () => {
+  function inspect(option) {
+    const result = spawnSync(worker, [option], { ...bounded, stdio: ["ignore", "pipe", "pipe"] });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    return result.stdout;
+  }
+
+  assert.match(inspect("--version"), /^leselang-agent-worker \d+\.\d+\.\d+(?:[-+][\w.+-]+)?\n$/);
+  const help = inspect("--help");
+  assert.match(help, /--describe\b(?!-)/);
+  assert.match(help, /--describe-operations\b/);
+  assert.equal(JSON.parse(inspect("--describe")).profile, "javascript.registered");
+  assert.equal(JSON.parse(inspect("--describe-operations")).kind, "scalar_worker_capabilities");
+});
 
 test("scalar worker discovery describes the executable catalog limit and named entry", async () => {
   const caps = JSON.parse(execFileSync(worker, ["--describe-operations"], { ...bounded, stdio: ["ignore", "pipe", "pipe"] }));

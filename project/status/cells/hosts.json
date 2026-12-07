@@ -2,6 +2,54 @@
   "schema_version": 1,
   "cells": [
     {
+      "id": "hosts/consumers/first-gui-workflow",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "first-gui-workflow",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "A new host integrator can use one documented entry point to discover a registered control, explicitly grant an action and verify the business state left by a real worker run.",
+      "dependencies": [
+        "embedding/registered/object-runtime"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/node-agent-host.md",
+          "anchor": "## First GUI workflow"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "anchor": "a failed acknowledgement retains the one completed review"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "anchor": "a lost click reply still leads to a fresh read-only check and no second write"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-07 — First registered GUI workflow",
+          "date": "2026-12-07",
+          "version": "Development checkout after the 0.3.0 source release",
+          "platform": "macOS arm64, independent Node application and native Rust worker"
+        }
+      ],
+      "next_action": "Rerun the three documented commands when the worker, GUI binding or application verification changes.",
+      "validation_command": "sh scripts/check.sh registered-gui",
+      "expected_artifact": "consumer/javascript/first-gui.mjs",
+      "acceptance_criteria": [
+        "One documented entry point discovers a control and applies an explicit grant. On success, one action is committed and an independent read of application state verifies its result.",
+        "A missing grant leaves the original state and zero commits. A failure after a write shows the failed verification, the retained state and one commit."
+      ]
+    },
+    {
       "id": "hosts/cli/stdio-runner",
       "architecture": "hosts",
       "module": "cli",

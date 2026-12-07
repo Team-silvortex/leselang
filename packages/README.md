@@ -17,6 +17,37 @@ worker for its scalar capabilities with `--describe-operations`. For GUI
 operations use `--describe`. [Release lines](../docs/versioning.md) ·
 [Worker capability fixture](../fixtures/application-operations/worker-capabilities-v1.json)
 
+## Run a first host from source
+
+From the repository root, use the pinned Rust toolchain and Python 3.8+
+to try the scalar binding. The independent Python application uses the SDK
+in this checkout and keeps its own meter balance in memory.
+
+```sh
+cargo fetch --locked --manifest-path hosts/registered/Cargo.toml
+cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --profile lean --target-dir target --bin leselang-agent-worker
+worker=target/lean/leselang-agent-worker
+"$worker" --describe-operations
+PYTHONPATH=packages/python python3 -B consumer/python/meter.py "$worker" fixtures/application-operations
+```
+
+`--describe-operations` lists the installed worker's scalar binding and
+limits. The application declares `meter.add` and `meter.read` and supplies
+the grants for each run. Look for these `LESE_METER` records on stdout.
+Each compares the VM outcome with the actual balance in the application.
+
+| Case | VM outcome | Committed writes | Final balance |
+| --- | --- | ---: | ---: |
+| `two-effects` | 2 Effects, result `9007199254740993` | 1 | 9007199254740993 |
+| `missing-grant` | Refused before a callback | 0 | 9007199254740992 |
+| `post-write-invalid-result` | Failed after the write callback returned the wrong type | 1 | 9007199254740993 |
+
+On development builds after the 0.3.0 source release, run `"$worker" --help`
+for available commands or `"$worker" --version` for its package version.
+For GUI controls, `"$worker" --describe` returns the base catalog. The Node
+walkthrough uses one review button to exercise an explicit grant, denial
+and failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow)
+
 ## Add a language binding
 
 1. Start with the language-independent contract for the chosen capability.

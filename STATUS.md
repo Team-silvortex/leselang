@@ -1,5 +1,23 @@
 # LeseLang development status
 
+## Integration experience for 0.4.0
+
+The goal for 0.4.0 is to help an application developer inspect a worker,
+run a first GUI workflow and see what the application actually changed.
+The [mainline](project/status/milestones.json) tracks two acceptance gates.
+
+- **Inspect the worker.** A shell or application can query the executable's
+  package version and discover the commands for GUI and scalar capabilities
+  before opening a session.
+- **Run a first GUI workflow.** From one documented entry point, a new
+  host integrator can discover a control, grant an action, execute it once
+  and verify it by reading application state. The same example shows what
+  remains after a denied grant and after a failure following a committed write.
+  [Run the review button example](docs/node-agent-host.md#first-gui-workflow)
+
+The 0.3.x benchmarks and authority, Fuel and cancellation checks below remain
+regression gates for these changes.
+
 ## Performance and security on the 0.3.x line
 
 The [registered GUI benchmarks](benchmarks/README.md#registered-gui-publication)

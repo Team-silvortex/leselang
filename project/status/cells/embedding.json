@@ -2,6 +2,46 @@
   "schema_version": 1,
   "cells": [
     {
+      "id": "embedding/registered/worker-inspection",
+      "architecture": "embedding",
+      "module": "registered",
+      "function": "worker-inspection",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "active",
+      "confidence": "high",
+      "contract": "A caller can read the standalone worker's package version and discover its commands without opening a protocol session.",
+      "dependencies": [
+        "project/packaging/package-identity"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "STATUS.md",
+          "anchor": "**Inspect the worker.**"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_capabilities.rs",
+          "anchor": "fn inspects_the_worker_without_starting_a_session()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "anchor": "an installed worker identifies its package before either protocol is selected"
+        }
+      ],
+      "next_action": "Rerun both executable checks when changing worker options, package identity or protocol discovery.",
+      "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh node-consumer",
+      "expected_artifact": "hosts/registered/tests/worker_capabilities.rs",
+      "acceptance_criteria": [
+        "--version and -V report the worker package version. --help and -h identify --describe, --describe-operations and --serve.",
+        "Inspection completes before the caller selects a protocol and does not require a handshake or execute a host operation."
+      ]
+    },
+    {
       "id": "embedding/catalog/operation-catalog",
       "architecture": "embedding",
       "module": "catalog",

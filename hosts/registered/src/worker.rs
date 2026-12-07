@@ -33,6 +33,19 @@ const REPORT_LIMIT: usize = 128 * 1024;
 const TERMINAL_LIMIT: usize = 512 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+const HELP: &str = "\
+Usage: leselang-agent-worker COMMAND
+
+  --help, -h             Show this help.
+  --version, -V          Print the worker package version.
+  --describe             Print the registered GUI operation catalog as JSON.
+  --describe-operations  Print scalar worker profiles, encodings and limits as JSON.
+
+  [--profile-gui] [--log-session ID [--log-level LEVEL]] --serve
+                         Serve one task over standard input and output.
+                         Log levels: debug, info (default), warn, error.
+";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StartScope {
@@ -482,7 +495,14 @@ fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<()
         }
     }
     transport.retire();
-    result
+    result.map_err(|error| {
+        let message = if log.is_some() {
+            "run failed".to_owned()
+        } else {
+            error_message(&error)
+        };
+        format!("{message}; outcome may be partial; no retry")
+    })
 }
 
 fn serve_options(mut options: &[&str]) -> Result<(), String> {
@@ -509,7 +529,7 @@ fn serve_options(mut options: &[&str]) -> Result<(), String> {
                 });
                 options = rest;
             }
-            _ => return Err("invalid worker options".into()),
+            _ => return Err("invalid worker options; use --help".into()),
         }
     }
     match (id, level) {
@@ -531,27 +551,33 @@ pub fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     let strings: Option<Vec<_>> = args.iter().map(|arg| arg.to_str()).collect();
     let args = strings.as_deref().unwrap_or(&[]);
-    let logging_requested = args.contains(&"--log-session");
     let result = match args {
+        ["--help" | "-h"] => std::io::stdout()
+            .lock()
+            .write_all(HELP.as_bytes())
+            .map_err(|_| "cannot write worker help".into()),
+        ["--version" | "-V"] => writeln!(
+            std::io::stdout().lock(),
+            "leselang-agent-worker {}",
+            env!("CARGO_PKG_VERSION")
+        )
+        .map_err(|_| "cannot write worker version".into()),
         ["--describe"] => describe_registered().and_then(|catalog| {
-            std::io::stdout().write_all(catalog.as_bytes()).map_err(|_| "cannot write worker catalog".into())
+            std::io::stdout()
+                .write_all(catalog.as_bytes())
+                .map_err(|_| "cannot write worker catalog".into())
         }),
-        ["--describe-operations"] => writeln!(std::io::stdout().lock(), "{}", operations::capabilities())
-            .map_err(|_| "cannot write scalar worker capabilities".into()),
+        ["--describe-operations"] => {
+            writeln!(std::io::stdout().lock(), "{}", operations::capabilities())
+                .map_err(|_| "cannot write scalar worker capabilities".into())
+        }
         [options @ .., "--serve"] => serve_options(options),
-        _ => Err("usage: leselang-agent-worker --describe | --describe-operations | [--profile-gui] [--log-session ID --log-level LEVEL] --serve".into())
+        _ => Err("invalid worker command; use --help".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!(
-                "Agent worker: {}; outcome may be partial; no retry",
-                if logging_requested {
-                    "run failed".to_owned()
-                } else {
-                    error_message(&error)
-                }
-            );
+            eprintln!("Agent worker: {error}");
             ExitCode::FAILURE
         }
     }

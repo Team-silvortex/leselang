@@ -1,37 +1,81 @@
 # Run An Application-Owned Node Agent With A Rust Worker
 
-The independent Node application keeps its own model alive while each task
-executes in a fresh Rust worker. It declares its controls with
-[`createRegisteredApplication`](registered-agent-host.md#declare-the-application-controls),
-uses the public [`createRegisteredAgentHost`](registered-agent-host.md), and adds the optional public
-`createNodeAgentTransport` from `@leselang/bridge/node`. The Rust process compiles LeseLang and drives
-the existing VM; the JavaScript process handles registered-object requests and
-independently verifies actual application state.
-
-This reference application has five objects: `draft`, `publish`, `status`,
-`reset` and `unrelated`. Publication copies the current draft into the published
-value, increments a counter and updates status. These are in-memory
-demonstration values, not a connection to an external publication service or a
-persistent database. Worker replacement does not reset the parent application.
+The Node application owns its GUI controls, live permissions and business state.
+A fresh Rust worker compiles each LeseLang program and drives the VM. Start
+with one review button, then try the four-step publication workflow.
 
 ## Build And Run
 
-With the pinned Rust and npm dependencies already installed, run from the
-repository root:
+From the repository root, use Node.js 24 with npm and the pinned Rust
+toolchain. On a fresh checkout, install the dependencies and build both
+the JavaScript SDK and the standalone worker.
 
 ```sh
+npm ci --prefix packages/javascript --ignore-scripts
+npm ci --prefix consumer/javascript --ignore-scripts
 npm run build --prefix packages/javascript
-cargo build --manifest-path hosts/registered/Cargo.toml --locked --offline --profile lean --bin leselang-agent-worker
+cargo fetch --locked --manifest-path hosts/registered/Cargo.toml
+cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --profile lean --target-dir target --bin leselang-agent-worker
+```
+
+## First GUI workflow
+
+The independent Consumer starts each invocation with one in-memory `review`
+button in state `pending`. The program finds the button by name, observes
+its revision and requests a click against that revision. By default the host
+exposes its reader. Passing `--allow-review` also registers its click handler.
+After the attempt, a fresh worker with read-only access obtains the state
+again, and the Consumer checks it against the Node application's model.
+[Click program](../fixtures/host-semantics/tauri-board-complete-review.lese) ·
+[Readback program](../fixtures/host-semantics/tauri-board-read-review.lese)
+
+After the [one-time setup](#build-and-run), run each command separately.
+Each prints one JSON record.
+
+```sh
+node consumer/javascript/first-gui.mjs
+node consumer/javascript/first-gui.mjs --allow-review
+node consumer/javascript/first-gui.mjs --allow-review --fail-after-commit
+```
+
+| Arguments | `click.status` | `verified` | `readback.value` | `application.completions` | Exit |
+| --- | --- | --- | --- | ---: | ---: |
+| No arguments | `rejected` | false | `pending` | 0 | 1 |
+| `--allow-review` | `ok` | true | `done` | 1 | 0 |
+| `--allow-review --fail-after-commit` | `uncertain` | false | `done` | 1 | 1 |
+
+The `grant` field is `null` or `"review.click"`. In the last run the handler
+commits the change and then throws. The fresh read agrees with the application
+(`readbackMatchesApplication: true`), while the workflow stays unverified.
+Compare `readback.clicks` with the model's `application.completions`.
+
+`click` records the local handler's reply. If delivery fails, the primary
+worker report can be unavailable even after a successful local reply. The
+Consumer then attempts the read-only program once. An unavailable readback
+appears as `null`; the application still reports its own state, and
+`verified` stays false. The `errors` object identifies transport errors by
+stage. Run `node consumer/javascript/first-gui.mjs --help` before setup to
+see the options. Invalid arguments exit with status 2.
+[Consumer implementation](../consumer/javascript/agent/first-review.mjs)
+
+## Run the publication agent
+
+The publication application registers `draft`, `publish`, `status`, `reset`
+and `unrelated` with `createRegisteredApplication`. Its `createRegisteredAgentHost`
+uses the public `createNodeAgentTransport` from `@leselang/bridge/node`.
+Publication copies the current draft into the published value, increments a
+counter and updates status. The in-memory model survives each worker process.
+[Declare controls](registered-agent-host.md#declare-the-application-controls) ·
+[Registered host API](registered-agent-host.md)
+
+```sh
 npm run agent-demo --prefix consumer/javascript
 npm run agent-demo --prefix consumer/javascript -- --text 'Article "文本" ✓'
 ```
 
-This path builds the standalone worker without resolving or compiling Tauri.
-Run `sh scripts/check.sh registered` for its library, protocol and independent
+Run `sh scripts/check.sh registered` for the worker library, protocol and independent
 Rust Consumer checks; `sh scripts/check.sh node-consumer` additionally tests
-the Node applications and old Tauri compatibility entry. The SDK build and
-Consumer npm dependencies are prerequisites. See
-[testing setup](testing.md) for the pinned environment.
+the Node applications and old Tauri compatibility entry. [Test environment](testing.md)
 
 The demo follows one explicit offline plan:
 
