@@ -131,6 +131,43 @@ the provisional title and decides whether to request a fresh read. A later
 write that depends on these fields needs its own grant and must recheck the
 expected revision when it commits.
 
+## Read a completed report by snapshot and page
+
+A host can publish a completed result once and give the reader a catalog
+containing only `reports.summary()` and `reports.page(id, index)`. Both
+require `reports.read`. The summary contains a host-issued snapshot ID,
+the number of pages, the total UTF-8 byte length and the SHA-256 of the
+entire text. Pages are numbered from zero. Each page returns its original
+text as an optional string, which leaves the full 4,096-byte scalar budget
+available for content. Only complete UTF-8 characters go into a page.
+
+```lese
+fn main(id: string, index: string) = reports.page(id: id, index: index)
+```
+
+The reference retains one immutable snapshot and allows up to 64 pages.
+Publishing a new report gives it a fresh ID even when its length matches
+the previous one. Reading the expired ID returns an absent optional string.
+Those retention and size limits belong to the example host.
+
+The reader fetches the summary once and uses its ID for every numbered
+read. For each program, the verifier compares the reported value with
+the actual return from that run's owner callback. A page callback also
+checks the requested snapshot and index. The reader keeps the parts
+private until the byte count and digest match.
+An expired snapshot, a missing or substituted page, or a cancelled read
+discards the provisional result. The read catalog has no operation that
+can regenerate the report. An application can keep its direct scalar
+read for short results and use this pattern for larger ones.
+[Owner and reader](../consumer/javascript/agent/report-pages.mjs) ·
+[UTF-8 and interruption cases](../consumer/javascript/agent/report-pages.test.mjs)
+
+Run the example with the locally built worker and Consumer dependencies.
+
+```sh
+node --test consumer/javascript/agent/report-pages.test.mjs
+```
+
 ## Run the reference
 
 With the [Consumer prerequisites](../scripts/README.md) installed, run

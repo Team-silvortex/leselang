@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "agent_worker_version": 4,
+  "transport_version": 1,
+  "profile": "lese.operations",
+  "scope": {
+    "window": "meter",
+    "epoch": "test",
+    "session": "admission"
+  },
+  "grants": [
+    "meter.write"
+  ],
+  "operations": [
+    {
+      "name": "meter.add",
+      "parameters": {
+        "amount": "integer"
+      },
+      "result": "integer",
+      "capability": "meter.write"
+    },
+    {
+      "name": "meter.note",
+      "parameters": {
+        "a": "string",
+        "b": "string"
+      },
+      "result": "none",
+      "capability": "meter.write"
+    }
+  ],
+  "cases": [
+    {"id": "start-frame-at-limit", "recipient": "worker", "template": "start", "line_bytes": 131072,
+     "expected": {"admit": true, "dispatches": 0, "commits": 0, "result": {"type": "integer", "value": "0"}},
+     "sha256": "529bc301eb715a76ee4ad252acd7a24ea4dc4ed63a75fb0e3c42dd5d8b8c41df"},
+    {"id": "start-frame-one-over", "recipient": "worker", "template": "start", "line_bytes": 131073,
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "b76b5ff1e16273b0cc2c410e6c3fab07f40435b3eae4ad8a0a8abe58b62fdd55"},
+    {"id": "request-frame-at-limit", "recipient": "host", "template": "add", "line_bytes": 65536,
+     "expected": {"admit": true, "dispatches": 1, "commits": 1, "result": {"type": "integer", "value": "1"}},
+     "sha256": "51feedaa5cbb31ca4ee3f1fb9b9a086d18a1004c9ffd4412c830bb7b2f831801"},
+    {"id": "request-frame-one-over", "recipient": "host", "template": "add", "line_bytes": 65537,
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "fdd44abb6cb8f49e616b66f4a37cc83489e8d4d0c66bb249c7d894b3a2e08f89"},
+    {"id": "report-frame-at-limit", "recipient": "host", "template": "report", "line_bytes": 524288,
+     "expected": {"admit": true, "dispatches": 0, "commits": 0, "result": {"type": "integer", "value": "0"}},
+     "sha256": "190f04d25e2a5532530d3ac982edecc89a491843fd138887ae658500543d7c7e"},
+    {"id": "report-frame-one-over", "recipient": "host", "template": "report", "line_bytes": 524289,
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "0019768edd31d3c3e0566177d04024a22e9d186954e8b14276d63df6c41d3e97"},
+    {"id": "compact-inner-at-limit", "recipient": "host", "template": "note", "inner_bytes": 32768,
+     "expected": {"admit": true, "dispatches": 1, "commits": 1, "result": {"type": "none", "value": null}},
+     "sha256": "452a09937f19e66b763f505faecc4e465dbed86333641e72ee01c9cdcf808539"},
+    {"id": "report-text-at-limit", "recipient": "host", "template": "report", "report_bytes": 131072,
+     "expected": {"admit": true, "dispatches": 0, "commits": 0, "result": {"type": "integer", "value": "0"}},
+     "sha256": "2bf27f04e34b1c330179cefe96daef5ccbf7edcb41b71a10ed21df856a62bbf4"},
+    {"id": "compact-inner-one-over", "recipient": "host", "template": "note", "inner_bytes": 32769,
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "21556a9dd73c1bc52ea95c7e669aa85aaa6b07dbf862c183afc00b698a2b7f28"},
+    {"id": "report-text-one-over", "recipient": "host", "template": "report", "report_bytes": 131073,
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "fbe1de932973425d64ce59f4ff458e150d1cd3924a3ac0f705443b96d3e0a596"},
+    {"id": "duplicate-argument", "recipient": "host", "template": "add", "raw_arguments": "{\"amount\":\"1\",\"amount\":\"2\"}",
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "7646a3c74721e4a961f97628dd0e403494be311cd611a3db72dea8c6da508774"},
+    {"id": "u64-max", "recipient": "host", "template": "add", "amount": "18446744073709551615",
+     "expected": {"admit": true, "dispatches": 1, "commits": 1, "result": {"type": "integer", "value": "18446744073709551615"}},
+     "sha256": "9f5aad55850db5b4dc39111693f751b142d134e1ce4886628b09d75ca2c3bb25"},
+    {"id": "u64-leading-zero", "recipient": "host", "template": "add", "amount": "01",
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "857c05f42a70e3495c9832327f21d13943c3274594db2d85057b781dc145d279"},
+    {"id": "u64-overflow", "recipient": "host", "template": "add", "amount": "18446744073709551616",
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "99426c0108609520535048876fb757e794bc7a1390888972f6ef8a1a2d5e8ee3"},
+    {"id": "report-leading-bom", "recipient": "host", "template": "report", "report_prefix": "\ufeff",
+     "expected": {"admit": false, "dispatches": 0, "commits": 0},
+     "sha256": "7c8130822f31465350f9a42160d9b3058200abadf0eff12914283e45f4d5449c"},
+    {"id": "report-string-feff", "recipient": "host", "template": "report", "report_result": {"type": "string", "value": "\ufeffvalue"},
+     "expected": {"admit": true, "dispatches": 0, "commits": 0, "result": {"type": "string", "value": "\ufeffvalue"}},
+     "sha256": "bf7aceb54ae394005d14e8216f02826c6d6853711aa11e406117f57a2119c3fa"}
+  ]
+}

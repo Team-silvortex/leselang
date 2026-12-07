@@ -393,6 +393,11 @@
         },
         {
           "kind": "benchmark",
+          "path": "benchmarks/worker-phases.md",
+          "anchor": "## Moving request arguments into the frame, 2026-12-07"
+        },
+        {
+          "kind": "benchmark",
           "path": "benchmarks/dotnet-startup.md",
           "anchor": "## Apple M2, macOS 27.0.1"
         },
@@ -482,9 +487,24 @@
           "anchor": "\"kind\": \"scalar_worker_capabilities\""
         },
         {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/consumer-admission-v1/cases.json",
+          "anchor": "\"id\": \"request-frame-one-over\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/python/test_meter.py",
+          "anchor": "async def test_shared_process_vectors_require_clean_closure_after_a_valid_report(self)"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
           "anchor": "scalar worker discovery describes the executable catalog limit and named entry"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/python/test_discovery.py",
+          "anchor": "def test_additions_and_extra_capacity_leave_target_limits_fixed(self)"
         },
         {
           "kind": "consumer-test",

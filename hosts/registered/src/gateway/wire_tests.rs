@@ -46,6 +46,23 @@ fn payload_at(size: usize, envelope: impl Fn(&Value) -> Value) -> Value {
 }
 
 #[test]
+fn request_moves_owned_arguments_into_the_transport_frame() {
+    let arguments = json!({"items": ["草稿".repeat(600)]});
+    let text = arguments["items"][0].as_str().unwrap().as_ptr();
+    let mut host = Host::default();
+    let mut connection = Connection::new(&mut host, scope(), PeerDiagnostics::HOST);
+    connection.request("draft.save", arguments).unwrap();
+    assert_eq!(
+        host.writes[0]["arguments"]["items"][0]
+            .as_str()
+            .unwrap()
+            .as_ptr(),
+        text,
+        "framing copied the owned text"
+    );
+}
+
+#[test]
 fn request_size_counts_encoded_bytes_before_dispatch() {
     let args = |size, id| {
         payload_at(size, |value| {

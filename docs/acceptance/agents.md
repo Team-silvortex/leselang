@@ -7,6 +7,85 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Kyuubiki Hub navigation and Workbench readback
+
+We reran Kyuubiki daji 3.8.8's two integration tests on macOS arm64 with
+the real registered worker, the JS bridge and the Hub and Workbench
+frontends in headless Chromium. All three tests, including the project
+lookup subtest, passed with zero skips. The project catalog and desktop
+handoff receipt came from isolated fixtures.
+
+| Situation | Evidence from the run |
+| --- | --- |
+| Hub opened the library | The Lese script observed `projects/library` after one click. The browser independently checked the active tab and visible panel. |
+| Hub was already there | The same script returned `false` with zero clicks. |
+| User switched tabs after the click | The script also returned `false`, this time after one click. Its final observation and the visible panel both showed bundles. |
+| Library lookup | Matching by ID distinguished `found`, `not_found`, `loading`, `load_failed` and `not_in_library`. These are application states. |
+| Workbench received a project | The test initiated the handoff. Lese read `second-beam` from the editor with zero clicks even though two projects had the same display name. The project and library stores recorded zero writes. |
+
+The downstream checkout was `6b40d85f0c59` with local handoff changes.
+LeseLang and the JS bridge both reported package version 0.3.0 at dirty
+checkout `57135c308f1958162524cf4f58a06b5e5dde1462`. Both test entries
+reported these SHA-256 digests for the files they used.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `target/lean/examples/agent_worker` | `483782eebc32843b99a50e8b6078a6a1984c47315efeb4c7551534c7c98475c5` |
+| `packages/javascript/dist/bridge.js` (entry file) | `26110c703c70280cc8d03116e652e20c2c51648e1dd9b68f9f1c030af10ab5d2` |
+
+To repeat from the Kyuubiki checkout, set `KYUUBIKI_LESELANG_ROOT` to the
+built LeseLang checkout and run the two test files together.
+
+```sh
+node --test --test-concurrency=1 tests/integration/hub-leselang-navigation.test.mjs tests/integration/workbench-ui-project-handoff.test.mjs
+```
+
+We also exercised Kyuubiki's own `meshReportParts` and compared the
+reassembled UTF-8 bytes with each input. At 65,536 bytes, ASCII took 16
+pages and the predominantly Chinese sample took 17. Its reader performs
+one additional program execution for the manifest. At 4,096 bytes its
+short path used a single read. At 4,097 bytes the Chinese input used three
+reads. These counts describe the downstream reader. Installed Tauri app
+handoff, solver accuracy and per-page latency were outside that test.
+
+The upstream registered-board example checks the action receipt, fresh
+read-only observation and committed write count independently. The report
+reader exercises a separate scalar worker with an immutable snapshot and
+bounded pages. Both examples run through the existing Consumer group.
+[Action and readback cases](../node-agent-host.md#distinguish-an-action-receipt-from-the-current-state)
+· [Paged report cases](../guarded-jobs.md#read-a-completed-report-by-snapshot-and-page)
+
+## 2026-12-07 — Suzaku scalar worker refresh
+
+Suzaku 0.11.0 build 59 reported 48/48 interoperability methods passing
+against clean LeseLang revision `a7be15b66108fbfe9a6a914cec03f6fb213ae173`.
+Its compatibility changes were local to its checkout. The previously tested
+worker passed 47/47 execution checks, and the discovery check recorded the
+command as unavailable on that binary. Each current Suzaku target declares
+25 of the 32 permitted operations. The application keeps a local limit of
+64 Effects against a worker ceiling of 256.
+
+Suzaku traced three frame-boundary failures to LF accounting in its
+adapter. The upstream corpus lets another host replay those boundaries
+against its own decoder. A separate process fixture records the committed
+meter balance after clean completion, trailing output and a nonzero exit.
+[Portable vectors and replay instructions](../../fixtures/application-operations/consumer-admission-v1/README.md)
+
+On macOS arm64 the real worker accepted a 131,072-byte start and refused
+131,073 bytes. The Python host accepted the exact request and terminal
+limits. A test copy that omitted LF from the count failed both one-byte-over
+cases. The process checks observed the same balance, `9007199254740993`,
+and exactly one write after each of the three exits. Run
+`sh scripts/check.sh scalar-consumers` to repeat the upstream checks.
+
+Suzaku also reported seven private IBus protocol groups passing separately.
+End-to-end execution of a worker script against its native input context
+still needs joint acceptance. That test would require the native owner to
+check draft identity, revision and grants at dispatch, then reconcile a
+late completion against its original receipt. The integration report did
+not measure latency or exercise direct Rust dependency resolution.
+[Owner-revision and receipt examples](../guarded-jobs.md)
+
 ## 2026-12-07 — Per-run registered host results
 
 On macOS arm64, an independent Node application ran `read_title` twice on

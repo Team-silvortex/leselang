@@ -1,5 +1,38 @@
 # LeseLang benchmarks
 
+## Reading a paged report
+
+From the repository root, build the Release worker and use the independent
+Node Consumer to read three immutable snapshots.
+
+```sh
+cargo build --release --locked --offline --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+node benchmarks/report-pages.mjs target/release/leselang-agent-worker
+```
+
+The timer starts at the summary request and ends when the reader has
+verified and assembled all pages. Each summary and each numbered page
+uses one fresh scalar worker session, including setup of its operation
+host. Publication, splitting, creation of the report reader and the
+benchmark's independent comparison with the original text are
+outside the timer. The 4 KiB case also uses the paged reader. One warmup
+round precedes five measured rounds with rotating case order. The JSON
+output includes every elapsed time in milliseconds and the worker digest.
+[Read-only report pattern](../docs/guarded-jobs.md#read-a-completed-report-by-snapshot-and-page)
+
+On 2026-12-07, the macOS arm64 run used Node 24.6.0 and Release worker
+`eae494adae2c94b4836e305d77412edc5de3955331723229e0e5b578473edd77`.
+
+| UTF-8 input | Pages | Sessions including summary | Five measured reads (ms) | Median (ms) |
+| --- | ---: | ---: | --- | ---: |
+| 4,096 bytes, ASCII | 1 | 2 | 5.45, 4.65, 4.66, 4.61, 5.31 | 4.66 |
+| 65,536 bytes, ASCII | 16 | 17 | 42.53, 41.58, 40.88, 41.05, 40.19 | 41.05 |
+| 65,536 bytes, predominantly Chinese | 17 | 18 | 42.61, 44.98, 45.22, 42.81, 43.05 | 43.05 |
+
+These timings cover the local scalar path. The Kyuubiki reader serves
+registered GUI controls in a browser and uses a direct short-report path.
+[Downstream workload and scope](../docs/acceptance/agents.md#2026-12-07--kyuubiki-hub-navigation-and-workbench-readback)
+
 ## Session logging
 
 The session logging benchmark times a precompiled two-Effect program in Rust

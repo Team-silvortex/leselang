@@ -349,3 +349,40 @@ cargo bench --locked --offline --target-dir target --manifest-path hosts/registe
 node benchmarks/article-worker.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6
 node benchmarks/article-worker.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6 --worker-phases
 ```
+
+## Moving request arguments into the frame, 2026-12-07
+
+The Rust gateway receives an owned JSON value for each request. Building the
+envelope with `json!` previously serialized that value into a second tree.
+The candidate moves the existing tree into the envelope, then checks the
+encoded size of the complete request. The regression test follows a nested
+string buffer into the transport. The surrounding tests check the exact
+32 KiB boundary, revocation and the write retained after an oversized reply.
+[Gateway tests](../hosts/registered/src/gateway/wire_tests.rs)
+
+On an Apple M2, Release builds from `57135c3` and the candidate ran the
+existing edit-and-observe workload. Each batch includes 4,096 in-process
+exchanges. The paired driver alternates builds for 32 pairs. We repeated
+the run with the executable arguments reversed. Times are the medians of
+batch means, in µs per exchange. Percentages are the median paired change.
+
+| Payload | Baseline → candidate, first run | Change | Baseline → candidate, reversed run | Change |
+| --- | ---: | ---: | ---: | ---: |
+| 5 UTF-8 bytes | 2.691 → 2.422 | −9.53% | 2.410 → 2.213 | −8.89% |
+| 4,080 UTF-8 bytes with Unicode and escapes | 5.928 → 5.555 | −6.02% | 5.379 → 5.030 | −6.66% |
+
+The real-worker article benchmark ran two warm-up and 20 measured pairs in
+ordinary and profiled modes, alternating build order. Each process made one
+first submission and five repeat submissions. Every submission verified 12
+Effects, two application reads and one publication. Ordinary first-submission
+latency moved from 21.19 to 20.79 ms (−1.38% paired, faster in 14/20 pairs).
+Repeat latency moved from 7.67 to 7.60 ms (−0.30% paired, faster in 11/20).
+Repeat rows use the median of the five submissions per process. End-to-end
+repeat latency showed no consistent improvement.
+
+On repeat submissions with profiling enabled, the candidate spent 1.96 ms
+starting the execution worker through ready, 1.70 ms across 25 exchanges
+including handler time, 0.264 ms compiling, and 0.219 ms in the local VM.
+These figures are medians of separate phases. The archive contains both
+workloads' raw samples, build hashes and measurement settings.
+[Raw measurements](baselines/2026-12-07-macos-arm64/request-ownership.ndjson.gz)

@@ -261,7 +261,10 @@ The Workbench feedback also identified two follow-ups for future acceptance.
 A release manifest should bind the source revision and development dirty flag
 to hashes of the exact worker and shipped SDK artifact. For large reports,
 a reader should obtain a summary and snapshot ID, then read numbered pages
-from that immutable snapshot or receive an explicit expiry. Both remain open.
+from that immutable snapshot or receive an explicit expiry. Both were open
+at this milestone. Later checks cover the
+[worker and SDK build inventory](../versioning.md#identify-the-actual-build)
+and the [snapshot reader](../guarded-jobs.md#read-a-completed-report-by-snapshot-and-page).
 
 ## 2026-12-03 — Source release and downstream build identity
 
@@ -522,3 +525,12 @@ Both stopped with zero handler calls. This run used a local test host.
 The Studio UI and its publishing service were outside this verification.
 [Shared cases](../../fixtures/application-operations/compile-diagnostics-v1.json) ·
 [Independent Node tests](../../consumer/javascript/agent/operations-conformance.test.mjs)
+
+## 2026-12-07 — Request argument ownership
+
+The registered gateway delivered a nested string to the transport using the
+caller's original allocation. Two Release benchmark runs on macOS arm64
+measured lower in-process exchange times with both short and escaped text.
+The independent Node article workflow retained one publication and two
+application reads on each submission. Repeat submission latency was within
+run-to-run variation. [Measurements and workload](../../benchmarks/worker-phases.md#moving-request-arguments-into-the-frame-2026-12-07)

@@ -48,6 +48,51 @@ For GUI controls, `"$worker" --describe` returns the base catalog. The Node
 walkthrough uses one review button to exercise an explicit grant, denial
 and failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow)
 
+## Keep a worker-only upgrade receipt
+
+For a development trial, run this script from the checkout used to build
+the worker above. Keep the receipt with the application's dependency pin.
+The inventory tool uses Node's standard library.
+
+```sh
+set -e
+worker="$PWD/target/lean/leselang-agent-worker"
+receipt=$(mktemp -d "$PWD/target/worker-receipt.XXXXXX")
+node scripts/build-manifest.mjs create --worker "$worker" --output "$receipt/inventory.json"
+node scripts/build-manifest.mjs verify --worker "$worker" --manifest "$receipt/inventory.json"
+uname -sm > "$receipt/platform.txt"
+"$worker" --version > "$receipt/worker-package.txt"
+"$worker" --describe-operations > "$receipt/discovery.json"
+PYTHONPATH=packages/python python3 -B consumer/python/meter.py "$worker" fixtures/application-operations > "$receipt/meter.log"
+printf '%s\n' 'PASS: Python meter, including its refusal and partial-write cases' > "$receipt/result.txt"
+```
+
+`inventory.json` records the registered project baseline, actual checkout
+revision and dirty flag, plus the executable's byte count and SHA-256.
+`discovery.json` identifies the discovery schema and scalar worker protocol.
+For a worker predating `--version`, record the package version from the
+build's `hosts/registered/Cargo.toml` and label its source. Save the downstream
+application's revision, selected profile, tested workflows, results and skips
+alongside the meter result.
+
+For a registered release, run the inventory tool from the checkout containing
+the release registration. Set `implementation` to the clean implementation
+checkout named in `project/version.json`, `worker` to its built executable,
+and `receipt` to a fresh receipt directory.
+
+```sh
+node scripts/build-manifest.mjs create --require-baseline --source-root "$implementation" \
+  --worker "$worker" --output "$receipt/inventory.json"
+node scripts/build-manifest.mjs verify --require-baseline \
+  --worker "$worker" --manifest "$receipt/inventory.json"
+```
+
+On receipt, compare the inventory's baseline SHA to the application's pin,
+verify the delivered worker against the trusted inventory, then run discovery
+and the application checks on those bytes. The digest proves a byte match.
+Source provenance depends on the trusted build and distribution channel.
+[Release and inventory policy](../docs/versioning.md#identify-the-actual-build)
+
 ## Add a language binding
 
 1. Start with the language-independent contract for the chosen capability.

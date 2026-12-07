@@ -32,10 +32,28 @@ def worker_with(frames, code=1):
                            wait=AsyncMock(return_value=code))
 
 
-async def run_exchange(worker, app):
+async def run_exchange(worker, app, task=fixture):
     with patch.object(uuid, "uuid4", return_value=SimpleNamespace(hex="test")):
-        return await meter.run_case(meter.sdk.exchange, worker, fixture["operations"], fixture["source"], fixture["arguments"],
-                                    fixture["grants"], app)
+        return await meter.run_case(meter.sdk.exchange, worker, task["operations"], task["source"], task["arguments"],
+                                    task["grants"], app)
+
+
+async def scripted_worker(frames, *, after_report_hex="", exit_code=0):
+    # The child waits for the start or previous reply before emitting each frame.
+    peer = """
+import sys
+for frame in sys.argv[3:]:
+    if not sys.stdin.buffer.readline():
+        sys.exit(2)
+    sys.stdout.buffer.write(frame.encode("utf-8") + b"\\n")
+    sys.stdout.buffer.flush()
+sys.stdout.buffer.write(bytes.fromhex(sys.argv[1]))
+sys.stdout.buffer.flush()
+sys.exit(int(sys.argv[2]))
+"""
+    return await asyncio.create_subprocess_exec(
+        sys.executable, "-c", peer, after_report_hex, str(exit_code), *map(json.dumps, frames),
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
 
 
 class TerminalChecks(unittest.IsolatedAsyncioTestCase):
@@ -166,19 +184,9 @@ class TerminalChecks(unittest.IsolatedAsyncioTestCase):
             "schema_version": 1, "kind": "operation_task_run", "profile": "lese.operations",
             "result": {"type": "integer", "value": "11"}, "effects": 2, "fuel_remaining": 9994,
         }))
-        # Wait for start, then for one reply before sending each subsequent frame.
-        peer = """
-import sys
-for frame in sys.argv[1:]:
-    if not sys.stdin.buffer.readline():
-        sys.exit(2)
-    print(frame, flush=True)
-"""
         for frames, writes, reads in [([add], 0, 0), ([add, read], 1, 0), ([add, read, report], 1, 1)]:
             with self.subTest(frames=len(frames)):
-                worker = await asyncio.create_subprocess_exec(
-                    sys.executable, "-c", peer, *map(json.dumps, frames),
-                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+                worker = await scripted_worker(frames)
                 app = meter.Meter("10", "balance")
                 readuntil = worker.stdout.readuntil
                 remaining = len(frames)
@@ -206,6 +214,41 @@ for frame in sys.argv[1:]:
                     await worker.communicate()
                 self.assertEqual(app.observations(), dict(add_calls=writes, read_calls=reads,
                                                          committed_writes=writes, balance=str(10 + writes)))
+
+    async def test_shared_process_vectors_require_clean_closure_after_a_valid_report(self):
+        path = Path(__file__).resolve().parents[2] / "fixtures/application-operations/consumer-admission-v1/process.json"
+        corpus = json.loads(path.read_text(encoding="utf-8"))
+        task = json.loads((path.parent / corpus["meter_fixture"]).read_text(encoding="utf-8"))
+        ids = [case["id"] for case in corpus["cases"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue({"valid-report-clean-exit", "valid-report-trailing-lf", "valid-report-nonzero-exit"} <= set(ids))
+        report = dict(schema_version=1, kind="operation_task_run", profile="lese.operations", **task["expected"])
+        frames = [request(1, "meter.add", {"amount": "1"}), request(2, "meter.read", {}),
+                  dict(agent_worker_version=4, kind="report", report_json=json.dumps(report))]
+        for case in corpus["cases"]:
+            with self.subTest(case=case["id"]):
+                app = meter.Meter(corpus["initial_balance"], "balance")
+                worker = await scripted_worker(frames, after_report_hex=case["stdout_after_report_hex"],
+                                               exit_code=case["exit_code"])
+                try:
+                    exchange = asyncio.wait_for(run_exchange(worker, app, task), 5)
+                    if case["expected_admission"] == "accept":
+                        observed = await exchange
+                        self.assertEqual(observed["outcome"], "reported")
+                        for field, value in task["expected"].items():
+                            self.assertEqual(observed[field], value)
+                    else:
+                        self.assertEqual(case["expected_admission"], "reject")
+                        reason = ("trailing data after terminal frame" if case["stdout_after_report_hex"]
+                                  else "expected successful worker report")
+                        with self.assertRaisesRegex(ValueError, reason):
+                            await exchange
+                    self.assertEqual(await asyncio.wait_for(worker.wait(), 5), case["exit_code"])
+                    self.assertEqual(app.observations(), corpus["expected_host"])
+                finally:
+                    if worker.returncode is None:
+                        worker.kill()
+                    await worker.communicate()
 
     async def test_balance_overflow_is_rejected_before_commit(self):
         for write_reply in ("balance", "string"):

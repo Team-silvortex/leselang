@@ -1,7 +1,37 @@
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { createRegisteredApplication } from "@leselang/bridge";
+import { createRegisteredApplication, prepareSemanticCatalog } from "@leselang/bridge";
 import { runGuardedProgram } from "./guarded-submit-worker.mjs";
+
+/** Registered-board policy. The reader has its own connection and no write handlers. */
+export async function reviewWithReadback(actionHost, readHost, signal) {
+  const catalog = prepareSemanticCatalog(await readHost.describe(signal));
+  const readPlan = catalog.prepare("read_review", {}).plan;
+  async function observeReview() {
+    try {
+      const { verification, report } = await readHost.executeVerified(readPlan, signal);
+      const observed = verification.verified ? JSON.parse(report).result.value : null;
+      return { readback: verification, observed, atTarget: observed === null ? null : observed === "done" };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return { readback: null, observed: null, atTarget: null };
+    }
+  }
+
+  const initial = await observeReview();
+  if (initial.observed !== "pending") return { receipt: "not_requested", ...initial };
+  const actions = prepareSemanticCatalog(await actionHost.describe(signal));
+  const plan = actions.prepare("complete_review", {}).plan;
+  let receipt = "unconfirmed";
+  try {
+    const result = await actionHost.executeVerified(plan, signal);
+    if (result.verification.verified) receipt = "verified";
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // The write may have committed. The only remaining program is read-only.
+  }
+  return { receipt, ...await observeReview() };
+}
 
 function hasReviewButton(rows) {
   const button = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;

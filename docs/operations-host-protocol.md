@@ -89,9 +89,41 @@ extension. Workers predating it omit the field.
 For example, a target that declares 21 operations has 11 slots left at the
 advertised limit of 32. Count only declarations the target actually serves.
 The application still supplies and authorizes its own catalog on each run.
-An older executable may exit unsuccessfully for this option. In that case
-discovery is unavailable. A Consumer can use a previously verified contract
-for that exact build or ask for a supported worker before executing.
+
+#### Discovery compatibility policy
+
+Evaluate schema 1 against the requirements the application shipped for this
+target. A compatible record describes the executable. The target still
+selects its declarations, grants, dispatch budget and source revision when
+opening a session.
+
+| Discovery fields | How a consumer uses them |
+| --- | --- |
+| `kind`, `schema_version`, `agent_worker_version` | Require a recognized record kind, discovery schema and wire version. Stop on an unknown version or a missing or mistyped requirement. |
+| `profiles`, `default_profile`, `entry`, `scalar_encodings` | Select an explicitly supported profile and check its entry rules and the exact encodings the target uses. Additional profiles or encodings can be ignored. The v4 implicit default remains `javascript.operations`; changing its meaning requires a separately selected contract. |
+| `catalog.min_operations`, `catalog.max_operations`, and other `max_*` fields under `catalog`, `entry`, and `limits` | Check the target's actual declaration count against the inclusive range and its required capacities against the advertised maxima. Keep local ceilings when a worker advertises more. A reduced maximum is usable only while the target still fits and can enforce the reduced limit. Keep the local refusal path for oversize output. |
+| `limits.initial_fuel`, `limits.exchange_timeout_ms` | These describe worker-selected execution behavior. A consumer that relies on exact values checks equality. A changed default needs explicit compatibility evaluation. Taking the smaller of two numbers would conceal a behavior change. |
+| Additional fields and optional features such as `compile_diagnostics` | Ignore unrecognized metadata within a supported discovery schema. Enable an optional feature only when both sides support it and the host explicitly selects it. Session frames continue to use their version-specific exact field sets. |
+
+The [Python meter checker](../consumer/python/check_discovery.py) runs
+only the offline discovery command with empty stdin. It requires room for
+two declarations and two requests, pins the worker's Fuel and exchange
+timeout, and checks the scalar SDK's field and framing budgets. On a
+compatible worker it prints its local two-request ceiling and exits zero.
+The [meter dispatcher](../consumer/python/meter.py) enforces the two expected
+operations, in order, before invoking either application handler.
+
+```sh
+python3 consumer/python/check_discovery.py target/lean/leselang-agent-worker
+```
+
+A missing executable, unsupported command, timeout or unsuccessful exit
+yields `unavailable`. An unusable record from a successful query yields
+`incompatible`. Both stop the checker. An application that supports an
+older worker with unavailable discovery can offer a separately selected
+path for the exact artifact digest and contract it previously tested.
+Keep the non-discovery result visible in that build's receipt and perform
+ordinary session admission on any later run.
 
 The [Rust embedding API](embedding.md) has configurable limits, selectable
 entries and typed entry arguments. Its default of 64 catalog operations
@@ -205,6 +237,13 @@ continues to expose a display message. Other compile errors and runtime
 failures use the ordinary error path. An unrecognized start option fails
 admission. The SDK executes the submitted plan once.
 
+The v1 editor diagnostic can include operation and parameter names. The
+ordinary terminal `error` string can also include input-dependent text.
+Hosts that need content-free telemetry can record that the worker failed
+and retain application receipts separately. Worker v4 defines no general
+redacted terminal reason or phase. The `rejected` and `uncertain` statuses
+belong to the host's reply to a specific Effect.
+
 ### Worker lifetime and frame limits
 
 While an Effect is pending, observe the lifetime of the direct worker process
@@ -242,6 +281,13 @@ copy `operations-wire.test.mjs` and `two-effects.json` there, point
 `LESE_OPERATIONS_FIXTURE` at that JSON file and supply the evaluator in
 `LESE_WORKER`. It checks the granted two-Effect exchange and verifies that
 a read-only grant stops the program before either meter callback.
+
+To test a receiving host, feed the published byte vectors to its decoder
+and compare its dispatches and committed writes with the expected counts.
+The process vectors also exercise completion after a valid report. Record
+the selected worker's identity and the checks your application actually ran
+when upgrading. [Consumer admission corpus](../fixtures/application-operations/consumer-admission-v1/README.md)
+· [Worker-only upgrade receipt](../packages/README.md#keep-a-worker-only-upgrade-receipt)
 
 ### Python, C and C++ Consumers
 

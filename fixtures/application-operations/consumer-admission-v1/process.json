@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "role": "host",
+  "meter_fixture": "../two-effects.json",
+  "initial_balance": "9007199254740992",
+  "expected_host": {"add_calls": 1, "read_calls": 1, "committed_writes": 1, "balance": "9007199254740993"},
+  "cases": [
+    {"id": "valid-report-clean-exit", "stdout_after_report_hex": "", "exit_code": 0, "expected_admission": "accept"},
+    {"id": "valid-report-trailing-lf", "stdout_after_report_hex": "0a", "exit_code": 0, "expected_admission": "reject"},
+    {"id": "valid-report-nonzero-exit", "stdout_after_report_hex": "", "exit_code": 7, "expected_admission": "reject"}
+  ]
+}

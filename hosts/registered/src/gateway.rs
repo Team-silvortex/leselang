@@ -209,9 +209,11 @@ impl<'a> Connection<'a> {
             .checked_add(1)
             .filter(|id| *id <= MAX_REQUESTS)
             .ok_or(Error::Native("wire request limit"))?;
-        let request = json!({"transport_version":1,"window":self.scope.window,"epoch":self.scope.epoch,
+        let mut request = json!({"transport_version":1,"window":self.scope.window,"epoch":self.scope.epoch,
             "session":self.scope.session,"request_id":self.serial,"budget_ms":5000,
-            "operation":operation,"arguments":arguments});
+            "operation":operation});
+        // The caller already owns the JSON tree. Interpolating it into json! copies it.
+        request["arguments"] = arguments;
         check_wire_size(
             &request,
             "wire request size limit",

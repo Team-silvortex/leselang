@@ -144,6 +144,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "anchor": "review outcome separates the click receipt, observed target and readback evidence"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/registered-task.test.mjs",
           "anchor": "a Promise from a control reader stops the worker click"
         },
         {
@@ -290,6 +295,11 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/receipt-jobs.test.mjs",
           "anchor": "window loss after commit is reconciled with fresh read authority"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/report-pages.test.mjs",
+          "anchor": "the real worker reads the published snapshot under a read-only grant"
         },
         {
           "kind": "native-acceptance",

@@ -65,6 +65,38 @@ stage. Run `node consumer/javascript/first-gui.mjs --help` before setup to
 see the options. Invalid arguments exit with status 2.
 [Consumer implementation](../consumer/javascript/agent/first-review.mjs)
 
+### Distinguish an action receipt from the current state
+
+The registered board's `reviewWithReadback` runs its declared `read_review`
+task on a connection with only read handlers. A verified `pending` value
+allows the application to request `complete_review` once on its writable
+connection. After that attempt it runs a fresh read-only session, including
+when delivery of the click reply failed. Run the example against the local
+worker after the setup above. It prints the observed handler invocations,
+committed writes, and verification evidence for each case.
+
+```sh
+node --test --test-name-pattern='review outcome separates' consumer/javascript/agent/registered-task.test.mjs
+```
+
+| Application event | Writes | Action receipt | Independently observed value | At target |
+| --- | ---: | --- | --- | --- |
+| Review was already complete | 0 | `not_requested` | `done` | true |
+| This click completed the review | 1 | `verified` | `done` | true |
+| Operator reopened the review before readback | 1 | `verified` | `reopened` | false |
+| Reply was lost after the write | 1 | `unconfirmed` | `done` | true |
+| Operator edited during readback | 1 | `verified` | unavailable | unknown |
+
+`executeVerified` returns the SDK's verification for that execution and
+consumes its completion evidence. A caller using the two-call API can use
+`execute` followed by `verifyDetailed` once. The application compares the
+verified string with its own target. In the last case the SDK returns
+`after_observation_mismatch`, so the application leaves the value and
+`atTarget` null. The lost-reply case retains its uncertain receipt even
+when the fresh read confirms the desired state.
+[Application policy](../consumer/javascript/agent/first-review.mjs) ·
+[Registered-board cases](../consumer/javascript/agent/registered-task.test.mjs)
+
 ## Run the publication agent
 
 The publication application registers `draft`, `publish`, `status`, `reset`

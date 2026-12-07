@@ -6,6 +6,7 @@ import { AgentSession, AgentWorkflowSession, createRegisteredApplication, create
   createSemanticProvider, defineRegisteredTask, defineSemanticCatalog, prepareSemanticWorkflow } from "@leselang/bridge";
 import { createNodeAgentTransport } from "@leselang/bridge/node";
 import { defaultWorker } from "./assistant.mjs";
+import { reviewWithReadback } from "./first-review.mjs";
 
 const provider = createSemanticProvider();
 const literal = (kind, value) => ({ kind: "literal", value: { kind, value } });
@@ -119,6 +120,9 @@ function fixture(mode = "success", readAtClick) {
     },
     reply(reply) {
       const operation = operations.get(`${reply.session}:${reply.request_id}`);
+      if (mode === "lost_click_reply" && operation === "gui.click" && reply.status === "ok") {
+        throw new Error("click reply lost after dispatch");
+      }
       // The real registered gateway itself rejects a false acknowledgement.
       // The constructor's source guard remains an additional declared check.
       return carrier.reply(mode === "false_ack" && operation === "gui.click" && reply.status === "ok"
@@ -135,6 +139,68 @@ function fixture(mode = "success", readAtClick) {
 }
 
 const parsed = (outcome) => JSON.parse(outcome.report);
+
+test("review outcome separates the click receipt, observed target and readback evidence", async t => {
+  const scenarios = [
+    { name: "already done", initial: "done", receipt: "not_requested", value: "done", writes: 0 },
+    { name: "completed by this click", receipt: "verified", value: "done", writes: 1 },
+    { name: "operator reopened before readback", reopen: true, receipt: "verified", value: "reopened", writes: 1 },
+    { name: "lost click reply", mode: "lost_click_reply", receipt: "unconfirmed", value: "done", writes: 1 },
+    { name: "operator changed state during readback", drift: true, receipt: "verified", value: null, writes: 1 },
+  ];
+  for (const scenario of scenarios) await t.test(scenario.name, async t => {
+    const app = fixture(scenario.mode);
+    if (scenario.initial) {
+      app.review.value = scenario.initial;
+      app.review.enabled = false;
+    }
+    const readOnly = createRegisteredApplication({
+      review: { read: () => app.review }, note: { read: () => app.note },
+    });
+    const reader = createNodeAgentTransport({ executable: defaultWorker, catalog });
+    const observedRequests = [];
+    let reads = 0;
+    const readHost = createRegisteredAgentHost({ window: "review-readback", epoch: randomUUID(), application: readOnly,
+      observations: { before: "objects_before", after: "objects_after" },
+      transport: { ...reader, async execute(run, signal) {
+        reads++;
+        const report = await reader.execute({ ...run, onRequest(request) {
+          observedRequests.push(request.operation);
+          return run.onRequest(request);
+        } }, signal);
+        if (reads === 2 && scenario.drift) {
+          app.review.value = "operator edit";
+          readOnly.changed("review");
+        }
+        return report;
+      } },
+    });
+    try {
+      const actionHost = { ...app.host, async executeVerified(...args) {
+        const run = await app.host.executeVerified(...args);
+        if (scenario.reopen) {
+          app.review.value = "reopened";
+          app.review.enabled = true;
+          readOnly.changed("review");
+        }
+        return run;
+      } };
+      const result = await reviewWithReadback(actionHost, readHost, new AbortController().signal);
+      assert.equal(result.receipt, scenario.receipt);
+      assert.equal(result.observed, scenario.value);
+      assert.equal(result.atTarget, scenario.value === null ? null : scenario.value === "done");
+      assert.deepEqual(result.readback, scenario.drift
+        ? { verified: false, diagnostic: { code: "after_observation_mismatch" } } : { verified: true });
+      assert.deepEqual(app.counts(), { invocations: scenario.writes, writes: scenario.writes });
+      assert.equal(app.requests.filter(operation => operation === "gui.click").length, scenario.writes);
+      assert.equal(reads, scenario.writes + 1);
+      assert.ok(observedRequests.includes("gui.observe"));
+      assert.ok(observedRequests.every(operation => ["gui.list", "gui.find", "gui.observe"].includes(operation)));
+      assert.equal(app.review.value, scenario.drift ? "operator edit" : scenario.value);
+      t.diagnostic(JSON.stringify({ ...app.counts(), ...result }));
+    } finally { readHost.close(); app.close(); }
+  });
+});
 
 test("constructed board tasks discover, complete, self-disable and verify through ordinary Rust sessions", async () => {
   const app = fixture();
