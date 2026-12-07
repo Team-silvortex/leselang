@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { checkRegisteredGui, parseGuiReport } from "./registered-gui.mjs";
+import { checkRegisteredGui } from "./registered-gui.mjs";
+import { parseGuiReport } from "./gui-report.mjs";
 
 test("primary and readback GUI reports require canonical remaining Fuel within the initial budget", () => {
   const identity = { schema_version: 1, kind: "javascript_task_run", profile: "javascript.registered" };
@@ -32,6 +33,21 @@ test("a failed GUI execution cannot supply a fresh readback value", () => {
     /failure status/);
   assert.throws(() => read({ ...successfulRead, ...failure }), /readback/);
   assert.throws(() => read({ ...successfulRead, execution_failure: failure.execution_failure }), /readback/);
+});
+
+test("GUI report counters retain their exact wire integers before verification", () => {
+  const raw = '{"schema_version":1,"kind":"javascript_task_run","profile":"javascript.registered","effects":4,"fuel_remaining":9982,"objects_after":[{"clicks":1}]}';
+  for (const [field, count] of [["effects", 4], ["clicks", 1], ["schema_version", 1]]) {
+    const token = `"${field}":${count}`;
+    assert.throws(() => parseGuiReport(raw.replace(token, token + ".00000000000000000011")), /integer/);
+    assert.throws(() => parseGuiReport(raw.replace(token, token + "e0")), /integer/);
+  }
+});
+
+test("the GUI report parser leaves unrelated application metadata intact", () => {
+  const report = { schema_version: 1, kind: "javascript_task_run", profile: "javascript.registered",
+    effects: 2, fuel_remaining: 9900, metadata: { clicks: "not measured", effects: 0.25 } };
+  assert.deepEqual(parseGuiReport(JSON.stringify(report)), report);
 });
 
 test("the Node GUI Consumer verifies the shared publication cases and reads both controls in fresh workers", async (t) => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Bridge } from "@leselang/bridge";
 import { createNodeAgentTransport } from "@leselang/bridge/node";
+import { parseGuiReport } from "./gui-report.mjs";
 
 const workerName = process.platform === "win32" ? "leselang-agent-worker.exe" : "leselang-agent-worker";
 const defaultWorker = fileURLToPath(new URL(`../../../target/lean/${workerName}`, import.meta.url));
@@ -19,7 +20,7 @@ export async function runGuardedProgram(application, source, { executable = defa
       if (beforeReply) await beforeReply(request, reply);
       await transport.reply(reply);
     } }, new AbortController().signal);
-    return JSON.parse(raw);
+    return parseGuiReport(raw);
   } finally {
     application.detach(bridge);
     transport.close(scope);

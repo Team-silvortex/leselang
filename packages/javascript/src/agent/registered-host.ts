@@ -78,6 +78,11 @@ export interface RegisteredExecutionHost extends RegisteredAgentHost {
 
 interface Slot { stop(): void }
 
+function abortListener(stop: () => void) {
+  let current: (() => void) | undefined = stop;
+  return { notify: () => current?.(), retire: () => { current = undefined; } };
+}
+
 /** TypeScript permits Promise-returning callbacks in void positions. */
 function synchronous<T>(result: T, code = "async_registered_application_callback"): T {
   if (result !== null && (typeof result === "object" || typeof result === "function") && "then" in result) {
@@ -161,8 +166,17 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
     if (signal.aborted) fault("registered_host_cancelled");
   }
   function available(signal: AbortSignal): void {
+    if (!signal || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function"
+      || typeof signal.removeEventListener !== "function") fault("invalid_registered_signal");
     check(signal);
     if (active) fault("registered_host_busy");
+  }
+  function release(signal: AbortSignal, listener: ReturnType<typeof abortListener>, succeeded: boolean): void {
+    // An external event target can retain its listener even when removal throws.
+    listener.retire();
+    try { signal.removeEventListener("abort", listener.notify); }
+    catch (error) { if (succeeded) throw error; }
+    finally { active = null; }
   }
   function quietly(callback: () => void | Promise<void>): void {
     try { void Promise.resolve(callback()).catch(() => {}); }
@@ -302,10 +316,11 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
     // including observe() and partially successful attach().
     active = current;
     completed = null;
-    signal.addEventListener("abort", current.stop, { once: true });
+    const listener = abortListener(current.stop);
     let report: unknown;
-    let evidence: Completion;
+    let evidence: Completion | undefined;
     try {
+      signal.addEventListener("abort", listener.notify, { once: true });
       checkRun();
       initialBindingRevision = readBindingRevision();
       bindingsCaptured = true;
@@ -378,8 +393,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         detach();
         if (cleanupFailed) throw cleanupError;
       } finally {
-        signal.removeEventListener("abort", current.stop);
-        if (active === current) active = null;
+        release(signal, listener, evidence !== undefined && !cleanupFailed);
       }
     }
     // The verified path must consume its own evidence before yielding to another caller.
@@ -408,8 +422,9 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       const previous = catalog;
       catalog = null;
       completed = null;
-      signal.addEventListener("abort", current.stop, { once: true });
+      const listener = abortListener(current.stop);
       try {
+        signal.addEventListener("abort", listener.notify, { once: true });
         check(signal);
         const described = json(await transport.describe(controller.signal), "catalog", 256 * 1024);
         check(signal);
@@ -425,8 +440,8 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         catalog = selected;
         return described;
       } finally {
-        signal.removeEventListener("abort", current.stop);
-        if (active === current) active = null;
+        try { release(signal, listener, catalog !== null); }
+        catch (error) { catalog = null; throw error; }
       }
     },
 

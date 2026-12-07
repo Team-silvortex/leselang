@@ -1,17 +1,28 @@
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { createRegisteredApplication } from "@leselang/bridge";
 import { runGuardedProgram } from "./guarded-submit-worker.mjs";
 
-function hasResult(report, type) {
+function hasReviewButton(rows) {
+  const button = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  return button?.identifier === "review" && button.role === "button" && typeof button.title === "string"
+    && typeof button.enabled === "boolean" && typeof button.editable === "boolean" && typeof button.value === "string"
+    && Number.isSafeInteger(button.clicks) && button.clicks >= 0 && button.clicks <= 0xffffffff;
+}
+
+function hasResult(report) {
   return report?.schema_version === 1 && report.kind === "javascript_task_run" && report.profile === "javascript.registered"
-    && report.status === undefined && report.execution_failure === undefined && report.result?.type === type;
+    && !Object.hasOwn(report, "status") && !Object.hasOwn(report, "execution_failure")
+    && report.result?.type === "string" && typeof report.result.value === "string"
+    && Number.isSafeInteger(report.fuel_remaining) && report.fuel_remaining >= 0 && report.fuel_remaining <= 10_000
+    && Number.isSafeInteger(report.effects) && report.effects >= 0
+    && hasReviewButton(report.objects_before) && hasReviewButton(report.objects_after);
 }
 
 function readButton(report) {
-  if (!hasResult(report, "string") || !Array.isArray(report.objects_after) || report.objects_after.length !== 1) return null;
+  if (!hasResult(report) || report.effects !== 2) return null;
   const [button] = report.objects_after;
-  if (button?.identifier !== "review" || button.role !== "button" || typeof button.value !== "string" || button.value !== report.result.value
-      || !Number.isSafeInteger(button.clicks) || button.clicks < 0) return null;
+  if (button.value !== report.result.value) return null;
   return { value: button.value, clicks: button.clicks };
 }
 
@@ -46,6 +57,7 @@ export async function firstReview({ allowReview, failAfterCommit }, run = runGua
     }
   }
 
+  const before = primary.observe();
   let control = null, clickReply = null;
   const report = await runStage("execution", primary, completeReview, {
     beforeReply(request, reply) {
@@ -56,15 +68,24 @@ export async function firstReview({ allowReview, failAfterCommit }, run = runGua
       if (request.operation === "gui.click") clickReply = { status: reply.status, error: reply.error };
     },
   });
+  const after = primary.observe();
 
   // Both sessions see the same application model. Only the first can have a click handler.
-  const probe = await runStage("readback", readOnly, readReview);
-  const readback = readButton(probe);
-  const readbackMatchesApplication = readback && readback.value === application.status && readback.clicks === application.completions;
-  const execution = hasResult(report, "string") ? "reported" : report?.status === "failed" ? "failed" : "unavailable";
-  const verified = control?.identifier === "review" && control.value === "pending" && clickReply?.status === "ok"
-    && execution === "reported" && report.result.value === "done" && readbackMatchesApplication === true
-    && readback.value === "done" && readback.clicks === 1;
+  let observed = null;
+  const probe = await runStage("readback", readOnly, readReview, {
+    beforeReply(request, reply) {
+      if (request.operation === "gui.observe" && reply.status === "ok") observed = reply.value;
+    },
+  });
+  const readback = observed?.identifier === "review" ? readButton(probe) : null;
+  const readbackMatchesApplication = readback && isDeepStrictEqual(probe.objects_after, readOnly.observe());
+  const execution = hasResult(report) ? "reported" : report?.status === "failed" ? "failed" : "unavailable";
+  const actionConfirmed = control?.identifier === "review" && control.value === "pending" && clickReply?.status === "ok"
+    && execution === "reported" && report.effects === 4 && report.result.value === "done"
+    && isDeepStrictEqual(report.objects_before, before) && isDeepStrictEqual(report.objects_after, after);
+  const verified = actionConfirmed && readbackMatchesApplication === true
+    && isDeepStrictEqual(probe.objects_before, probe.objects_after) && observed.value === readback.value
+    && observed.clicks === readback.clicks && readback.value === "done" && readback.clicks === 1;
   return { control, grant: allowReview ? "review.click" : null, click: clickReply, execution,
     verified, readback, readbackMatchesApplication, application, errors };
 }

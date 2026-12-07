@@ -2,7 +2,7 @@
 use super::StartScope;
 use crate::{
     Transport,
-    gateway::Connection,
+    gateway::{Connection, PeerDiagnostics},
     task::{self, input_name, validate_inputs},
 };
 use leselang_vm::embedding::{
@@ -31,8 +31,8 @@ struct Start {
 }
 
 pub(super) const WORKER_VERSION: u32 = 4;
-const DEFAULT_PROFILE: &str = "javascript.operations";
-const PROFILES: [&str; 2] = ["lese.operations", DEFAULT_PROFILE];
+const LEGACY_PROFILE: &str = "javascript.operations";
+const PROFILES: [&str; 2] = ["lese.operations", LEGACY_PROFILE];
 const ENTRY: &str = "main";
 const MIN_OPERATIONS: usize = 1;
 const MAX_OPERATIONS: usize = 32;
@@ -41,7 +41,7 @@ const MAX_QUALIFIED_NAME_BYTES: usize = 128;
 const INITIAL_FUEL: u64 = 10_000;
 
 fn legacy_profile() -> String {
-    DEFAULT_PROFILE.into()
+    LEGACY_PROFILE.into()
 }
 
 #[derive(Deserialize)]
@@ -83,7 +83,7 @@ pub(super) fn capabilities() -> Value {
         .collect();
     json!({
         "schema_version": 1, "kind": "scalar_worker_capabilities",
-        "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": DEFAULT_PROFILE,
+        "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": LEGACY_PROFILE,
         "entry": {
             "name": ENTRY, "arguments": "named_strings", "max_arguments": task::MAX_NAMED_ARGUMENTS,
             "max_argument_bytes": task::MAX_ARGUMENT_BYTES, "max_total_argument_bytes": task::MAX_TOTAL_ARGUMENT_BYTES,
@@ -220,7 +220,12 @@ pub(super) fn execute(
     {
         return Err("invalid operation grants".into());
     }
-    let connection = RefCell::new(Connection::new(transport, scope));
+    let peer = if start.profile == LEGACY_PROFILE {
+        PeerDiagnostics::JAVASCRIPT
+    } else {
+        PeerDiagnostics::HOST
+    };
+    let connection = RefCell::new(Connection::new(transport, scope, peer));
     let mut builder = HostBuilder::new();
     for op in &start.operations {
         if !qualified_name(&op.name)
@@ -483,10 +488,23 @@ mod tests {
             );
             assert_eq!(echo.calls.len(), 1);
         }
-        let mut echo = Echo::open();
-        echo.retire_during_exchange = true;
-        assert!(execute(&mut echo, start()).is_err());
-        assert_eq!(echo.calls.len(), 1);
+        for (profile, peer) in [
+            (None, "JavaScript"),
+            (Some("javascript.operations"), "JavaScript"),
+            (Some("lese.operations"), "host"),
+        ] {
+            let mut initial = start();
+            if let Some(profile) = profile {
+                initial["profile"] = json!(profile);
+            }
+            let mut echo = Echo::open();
+            echo.retire_during_exchange = true;
+            assert_eq!(
+                execute(&mut echo, initial).unwrap_err(),
+                format!("{peer} authority revoked before reply"),
+            );
+            assert_eq!(echo.calls.len(), 1);
+        }
     }
 
     #[test]
@@ -507,13 +525,28 @@ mod tests {
                 true
             }
         }
-        for fields in [
-            json!({"status":"rejected","value":null,"error":"permission_denied"}),
-            json!({"status":"uncertain","value":null,"error":"handler_failed"}),
-            json!({"status":"rejected","value":"1","error":"permission_denied"}),
-            json!({"status":"ok","error":"foreign"}),
-            json!({"request_id":1}),
-            json!({"extra":true}),
+        for (fields, expected_error) in [
+            (
+                json!({"status":"rejected","value":null,"error":"permission_denied"}),
+                "JavaScript rejected: permission_denied",
+            ),
+            (
+                json!({"status":"uncertain","value":null,"error":"handler_failed"}),
+                "JavaScript uncertain: handler_failed",
+            ),
+            (
+                json!({"status":"rejected","value":"1","error":"permission_denied"}),
+                "invalid wire outcome",
+            ),
+            (
+                json!({"status":"ok","error":"foreign"}),
+                "invalid wire outcome",
+            ),
+            (
+                json!({"request_id":1}),
+                "foreign, duplicate or late wire reply",
+            ),
+            (json!({"extra":true}), "malformed wire reply"),
         ] {
             let mut transport = FailOnSecond {
                 echo: Echo::open(),
@@ -523,7 +556,10 @@ mod tests {
             initial["source"] = json!(
                 "fn main() = bind(a: tally.echo(value: 1), body: bind(b: tally.echo(value: a), body: tally.echo(value: b)))"
             );
-            assert!(execute(&mut transport, initial).is_err());
+            assert_eq!(
+                execute(&mut transport, initial).unwrap_err(),
+                expected_error
+            );
             assert_eq!(transport.echo.calls.len(), 2);
         }
     }

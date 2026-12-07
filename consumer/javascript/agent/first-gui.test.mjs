@@ -78,7 +78,7 @@ test("a lost click reply still leads to a fresh read-only check and no second wr
         if (request.operation === "gui.click") throw new Error("lost click reply");
       } });
     }
-    return runGuardedProgram(app, source, { beforeRequest(request) {
+    return runGuardedProgram(app, source, { ...options, beforeRequest(request) {
       assert.ok(["gui.list", "gui.find", "gui.observe"].includes(request.operation));
     } });
   });
@@ -134,3 +134,60 @@ test("an unreadable control row preserves the application's write as unverified"
   assert.equal(outcome.readbackMatchesApplication, null);
   assert.deepEqual(outcome.application, { status: "done", completions: 1 });
 });
+
+test("the action report cannot serve as the independent readback", async () => {
+  let action;
+  const outcome = await firstReview({ allowReview: true }, async (...args) => {
+    const report = await runGuardedProgram(...args);
+    action ??= report;
+    return action;
+  });
+  assert.equal(outcome.execution, "reported");
+  assert.equal(outcome.verified, false);
+  assert.equal(outcome.readback, null);
+  assert.deepEqual(outcome.application, { status: "done", completions: 1 });
+});
+
+test("a previous read-only report cannot verify a new click without a fresh observation", async () => {
+  let previousProbe;
+  await firstReview({ allowReview: true }, async (...args) => {
+    previousProbe = await runGuardedProgram(...args);
+    return previousProbe;
+  });
+  let runs = 0;
+  const outcome = await firstReview({ allowReview: true }, (...args) =>
+    ++runs === 1 ? runGuardedProgram(...args) : previousProbe);
+  assert.equal(outcome.execution, "reported");
+  assert.equal(outcome.verified, false);
+  assert.equal(outcome.readback, null);
+  assert.deepEqual(outcome.application, { status: "done", completions: 1 });
+});
+
+for (const [stage, field] of [["execution", "objects_after"], ["readback", "objects_before"]]) {
+  test(`a contradictory ${stage} snapshot cannot verify the real write`, async () => {
+    let runs = 0;
+    const outcome = await firstReview({ allowReview: true }, async (...args) => {
+      const report = await runGuardedProgram(...args);
+      if ((++runs === 1 ? "execution" : "readback") === stage) report[field][0].enabled = true;
+      return report;
+    });
+    assert.equal(outcome.verified, false);
+    assert.deepEqual(outcome.readback, { value: "done", clicks: 1 });
+    assert.deepEqual(outcome.application, { status: "done", completions: 1 });
+  });
+}
+
+for (const field of ["fuel_remaining", "effects", "objects_before", "objects_after"]) {
+  test(`an action report missing ${field} leaves the real write unverified`, async () => {
+    let runs = 0;
+    const outcome = await firstReview({ allowReview: true }, async (...args) => {
+      const report = await runGuardedProgram(...args);
+      if (++runs === 1) delete report[field];
+      return report;
+    });
+    assert.equal(outcome.execution, "unavailable");
+    assert.equal(outcome.verified, false);
+    assert.deepEqual(outcome.readback, { value: "done", clicks: 1 });
+    assert.deepEqual(outcome.application, { status: "done", completions: 1 });
+  });
+}

@@ -493,6 +493,11 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/python/test_meter.py",
+          "anchor": "async def test_host_failure_diagnostics_match_the_committed_state(self)"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn rust_meter_matches_the_js_and_dotnet_operation_fixture()"
         },

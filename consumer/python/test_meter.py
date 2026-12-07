@@ -39,6 +39,33 @@ async def run_exchange(worker, app):
 
 
 class TerminalChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_host_failure_diagnostics_match_the_committed_state(self):
+        executable = Path(__file__).resolve().parents[2] / "target/lean/leselang-agent-worker"
+        for initial, reply, writes, diagnostic in [
+            (meter.MAX_U64, "balance", 0, "host rejected: balance_overflow"),
+            (10, "string", 1, "host uncertain: invalid_result"),
+        ]:
+            with self.subTest(diagnostic=diagnostic):
+                app = meter.Meter(str(initial), reply)
+                worker = await asyncio.create_subprocess_exec(
+                    str(executable), "--serve", stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                try:
+                    with self.assertRaises(meter.sdk.WorkerError) as failure:
+                        await asyncio.wait_for(meter.sdk.exchange(
+                            worker, window="meter", epoch="python", operations=fixture["operations"],
+                            source=fixture["source"], arguments=fixture["arguments"], grants=fixture["grants"],
+                            dispatch=app.dispatch), 5)
+                finally:
+                    if worker.returncode is None:
+                        worker.kill()
+                    _, stderr = await worker.communicate()
+                self.assertEqual(app.observations(), dict(add_calls=1, read_calls=0,
+                                 committed_writes=writes, balance=str(initial + writes)))
+                self.assertEqual(str(failure.exception), diagnostic)
+                self.assertEqual(stderr.decode().strip(),
+                                 f"Agent worker: {diagnostic}; outcome may be partial; no retry")
+
     async def test_cancelling_the_exchange_after_commit_drops_the_reply(self):
         executable = Path(__file__).resolve().parents[2] / "target/lean/leselang-agent-worker"
         worker = await asyncio.create_subprocess_exec(

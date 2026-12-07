@@ -445,6 +445,79 @@ test("description owns the slot until settlement and a closed description cannot
   }
 });
 
+test("passing an AbortController instead of its signal leaves the registered host usable", async (t) => {
+  for (const method of ["describe", "execute", "executeVerified"]) {
+    await t.test(method, async () => {
+      const f = fixture();
+      try {
+        await f.ready();
+        const controller = new AbortController();
+        const args = method === "describe" ? [controller] : [plan, controller];
+        await assert.rejects(f.host[method](...args));
+        assert.equal(f.descriptions.length, 1);
+        assert.equal(f.starts.length, 0);
+        assert.equal(f.writes, 0);
+
+        assert.equal(await f.host.describe(controller.signal), raw);
+        const wire = await complete(f, evidence(), plan, controller.signal);
+        assert.equal(f.host.verify(wire, plan, controller.signal), true);
+      } finally { f.host.close(); }
+    });
+  }
+});
+
+test("abort listener failures release the slot and preserve the first error and committed edits", async (t) => {
+  for (const method of ["describe", "execute"]) {
+    for (const failure of ["subscribe", "unsubscribe", "transport and unsubscribe"]) {
+      await t.test(`${method}: ${failure}`, async () => {
+        const f = fixture(), controller = new AbortController(), external = controller.signal;
+        const subscribeError = new Error("subscription failed");
+        const removeError = new Error("unsubscription failed");
+        const transportError = new Error("transport failed");
+        const subscribe = external.addEventListener.bind(external);
+        let removals = 0;
+        external.addEventListener = (...args) => {
+          subscribe(...args);
+          if (failure === "subscribe") throw subscribeError;
+        };
+        external.removeEventListener = () => { removals++; throw removeError; };
+        try {
+          await f.ready();
+          if (failure === "transport and unsubscribe") f.hooks.describe = () => { throw transportError; };
+          const pending = method === "describe" ? f.host.describe(external) : f.host.execute(plan, external);
+          const entered = failure !== "subscribe";
+          const edited = method === "execute" && entered;
+          if (edited) {
+            const start = f.starts[0];
+            const reply = await f.call(start, "gui.click", { target: { name: "save", generation: 1 }, expected_revision: 0 });
+            assert.equal(reply.status, "ok");
+            if (failure === "transport and unsubscribe") start.reject(transportError);
+            else start.resolve("{}");
+          }
+          const expected = !entered ? subscribeError : failure === "unsubscribe" ? removeError : transportError;
+          await assert.rejects(pending, (error) => error === expected);
+          assert.equal(removals, 1);
+          assert.equal(f.descriptions.length, method === "describe" && entered ? 2 : 1);
+          assert.equal(f.starts.length, edited ? 1 : 0);
+          assert.equal(f.writes, edited ? 1 : 0);
+          assert.equal(f.visible.find(row => row.identifier === "save").clicks, f.writes);
+          assert.equal(f.active, null);
+          assert.ok(f.bridges.every(bridge => bridge.closed));
+          controller.abort();
+          assert.equal(f.cancellations.length, 0, "the external signal cannot cancel a settled run");
+          if (method === "describe") {
+            await assert.rejects(f.host.execute(plan, signal()), /registered_catalog_unavailable/);
+          } else {
+            assert.equal(f.host.verifyDetailed("{}", plan, signal()).diagnostic.code, "completion_unavailable");
+          }
+          f.hooks.describe = undefined;
+          assert.equal(await f.ready(), raw);
+        } finally { f.host.close(); }
+      });
+    }
+  }
+});
+
 test("aborting a pending description forwards cancellation but keeps the slot until it settles", async () => {
   const f = fixture(), description = deferred();
   f.hooks.describe = () => description.promise;

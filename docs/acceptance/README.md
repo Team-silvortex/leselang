@@ -481,3 +481,25 @@ Rust, Node and C# comparison still matched all 15 shared GUI scenarios.
 [Run the example](../node-agent-host.md#first-gui-workflow) ·
 [Independent Consumer tests](../../consumer/javascript/agent/first-gui.test.mjs)
 [Run the walkthrough](../../packages/README.md#run-a-first-host-from-source)
+
+## 2026-12-07 — Registered GUI readback and host failure handling
+
+On macOS arm64, the review workflow completed one real write. Reusing its
+action report as the readback, or returning a previous read-only report
+without observing this run, previously produced `verified: true`. Both
+now leave verification false and preserve the one completion. A contradictory
+snapshot or a missing Fuel, Effect count or action snapshot also leaves
+the write unverified. The Rust, Node and C# Consumers agreed on all 15
+shared GUI scenarios. [Review tests](../../consumer/javascript/agent/first-gui.test.mjs)
+
+The registered JavaScript host accepted a fresh call after a caller passed
+an AbortController in place of its signal, and after a wrapped signal threw
+while adding or removing an abort listener. A previously committed edit
+remained visible. [SDK tests](../../packages/javascript/test/registered-host.test.mjs)
+
+The Python Consumer checked both the terminal error and worker stderr for
+the generic `lese.operations` profile. Overflow reported
+`host rejected: balance_overflow` with zero writes. A wrong return type
+after an add reported `host uncertain: invalid_result` with one write.
+Neither case reached the next read. Python, C and C++ agreed on the retained
+state in all five shared scalar cases. [Python tests](../../consumer/python/test_meter.py)

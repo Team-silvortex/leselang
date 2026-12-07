@@ -49,6 +49,13 @@ commits the change and then throws. The fresh read agrees with the application
 (`readbackMatchesApplication: true`), while the workflow stays unverified.
 Compare `readback.clicks` with the model's `application.completions`.
 
+For a completed review, the click program uses four Effects and the read-only
+program uses two. Each report must include its remaining Fuel and both control
+snapshots. The Consumer compares the click snapshots with the application
+before and after the action. Verification also requires the second worker's
+own `gui.observe` reply, unchanged read-only snapshots and agreement with the
+current application state. A cached report alone leaves `readback` at `null`.
+
 `click` records the local handler's reply. If delivery fails, the primary
 worker report can be unavailable even after a successful local reply. The
 Consumer then attempts the read-only program once. An unavailable readback

@@ -33,6 +33,11 @@
           "anchor": "a lost click reply still leads to a fresh read-only check and no second write"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "anchor": "a previous read-only report cannot verify a new click without a fresh observation"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/README.md",
           "anchor": "## 2026-12-07 — First registered GUI workflow",
@@ -120,6 +125,11 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/bridge.test.mjs",
           "anchor": "named application endpoints have isolated scope without a browser requirement"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "abort listener failures release the slot and preserve the first error and committed edits"
         },
         {
           "kind": "consumer-test",

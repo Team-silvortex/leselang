@@ -1,4 +1,4 @@
-use super::{Backend, Connection, Error, RemoteGui, Scope, Transport};
+use super::{Backend, Connection, Error, PeerDiagnostics, RemoteGui, Scope, Transport};
 use serde_json::{Value, json};
 
 const WIRE_LIMIT: usize = 32_768;
@@ -54,7 +54,7 @@ fn request_size_counts_encoded_bytes_before_dispatch() {
         })
     };
     let mut host = Host::default();
-    let mut connection = Connection::new(&mut host, scope());
+    let mut connection = Connection::new(&mut host, scope(), PeerDiagnostics::JAVASCRIPT);
     assert!(matches!(
         connection.request("write", args(WIRE_LIMIT + 1, 1)),
         Err(Error::Native("wire request size limit"))
@@ -80,7 +80,7 @@ fn oversized_reply_retires_the_connection_after_one_host_write() {
             reply_value: payload_at(size, |value| reply(&json!(1), value)),
             ..Host::default()
         };
-        let mut connection = Connection::new(&mut host, scope());
+        let mut connection = Connection::new(&mut host, scope(), PeerDiagnostics::JAVASCRIPT);
         let result = connection.request("write", json!({"title":"first"}));
         if size == WIRE_LIMIT {
             assert!(connection.is_live());
@@ -109,7 +109,7 @@ fn revocation_during_a_write_precedes_the_reply_size_check() {
         close_on_write: true,
         ..Host::default()
     };
-    let mut connection = Connection::new(&mut host, scope());
+    let mut connection = Connection::new(&mut host, scope(), PeerDiagnostics::JAVASCRIPT);
     assert!(matches!(
         connection.request("write", json!("once")),
         Err(Error::Native("JavaScript authority revoked before reply"))

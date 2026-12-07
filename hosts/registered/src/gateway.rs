@@ -155,17 +155,42 @@ impl Snapshot {
     }
 }
 
+pub(crate) struct PeerDiagnostics {
+    name: &'static str,
+    scope_closed: &'static str,
+    authority_revoked: &'static str,
+}
+
+impl PeerDiagnostics {
+    pub(crate) const HOST: &'static Self = &Self {
+        name: "host",
+        scope_closed: "host scope is closed",
+        authority_revoked: "host authority revoked before reply",
+    };
+    pub(crate) const JAVASCRIPT: &'static Self = &Self {
+        name: "JavaScript",
+        scope_closed: "JavaScript scope is closed",
+        authority_revoked: "JavaScript authority revoked before reply",
+    };
+}
+
 pub(crate) struct Connection<'a> {
     transport: &'a mut dyn Transport,
     scope: Scope,
+    peer: &'static PeerDiagnostics,
     serial: u32,
     retired: bool,
 }
 impl<'a> Connection<'a> {
-    pub(crate) fn new(transport: &'a mut dyn Transport, scope: Scope) -> Self {
+    pub(crate) fn new(
+        transport: &'a mut dyn Transport,
+        scope: Scope,
+        peer: &'static PeerDiagnostics,
+    ) -> Self {
         Self {
             transport,
             scope,
+            peer,
             serial: 0,
             retired: false,
         }
@@ -177,7 +202,7 @@ impl<'a> Connection<'a> {
 
     pub(crate) fn request(&mut self, operation: &str, arguments: Value) -> Result<Value, Error> {
         if !self.is_live() {
-            return Err(Error::Native("JavaScript scope is closed"));
+            return Err(Error::Native(self.peer.scope_closed));
         }
         self.serial = self
             .serial
@@ -195,7 +220,7 @@ impl<'a> Connection<'a> {
         let result = (|| {
             let raw = self.transport.exchange(request).map_err(Error::Transport)?;
             if !self.transport.is_live() {
-                return Err(Error::Native("JavaScript authority revoked before reply"));
+                return Err(Error::Native(self.peer.authority_revoked));
             }
             check_wire_size(&raw, "wire reply size limit", "reply encoding failed")?;
             let reply: WireReply =
@@ -220,7 +245,8 @@ impl<'a> Connection<'a> {
                 {
                     // Any failure ends this bridge; no partial action is replayed.
                     Err(Error::Transport(format!(
-                        "JavaScript {}: {}",
+                        "{} {}: {}",
+                        self.peer.name,
                         reply.status,
                         reply.error.as_str().unwrap()
                     )))
@@ -268,7 +294,11 @@ impl<'a> RemoteGui<'a> {
             return Err(Error::Native("invalid bridge scope"));
         }
         let mut gui = Self {
-            connection: RefCell::new(Connection::new(transport, scope)),
+            connection: RefCell::new(Connection::new(
+                transport,
+                scope,
+                PeerDiagnostics::JAVASCRIPT,
+            )),
             names: Vec::new(),
             snapshots: RefCell::new(Vec::new()),
             open: Cell::new(true),
