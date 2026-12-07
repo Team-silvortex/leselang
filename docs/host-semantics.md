@@ -184,7 +184,9 @@ An optional string path must exist even when its value is `null`. Structural
 equality preserves array order; use unique named matches and a length check
 when the application treats an array as an unordered set of controls.
 
-Report data is bounded to 128 KiB and duplicate JSON keys are rejected. Missing
+Report data is bounded to 128 KiB. Each object key and string value, including
+application-defined metadata, admits up to 4,096 UTF-8 bytes after JSON escape
+decoding. Duplicate decoded keys are rejected. Missing
 fields, wrong scalar types, ambiguous selectors, integer overflow or any failed
 named predicate prevent success. Native instance continuity remains inside
 the host; public scalar evidence does not replace those checks or make a GUI

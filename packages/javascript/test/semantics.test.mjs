@@ -74,6 +74,47 @@ test("three real metadata catalogs generate the exact Rust compiler-checked sour
   assert.equal(prepareSemanticCatalog(calculator).prepare("calculate_one_plus_two", {}).verify(calculatorReport()), true);
 });
 
+test("a catalog generates a task's source once and verifies each preparation's own inputs", (t) => {
+  const replaceAll = String.prototype.replaceAll;
+  let quotes = 0;
+  // Count quoting one literal in the generated form, without timing assertions.
+  t.mock.method(String.prototype, "replaceAll", function (search, replacement) {
+    if (this === "text_field" && search === "\\") quotes++;
+    return replaceAll.call(this, search, replacement);
+  });
+  const catalog = prepareSemanticCatalog(form);
+  assert.equal(quotes, 0);
+  const args = { text: "first draft" };
+  const first = catalog.prepare("fill_and_save", args);
+  const firstQuotes = quotes;
+  assert.ok(firstQuotes > 0);
+  args.text = "second draft";
+  const second = catalog.prepare("fill_and_save", args);
+  assert.equal(second.plan.source, first.plan.source);
+  assert.equal(first.plan.arguments.text, "first draft");
+  assert.equal(second.plan.arguments.text, "second draft");
+  assert.ok(!second.plan.source.includes(args.text));
+  assert.throws(() => catalog.prepare("fill_and_save", {}));
+  assert.ok(first.verify(formReport("first draft")));
+  assert.ok(second.verify(formReport("second draft")));
+  assert.equal(first.verify(formReport("second draft")), false);
+  assert.equal(second.verify(formReport("first draft")), false);
+  assert.equal(quotes, firstQuotes, "repeated preparation regenerated the form source");
+});
+
+test("source reuse belongs to an individual task in one admitted catalog", () => {
+  const declaration = safeForm();
+  const other = JSON.parse(encode(declaration.semantics.tasks[0]).replaceAll('"save"', '"publish"'));
+  other.id = "publish_note";
+  declaration.semantics.tasks.push(other);
+  const catalog = prepareSemanticCatalog(declaration);
+  const source = catalog.prepare("fill_and_save", { text }).plan.source;
+  assert.equal(source, fixture("form-semantics.lese"));
+  assert.equal(catalog.prepare("publish_note", { text }).plan.source, source.replaceAll('"save"', '"publish"'));
+  const refreshed = prepareSemanticCatalog(form.replaceAll('"save"', '"archive"'));
+  assert.equal(refreshed.prepare("fill_and_save", { text }).plan.source, source.replaceAll('"save"', '"archive"'));
+});
+
 test("operation, control, input, task and profile names come only from the catalog", () => {
   const value = safeForm();
   const rename = new Map([
@@ -137,7 +178,9 @@ test("all unused semantic tasks and their actual typed references are validated"
   assert.throws(() => prepareSemanticCatalog(wrongUnused));
   const collision = scalarCatalog(); collision.operations[0].name = "main";
   collision.semantics.operations[0].operation = "main"; collision.semantics.tasks[0].steps[0].operation = "main";
-  assert.throws(() => prepareSemanticCatalog(collision).prepare("inspect_counter", {}));
+  const admitted = prepareSemanticCatalog(collision);
+  assert.throws(() => admitted.prepare("inspect_counter", { extra: "unused" }), /unknown or missing semantic field/);
+  assert.throws(() => admitted.prepare("inspect_counter", {}), /generated operation collision/);
 });
 
 test("report headers, complete evidence, typed paths and predicates all remain mandatory", () => {
@@ -166,6 +209,84 @@ test("report headers, complete evidence, typed paths and predicates all remain m
   for (const change of failures) { const value = calculatorReport(); change(value); assert.equal(calc.verify(value), false); }
   const reordered = calculatorReport(); reordered.native_after[0].buttons.reverse();
   assert.equal(calc.verify(reordered), true);
+});
+
+test("report text keeps UTF-8 bounds without allocating an encoding for short fields", (t) => {
+  const prepared = prepareSemanticCatalog(form).prepare("fill_and_save", { text });
+  const report = formReport();
+  const short = "草稿🌿";
+  const encodeText = TextEncoder.prototype.encode;
+  let shortEncodings = 0;
+  t.mock.method(TextEncoder.prototype, "encode", function (value) {
+    if (value === short) shortEncodings++;
+    return encodeText.call(this, value);
+  });
+  for (const [note, verified] of [
+    [short, true], ["界".repeat(1365) + "a", true], ["界".repeat(1365) + "ab", false],
+    ["🌿".repeat(1024), true], ["🌿".repeat(1024) + "a", false], ["\ud800", false], ["\udc00", false],
+  ]) {
+    const result = prepared.verifyDetailed(encode({ ...report, note }));
+    assert.deepEqual(result, verified ? { verified: true } : { verified: false, diagnostic: { code: "invalid_report" } });
+  }
+  assert.equal(shortEncodings, 0);
+});
+
+test("report admission stops at the first over-limit string or key", (t) => {
+  const task = prepareSemanticCatalog(form).prepare("fill_and_save", { text });
+  const oversized = "界".repeat(1365) + "ab";
+  const later = { label: "later\tfield" };
+  const marker = encode(later.label);
+  let laterTokens = 0, laterDescriptors = 0;
+  const parse = JSON.parse, descriptor = Object.getOwnPropertyDescriptor;
+  t.mock.method(JSON, "parse", (...args) => {
+    if (args[0] === marker) laterTokens++;
+    return parse(...args);
+  });
+  t.mock.method(Object, "getOwnPropertyDescriptor", (object, key) => {
+    if (object === later) laterDescriptors++;
+    return descriptor(object, key);
+  });
+  for (const metadata of [{ title: oversized }, { [oversized]: true }]) {
+    const report = { metadata, later, ...formReport() };
+    for (const input of [encode(report), report]) {
+      assert.deepEqual(task.verifyDetailed(input), { verified: false, diagnostic: { code: "invalid_report" } });
+    }
+  }
+  assert.deepEqual({ laterTokens, laterDescriptors }, { laterTokens: 0, laterDescriptors: 0 });
+});
+
+test("report limits count decoded keys and values separately from the wire size", () => {
+  const task = prepareSemanticCatalog(form).prepare("fill_and_save", { text });
+  const base = encode(formReport()).slice(0, -1);
+  for (const count of [4096, 4097]) {
+    const escaped = "\\u0061".repeat(count);
+    const raw = base + `,"metadata":{"${escaped}":"${escaped}"}}`;
+    for (const input of [raw, JSON.parse(raw)]) assert.equal(task.verify(input), count === 4096);
+  }
+  const report = encode(formReport());
+  const full = report + " ".repeat(128 * 1024 - Buffer.byteLength(report));
+  assert.equal(Buffer.byteLength(full), 128 * 1024);
+  assert.equal(task.verify(full), true);
+  assert.equal(task.verify(full + " "), false);
+});
+
+test("plain wire strings use their original text and escaped keys keep their JSON meaning", (t) => {
+  const task = prepareSemanticCatalog(form).prepare("fill_and_save", { text });
+  const wire = encode(formReport()).slice(0, -1);
+  const parse = JSON.parse;
+  let plainParses = 0;
+  t.mock.method(JSON, "parse", (...args) => {
+    if (args[0] === '"plain_key"' || args[0] === '"plain value 🌿"') plainParses++;
+    return parse(...args);
+  });
+  assert.equal(task.verify(wire + ',"plain_key":"plain value 🌿"}'), true);
+  for (const tail of [
+    ',"note":"raw\ttab"}', ',"note":"invalid\\q"}', ',"note":"\\ud800"}',
+    ',"plain_key":"first","plain\\u005fkey":"second"}',
+  ]) {
+    assert.deepEqual(task.verifyDetailed(wire + tail), { verified: false, diagnostic: { code: "invalid_report" } });
+  }
+  assert.equal(plainParses, 0);
 });
 
 test("raw JSON preserves full u64 integers and never accepts a rounded object Number", () => {

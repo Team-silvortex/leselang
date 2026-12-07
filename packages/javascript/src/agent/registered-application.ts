@@ -1,7 +1,7 @@
 import { Bridge, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import type { RegisteredApplicationConnection } from "./registered-host.js";
-import { snapshots } from "./registered-evidence.js";
+import { applicationObservationRows } from "./registered-evidence.js";
 
 export interface RegisteredActionContext extends ActionContext {
   /** Notify dependencies inside this context's synchronous commit callback. */
@@ -257,18 +257,16 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
           }
           const fields = Object.getOwnPropertyDescriptors(value);
           if (Object.hasOwn(fields, "identifier")) throw new Error("invalid_application_observation");
-          // Preserve descriptors until evidence validation so accessors are refused
-          // without executing them or turning them into trusted plain evidence.
-          return Object.create(Object.getPrototypeOf(value), { ...fields,
-            identifier: { enumerable: true, value: name } });
+          // Capture now so a later reader cannot replace this control's fields.
+          const prototype = Object.getPrototypeOf(value);
+          Object.defineProperty(fields, "identifier", {
+            enumerable: true, value: { enumerable: true, value: name },
+          });
+          return { prototype, fields };
         });
-        const owned = JSON.parse(snapshots(rows)) as RegisteredApplicationObservation[];
-        if (owned.some((row) => new TextEncoder().encode(row.role).length > 64)) {
-          throw new Error("invalid_application_observation");
-        }
-        const byName = new Map(owned.map((row) => [row.identifier, row]));
+        const owned = applicationObservationRows(rows);
         if (dynamic && revision !== before) throw new Error("registered_application_bindings_changed");
-        return declarations.map(({ name }) => byName.get(name)!);
+        return owned;
       } finally { if (dynamic) busy = false; }
     },
     changed(...values: string[]): void {

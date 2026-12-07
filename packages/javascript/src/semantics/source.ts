@@ -34,12 +34,17 @@ function all(values: string[]): string {
   const middle = Math.floor(values.length / 2);
   return `and(left: ${all(values.slice(0, middle))}, right: ${all(values.slice(middle))})`;
 }
-function uses(value: Json | undefined, names: Set<string>): void {
+function recordLastUses(value: Json | undefined, index: number, lastUse: Map<string, number>): void {
   if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) { value.forEach((value) => uses(value, names)); return; }
-  if (value.kind === "input" || value.kind === "binding") names.add(value.name as string);
-  else if (value.kind === "field" && typeof value.binding === "string") names.add(value.binding);
-  else Object.values(value).forEach((value) => uses(value, names));
+  if (Array.isArray(value)) {
+    for (const child of value) recordLastUses(child, index, lastUse);
+  } else if (value.kind === "input" || value.kind === "binding") {
+    lastUse.set(value.name as string, index);
+  } else if (value.kind === "field" && typeof value.binding === "string") {
+    lastUse.set(value.binding, index);
+  } else {
+    for (const child of Object.values(value)) recordLastUses(child, index, lastUse);
+  }
 }
 function sourceDepth(source: string): void {
   let depth = 0, quoted = false, escaped = false, comment = false;
@@ -90,10 +95,12 @@ export function generate(catalog: Catalog, task: RecordValue): string {
   require_(!steps.some((step) => step.kind === "call" && (step.operation === "main" || (step.operation as string).startsWith("_lese_"))), "generated operation collision");
   const known = new Map<string, Type>();
   for (const input of taskInputs(task, catalog.semanticVersion)) known.set(input, "string");
+  const lastUse = new Map<string, number>();
+  steps.forEach((step, index) => recordLastUses(step, index, lastUse));
+  recordLastUses(task.result, steps.length, lastUse);
   const available: [string, Type][][] = [];
   for (let start = 0; start < steps.length; start++) {
-    const live = new Set<string>(); uses(steps.slice(start), live); uses(task.result, live);
-    available.push([...known].filter(([name]) => start === 0 || live.has(name))
+    available.push([...known].filter(([name]) => start === 0 || (lastUse.get(name) ?? -1) >= start)
       .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
     const step = steps[start]!;
     if (step.kind === "call") known.set(step.binding as string, catalog.operations.get(step.operation as string)!.result);

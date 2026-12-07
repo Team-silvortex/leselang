@@ -10,8 +10,9 @@ import { defaultWorker } from "./assistant.mjs";
 
 // The VM and carrier are real. The optional report decoration below is an
 // explicitly injected terminal failure, not a claim about native classification.
-function fixture(decorate = (report) => report) {
-  const application = createDynamicDomArticleApplication({ title: "Observed draft", content: "Retained content" });
+function fixture(decorate = (report) => report, application = createDynamicDomArticleApplication({
+  title: "Observed draft", content: "Retained content",
+})) {
   const carrier = createNodeAgentTransport({ executable: defaultWorker, catalog: createArticleCatalog });
   const reports = [];
   let catalog, executions = 0;
@@ -96,6 +97,38 @@ test("an explicit terminal failure preserves a real publication and all original
   } finally { workflow.cancel(); app.close(); }
 });
 
+test("duplicate title evidence stops the workflow after one committed publication", async () => {
+  const args = { title: "Already published", content: "Read it back independently" };
+  const app = fixture(wire => {
+    const report = JSON.parse(wire);
+    if (report.result.type !== "boolean") return wire;
+    const title = report.objects_after.find(row => row.identifier === "title");
+    assert.equal(title.value, args.title);
+    report.objects_after.push({ ...title });
+    return JSON.stringify(report);
+  });
+  const workflow = new AgentWorkflowSession({ host: app.host, provider: { async plan({ catalog }) {
+    return prepareSemanticWorkflow(catalog, [
+      { task: "publish_article", arguments: args }, { task: "read_title", arguments: {} },
+    ]);
+  } } });
+  try {
+    const outcome = await workflow.submit("Publish once, then read the title");
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.verificationFailure, { code: "predicate_evidence_invalid", predicate: "title_input" });
+    assert.equal(outcome.steps.length, 1);
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.equal(app.executions(), 1);
+    assert.deepEqual(app.application.snapshot(), { ...args, savedTitle: args.title, savedContent: args.content,
+      publishes: 1, otherClicks: 0 });
+
+    const read = await app.session.submit("task read_title");
+    assert.equal(read.status, "verified", read.error);
+    assert.equal(JSON.parse(read.report).result.value, args.title);
+    assert.deepEqual(app.application.eventCounts(), { title: 1, content: 1, publish: 1, other: 0 });
+  } finally { workflow.cancel(); app.close(); }
+});
+
 test("a floating-point observation count cannot verify a committed publication", async () => {
   let inject = true;
   const app = fixture((wire) => {
@@ -120,6 +153,61 @@ test("a floating-point observation count cannot verify a committed publication",
     const read = await app.session.submit("task read_content");
     assert.equal(read.status, "verified", read.error);
     assert.equal(JSON.parse(read.report).result.value, args.content);
+    assert.deepEqual(app.application.eventCounts(), { title: 1, content: 1, publish: 1, other: 0 });
+  } finally { app.close(); }
+});
+
+test("an accessor in the final application observation preserves one committed publication", async () => {
+  const article = createDynamicDomArticleApplication();
+  let reads = 0, getterCalls = 0;
+  const app = fixture(undefined, { ...article, observe() {
+    const rows = article.observe();
+    if (++reads === 2) {
+      const title = rows.find(row => row.identifier === "title");
+      const saved = title.value;
+      Object.defineProperty(title, "value", { enumerable: true, get() { getterCalls++; return saved; } });
+    }
+    return rows;
+  } });
+  const args = { title: "Published article", content: "Saved body" };
+  try {
+    const outcome = await app.session.submit(`task publish_article:${JSON.stringify(args)}`);
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.verificationFailure, { code: "observation_invalid" });
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.equal(prepareSemanticCatalog(app.catalog()).prepare("publish_article", args).verify(outcome.report), true);
+    assert.equal(reads, 2);
+    assert.equal(getterCalls, 0);
+    assert.equal(app.executions(), 1);
+    assert.deepEqual(article.snapshot(), { ...args, savedTitle: args.title, savedContent: args.content,
+      publishes: 1, otherClicks: 0 });
+
+    const read = await app.session.submit("task read_content");
+    assert.equal(read.status, "verified", read.error);
+    assert.equal(JSON.parse(read.report).result.value, args.content);
+    assert.equal(reads, 4);
+    assert.equal(app.executions(), 2);
+    assert.deepEqual(article.eventCounts(), { title: 1, content: 1, publish: 1, other: 0 });
+  } finally { app.close(); }
+});
+
+test("extension field byte bounds apply after publication and on independent readback", async () => {
+  const atLimit = "🌿".repeat(1024);
+  let note = atLimit + "x";
+  const app = fixture(wire => JSON.stringify({ ...JSON.parse(wire), note }));
+  const args = { title: "One publication", content: "Saved before verification" };
+  try {
+    const outcome = await app.session.submit(`task publish_article:${JSON.stringify(args)}`);
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.verificationFailure, { code: "invalid_report" });
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.equal(app.application.snapshot().savedContent, args.content);
+
+    note = atLimit;
+    const read = await app.session.submit("task read_content");
+    assert.equal(read.status, "verified", read.error);
+    assert.equal(JSON.parse(read.report).result.value, args.content);
+    assert.equal(app.executions(), 2);
     assert.deepEqual(app.application.eventCounts(), { title: 1, content: 1, publish: 1, other: 0 });
   } finally { app.close(); }
 });

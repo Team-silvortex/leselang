@@ -7,6 +7,307 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Independent application readback
+
+The registered application captures the property descriptors returned by each
+control reader before invoking the next reader. When two readers reused the
+same object and the second changed its value, the first row retained the
+value that its reader saw. Each call returned independent, mutable plain
+records in declaration order. The SDK kept the escaped 128 KiB inventory
+bound, the 64-byte role bound and the normalization of a click count of
+`-0` to `0`. Two controls required two descriptor captures, zero subsequent
+per-field descriptor reads and zero JSON parses. The previous build performed
+14 additional field reads and one parse.
+[Application tests](../../packages/javascript/test/registered-application.test.mjs)
+
+In the real-worker Consumer an article publication returned a valid report,
+but the final application read supplied an accessor for the title value.
+Verification returned `observation_invalid` with possible partial effects.
+The accessor was never invoked. A new read-only task verified the saved
+body, and the application recorded one title edit, one body edit and one
+publication. A separate comparison with the previous SDK exercised 312
+application readbacks with permuted keys, ordinary and null prototypes, and
+valid or malformed fields on either of two controls. Both builds returned the
+same 96 successful observations and the same diagnostics in the 216 rejections.
+[Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+
+On an Apple M2 running macOS 27.0.1 and Node 24.6.0, eight pairs compared
+the two SDKs in separate processes, alternating which build ran first. Each
+process ran 64 warm-ups and 16 batches of 24 runs per case. Times are the
+medians of the eight process medians in µs per run.
+
+| Timed operation | Controls | Previous | Current | Pairs favoring current |
+| --- | ---: | ---: | ---: | ---: |
+| Canonical snapshot of application rows | 4 | 7.99 | 7.49 | 8/8 |
+| Canonical snapshot of application rows | 48 | 96.19 | 87.93 | 8/8 |
+| Registered application `observe()` | 4 | 19.77 | 14.20 | 8/8 |
+| Registered application `observe()` | 48 | 224.13 | 156.61 | 8/8 |
+| Host with an application supplying prebuilt rows | 4 | 100.74 | 100.73 | 4/8 |
+| Host with an application supplying prebuilt rows | 48 | 668.06 | 664.85 | 4/8 |
+| Host using registered application readers | 4 | 151.30 | 131.83 | 8/8 |
+| Host using registered application readers | 48 | 1,187.14 | 975.64 | 8/8 |
+
+Both host benchmarks used a prebuilt transport report. The registered-reader
+case checked one submission, two application observations and three total reads
+of each control, including Bridge registration. Replacing the published state
+after execution produced `after_observation_mismatch`. Worker startup,
+compilation, VM execution and IPC are outside these timings.
+
+[Benchmark commands](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Batch times and SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/application-readback.ndjson)
+
+## 2026-12-07 — Control snapshots from decoded reports
+
+The registered JavaScript host now reads the seven control fields directly
+from rows owned by the report decoder. It checks the row shape and exact
+unsigned 32-bit click count, orders a new snapshot by identifier and compares
+its canonical JSON with the independent application observation. A regression
+with two controls before and after publication counted 28 repeated property
+descriptor reads in the previous build and zero in the new build. Both yielded
+the same snapshots and preserved the original report. A malformed control in
+the first inventory also stops verification before that inventory is serialized.
+[Snapshot tests](../../packages/javascript/test/registered-evidence.test.mjs)
+
+A comparison with the previous build exercised inventory lengths 0, 1, 4, 64
+and 65, seven field orders, and changes to either side of the report. Both
+builds accepted 196 cases with byte-identical snapshots and rejected 364.
+
+Application callbacks still supply two independent observations. In the
+real-worker test a publication completed, then a click count encoded as
+`0.0` caused `observation_invalid`. A fresh read-only task verified the saved
+content. The host recorded one title edit, one content edit and one publication.
+[Real-worker test](../../consumer/javascript/agent/execution-failure.test.mjs)
+
+On an Apple M2 with macOS 27.0.1 and Node 24.6.0, eight pairs compared the
+previous and current SDK in separate processes with alternating build order.
+Each process warmed up with 64 runs per case and recorded 16 batches of 24.
+Times in µs per run are medians of the eight process medians.
+
+| Timed operation | Controls | Previous | Current | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Make both snapshots from a decoded report | 4 | 26.57 | 10.69 | 59.8% |
+| Make both snapshots from a decoded report | 48 | 337.06 | 146.89 | 56.4% |
+| Execute and verify through the in-memory host | 4 | 119.39 | 101.53 | 15.0% |
+| Execute and verify through the in-memory host | 48 | 867.77 | 677.48 | 21.9% |
+
+Every pair favored the current SDK in all four cases. The full host benchmark
+checks one submission and two application observations for each accepted
+publication. The transport uses a prebuilt report. VM execution, worker startup
+and IPC are outside these timings.
+[Benchmark commands](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Batch timings and compiled SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/report-observations.ndjson)
+
+## 2026-12-07 — Unique control selection in report verification
+
+The JavaScript verifier checks that exactly one row of a report array matches
+the requested field and string value. A second match ends the lookup. An
+observed result and later predicates can reuse a successful lookup in the
+same verification. The verifier retains only the successful selections the
+declared paths actually use. The 32-row taskboard regression counted 32 identifier reads
+for one observed result and three predicates, down from 128. Adding a second
+matching row to the next report rejected the observed result. Tests also
+distinguished before and after arrays, different fields and different values.
+[Taskboard regressions](../../packages/javascript/test/tauri-board-semantics.test.mjs)
+
+The independent Node Consumer published an article through the Rust worker,
+then received a report with a duplicate title row. The workflow stopped on
+`predicate_evidence_invalid` at `title_input` and reported possible partial
+effects. A fresh read-only task verified the saved title. The application
+recorded one title edit, one content edit and one publication.
+[Real-worker regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+
+On an Apple M2 with macOS 27.0.1 and Node 24.6.0, each build ran in a fresh
+process in eight pairs with alternating build order. Each process warmed up
+with 64 runs per case and measured 16 batches of 24. The table gives the
+median across processes of their median batch times, in µs per run.
+
+| Timed operation | Controls | Previous | Current |
+| --- | ---: | ---: | ---: |
+| Verify decoded publication report | 4 | 4.15 | 3.92 |
+| Reject duplicate title at row two | 4 | 7.72 | 1.01 |
+| Verify decoded publication report | 48 | 20.45 | 11.03 |
+| Reject duplicate title at row two | 48 | 11.98 | 1.80 |
+| Execute and verify through the in-memory host | 4 | 119.37 | 118.97 |
+| Execute and verify through the in-memory host | 48 | 865.68 | 857.53 |
+
+The four isolated verification cases improved in all eight pairs. The full
+host also decodes the report and checks two application observations. At each
+inventory size, four pairs favored each build, so the measurements establish
+no consistent full-host speedup.
+[Benchmark commands](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Round samples and compiled SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/report-selectors.ndjson)
+
+## 2026-12-07 — Bounded report decoding
+
+The semantic verifier now checks each decoded JSON key and string value against
+the 4,096-byte UTF-8 limit while reading the report. This includes nested and
+application-defined metadata. A rejected field stops further token decoding
+or object copying. Raw input still undergoes a whole-message size and Unicode
+check before parsing. Plain strings can be taken directly from validated wire
+text. Escaped strings go through the JSON string parser and decoded text check.
+
+The independent Node Consumer published an article through a real Rust worker.
+A 4,097-byte metadata field made the report fail with `invalid_report` and
+possible partial effects. A fresh read-only task with a 4,096-byte field
+verified the saved content. The host recorded one title edit, one content edit
+and one publication.
+[Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+
+On an Apple M2 with macOS 27.0.1 and Node 24.6.0, two passes compared the
+previous source-reuse build and the new SDK. Each pass alternated the builds
+across 16 rounds of 24 reads. The second pass reversed the starting build.
+The timings below are medians of per-round means for the raw report reader.
+The rejected workload places an over-limit field before the inventories.
+
+| Controls | Report | Previous → new (µs) | Reversed order (µs) |
+| ---: | --- | ---: | ---: |
+| 4 | Accepted | 31.60 → 18.99 | 32.71 → 19.01 |
+| 4 | Rejected | 53.52 → 26.82 | 55.87 → 27.09 |
+| 48 | Accepted | 331.01 → 193.28 | 330.44 → 192.76 |
+| 48 | Rejected | 264.57 → 47.58 | 266.92 → 47.52 |
+
+Measuring the full in-memory host in the shared Node process gave mixed
+results. At 4 controls the candidate took 40.4% longer in the first pass and
+10.9% less time in the reversed pass. At 48 controls the corresponding
+changes were +3.8% and −13.4%.
+[Benchmark commands](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Paired samples and SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/report-ingress.ndjson)
+
+A follow-up used 12 pairs of fresh Node processes, one build per process,
+alternating which build ran first. The same host benchmark ran with one SDK
+argument per invocation. The median within-pair host time fell 2.3% for four
+controls (7 of 12 pairs faster) and 3.3% for 48 (9 of 12 pairs faster).
+[Isolated host samples](../../benchmarks/baselines/2026-12-07-macos-arm64/report-host-isolated.ndjson)
+
+The focused regression first saw a later raw token parsed twice and a later
+object descriptor visited twice across two rejected inputs. Both counts fell
+to zero. Tests also covered the total 128 KiB limit, equivalently escaped keys,
+unpaired surrogates and exact integers. The Rust Consumer suite, JavaScript SDK,
+Tauri frontend and independent Node Consumer passed. All 15 shared GUI cases
+agreed on outcome and retained state across Rust, Node and C#.
+
+```sh
+node --test --test-name-pattern='report admission stops|report limits count|plain wire strings|extension field byte bounds' \
+  packages/javascript/test/semantics.test.mjs consumer/javascript/agent/execution-failure.test.mjs
+```
+
+## 2026-12-07 — Preparing a semantic task for repeated execution
+
+On first preparation, the SDK records the last step that references each input
+or binding when choosing helper parameters. The 20-step article publication
+task required 20 step traversals in this analysis, down from 210. Its generated
+Lese program matched the shared golden byte for byte.
+
+An admitted catalog retains the generated source after a task's first successful
+preparation. The cache holds at most eight sources of up to 16 KiB each. Every
+preparation validates and owns its arguments and binds its verifier to those
+inputs. Tests prepared a form twice with different text. Each verifier accepted
+its own report and rejected the other's. A new catalog with a changed control
+identifier produced the new source for the same task ID.
+
+On an Apple M2 running macOS 27.0.1 and Node 24.6.0, two passes compared the
+previous snapshot-optimized build with the new build. Both passes alternated
+build order across 16 rounds. The second pass reversed the starting build.
+Values are medians of per-round means.
+
+| Timed operation | Previous → new | Reversed order |
+| --- | ---: | ---: |
+| First `publish_article` prepare on a fresh, already admitted catalog | 455.7 → 146.7 µs | 431.4 → 164.6 µs |
+| Repeat prepare on the same catalog with fresh inputs | 433.5 → 4.4 µs | 412.9 → 4.8 µs |
+| Repeat host execute and verify, 4 controls | 0.539 → 0.122 ms | 0.512 → 0.116 ms |
+| Repeat host execute and verify, 48 controls | 1.312 → 0.888 ms | 1.260 → 0.874 ms |
+
+The preparation benchmark checked the owned inputs, exact source, 12 expected
+Effects and six named predicates on every plan. The host benchmark used an
+in-memory transport and checked one submission, two independent reads and the
+original report on each successful execution.
+[Benchmark commands](../../benchmarks/README.md#javascript-semantic-task-preparation)
+· [Raw samples and SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/semantic-source.ndjson)
+
+The old and new SDKs produced identical source bytes, plans, Effect counts and
+predicate identifiers on first and repeated preparation for all 29 tasks in the
+nine shared semantic catalogs. The JavaScript SDK, Tauri frontend and independent
+Node Consumer checks passed. The 15 GUI cases matched across Rust, Node and C#.
+
+The focused regression counted repeated literal escaping on the second preparation
+before the change. The new build generates the task once per catalog. After
+building the SDK, run the source traversal, argument isolation and golden tests.
+
+```sh
+node --test packages/javascript/test/semantic-source.test.mjs packages/javascript/test/semantics.test.mjs
+```
+
+## 2026-12-07 — Registered control snapshots
+
+The JavaScript host copies an application inventory once, orders the detached
+rows by identifier, and serializes them once. It counts UTF-8 bytes while
+checking surrogate pairs. The public workflow still reads the application
+before execution and again at verification. A later edit causes the original
+report to fail verification.
+
+On an Apple M2 with Node 24.6.0 and macOS 27.0.1, the baseline was the
+single-pass report verifier in the record below. Only the compiled
+`registered-evidence.js` differed between builds. Each pass alternated both
+builds for 16 rounds of 24 runs after 64 warm-ups per inventory and build.
+The second pass reversed the starting build. Values below are medians of
+per-round means.
+
+| Timed work | Controls | Baseline → candidate | Reversed order |
+| --- | ---: | ---: | ---: |
+| One application snapshot | 4 | 63.63 → 11.23 µs | 53.14 → 11.24 µs |
+| One application snapshot | 48 | 685.58 → 126.25 µs | 769.17 → 125.18 µs |
+| Host execute and verify | 4 | 0.719 → 0.612 ms | 0.749 → 0.602 ms |
+| Host execute and verify | 48 | 2.863 → 1.542 ms | 2.841 → 1.467 ms |
+
+The snapshot benchmark compared the exact sorted bytes and checked that the
+application retained its row order. The in-memory host benchmark checked the
+original report, one submission, and two independent reads for each successful
+iteration. The focused regression initially observed two serializations and one
+parse per application snapshot. It now observes one serialization and zero
+parses. A mixed-width 4,096-byte field went from two temporary byte buffers to
+zero. Boundary tests also cover a 4,097-byte field, lone surrogates, negative
+zero in application data, exact wire counts, and the 128 KiB escaped byte limit.
+
+```sh
+node --test packages/javascript/test/registered-evidence.test.mjs packages/javascript/test/registered-host.test.mjs
+```
+
+[Benchmark instructions](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Round samples and compiled SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/registered-snapshots.ndjson)
+
+## 2026-12-07 — Single-pass registered report verification
+
+The JavaScript registered host retains the bounded wire string until the caller
+verifies it. After checking the plan, original bytes and live bindings, the host
+decodes the report once for both the admitted task and the registered control
+inventories. It then reads the current application state. Short semantic text
+fields whose maximum possible UTF-8 size fits the limit skip the byte allocation.
+
+On an Apple M2 with macOS 27.0.1 and Node 24.6.0, two runs compared the SDK at
+`65fda9c` with the changed build in the same process. Each run alternated both builds
+for 16 rounds of 24 executions per inventory. The repeat inverted the starting
+build. Times are the median of the per-round means for `execute` plus
+`verifyDetailed` using an in-memory article transport.
+
+| Controls | Report bytes | Baseline → candidate (ms) | Repeat (ms) |
+| ---: | ---: | ---: | ---: |
+| 4 | 1,202 | 0.762 → 0.668 | 0.776 → 0.649 |
+| 48 | 12,354 | 3.479 → 2.491 | 3.525 → 2.542 |
+
+Each successful iteration checked the original report, one submission, and two
+application observations. Changing the application after execution produced
+`after_observation_mismatch`. The focused regression first counted two decodes
+of a report-only token and now counts one. A short mixed-Unicode field went
+from two temporary byte encodings to zero. A 4,096-byte field still passed and
+a 4,097-byte field or an unpaired surrogate failed.
+[Benchmark instructions](../../benchmarks/README.md#javascript-registered-host-report-verification)
+· [Round samples and compiled SDK digests](../../benchmarks/baselines/2026-12-07-macos-arm64/registered-host-report.ndjson)
+
+The JavaScript SDK, Tauri frontend and independent Node Consumer checks passed.
+The real-worker Consumer retained one publication after rejecting a report with
+a click count written as `0.0`. All 15 shared GUI cases agreed across Rust, Node
+and C#, including one edit and zero clicks when cancelled after the edit.
+
 ## 2026-12-03 — Exact click counts in registered reports
 
 On macOS arm64, the independent Node Consumer published an article with the

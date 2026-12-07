@@ -1,10 +1,10 @@
 /** Host-authored, bounded semantic tasks. This module never executes an Effect. */
 import type { WorkflowPlan } from "../agent/session.js";
 import { taskInputs, validate } from "./catalog.js";
-import { decode, encoder, fail, list, record, text } from "./json.js";
+import { decode, encoder, fail, list, record, text, type RecordValue } from "./json.js";
 import { generate } from "./source.js";
-import { verifyDetailed } from "./report.js";
-import type { VerificationResult } from "../verification.js";
+import { readReport, verifyReport } from "./report.js";
+import { rejectVerification, type VerificationResult } from "../verification.js";
 
 export interface SemanticTaskInfo {
   readonly id: string;
@@ -54,8 +54,26 @@ function reportConfiguration(options: SemanticReportOptions | undefined): "v1" |
  * only exact safe Number integers. Returned plans contain strings, never BigInt.
  */
 export function prepareSemanticCatalog(value: unknown, options?: SemanticReportOptions): SemanticCatalog {
+  const { profile, tasks, prepare } = compileSemanticCatalog(value, options);
+  return Object.freeze({ profile, tasks,
+    prepare(task: string, arguments_: Readonly<Record<string, string>>): PreparedSemanticTask {
+      const { plan, expectedEffects, checks, checkReport } = prepare(task, arguments_);
+      const verifyDetailed = (raw: unknown) => {
+        const report = readReport(raw);
+        return report === null ? rejectVerification("invalid_report") : checkReport(report);
+      };
+      return Object.freeze({ plan, expectedEffects, checks, verifyDetailed,
+        verify: (raw: unknown) => verifyDetailed(raw).verified });
+    },
+  });
+}
+
+/** Internal callers may share a readReport result with independent evidence checks. */
+export function compileSemanticCatalog(value: unknown, options?: SemanticReportOptions) {
   const executionReports = reportConfiguration(options);
   const catalog = validate(decode(value, 256 * 1024));
+  // Source depends only on this catalog's owned declarations (at most eight tasks).
+  const sources = new Map<string, string>();
   const tasks = Object.freeze([...catalog.tasks.values()].map((task): SemanticTaskInfo => {
     const inputs = taskInputs(task, catalog.semanticVersion);
     return Object.freeze({ id: task.id as string, summary: task.summary as string,
@@ -63,7 +81,7 @@ export function prepareSemanticCatalog(value: unknown, options?: SemanticReportO
   }));
   return Object.freeze({
     profile: catalog.profile, tasks,
-    prepare(taskId: string, arguments_: Readonly<Record<string, string>>): PreparedSemanticTask {
+    prepare(taskId: string, arguments_: Readonly<Record<string, string>>) {
       const task = catalog.tasks.get(taskId);
       if (!task) fail("undeclared task");
       const inputs = taskInputs(task, catalog.semanticVersion);
@@ -78,14 +96,17 @@ export function prepareSemanticCatalog(value: unknown, options?: SemanticReportO
       }
       if (catalog.semanticVersion === 3n && bytes > 16 * 1024) fail("task argument total bound");
       Object.freeze(args);
-      const source = generate(catalog, task);
+      let source = sources.get(taskId);
+      if (source === undefined) {
+        source = generate(catalog, task);
+        sources.set(taskId, source);
+      }
       const plan: WorkflowPlan = Object.freeze({ task: taskId, summary: task.summary as string, source, arguments: args,
         ...(catalog.semanticVersion === 3n ? { inputMode: "named_strings" as const } : {}) });
       const expectedEffects = list(task.steps, 21).filter((step) => record(step).kind === "call").length;
       const checks = Object.freeze(list(record(task.verification).predicates, 64).map((predicate) => record(predicate).id as string));
-      return Object.freeze({ plan, expectedEffects, checks,
-        verify: (report: unknown) => verifyDetailed(catalog, task, args, expectedEffects, report, executionReports).verified,
-        verifyDetailed: (report: unknown) => verifyDetailed(catalog, task, args, expectedEffects, report, executionReports) });
+      return { plan, expectedEffects, checks,
+        checkReport: (report: RecordValue) => verifyReport(catalog, task, args, expectedEffects, report, executionReports) };
     },
   });
 }

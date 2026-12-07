@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { AgentWorkflowSession, createModelWorkflowProvider, createSemanticProvider, prepareSemanticCatalog } from "@leselang/bridge";
+import { compileSemanticCatalog } from "../dist/semantics/index.js";
+import { readReport } from "../dist/semantics/report.js";
 
 const fixture = (name) => readFile(new URL(`../../../fixtures/host-semantics/${name}`, import.meta.url), "utf8");
 const raw = await fixture("tauri-board-semantics-v2.json");
@@ -26,6 +28,71 @@ function report(task, before = controls()) {
     result: task === "check_board" ? { type: "none", value: null } : { type: "string", value: target.value },
     effects: tasks.find(([id]) => id === task)[2], fuel_remaining: 9000, native_before, native_after };
 }
+
+// Observe selector work only after JSON ingress has taken ownership of the rows.
+function countIdentifierReads(rows) {
+  const reads = rows.map(() => 0);
+  for (const [index, row] of rows.entries()) {
+    rows[index] = new Proxy(row, {
+      get(target, key) {
+        if (key === "identifier") reads[index]++;
+        return target[key];
+      },
+    });
+  }
+  return reads;
+}
+
+test("an ambiguous observed control stops the selector at its second match", () => {
+  const task = "read_review_status";
+  const prepared = compileSemanticCatalog(raw).prepare(task, {});
+  const evidence = readReport(report(task));
+  evidence.native_after.push({ ...evidence.native_after[0] }, { identifier: "untouched" });
+  const reads = countIdentifierReads(evidence.native_after);
+  assert.deepEqual(prepared.checkReport(evidence), { verified: false, diagnostic: { code: "result_evidence_invalid" } });
+  assert.deepEqual(reads, [1, 1, 1, 0]);
+});
+
+test("the observed result and its predicates share one uniqueness check per report", () => {
+  const task = "read_review_status", declaration = JSON.parse(raw);
+  const contract = declaration.semantics.tasks.find(({ id }) => id === task).verification;
+  contract.predicates = contract.predicates.filter(({ id }) =>
+    ["native_after_review_role", "native_after_review_title", "native_after_review_clicks"].includes(id));
+  const prepared = compileSemanticCatalog(declaration).prepare(task, {});
+  const fresh = report(task);
+  for (let i = 0; i < 30; i++) fresh.native_after.push({ identifier: `extra-${i}` });
+  const evidence = readReport(fresh);
+  const reads = countIdentifierReads(evidence.native_after);
+  assert.deepEqual(prepared.checkReport(evidence), { verified: true });
+  assert.deepEqual(reads, reads.map(() => 1));
+  fresh.native_after.push({ ...fresh.native_after[0] });
+  assert.deepEqual(prepared.checkReport(readReport(fresh)), { verified: false, diagnostic: { code: "result_evidence_invalid" } });
+});
+
+test("selectors distinguish the collection, lookup field and requested value", () => {
+  const task = "read_review_status", declaration = JSON.parse(raw);
+  const contract = declaration.semantics.tasks.find(({ id }) => id === task).verification;
+  const predicate = (id, collection, field, match, expected) => ({
+    id, left: { kind: "scalar", scalar_type: "string", path: [
+      { kind: "field", name: collection }, { kind: "match", field, value: match }, { kind: "field", name: "value" },
+    ] }, relation: { kind: "equal" }, right: { kind: "literal", value: { kind: "string", value: expected } },
+  });
+  contract.predicates = [
+    predicate("other_field", "native_after", "alias", "review", "archived"),
+    predicate("other_value", "native_after", "identifier", "archive", "archived"),
+    predicate("other_snapshot", "native_before", "identifier", "review", "earlier"),
+  ];
+  const prepared = prepareSemanticCatalog(declaration).prepare(task, {});
+  const fresh = report(task);
+  fresh.native_before[0].value = "earlier";
+  fresh.native_after[1].alias = "review";
+  fresh.native_after[1].value = "archived";
+  assert.deepEqual(prepared.verifyDetailed(fresh), { verified: true });
+  fresh.native_after[0].alias = "review";
+  assert.deepEqual(prepared.verifyDetailed(fresh), {
+    verified: false, diagnostic: { code: "predicate_evidence_invalid", predicate: "other_field" },
+  });
+});
 
 test("the second application declares distinct tasks with canonical Rust-consumed programs", async () => {
   assert.equal(catalog.profile, "tauri.taskboard");

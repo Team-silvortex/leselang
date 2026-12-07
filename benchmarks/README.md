@@ -32,6 +32,135 @@ creation and the subsequent wait for readiness under two pinned .NET runtimes.
 The [Node decoder comparison](node-worker-decoding.md) measures frame decoding,
 the same 15 cases against one fixed worker, and the combined SDK and gateway changes.
 
+### JavaScript registered-host report verification
+
+Build the JavaScript SDK and run the in-process benchmark from the repository root.
+To compare two builds, pass the paths to both compiled SDK entry points. Keep each
+entry beside its own compiled module tree.
+
+```sh
+npm --prefix packages/javascript run build
+node benchmarks/registered-host-report.mjs
+node benchmarks/registered-host-report.mjs BASELINE/dist/index.js CURRENT/dist/index.js
+```
+
+Each timed run calls `execute` and `verifyDetailed` for the article publication
+task with 4 or 48 controls. An in-memory transport switches the application to
+the published state and returns a prebuilt JSON report. The harness checks the
+exact report, successful verification, one submission and two application reads.
+A separate check changes the application after execution and expects verification
+to reject the stale report. Catalog discovery, report construction, VM execution,
+worker startup and IPC are outside the timed interval.
+
+After 64 warm-up runs per build and size, the harness alternates inventory order
+and build order across 16 rounds of 24 runs. Each output line includes the raw
+batch means in nanoseconds per run and their median. Compare the same inventory
+size across builds on an idle machine.
+[December 7 measurements and readback checks](../docs/acceptance/javascript.md#2026-12-07--single-pass-registered-report-verification)
+
+For the cost of one application snapshot, run the same comparison with
+`--snapshots`. This mode calls the SDK's internal snapshot function on the
+4- and 48-control published inventories. It checks canonical key and row order,
+that the input retains its original contents and order, and that a later edit
+produces new evidence. These checks run outside the timed loop. Rows include
+`snapshot_bytes` and nanoseconds per snapshot.
+
+```sh
+node benchmarks/registered-host-report.mjs --snapshots BASELINE/dist/index.js CURRENT/dist/index.js
+```
+
+[Snapshot and host timings](../docs/acceptance/javascript.md#2026-12-07--registered-control-snapshots)
+
+Use `--read-report` to time the SDK's bounded report decoder on the same 4- and
+48-control reports. The `accepted` case uses the original publication report.
+The `rejected` case adds a 4,097-byte metadata field before both inventories.
+The harness checks every decoded field and integer type, or the expected
+rejection, after each timed batch. Output includes the outcome, report size and
+per-round mean nanoseconds per read.
+
+```sh
+node benchmarks/registered-host-report.mjs --read-report BASELINE/dist/index.js CURRENT/dist/index.js
+```
+
+[Report decoding timings and independent readback](../docs/acceptance/javascript.md#2026-12-07--bounded-report-decoding)
+
+Use `--verify-report` to time the article task's semantic checks on freshly
+decoded reports. The `accepted` case checks all six predicates. In the
+`ambiguous` case the first two rows of the reported after-state both identify
+the title control. The harness checks the exact failing predicate and verifies
+that the application published once. JSON decoding, setup and result assertions
+are outside the timed interval. Run each build in a separate Node process and
+alternate their order across pairs to reproduce the recorded comparison.
+
+```sh
+node benchmarks/registered-host-report.mjs --verify-report BASELINE/dist/index.js
+node benchmarks/registered-host-report.mjs --verify-report CURRENT/dist/index.js
+```
+
+[Selector and full host measurements](../docs/acceptance/javascript.md#2026-12-07--unique-control-selection-in-report-verification)
+
+Use `--report-observations` to measure the cost of turning a decoded report's
+before and after control lists into a pair of canonical snapshots. Each run
+gets a freshly decoded report. The harness compares both snapshots against
+the expected application state and checks that the decoded report still has
+its original row order and integer values. Decoding and assertions run outside
+the timer. For paired measurements, pass one build per process and alternate
+which build goes first.
+
+```sh
+node benchmarks/registered-host-report.mjs --report-observations BASELINE/dist/index.js
+node benchmarks/registered-host-report.mjs --report-observations CURRENT/dist/index.js
+```
+
+[Report snapshot and full host measurements](../docs/acceptance/javascript.md#2026-12-07--control-snapshots-from-decoded-reports)
+
+Use `--application-observe` to time the public
+`createRegisteredApplication().observe()` call with the same 4 or 48
+controls. Each call reads every declared control and returns new records
+in declaration order. After each batch the harness checks the reader counts
+and published values, edits the returned rows and checks the application state.
+The existing `--snapshots` mode times canonical serialization of rows already
+provided by an application.
+
+```sh
+node benchmarks/registered-host-report.mjs --application-observe BASELINE/dist/index.js
+node benchmarks/registered-host-report.mjs --application-observe CURRENT/dist/index.js
+```
+
+Use `--application-host` to connect these declarations to a registered host.
+The in-memory transport publishes the prepared state and returns the report.
+The harness checks one submission, two independent observations and three
+reads of every control per run, including the read during Bridge registration.
+It also checks that a later application edit invalidates the report.
+
+```sh
+node benchmarks/registered-host-report.mjs --application-host BASELINE/dist/index.js
+node benchmarks/registered-host-report.mjs --application-host CURRENT/dist/index.js
+```
+
+[Independent application readback timings](../docs/acceptance/javascript.md#2026-12-07--independent-application-readback)
+
+### JavaScript semantic task preparation
+
+Compare two compiled SDKs on the v3 article publication task. The `first`
+case prepares the task once on each freshly admitted catalog. The `repeat`
+case reuses a catalog where that task was already prepared. Catalog admission,
+creating arguments and checking results are outside the timer. Each call gets
+different input text. After the batch, the harness edits the caller's objects
+and checks each plan's owned inputs, exact source against the Rust-checked
+golden, 12 expected Effects and six predicate identifiers.
+
+```sh
+node benchmarks/semantic-prepare.mjs BASELINE/dist/index.js CURRENT/dist/index.js
+```
+
+Each build and mode gets two warm-up batches and 16 measured batches of 32
+preparations. Mode and build order alternate. Output gives raw batch means and
+their median in nanoseconds per preparation.
+[Preparation and host timings](../docs/acceptance/javascript.md#2026-12-07--preparing-a-semantic-task-for-repeated-execution)
+
+### End-to-end Consumer suite
+
 Attribute a speedup to the layer measured. For a compiler or VM change, time
 the same Lese program with the same catalog, grants and Fuel budget, then
 check the Effect sequence and application readback. Worker launch, pipe

@@ -17,37 +17,49 @@ export function text(value: unknown, limit: number, nonempty = false): string {
       if (!(next >= 0xdc00 && next <= 0xdfff)) fail("invalid UTF-16");
     } else if (unit >= 0xdc00 && unit <= 0xdfff) fail("invalid UTF-16");
   }
-  if (encoder.encode(value).length > limit) fail("UTF-8 text bound");
+  // Each validated UTF-16 code unit contributes at most three UTF-8 bytes.
+  if (value.length * 3 > limit && encoder.encode(value).length > limit) fail("UTF-8 text bound");
   return value;
 }
 
 /** Preserve integer tokens exactly; never recover a u64 from a rounded Number. */
-export function decode(value: unknown, limit: number): Json {
-  return decodeValue(value, limit, false);
+export function decode(value: unknown, limit: number, stringLimit = limit): Json {
+  return decodeValue(value, limit, stringLimit, false);
 }
 
 /** Authoring alone admits exact u64 bigint fields; ordinary JSON ingress does not. */
 export function ownDeclaration(value: unknown, limit: number): Json {
   if (value === null || typeof value !== "object" || Array.isArray(value)) fail("semantic declaration record expected");
-  return decodeValue(value, limit, true);
+  return decodeValue(value, limit, limit, true);
 }
 
-function decodeValue(value: unknown, limit: number, allowBigInt: boolean): Json {
+function decodeValue(value: unknown, limit: number, stringLimit: number, allowBigInt: boolean): Json {
   let nodes = 0;
   const node = (depth: number) => {
     if (++nodes > 65_536 || depth > 32) fail("JSON structure bound");
   };
   if (typeof value === "string") {
     const source = text(value, limit, true);
+    const stringBoundary = /["\\\x00-\x1f]/g;
     let index = 0;
     const whitespace = () => { while (/[ \t\r\n]/u.test(source[index] ?? "!")) index += 1; };
     const string = (): string => {
       const start = index++;
+      stringBoundary.lastIndex = index;
+      if (!stringBoundary.test(source)) return fail("unterminated JSON string");
+      index = stringBoundary.lastIndex - 1;
+      if (source[index] === '"') {
+        // The whole input is well-formed UTF-16. Quotes bound this slice at
+        // scalar boundaries, and each code unit uses at most three UTF-8 bytes.
+        const plain = source.slice(start + 1, index++);
+        return plain.length * 3 <= stringLimit ? plain : text(plain, stringLimit);
+      }
+      if (source[index] !== "\\") return fail("JSON string");
       while (index < source.length) {
         const char = source[index++]!;
         if (char === "\\") { index += 1; continue; }
         if (char === '"') {
-          try { return text(JSON.parse(source.slice(start, index)), limit); }
+          try { return text(JSON.parse(source.slice(start, index)), stringLimit); }
           catch { return fail("JSON string"); }
         }
       }
@@ -109,7 +121,7 @@ function decodeValue(value: unknown, limit: number, allowBigInt: boolean): Json 
   const copy = (value: unknown, depth: number): Json => {
     node(depth);
     if (value === null || typeof value === "boolean") { spend(value === null || value === true ? 4 : 5); return value; }
-    if (typeof value === "string") { const checked = text(value, limit); spend(stringBytes(checked)); return checked; }
+    if (typeof value === "string") { const checked = text(value, stringLimit); spend(stringBytes(checked)); return checked; }
     if (typeof value === "number") {
       if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) fail("unsafe JSON number");
       spend(String(value).length);
@@ -140,7 +152,7 @@ function decodeValue(value: unknown, limit: number, allowBigInt: boolean): Json 
         if (typeof key !== "string") fail("JSON symbol key");
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
         if (!descriptor?.enumerable || !("value" in descriptor)) fail("JSON record accessor");
-        const checked = text(key, limit); spend(stringBytes(checked));
+        const checked = text(key, stringLimit); spend(stringBytes(checked));
         fields[checked] = copy(descriptor.value, depth + 1);
       }
       return fields;

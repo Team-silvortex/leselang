@@ -23,38 +23,64 @@ function literalJson(value: Json | undefined): Json {
   const data = record(value); return data.kind === "none" ? null : data.value!;
 }
 
-function path(report: Json, segments: Json[]): Json {
-  let value = report;
-  for (const raw of segments) {
-    const segment = record(raw);
-    if (segment.kind === "field") {
-      const fields = record(value);
-      if (!Object.hasOwn(fields, segment.name as string)) fail("missing report field");
-      value = fields[segment.name as string]!;
-    } else {
-      const matches = list(value, 65_536).filter((item) => item !== null && typeof item === "object" && !Array.isArray(item)
-        && item[segment.field as string] === segment.value);
-      if (matches.length !== 1) fail("missing or ambiguous report selection");
-      value = matches[0]!;
+/** A uniqueness proof belongs to one collection in this single, owned report. */
+class ReportPaths {
+  private selections?: Map<Json[], Map<string, Map<string, RecordValue>>>;
+
+  constructor(private readonly report: RecordValue) {}
+
+  read(segments: Json[]): Json | undefined {
+    let value: Json = this.report;
+    for (const raw of segments) {
+      const segment = record(raw);
+      if (segment.kind === "field") {
+        const fields = record(value);
+        if (!Object.hasOwn(fields, segment.name as string)) fail("missing report field");
+        value = fields[segment.name as string]!;
+      } else {
+        const match = this.select(list(value, 65_536), segment.field as string, segment.value as string);
+        if (match === undefined) return undefined;
+        value = match;
+      }
     }
+    return value;
   }
-  return value;
+
+  private select(rows: Json[], field: string, expected: string): RecordValue | undefined {
+    let fields = this.selections?.get(rows);
+    let values = fields?.get(field);
+    const cached = values?.get(expected);
+    if (cached !== undefined) return cached;
+
+    let match: RecordValue | undefined;
+    for (const row of rows) {
+      if (row === null || typeof row !== "object" || Array.isArray(row) || row[field] !== expected) continue;
+      if (match !== undefined) return undefined;
+      match = row;
+    }
+    if (match === undefined) return undefined;
+    if (!fields) {
+      this.selections ??= new Map();
+      fields = new Map();
+      this.selections.set(rows, fields);
+    }
+    if (!values) {
+      values = new Map();
+      fields.set(field, values);
+    }
+    values.set(expected, match);
+    return match;
+  }
 }
-function reportTerm(report: Json, value: Json | undefined, args: Readonly<Record<string, string>>): Json {
+function reportTerm(paths: ReportPaths, value: Json | undefined, args: Readonly<Record<string, string>>): Json | undefined {
   const term = record(value);
   if (term.kind === "literal") return literalJson(term.value);
   if (term.kind === "input") return args[term.name as string]!;
-  const selected = path(report, list(term.path, 8));
+  const selected = paths.read(list(term.path, 8));
+  if (selected === undefined) return undefined;
   if (term.kind === "length") return BigInt(list(selected, 65_536).length);
   if (term.kind === "scalar") return scalar(selected, term.scalar_type as ScalarType);
   return selected;
-}
-function reportBounds(value: Json): void {
-  if (typeof value === "string") text(value, 4096);
-  else if (Array.isArray(value)) value.forEach(reportBounds);
-  else if (value !== null && typeof value === "object") {
-    for (const [key, entry] of Object.entries(value)) { text(key, 4096); reportBounds(entry); }
-  }
 }
 const executionCodes = new Set<VerificationFailureCode>([
   "execution_failed", "execution_object_unavailable", "execution_fuel_exhausted",
@@ -80,12 +106,15 @@ function executionFailure(report: RecordValue): VerificationResult | undefined {
   } catch { return rejectVerification("invalid_report"); }
 }
 
-export function verifyDetailed(catalog: Catalog, task: RecordValue, args: Readonly<Record<string, string>>, effects: number, raw: unknown,
-  executionReports?: "v1"): VerificationResult {
-  let report: RecordValue;
+/** Decode and bound all fields, including extensions outside the admitted predicates. */
+export function readReport(raw: unknown): RecordValue | null {
   try {
-    report = record(decode(raw, 128 * 1024)); reportBounds(report);
-  } catch { return rejectVerification("invalid_report"); }
+    return record(decode(raw, 128 * 1024, 4096));
+  } catch { return null; }
+}
+
+export function verifyReport(catalog: Catalog, task: RecordValue, args: Readonly<Record<string, string>>, effects: number, report: RecordValue,
+  executionReports?: "v1"): VerificationResult {
   const contract = record(task.verification);
   try {
     require_(uint(report.schema_version) === 1n && report.profile === catalog.profile && report.kind === contract.kind, "report identity");
@@ -110,9 +139,10 @@ export function verifyDetailed(catalog: Catalog, task: RecordValue, args: Readon
       actual = result.value!;
     }
   } catch { return rejectVerification("result_mismatch"); }
+  const paths = new ReportPaths(report);
   if (expected.kind === "observed") {
     let evidence: Json;
-    try { evidence = scalar(path(report, list(expected.path, 8, true)), resultType); }
+    try { evidence = scalar(paths.read(list(expected.path, 8, true)), resultType); }
     catch { return rejectVerification("result_evidence_invalid"); }
     if (!equal(actual, evidence)) return rejectVerification("result_evidence_mismatch");
   }
@@ -120,7 +150,10 @@ export function verifyDetailed(catalog: Catalog, task: RecordValue, args: Readon
     const predicate = record(raw), relation = record(predicate.relation);
     let satisfied: boolean;
     try {
-      const left = reportTerm(report, predicate.left, args), right = reportTerm(report, predicate.right, args);
+      const left = reportTerm(paths, predicate.left, args);
+      if (left === undefined) return rejectVerification("predicate_evidence_invalid", predicate.id as string);
+      const right = reportTerm(paths, predicate.right, args);
+      if (right === undefined) return rejectVerification("predicate_evidence_invalid", predicate.id as string);
       if (relation.kind === "equal") satisfied = equal(left, right);
       else if (relation.kind === "at_most") satisfied = uint(left) <= uint(right);
       else { const sum = uint(left) + uint(relation.amount); satisfied = sum <= U64_MAX && sum === uint(right); }

@@ -1,6 +1,7 @@
 import type { SessionLog } from "./log.js";
 import { Bridge, type Reply, type Scope } from "../bridge.js";
-import { prepareSemanticCatalog, type PreparedSemanticTask, type SemanticCatalog } from "../semantics/index.js";
+import { compileSemanticCatalog } from "../semantics/index.js";
+import { readReport } from "../semantics/report.js";
 import { fault, json, proposal } from "./data.js";
 import { observations, samePlan, snapshots } from "./registered-evidence.js";
 import type { AgentHost } from "./session.js";
@@ -73,11 +74,12 @@ function synchronous<T>(result: T, code = "async_registered_application_callback
   return result;
 }
 
+type CompiledCatalog = ReturnType<typeof compileSemanticCatalog>;
+
 interface Completion {
-  readonly prepared: PreparedSemanticTask;
+  readonly prepared: ReturnType<CompiledCatalog["prepare"]>;
   readonly before: string;
   readonly report: string | null;
-  readonly verification: VerificationResult;
   readonly bindingRevision?: number;
   readonly run: Slot;
   live(): boolean;
@@ -120,7 +122,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
   const bindingRevision = selectedBindingRevision?.bind(application);
   let active: Slot | null = null;
   let closed = false;
-  let catalog: { raw?: string; prepared: SemanticCatalog } | null = null;
+  let catalog: { raw?: string; prepared: CompiledCatalog } | null = null;
   let completed: Completion | null = null;
   let lastSession = 0;
 
@@ -196,8 +198,13 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       const initialBindings = sameBindings(evidence.bindingRevision);
       if (!live()) return rejectVerification("verification_interrupted");
       if (!initialBindings) return rejectVerification("application_bindings_changed");
-      if (!evidence.verification.verified) return evidence.verification;
-      const observed = observations(report, observationFields);
+      // Both checks use the same exact integers and bounded, owned fields.
+      // The decoded tree lives only for this single-use verification.
+      const decoded = readReport(report);
+      if (decoded === null) return rejectVerification("invalid_report");
+      const verification = evidence.prepared.checkReport(decoded);
+      if (!verification.verified) return verification;
+      const observed = observations(decoded, observationFields);
       const after = observe();
       if (!live()) return rejectVerification("verification_interrupted");
       const finalBindings = sameBindings(evidence.bindingRevision);
@@ -247,7 +254,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         const selected = previous && typeof described === "string" && previous.raw === described
           ? previous
           : { raw: typeof described === "string" ? described : undefined,
-              prepared: prepareSemanticCatalog(described, executionReports ? { executionReports } : undefined) };
+              prepared: compileSemanticCatalog(described, executionReports ? { executionReports } : undefined) };
         check(signal);
         if (active !== current || controller.signal.aborted) fault("registered_host_cancelled");
         catalog = selected;
@@ -366,8 +373,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         if (live()) {
           const raw = typeof report === "string" && report.length <= 128 * 1024
             && new TextEncoder().encode(report).length <= 128 * 1024 ? report : null;
-          const verification = raw === null ? rejectVerification("invalid_report") : prepared.verifyDetailed(raw);
-          candidate = { prepared, before, report: raw, verification,
+          candidate = { prepared, before, report: raw,
             bindingRevision: initialBindingRevision, run: current, live };
         }
       } finally {

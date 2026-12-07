@@ -65,6 +65,72 @@ test("observations read live state before attach and after detach and own the re
   assert.equal(before[0].value, "before");
 });
 
+test("a later reader changing shared state preserves what the earlier reader returned", () => {
+  const shared = state("draft");
+  const app = createRegisteredApplication({
+    first: { read: () => shared },
+    second: { read() {
+      shared.value = "published";
+      return shared;
+    } },
+  });
+  const rows = app.observe();
+  assert.deepEqual(rows.map(({ identifier, value }) => [identifier, value]),
+    [["first", "draft"], ["second", "published"]]);
+  assert.equal(app.observe()[0].value, "published");
+  assert.equal(rows[0].value, "draft");
+});
+
+test("application observation returns independent plain rows without reparsing JSON", (t) => {
+  const model = Object.assign(Object.create(null), state("retained", { clicks: -0, role: "🌿".repeat(16) }));
+  const app = createRegisteredApplication({ z: { read: () => model }, a: { read: () => state("last") } });
+  const parser = t.mock.method(JSON, "parse");
+  const rows = app.observe();
+  const parses = parser.mock.callCount();
+  parser.mock.restore();
+  assert.deepEqual(rows.map(row => row.identifier), ["z", "a"]);
+  assert.deepEqual(rows[0], { ...model, identifier: "z", clicks: 0 });
+  assert.equal(Object.getPrototypeOf(rows[0]), Object.prototype);
+  assert.ok(Object.is(model.clicks, -0));
+  rows[0].value = "edited view";
+  assert.equal(model.value, "retained");
+  model.role += "x";
+  assert.throws(() => app.observe(), /invalid_application_observation/);
+  assert.equal(parses, 0);
+});
+
+test("application observation captures control descriptors once per row", (t) => {
+  const left = state("first"), right = state("second");
+  const app = createRegisteredApplication({ z: { read: () => left }, a: { read: () => right } });
+  const rowFields = new Set(["identifier", ...Object.keys(left)]);
+  const batches = t.mock.method(Object, "getOwnPropertyDescriptors");
+  const fields = t.mock.method(Object, "getOwnPropertyDescriptor");
+  const rows = app.observe();
+  const fieldReads = fields.mock.calls.filter(call => rowFields.has(call.arguments[1])).length;
+  fields.mock.restore();
+  const captured = batches.mock.calls.map(call => call.arguments[0]);
+  batches.mock.restore();
+  assert.deepEqual(rows, [{ ...left, identifier: "z" }, { ...right, identifier: "a" }]);
+  assert.equal(captured.length, 2);
+  assert.equal(captured[0], left);
+  assert.equal(captured[1], right);
+  assert.equal(fieldReads, 0);
+});
+
+test("application observation enforces the byte bound on the complete escaped inventory", () => {
+  const limit = 128 * 1024;
+  const models = Array.from({ length: 6 }, () => state("\0".repeat(3600)));
+  const app = createRegisteredApplication(Object.fromEntries(
+    models.map((model, index) => [`item${index}`, { read: () => model }]),
+  ));
+  const padding = limit - Buffer.byteLength(JSON.stringify(app.observe()));
+  assert.ok(padding > 0 && models[0].title.length + padding < 4096);
+  models[0].title += "x".repeat(padding);
+  assert.equal(Buffer.byteLength(JSON.stringify(app.observe())), limit);
+  models[0].title += "x";
+  assert.throws(() => app.observe(), /invalid_application_evidence/);
+});
+
 test("independent observations reject malformed state and never evaluate evidence getters", () => {
   let accesses = 0;
   const getter = state();

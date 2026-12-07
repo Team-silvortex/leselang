@@ -224,6 +224,28 @@ test("the trusted host chooses report fields without depending on Tauri names", 
   assert.equal(await f.host.verify(wire, plan, signal()), true);
 });
 
+test("successful completion decodes the wire report at most once and reads the application twice", async (t) => {
+  const f = fixture();
+  await f.ready();
+  const marker = "unique\treport-only metadata";
+  const markerToken = JSON.stringify(marker);
+  const parse = JSON.parse;
+  let markerReads = 0, applicationReads = 0;
+  // Escaped strings go through JSON.parse. Count a token found only in the report.
+  t.mock.method(JSON, "parse", (...args) => {
+    if (args[0] === markerToken) markerReads++;
+    return parse(...args);
+  });
+  f.hooks.observe = () => { applicationReads++; };
+  try {
+    const wire = await complete(f, { ...evidence(), note: marker });
+    assert.equal(applicationReads, 1);
+    assert.deepEqual(f.host.verifyDetailed(wire, plan, signal()), { verified: true });
+    assert.equal(applicationReads, 2);
+    assert.ok(markerReads <= 1, `decoded a report-only token ${markerReads} times`);
+  } finally { f.host.close(); }
+});
+
 for (const field of ["captured", "current"]) {
   test(`registered observation counts require u32 integer tokens in ${field}`, async () => {
     const f = fixture({ observations: { before: "captured", after: "current" } });
