@@ -11,6 +11,7 @@ import type { OperationProfile } from "./operation-host.js";
 import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
   decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, type NodeGuiWorkerProfile } from "./worker-profile.js";
+import { NodeOperationCompileError, readCompileDiagnostic } from "./compile-diagnostic.js";
 
 /** A trusted executable implementing the registered-agent worker protocol. */
 export interface NodeAgentTransportOptions {
@@ -36,7 +37,7 @@ interface ActiveWorker {
   fail(reason: unknown): void;
   reply(reply: WorkerReply): Promise<void>;
 }
-type CapturedRun = Pick<RegisteredAgentRun, "scope" | "onRequest" | "onInterrupted" | "log"> & { readonly version: WorkerVersion };
+type CapturedRun = Pick<RegisteredAgentRun, "scope" | "source" | "onRequest" | "onInterrupted" | "log"> & { readonly version: WorkerVersion };
 
 interface WorkerTransport extends RegisteredAgentTransport {
   execute(run: RegisteredAgentRun, signal: AbortSignal): Promise<string>;
@@ -45,6 +46,7 @@ interface WorkerTransport extends RegisteredAgentTransport {
 
 interface OperationMode {
   readonly profile: OperationProfile;
+  readonly compileDiagnostics?: "v1";
   readonly operations: readonly OperationSchema[];
   grants(): readonly string[];
   retire(): void;
@@ -250,9 +252,14 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           terminal = true;
           report = message.report_json;
         } else if (message.kind === "error") {
-          exact(message, ["agent_worker_version", "kind", "error"]);
+          const detailed = Object.hasOwn(message, "diagnostic") && operationMode?.compileDiagnostics === "v1";
+          exact(message, detailed ? ["agent_worker_version", "kind", "error", "diagnostic"] : ["agent_worker_version", "kind", "error"]);
           if (!validText(message.error, 1024) || !message.error) throw failure("node_worker_invalid_error");
           terminal = true;
+          if (detailed) {
+            if (lastSerial !== 0 || !run) throw failure("node_worker_invalid_diagnostic");
+            throw new NodeOperationCompileError(`node_worker_failed: ${message.error}`, readCompileDiagnostic(message.diagnostic, run.source));
+          }
           throw failure(`node_worker_failed: ${message.error}`);
         } else throw failure("node_worker_unknown_frame");
       };
@@ -398,12 +405,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         if (total > 16 * 1024) throw failure("node_worker_invalid_arguments");
         arguments_[name] = field.value;
       }
-      const captured: CapturedRun = { scope, onRequest, onInterrupted, version, log: run.log };
+      const captured: CapturedRun = { scope, source, onRequest, onInterrupted, version, log: run.log };
       const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "start",
         scope, source, arguments: arguments_,
         ...(version === 3 ? { input_mode: namedInputs ? "named_strings" : "single_string" } : {}),
         // Omit the historical default so existing v4 workers still admit this frame.
         ...(operationMode?.profile === "lese.operations" ? { profile: operationMode.profile } : {}),
+        ...(operationMode?.compileDiagnostics ? { compile_diagnostics: operationMode.compileDiagnostics } : {}),
         ...(operationMode ? { operations: operationMode.operations, grants: operationMode.grants() } : {}) }) + "\n");
       if (bytes.length > START_LIMIT) throw failure("node_worker_start_limit");
       endpoint ??= Object.freeze({ window: scope.window, epoch: scope.epoch });

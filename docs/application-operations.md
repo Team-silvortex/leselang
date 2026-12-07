@@ -35,6 +35,9 @@ reservation count grew by one, its item matches the request, and the observed
 balance fell by one to the reported `9007199254740998`. A
 [translation archive](../consumer/javascript/agent/operations.test.mjs) uses
 the same provider with different names and a nullable intermediate result.
+Worker v4 starts at `main`. The same source may define typed helper functions
+and call them from `main`. Use `bind` to pass a previous Effect's value to a
+later call. [Helper and binding syntax](language.md#expressions-names-and-helpers)
 
 ## Register operations and connect an agent
 
@@ -75,6 +78,9 @@ Set `profile: "lese.operations"` on `createNodeOperationHost` to use the same
 catalog and report identity as the [C# host](dotnet-host.md). The host pins this
 choice across discovery, execution and report admission. Omit the option for
 the original `javascript.operations` identity.
+Editors using the direct host API can opt into compiler error codes, named
+parameter types and byte ranges. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
+
 A counter provider can return `{summary: "Increment the counter", source:
 "fn main() = counter.increment()", arguments: {}}`. For several string inputs,
 set `plan.inputMode` to `"named_strings"` and pass them by name. Operation
@@ -89,14 +95,43 @@ parameters inside the program can use any of the six Lese types below.
 | `optional_string` | `string \| null` | JSON string or null |
 | `string_list` | `readonly string[]` | JSON string array |
 
-Declare 1–32 unique operations, each with 0–8 required named parameters.
-Operation names and capability names are dotted ASCII identifiers of up to
-128 characters. Each segment and parameter name is a Lese identifier of up to
-64 characters. Each string admits 4096 UTF-8 bytes. A list admits 64 entries
-and 4096 UTF-8 bytes in total. Encoded requests and replies also have a 32 KiB
-inner wire limit, including JSON escaping and envelope fields. Use
-`readOperationValue("integer", report.result.value)` to recover an exact
-`bigint` from a report after checking its result type.
+### Plan a catalog and check value sizes
+
+Run the installed worker with `--describe-operations` to read its profiles,
+entry contract and limits before opening a session. The v4 registry accepts
+1–32 unique operations with up to eight required named parameters each. Count
+the operations attached to the selected registry. A document registry with
+27 operations has five slots left, even when a separate job registry exposes
+three more operations. Select each run's declarations and grants together.
+An application that edits versioned documents can check the selected document
+and its revision again when committing the change.
+[Worker discovery and older builds](operations-host-protocol.md#query-the-installed-worker)
+
+Operation and capability names are dotted ASCII identifiers of up to 128
+characters. Each segment and parameter name is a Lese identifier of up to 64
+characters. A scalar string admits 4,096 UTF-8 bytes. A string list admits up
+to 64 entries totaling 4,096 UTF-8 bytes. The worker entry accepts up to
+eight named strings totaling 16 KiB. Encoded requests and replies also have
+a 32 KiB inner wire limit, including JSON escaping and envelope fields.
+
+When an operation accepts or returns JSON as a string, serialize the complete
+value before measuring it. Here `report` is the application's JSON document.
+
+```ts
+import { readOperationValue } from "@leselang/bridge/operations";
+
+const text = JSON.stringify(report);
+const bytes = new TextEncoder().encode(text).byteLength; // Show this count in the editor.
+const value = readOperationValue("string", text);        // Throws if the scalar exceeds its limit.
+```
+
+This count includes the escaping of any JSON text nested inside the document.
+If a read can exceed the limit, the host can expose a summary and bounded
+pages tied to one revision. The host declares the page size and the outcome
+when that revision expires. [Revision-checked reads](guarded-jobs.md#read-related-fields-from-one-owner-revision)
+
+For an integer result, check the report's result type and use
+`readOperationValue("integer", report.result.value)` to recover an exact `bigint`.
 
 ## Authority, completion and verification
 

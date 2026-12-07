@@ -488,6 +488,11 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "anchor": "v4 reports source diagnostics only when requested and before any host call"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations-wire.test.mjs",
           "anchor": "a host can run the neutral two-Effect fixture against an external worker"
         },
@@ -542,7 +547,8 @@
       "acceptance_criteria": [
         "A host using the shared fixture and an externally supplied executable handles meter.add and meter.read in order through the documented v4 messages.",
         "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel.",
-        "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set."
+        "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set.",
+        "With compile diagnostics v1 selected, an unknown qualified operation or a mismatched named scalar literal can be located in the submitted UTF-8 source before any host callback."
       ]
     },
     {

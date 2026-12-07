@@ -38,9 +38,11 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
       "dist/verification.d.ts", "dist/verification.js",
       "dist/node/index.d.ts", "dist/node/index.js", "dist/node/transport.d.ts", "dist/node/transport.js",
       "dist/node/worker-profile.d.ts", "dist/node/worker-profile.js",
+      "dist/node/compile-diagnostic.d.ts", "dist/node/compile-diagnostic.js",
       "dist/node/worker-protocol.d.ts", "dist/node/worker-protocol.js",
       "dist/node/operation-host.d.ts", "dist/node/operation-host.js",
       "dist/operations/index.d.ts", "dist/operations/index.js",
+      "dist/operations/schema.d.ts", "dist/operations/schema.js",
       "dist/providers/model.d.ts", "dist/providers/model.js", "dist/providers/semantic.d.ts", "dist/providers/semantic.js",
       "dist/semantics/catalog.d.ts", "dist/semantics/catalog.js", "dist/semantics/index.d.ts", "dist/semantics/index.js",
       "dist/semantics/authoring.d.ts", "dist/semantics/authoring.js", "dist/semantics/declarations.d.ts", "dist/semantics/declarations.js",
@@ -307,7 +309,8 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   createRegisteredAgentHost, createRegisteredApplication, createDynamicRegisteredApplication, type RegisteredApplication, type DynamicRegisteredApplication,
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
-import { createNodeAgentTransport, createNodeOperationHost, type NodeAgentTransportOptions, type NodeOperationHostOptions } from "@leselang/bridge/node";
+import { createNodeAgentTransport, createNodeOperationHost, NodeOperationCompileError, type OperationCompileDiagnostic,
+  type NodeAgentTransportOptions, type NodeOperationHostOptions } from "@leselang/bridge/node";
 import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
 import type { OperationRegistry } from "@leselang/bridge/operations";
 import { defineSemanticCatalog, defineRegisteredTask, defineRegisteredTaskV3, type RegisteredTaskDefinition, type RegisteredTaskDefinitionV3, type RegisteredTaskStep,
@@ -416,11 +419,18 @@ createNodeOperationHost({ ...operationOptions, verify({ report }) {
   const profile: "javascript.operations" = report.profile;
   return !!profile;
 } });
-const neutralOptions: NodeOperationHostOptions = { ...operationOptions, profile: "lese.operations", verify({ report }) {
+const neutralOptions: NodeOperationHostOptions = { ...operationOptions, profile: "lese.operations", compileDiagnostics: "v1", verify({ report }) {
   const profile: "lese.operations" = report.profile;
   return !!profile;
 } };
 createNodeOperationHost(neutralOptions);
+function diagnosticParameter(error: unknown): string | undefined {
+  if (!(error instanceof NodeOperationCompileError)) return undefined;
+  const diagnostic: OperationCompileDiagnostic = error.diagnostic;
+  return diagnostic.code === "argument_type_mismatch" ? diagnostic.parameter : undefined;
+}
+// @ts-expect-error diagnostic dialects require an explicit supported version
+createNodeOperationHost({ ...neutralOptions, compileDiagnostics: true });
 // @ts-expect-error the worker supports only the two declared operation profiles
 createNodeOperationHost({ ...operationOptions, profile: "other.operations", verify: () => true });
 // @ts-expect-error the catalog callback must return raw JSON synchronously

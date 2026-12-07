@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -63,6 +64,7 @@ test("scalar worker discovery describes the executable catalog limit and named e
   assert.equal(caps.entry.arguments, "named_strings");
   assert.equal(caps.catalog.min_operations, 1);
   assert.equal(caps.catalog.max_operations, 32);
+  assert.deepEqual(caps.compile_diagnostics, ["v1"]);
 
   const operations = Array.from({ length: caps.catalog.max_operations }, (_, id) => ({
     name: `echo.op${id}`, parameters: { fragment: "string" }, result: "string", capability: "echo.read",
@@ -88,5 +90,35 @@ test("scalar worker discovery describes the executable catalog limit and named e
     const rejected = await runEcho({ ...start, ...override });
     assert.notEqual(rejected.code, 0);
     assert.deepEqual(rejected.frames.map((frame) => frame.kind), ["error"]);
+  }
+});
+
+test("v4 reports source diagnostics only when requested and before any host call", async () => {
+  const fixture = JSON.parse(await readFile(new URL("../../../fixtures/application-operations/compile-diagnostics-v1.json", import.meta.url), "utf8"));
+  const start = { agent_worker_version: 4, kind: "start", profile: fixture.profile, operations: fixture.operations,
+    grants: fixture.grants, arguments: {}, scope: { window: "editor", epoch: "buffer", session: "admission" } };
+  for (const { source, diagnostic } of fixture.cases) {
+    const legacy = await runEcho({ ...start, source });
+    assert.notEqual(legacy.code, 0);
+    assert.equal(legacy.frames.length, 1);
+    const { error } = legacy.frames[0];
+    assert.equal(typeof error, "string");
+    assert.deepEqual(legacy.frames[0], { agent_worker_version: 4, kind: "error", error });
+    const detailed = await runEcho({ ...start, source, compile_diagnostics: "v1" });
+    assert.notEqual(detailed.code, 0);
+    assert.deepEqual(detailed.frames, [{ ...legacy.frames[0], diagnostic }]);
+  }
+  const valid = { ...start, source: "fn main() = 42" };
+  const ordinary = await runEcho(valid);
+  assert.equal(ordinary.code, 0);
+  assert.deepEqual(await runEcho({ ...valid, compile_diagnostics: "v1" }), ordinary);
+  const denied = { ...start, grants: [], source: "fn main() = catalog.page(offset: 0)" };
+  const noGrant = await runEcho(denied);
+  assert.notEqual(noGrant.code, 0);
+  assert.deepEqual(await runEcho({ ...denied, compile_diagnostics: "v1" }), noGrant);
+  for (const marker of [null, "v2", true]) {
+    const rejected = await runEcho({ ...valid, compile_diagnostics: marker });
+    assert.notEqual(rejected.code, 0);
+    assert.deepEqual(rejected.frames.map(frame => Object.keys(frame).sort()), [["agent_worker_version", "error", "kind"]]);
   }
 });

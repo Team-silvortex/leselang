@@ -16,7 +16,9 @@
 use crate::{
     embedding::{CompileError, Error, HostFailure},
     native::{
-        core::{CalculationFailure, OperationCatalogError, ReplyAcceptanceError},
+        core::{
+            ArgumentTypeError, CalculationFailure, OperationCatalogError, ReplyAcceptanceError,
+        },
         hir::{
             bound_projection_source::BoundProjectionSourceError,
             catalog_group_source::CatalogGroupSourceError, catalog_program::CatalogProgramError,
@@ -35,6 +37,9 @@ use crate::{
 
 const MAX_DEPTH: usize = 64;
 const MAX_MESSAGE: usize = 512;
+
+mod operation;
+pub use operation::{OperationCallDiagnostic, operation_call};
 
 /// A host-neutral category; further categories may be added without changing
 /// the original compiler or runtime error types.
@@ -128,6 +133,8 @@ struct Note {
     kind: DiagnosticKind,
     message: String,
     span: Option<Span>,
+    // Indices from the compiler's binding, in declaration and source order.
+    mismatched_argument: Option<(usize, usize)>,
 }
 
 impl Note {
@@ -136,6 +143,7 @@ impl Note {
             kind: DiagnosticKind::Compilation,
             message: bounded(&message.to_string()),
             span,
+            mismatched_argument: None,
         }
     }
 
@@ -251,7 +259,17 @@ fn call<E>(
         }
         SourceCallError::Lowering { error, .. } => inner(error, depth + 1),
         SourceCallError::Output { error, .. } => Note::new(error, None),
-        SourceCallError::Argument { error, .. } => Note::new(error, span),
+        SourceCallError::Argument {
+            parameter_index,
+            argument_index,
+            error,
+        } => {
+            let mut note = Note::new(error, span);
+            if *error == ArgumentTypeError::TypeMismatch {
+                note.mismatched_argument = Some((*parameter_index, *argument_index));
+            }
+            note
+        }
         _ => Note::new(error, span),
     }
 }

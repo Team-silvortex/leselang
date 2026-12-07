@@ -1,12 +1,14 @@
 //! Application-declared scalar operations over the existing scoped worker carrier.
-use super::StartScope;
+use super::{StartScope, WorkerFailure};
 use crate::{
     Transport,
     gateway::{Connection, PeerDiagnostics},
     task::{self, input_name, validate_inputs},
 };
 use leselang_vm::embedding::{
-    Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue, parameter,
+    Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue,
+    diagnostics::{self, OperationCallDiagnostic},
+    parameter,
 };
 use leselang_vm::native::core::{MAX_SCALAR_STRING_BYTES, MAX_STRING_LIST_ITEMS};
 use serde::Deserialize;
@@ -84,6 +86,7 @@ pub(super) fn capabilities() -> Value {
     json!({
         "schema_version": 1, "kind": "scalar_worker_capabilities",
         "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": LEGACY_PROFILE,
+        "compile_diagnostics": ["v1"],
         "entry": {
             "name": ENTRY, "arguments": "named_strings", "max_arguments": task::MAX_NAMED_ARGUMENTS,
             "max_argument_bytes": task::MAX_ARGUMENT_BYTES, "max_total_argument_bytes": task::MAX_TOTAL_ARGUMENT_BYTES,
@@ -119,6 +122,29 @@ fn wire_type(ty: ScalarType) -> Result<&'static str, String> {
         .iter()
         .find_map(|&(label, scalar, _)| (scalar == ty).then_some(label))
         .ok_or_else(|| "unsupported v4 operation result type".into())
+}
+
+fn wire_diagnostic(call: OperationCallDiagnostic) -> Option<Value> {
+    match call {
+        OperationCallDiagnostic::UnknownOperation { operation, span }
+            if qualified_name(&operation) =>
+        {
+            Some(
+                json!({"phase":"compile", "code":"unknown_operation", "operation":operation, "span":span}),
+            )
+        }
+        OperationCallDiagnostic::ArgumentTypeMismatch {
+            operation,
+            parameter,
+            expected,
+            actual,
+            span,
+        } if qualified_name(&operation) && input_name(&parameter) => Some(
+            json!({"phase":"compile", "code":"argument_type_mismatch", "operation":operation,
+                "parameter":parameter, "expected":wire_type(expected).ok()?, "actual":wire_type(actual).ok()?, "span":span}),
+        ),
+        _ => None,
+    }
 }
 
 // v4 encodes integers as canonical decimal strings, including in the final
@@ -187,9 +213,9 @@ fn ensure_live(connection: &RefCell<Connection<'_>>) -> Result<(), String> {
 
 pub(super) fn execute(
     transport: &mut dyn Transport,
-    initial: Value,
+    mut initial: Value,
     log: Option<&crate::logging::SessionLog<'_>>,
-) -> Result<Value, String> {
+) -> Result<Value, WorkerFailure> {
     // Serde can also deserialize named structs from positional arrays; the
     // wire contract requires records so their field names remain explicit.
     if !initial["scope"].is_object()
@@ -200,6 +226,14 @@ pub(super) fn execute(
     {
         return Err("invalid operation start record".into());
     }
+    let detailed = match initial
+        .as_object_mut()
+        .and_then(|fields| fields.remove("compile_diagnostics"))
+    {
+        None => false,
+        Some(mode) if mode == "v1" => true,
+        Some(_) => return Err("unsupported compile diagnostics".into()),
+    };
     let start: Start =
         serde_json::from_value(initial).map_err(|_| "invalid operation start record")?;
     if start.agent_worker_version != WORKER_VERSION || start.kind != "start" {
@@ -255,7 +289,14 @@ pub(super) fn execute(
     let host = builder.build();
     let program = host
         .compile_task(&start.source, ENTRY, &grants)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| WorkerFailure {
+            message: error.to_string(),
+            diagnostic: if detailed {
+                diagnostics::operation_call(&host, &start.source, &error).and_then(wire_diagnostic)
+            } else {
+                None
+            },
+        })?;
     let arguments = arguments
         .into_iter()
         .map(|(key, value)| (key, ScalarValue::String(value)))
@@ -312,7 +353,7 @@ mod tests {
     use super::*;
 
     fn execute(transport: &mut dyn Transport, initial: Value) -> Result<Value, String> {
-        super::execute(transport, initial, None)
+        super::execute(transport, initial, None).map_err(|error| error.message)
     }
 
     struct Echo {

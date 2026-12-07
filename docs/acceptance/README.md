@@ -503,3 +503,22 @@ the generic `lese.operations` profile. Overflow reported
 after an add reported `host uncertain: invalid_result` with one write.
 Neither case reached the next read. Python, C and C++ agreed on the retained
 state in all five shared scalar cases. [Python tests](../../consumer/python/test_meter.py)
+
+## 2026-12-07 — Scalar compile diagnostics before dispatch
+
+Viento Studio reported that an unknown operation and a mis-typed page
+offset produced only category text with its pinned worker. On macOS arm64,
+an independent Node application ran both cases against the local Rust
+worker with v4 compile diagnostics enabled. The SDK received the unknown
+operation name or the parameter name and both scalar types. Ranges selected
+the callee and the literal in source containing multibyte characters. A
+qualified name with a comment between segments produced the same normalized
+operation name. All three runs stopped before the application's first callback.
+The ordinary v4 error frame and successful report remained unchanged.
+A separate Node run registered two read-only signatures using the names in
+the feedback. It located `studio.world.summry` at bytes `[12, 31)` and
+the string passed to `studio.objects.page` as `offset` at `[66, 69)`.
+Both stopped with zero handler calls. This run used a local test host.
+The Studio UI and its publishing service were outside this verification.
+[Shared cases](../../fixtures/application-operations/compile-diagnostics-v1.json) ·
+[Independent Node tests](../../consumer/javascript/agent/operations-conformance.test.mjs)

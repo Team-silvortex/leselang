@@ -331,6 +331,12 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
+- `operation_call(&host, original_source, &error)` locates an unknown operation's
+  name or a named literal argument with the wrong scalar type. Pass the same
+  host and source used for compilation. An argument diagnostic carries the
+  operation, parameter, declared type, actual type and half-open UTF-8 byte
+  span of the literal. It omits the literal value. Computed arguments,
+  multi-type domains and other failures can be inspected with `compile`.
 - `runtime(&Error) -> Diagnostic` describes the runtime cause without inventing
   a source position.
 - Each `Diagnostic` contains `code`, `kind`, `message` and optional `span`.

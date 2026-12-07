@@ -1,8 +1,9 @@
 import { boundedText, fault, fields } from "../agent/data.js";
 import { consumePromiseRejection } from "../native-promise.js";
+import { isOperationScalarType, operationIdentifier, qualifiedOperationName, type OperationScalarType } from "./schema.js";
 
 /** Application-owned scalar operations shared by GUI and CLI hosts. */
-export type OperationScalarType = "string" | "integer" | "boolean" | "none" | "optional_string" | "string_list";
+export type { OperationScalarType } from "./schema.js";
 type ScalarValues = {
   string: string;
   integer: bigint;
@@ -52,22 +53,15 @@ export interface OperationRegistry {
 }
 
 const encoder = new TextEncoder();
-const types = new Set<unknown>(["string", "integer", "boolean", "none", "optional_string", "string_list"]);
 const maxInteger = (1n << 64n) - 1n;
 
 function scalarType(value: unknown): OperationScalarType {
-  if (!types.has(value)) fault("invalid_operation_type");
-  return value as OperationScalarType;
-}
-
-function identifier(name: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(name)
-    && !["fn", "true", "false", "none", "body"].includes(name) && !name.startsWith("_lese_");
+  if (!isOperationScalarType(value)) fault("invalid_operation_type");
+  return value;
 }
 
 function path(value: unknown): string {
-  if (typeof value !== "string" || value.length > 128 || !value.includes(".")
-    || !value.split(".").every(identifier)) fault("invalid_operation_name");
+  if (!qualifiedOperationName(value)) fault("invalid_operation_name");
   return value;
 }
 
@@ -129,7 +123,7 @@ interface Entry {
 function entry(value: unknown): Entry {
   const def = fields(value, ["name", "parameters", "result", "capability", "handle"]);
   const params = Object.entries(fields(def.parameters));
-  if (params.length > 8 || params.some(([name]) => !identifier(name))) fault("invalid_operation_parameters");
+  if (params.length > 8 || params.some(([name]) => !operationIdentifier(name))) fault("invalid_operation_parameters");
   const parameters: Record<string, OperationScalarType> = Object.create(null);
   for (const [name, type] of params) parameters[name] = scalarType(type);
   const schema = Object.freeze({ name: path(def.name), parameters: Object.freeze(parameters),

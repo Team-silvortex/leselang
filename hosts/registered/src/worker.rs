@@ -286,7 +286,7 @@ impl StdioTransport {
         &mut self,
         profile: Option<&GuiProfile>,
         log: Option<&SessionLog<'_>>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, WorkerFailure> {
         if profile.is_some() {
             self.version = 3;
             self.write(
@@ -309,7 +309,7 @@ impl StdioTransport {
             return Err("worker connection closed before execution".into());
         }
         let version = self.version;
-        execute_admitted(self, scope, prepared, version, profile, log)
+        execute_admitted(self, scope, prepared, version, profile, log).map_err(Into::into)
     }
 }
 
@@ -423,6 +423,26 @@ fn error_message(error: &str) -> String {
     error[..end].to_owned()
 }
 
+struct WorkerFailure {
+    message: String,
+    diagnostic: Option<Value>,
+}
+
+impl From<String> for WorkerFailure {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            diagnostic: None,
+        }
+    }
+}
+
+impl From<&str> for WorkerFailure {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
 fn encode_report(report: &Value) -> Result<String, String> {
     let raw = serde_json::to_string(report).map_err(|_| "worker report encoding failed")?;
     if raw.len() > REPORT_LIMIT {
@@ -488,10 +508,11 @@ fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<()
         // Once report output begins, report failure through the exit status;
         // never follow a partial or complete report with a second terminal.
         if !terminal_started {
-            let _ = transport.write(
-                json!({"agent_worker_version":transport.version,"kind":"error","error":error_message(error)}),
-                TERMINAL_LIMIT,
-            );
+            let mut frame = json!({"agent_worker_version":transport.version,"kind":"error","error":error_message(&error.message)});
+            if let Some(diagnostic) = &error.diagnostic {
+                frame["diagnostic"] = diagnostic.clone();
+            }
+            let _ = transport.write(frame, TERMINAL_LIMIT);
         }
     }
     transport.retire();
@@ -499,7 +520,7 @@ fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<()
         let message = if log.is_some() {
             "run failed".to_owned()
         } else {
-            error_message(&error)
+            error_message(&error.message)
         };
         format!("{message}; outcome may be partial; no retry")
     })

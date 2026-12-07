@@ -2,9 +2,32 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { AgentSession } from "@leselang/bridge";
-import { createNodeOperationHost } from "@leselang/bridge/node";
+import { createNodeOperationHost, NodeOperationCompileError } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
 import { worker } from "./operations.mjs";
+
+test("a real scalar worker locates unknown operations and wrong argument types before calling the application", async (t) => {
+  const fixture = JSON.parse(await readFile(new URL("../../../fixtures/application-operations/compile-diagnostics-v1.json", import.meta.url), "utf8"));
+  let calls = 0;
+  const registry = createOperationRegistry(fixture.operations.map(schema => ({
+    ...schema, handle() { calls++; return "page"; },
+  })));
+  const host = createNodeOperationHost({ executable: worker, profile: fixture.profile, registry, compileDiagnostics: "v1",
+    grants: () => fixture.grants, verify: () => true });
+  t.after(() => host.close());
+  for (const { source, diagnostic } of fixture.cases) {
+    await t.test(diagnostic.code, async () => {
+      const plan = { source, arguments: {}, summary: "Look up a catalog page" };
+      await assert.rejects(host.execute(plan, new AbortController().signal), error => {
+        assert.ok(error instanceof NodeOperationCompileError, error.message);
+        assert.deepEqual(error.diagnostic, diagnostic);
+        assert.doesNotMatch(error.message + JSON.stringify(error.diagnostic), /private-正文/);
+        return true;
+      });
+      assert.equal(calls, 0);
+    });
+  }
+});
 
 function createMeter(initialBalance, writeReply) {
   assert.ok(["balance", "string"].includes(writeReply), `Unknown meter reply mode: ${writeReply}`);

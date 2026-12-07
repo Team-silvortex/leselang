@@ -176,6 +176,65 @@ fn locations_are_half_open_scalar_columns_with_crlf_and_eof_support() {
 }
 
 #[test]
+fn scalar_operation_diagnostics_locate_the_failing_name_or_literal_without_its_value() {
+    use diagnostics::{OperationCallDiagnostic, operation_call};
+
+    let mut builder = HostBuilder::new();
+    builder
+        .register(
+            "library.page",
+            vec![
+                parameter("offset", ScalarType::Integer),
+                parameter("search", ScalarType::String),
+            ],
+            ScalarType::String,
+            "library.read",
+            |_, _| panic!("compilation diagnostics must not dispatch"),
+        )
+        .unwrap();
+    let host = builder.build();
+    let grants = &["library.read"];
+    let source = "// 名🦀\r\nfn spare() = library . missing // (private text)\n ()\nfn main() = 0";
+    let error = host.compile_task(source, "main", grants).err().unwrap();
+    let Some(OperationCallDiagnostic::UnknownOperation { operation, span }) =
+        operation_call(&host, source, &error)
+    else {
+        panic!("missing operation detail")
+    };
+    assert_eq!(operation, "library.missing");
+    assert_eq!(&source[span.start..span.end], "library . missing");
+
+    let source = r#"// 名🦀
+fn helper() = library.page(search: "0", offset: "secret🦀")
+fn main() = helper()"#;
+    let error = host.compile_task(source, "main", grants).err().unwrap();
+    let detail = operation_call(&host, source, &error).expect("missing type detail");
+    assert!(!format!("{detail:?}").contains("secret"));
+    let OperationCallDiagnostic::ArgumentTypeMismatch {
+        operation,
+        parameter,
+        expected,
+        actual,
+        span,
+    } = detail
+    else {
+        panic!("wrong detail")
+    };
+    assert_eq!(operation, "library.page");
+    assert_eq!(parameter, "offset");
+    assert_eq!(
+        (expected, actual),
+        (ScalarType::Integer, ScalarType::String)
+    );
+    assert_eq!(&source[span.start..span.end], r#""secret🦀""#);
+    assert!(operation_call(&host, "fn main() = 1", &error).is_none());
+
+    let source = "fn main() = library.page(search: \"\", offset: true)";
+    let denied = host.compile_task(source, "main", &[]).err().unwrap();
+    assert!(operation_call(&host, source, &denied).is_none());
+}
+
+#[test]
 fn missing_and_invalid_utf8_ranges_do_not_guess_locations_or_panic() {
     let source = "é🦀";
     for span in [

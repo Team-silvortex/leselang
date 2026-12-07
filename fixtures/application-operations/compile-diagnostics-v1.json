@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "profile": "lese.operations",
+  "operations": [
+    {"name": "catalog.page", "parameters": {"offset": "integer"}, "result": "string", "capability": "catalog.read"}
+  ],
+  "grants": ["catalog.read"],
+  "cases": [
+    {
+      "source": "// 清单\nfn main() = catalog.pgae(offset: 0)",
+      "diagnostic": {"phase": "compile", "code": "unknown_operation", "operation": "catalog.pgae", "span": {"start": 22, "end": 34}}
+    },
+    {
+      "source": "// 清单\nfn main() = catalog.page(offset: \"private-正文\")",
+      "diagnostic": {"phase": "compile", "code": "argument_type_mismatch", "operation": "catalog.page", "parameter": "offset", "expected": "integer", "actual": "string", "span": {"start": 43, "end": 59}}
+    },
+    {
+      "source": "fn main() = catalog . // 私有\n  pgae(offset: 0)",
+      "diagnostic": {"phase": "compile", "code": "unknown_operation", "operation": "catalog.pgae", "span": {"start": 12, "end": 38}}
+    }
+  ]
+}

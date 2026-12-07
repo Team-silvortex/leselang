@@ -82,6 +82,10 @@ LF. The inner-message limit counts compact UTF-8 JSON, and the report-text
 limit counts UTF-8 bytes before enclosing the text in the terminal frame.
 [Complete schema-1 example](../fixtures/application-operations/worker-capabilities-v1.json)
 
+An executable that supports opt-in compile diagnostics includes
+`"compile_diagnostics":["v1"]`. Check for this entry before enabling the
+extension. Workers predating it omit the field.
+
 For example, a target that declares 21 operations has 11 slots left at the
 advertised limit of 32. Count only declarations the target actually serves.
 The application still supplies and authorizes its own catalog on each run.
@@ -166,10 +170,42 @@ The meter's decoded report is shown below.
 Check the result's tag and value, selected profile, accepted Effect count
 against successful replies, and remaining Fuel in the range 0–10,000. Accept
 the report only after stdout ends without trailing data and the worker exits
-successfully. An error frame has exactly `agent_worker_version`,
+successfully. By default an error frame has exactly `agent_worker_version`,
 `kind: "error"` and a diagnostic `error` string of at most 1,024 UTF-8 bytes.
 Failure can also surface as EOF, timeout or nonzero exit. Stop dispatching
 and retain evidence of any application commits.
+
+### Locate scalar call errors in an editor
+
+Set `"compile_diagnostics":"v1"` in the start frame to request a structured
+diagnostic from the compiler. Both scalar profiles accept the option. For
+the following failures the worker emits one error frame before sending any
+host request. The existing `error` text is preserved and the additional
+`diagnostic` object contains these fields.
+
+| Code | Diagnostic fields in addition to `phase: "compile"` and `code` | What the span selects |
+| --- | --- | --- |
+| `unknown_operation` | `operation`, `span` | The unknown qualified name in the submitted program, including any spaces or comments between name segments |
+| `argument_type_mismatch` | `operation`, `parameter`, `expected`, `actual`, `span` | The scalar literal supplied for a named parameter with a single expected type |
+
+The two type fields use the v4 scalar names. The diagnostic carries the
+identifier and offsets. The editor can obtain the source text from its own
+buffer. `span.start` and `span.end` delimit a half-open range of **UTF-8
+bytes** in the exact source submitted. A JavaScript editor should map those
+bytes to UTF-16 positions before highlighting. For example, the shared
+fixture starts with a Chinese comment and the unknown name occupies bytes
+`[22, 34)`. [Wire cases and exact ranges](../fixtures/application-operations/compile-diagnostics-v1.json)
+
+In Node, select `compileDiagnostics: "v1"` when constructing
+`createNodeOperationHost`. Calling `await host.execute(plan, signal)`
+rejects with `NodeOperationCompileError` for these cases. Import that class
+from `@leselang/bridge/node` and forward its `diagnostic` field to the
+editor alongside the source revision used for the call. `AgentSession.submit`
+continues to expose a display message. Other compile errors and runtime
+failures use the ordinary error path. An unrecognized start option fails
+admission. The SDK executes the submitted plan once.
+
+### Worker lifetime and frame limits
 
 While an Effect is pending, observe the lifetime of the direct worker process
 as well as its stdout. A descendant can inherit the pipe and keep it open
