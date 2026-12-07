@@ -99,6 +99,25 @@ function articleExchange(bridge, app, fault, supersedingText) {
   };
 }
 
+export function parseGuiReport(raw, { readOnly = false } = {}) {
+  const validFuel = new WeakSet();
+  const report = JSON.parse(raw, function (key, value, context) {
+    // The original token distinguishes plain integers from exponents and rounded fractions.
+    if (key === "fuel_remaining" && Number.isSafeInteger(value) && value >= 0 && value <= 10_000
+      && context.source === String(value)) validFuel.add(this);
+    return value;
+  });
+  assert.equal(report?.kind, "javascript_task_run");
+  assert.equal(report.profile, "javascript.registered");
+  if (Object.hasOwn(report, "status") || Object.hasOwn(report, "execution_failure")) {
+    assert.ok(!readOnly, "readback requires a successful GUI execution");
+    assert.equal(report.status, "failed", "invalid GUI execution failure status");
+  } else {
+    assert.ok(validFuel.has(report), "invalid remaining Fuel in GUI report");
+  }
+  return report;
+}
+
 async function runWorker(executable, app, source, args, { fault = "none", supersedingText, readOnly = false, requestTimes, onPhase } = {}) {
   const scope = { window: "article", epoch: randomUUID(), session: randomUUID() };
   const bridge = new Bridge(scope);
@@ -148,10 +167,7 @@ async function runWorker(executable, app, source, args, { fault = "none", supers
         controller.abort();
       });
     } }, controller.signal);
-    const report = JSON.parse(raw);
-    assert.equal(report?.kind, "javascript_task_run");
-    assert.equal(report.profile, "javascript.registered");
-    return { report, trace };
+    return { report: parseGuiReport(raw, { readOnly }), trace };
   } catch (error) {
     if (callbackError) throw callbackError;
     if (cancelledAtWrite && error?.message === "node_worker_cancelled") return { report: null, trace };

@@ -80,6 +80,11 @@ observations. It has no Tauri dependency and adds no VM scheduler. The original
 [registered application host guide](../../docs/registered-agent-host.md) for the
 public adapters, report layout and cancellation contract.
 
+Direct callers can use `await host.executeVerified(plan, signal)` to get the
+execution scope, original bounded report text and verification result in one
+record. The host verifies each run before returning, even when two tasks
+produce the same report text. [Direct-call example](../../docs/registered-agent-host.md#execute-and-verify-a-plan-in-one-call)
+
 Hosts can opt into `AgentHost.verifyDetailed`; the session uses that hook once
 and preserves a bounded `verificationFailure` on failed outcomes and states.
 Existing Boolean `verify` hosts keep their original result shapes. The public
@@ -208,6 +213,11 @@ semantic base instead of silently replacing its task contract. v1/v2 declaration
 retain their existing wire shapes and runtime checks. See the repository's
 [semantic authoring guide](../../docs/semantic-authoring.md) for TypeScript and
 checked JavaScript examples.
+
+For fixed task definitions, `createSemanticCatalogBuilder(semantics)` takes
+an owned snapshot and returns a discovery callback. Pass it the current base
+on every discovery. It can reuse the last successful raw string result.
+Install a new builder when the application changes its declarations.
 
 `createSemanticProvider()` supplies a reusable offline command provider for
 `task TASK:input` and `task TASK` (no input). It reads `semantics v1` or `v2` tasks from

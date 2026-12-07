@@ -9,6 +9,9 @@ internal static class ProtocolChecks
 {
     public static async Task RunAsync(string executable)
     {
+        GuiPublicationChecks.CheckSuccessFuelBounds();
+        CheckSessionChallenges();
+        CheckScalarRequestSize();
         await CheckBufferedFramesAsync();
         await CheckWorkerPipesAsync(executable);
         var worker = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "LeseLang.Consumer.exe" : "LeseLang.Consumer");
@@ -216,8 +219,65 @@ internal static class ProtocolChecks
         Console.WriteLine("Passed Effect deadline: task faulted, one earlier commit retained, host available again.");
     }
 
+    private static void CheckSessionChallenges()
+    {
+        var reader = new WorkerWire(Stream.Null);
+        string first = new('a', 64);
+        if (!reader.TryAcceptChallenge(first) || !reader.TryAcceptChallenge(new string('b', 64)))
+            throw new Exception("Distinct challenges should be admitted");
+        if (reader.TryAcceptChallenge(first))
+            throw new Exception("A repeated challenge was accepted by the same worker session");
+        if (!new WorkerWire(Stream.Null).TryAcceptChallenge(first))
+            throw new Exception("A challenge from an earlier session affected a fresh worker");
+        if (reader.TryAcceptChallenge(new string('A', 64)) || reader.TryAcceptChallenge("00"))
+            throw new Exception("Malformed challenge was admitted");
+        for (int i = 2; i < 256; i++)
+            if (!reader.TryAcceptChallenge(i.ToString("x64")))
+                throw new Exception("Distinct challenge refused within the session request limit");
+        if (reader.TryAcceptChallenge(new string('c', 64)))
+            throw new Exception("The challenge history exceeded the session request limit");
+    }
+
+    private static void CheckScalarRequestSize()
+    {
+        const int limit = 32 * 1024;
+        const string header = """{"transport_version":1,"window":"app","epoch":"open","session":"one","request_id":1,"budget_ms":5000,"operation":"samples.record","arguments":{""";
+        var fields = Enumerable.Range(0, 7).Select(i => $"\"p{i}\":\"{new string('x', 4096)}\",");
+        string prefix = header + string.Concat(fields) + "\"p7\":[\"文🦋/\\b\\f\\t\\n\\r\\u0001\\\"\\\\\",\"";
+        const string suffix = "\"]}}";
+        int padding = limit - Encoding.UTF8.GetByteCount(prefix + suffix);
+
+        JsonDocument Request(int extraByte)
+        {
+            string compact = prefix + new string('y', padding + extraByte) + suffix;
+            // Whitespace and alternative Unicode escapes describe the same strings.
+            string formatted = compact.Replace("\":", "\" : ").Replace("文🦋", "\\u6587\\ud83e\\udd8b");
+            return WorkerWire.Parse(Encoding.UTF8.GetBytes(formatted));
+        }
+        using var exact = Request(0);
+        WorkerWire.RequireScalarRequestSize(exact.RootElement);
+        using var above = Request(1);
+        try
+        {
+            WorkerWire.RequireScalarRequestSize(above.RootElement);
+            throw new Exception("A scalar request over the 32 KiB compact UTF-8 limit was accepted");
+        }
+        catch (InvalidDataException) { }
+    }
+
     private static async Task CheckBufferedFramesAsync()
     {
+        if (typeof(WorkerWire).Assembly != typeof(OperationHost).Assembly || !typeof(WorkerWire).IsPublic)
+            throw new InvalidOperationException("Worker framing must come from the public LeseLang.Operations assembly");
+        using (var fields = WorkerWire.Parse("""{"allowed":true,"extra":false}"""u8.ToArray()))
+        {
+            try
+            {
+                WorkerWire.Fields(fields.RootElement, "allowed", "allowed");
+                throw new Exception("Duplicate expected fields admitted an undeclared worker field");
+            }
+            catch (InvalidDataException) { }
+        }
         // The first pipe read contains a complete frame and part of the next.
         // Split the UTF-8 character across the 4096-byte refill boundary.
         const string first = "\"one\"\n";

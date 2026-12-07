@@ -1,4 +1,4 @@
-import { defineRegisteredTaskV3, defineSemanticCatalog } from "@leselang/bridge";
+import { createSemanticCatalogBuilder, defineRegisteredTaskV3 } from "@leselang/bridge";
 
 /** @typedef {import("@leselang/bridge").SemanticReportTerm} Term */
 /** @typedef {import("@leselang/bridge").SemanticReportSegment} Segment */
@@ -17,8 +17,8 @@ const equal = (id, left, right) => ({ id, left, right, relation: { kind: "equal"
 const at = (phase, id, field) => ({ kind: "path", path: path(phase, id, field) });
 const unchanged = equal("unchanged", at("objects_before"), at("objects_after"));
 
-/** @param {unknown} base @returns {string} */
-export function createArticleCatalog(base) {
+/** @returns {import("@leselang/bridge").SemanticDescriptionV3} */
+function articleSemantics() {
   /** @param {string} id */
   const read = (id) => defineRegisteredTaskV3({
     id: `read_${id}`, summary: `Read the current article ${id} without changing state.`,
@@ -29,7 +29,7 @@ export function createArticleCatalog(base) {
       result: { kind: "observed", scalar_type: "string", path: path("objects_after", id, "value") },
       predicates: [unchanged] },
   });
-  return defineSemanticCatalog(base, {
+  return {
     version: 3,
     operations: ["gui.list", "gui.find", "gui.observe", "gui.set_text", "gui.click"].map((operation) => ({
       operation, summary: `Use the application's registered ${operation} operation.`,
@@ -64,5 +64,7 @@ export function createArticleCatalog(base) {
       verification: { kind: "javascript_task_run", max_fuel: 10_000, require_verified: false,
         result: { kind: "none" }, predicates: [unchanged] },
     })],
-  });
+  };
 }
+
+export const createArticleCatalog = createSemanticCatalogBuilder(articleSemantics());

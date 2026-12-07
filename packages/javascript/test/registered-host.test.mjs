@@ -224,6 +224,92 @@ test("the trusted host chooses report fields without depending on Tauri names", 
   assert.equal(await f.host.verify(wire, plan, signal()), true);
 });
 
+test("executeVerified binds the original report to its run before queued work can consume it", async () => {
+  const f = fixture();
+  await f.ready();
+  const report = evidence();
+  const wire = JSON.stringify(report, null, 2);
+  let competingCheck;
+  f.hooks.detach = () => queueMicrotask(() => {
+    competingCheck = f.host.verifyDetailed(wire, plan, signal());
+    f.visible[0].title = "Edited after completion";
+  });
+  const submitted = structuredClone(plan);
+  const pending = f.host.executeVerified(submitted, signal());
+  const start = f.starts[0];
+  submitted.arguments.text = "Next submission";
+  f.visible = structuredClone(report.native_after);
+  start.resolve(wire);
+  const result = await pending;
+  assert.deepEqual(result, { scope: start.run.scope, report: wire, verification: { verified: true } });
+  assert.ok(Object.isFrozen(result));
+  assert.ok(Object.isFrozen(result.scope));
+  assert.ok(Object.isFrozen(result.verification));
+  assert.deepEqual(competingCheck, { verified: false, diagnostic: { code: "completion_unavailable" } });
+  assert.equal(f.host.verify(wire, plan, signal()), false);
+});
+
+test("executeVerified retains a partial edit and the original failure diagnosis", async () => {
+  const f = fixture({ executionReports: "v1" });
+  await f.ready();
+  const pending = f.host.executeVerified(plan, signal()), start = f.starts[0];
+  const { value: target } = await f.call(start, "gui.find", { name: "input" });
+  const { value: observed } = await f.call(start, "gui.observe", { target });
+  assert.equal((await f.call(start, "gui.set_text", { target, expected_revision: observed.revision,
+    text: plan.arguments.text })).status, "ok");
+  const wire = JSON.stringify(failedExecution());
+  start.resolve(wire);
+  assert.deepEqual(await pending, { scope: start.run.scope, report: wire,
+    verification: { verified: false, diagnostic: { code: "execution_object_unavailable" } } });
+  assert.equal(f.writes, 1);
+  assert.equal(f.visible.find(row => row.identifier === "input").value, plan.arguments.text);
+  assert.equal(f.visible.find(row => row.identifier === "save").clicks, 0);
+});
+
+test("executeVerified checks current observations and the lifetime of its own Bridge", async () => {
+  for (const change of ["application edit", "cancel"]) {
+    const f = fixture();
+    await f.ready();
+    const pending = f.host.executeVerified(plan, signal()), start = f.starts[0];
+    const report = evidence();
+    f.visible = structuredClone(report.native_after);
+    if (change === "application edit") f.visible[0].title = "Changed by application";
+    else f.active.cancel(start.run.scope.session);
+    const wire = JSON.stringify(report);
+    start.resolve(wire);
+    const result = await pending;
+    assert.equal(result.report, wire);
+    assert.deepEqual(result.verification, { verified: false, diagnostic: {
+      code: change === "application edit" ? "after_observation_mismatch" : "verification_interrupted",
+    } });
+  }
+});
+
+test("executeVerified retains bounded report text for diagnosis and omits inadmissible payloads", async () => {
+  const f = fixture();
+  await f.ready();
+  for (const [raw, retained] of [["{incomplete", "{incomplete"], [{ unexpected: "contents" }, null],
+    ["界".repeat(43_691), null]]) {
+    const pending = f.host.executeVerified(plan, signal());
+    f.starts.at(-1).resolve(raw);
+    const result = await pending;
+    assert.equal(result.report, retained);
+    assert.deepEqual(result.verification, { verified: false, diagnostic: { code: "invalid_report" } });
+  }
+});
+
+test("executeVerified propagates a teardown error without publishing a completion", async () => {
+  const f = fixture();
+  await f.ready();
+  const failure = new Error("detach failed");
+  f.hooks.detach = () => { throw failure; };
+  const pending = f.host.executeVerified(plan, signal());
+  const wire = JSON.stringify(evidence());
+  f.starts[0].resolve(wire);
+  await assert.rejects(pending, error => error === failure);
+  assert.equal(f.host.verify(wire, plan, signal()), false);
+});
+
 test("successful completion decodes the wire report at most once and reads the application twice", async (t) => {
   const f = fixture();
   await f.ready();
@@ -400,6 +486,43 @@ test("abort or close inside observation, attach or source callbacks never starts
           budget_ms: 1000, operation: "gui.list", arguments: {} })).status, "rejected");
       }
     }
+  }
+});
+
+test("an application that closes its Bridge during attachment never starts the carrier", async () => {
+  const f = fixture(); await f.ready();
+  f.hooks.attach = (bridge) => bridge.close();
+  const run = f.host.execute(plan, signal());
+  f.starts[0]?.resolve("{}");
+  await assert.rejects(run, /registered_host_cancelled/);
+  assert.equal(f.starts.length, 0);
+  assert.equal(f.writes, 0);
+  assert.equal(f.active, null);
+});
+
+test("a Bridge cancelled after the final reply cannot verify its run or cancel the next one", async () => {
+  const f = fixture(); await f.ready();
+  let previousSession;
+  for (const cancelCurrent of [true, false]) {
+    const before = structuredClone(f.visible);
+    const run = f.host.execute(plan, signal());
+    const start = f.starts.at(-1);
+    for (const [name, operation] of [["input", "gui.set_text"], ["save", "gui.click"]]) {
+      const { value: target } = await f.call(start, "gui.find", { name });
+      const { value: state } = await f.call(start, "gui.observe", { target });
+      const args = { target, expected_revision: state.revision };
+      if (operation === "gui.set_text") args.text = plan.arguments.text;
+      assert.equal((await f.call(start, operation, args)).status, "ok");
+    }
+    f.active.cancel(cancelCurrent ? start.run.scope.session : previousSession);
+    const report = JSON.stringify({ ...evidence(), native_before: before, native_after: structuredClone(f.visible) });
+    start.resolve(report);
+    assert.equal(await run, report);
+    assert.deepEqual(f.host.verifyDetailed(report, plan, signal()), cancelCurrent
+      ? { verified: false, diagnostic: { code: "verification_interrupted" } } : { verified: true });
+    assert.equal(f.writes, cancelCurrent ? 2 : 4);
+    assert.equal(f.visible.find(row => row.identifier === "save").clicks, cancelCurrent ? 1 : 2);
+    previousSession = start.run.scope.session;
   }
 });
 
@@ -807,6 +930,98 @@ test("explicit execution failures preserve exact completion evidence and prior a
     { verified: false, diagnostic: { code: "completion_unavailable" } });
   assert.equal(f.cancellations.length, 0, "diagnosis does not retry or manufacture cancellation");
 });
+
+test("a refused GUI request fences later writes only in its own run", async () => {
+  const f = fixture(); await f.ready();
+  const first = f.host.execute(plan, signal()), old = f.starts[0];
+  const { value: target } = await f.call(old, "gui.find", { name: "save" });
+  const { value: observed } = await f.call(old, "gui.observe", { target });
+  assert.equal((await f.call(old, "gui.find", { name: "removed" })).status, "rejected");
+  assert.equal((await f.call(old, "gui.click", { target, expected_revision: observed.revision })).status, "rejected");
+  assert.equal(f.writes, 0);
+  old.resolve(JSON.stringify(failedExecution())); await first;
+  const second = f.host.execute(plan, signal()), fresh = f.starts[1];
+  assert.equal((await f.call(fresh, "gui.find", { name: "save" })).status, "ok");
+  fresh.resolve("{}"); await second;
+  f.host.close();
+});
+
+test("overlapping GUI requests stay outside application callbacks until the first reply is offered", async () => {
+  const f = fixture(); await f.ready();
+  let reads = 0, clicks = 0;
+  f.hooks.attach = (bridge) => bridge.register("extra", {
+    read() {
+      reads++;
+      return { role: "button", title: "Extra", value: "", enabled: true, editable: false, clicks };
+    },
+    click(context) { context.commit(() => { clicks++; }); },
+  });
+  const execution = f.host.execute(plan, signal()), start = f.starts[0];
+  const target = (await f.call(start, "gui.find", { name: "extra" })).value;
+  const { revision } = (await f.call(start, "gui.observe", { target })).value;
+  const before = reads;
+  start.run.onRequest(f.request(start, "gui.find", { name: "removed" }));
+  // The lookup has settled inside Bridge. Its result has not reached transport.reply yet.
+  await Promise.resolve();
+  assert.equal(f.replies.length, 2);
+  start.run.onRequest(f.request(start, "gui.click", { target, expected_revision: revision }));
+  await tick();
+  assert.equal(reads, before, "the overlapping click must not even sample the bound control");
+  assert.equal(clicks, 0);
+  assert.deepEqual(f.replies.slice(2).map(reply => reply.status), ["rejected", "rejected"]);
+  start.resolve(JSON.stringify(failedExecution())); await execution;
+  f.host.close();
+});
+
+test("the carrier can issue the next GUI request while receiving a successful reply", async () => {
+  const f = fixture(); await f.ready();
+  const execution = f.host.execute(plan, signal()), start = f.starts[0];
+  f.hooks.reply = (reply) => {
+    if (reply.request_id === 1) start.run.onRequest(f.request(start, "gui.find", { name: "save" }));
+  };
+  start.run.onRequest(f.request(start, "gui.list"));
+  await tick();
+  assert.deepEqual(f.replies.map(reply => reply.status), ["ok", "ok"]);
+  start.resolve("{}"); await execution;
+  f.host.close();
+});
+
+for (const receipt of ["rejected", "uncertain", "handler pending", "delivery pending", "typed failure"]) {
+  test(`registered verification preserves the GUI receipt when ${receipt}`, async () => {
+    const f = fixture({ executionReports: "v1" }); await f.ready();
+    const execution = f.host.execute(plan, signal()), start = f.starts[0];
+    const target = async (name) => {
+      const { value } = await f.call(start, "gui.find", { name });
+      const observation = await f.call(start, "gui.observe", { target: value });
+      return { target: value, expected_revision: observation.value.revision };
+    };
+    const input = await target("input"), save = await target("save");
+    assert.equal((await f.call(start, "gui.set_text", { ...input, text: plan.arguments.text })).status, "ok");
+    if (receipt === "uncertain") f.hooks.afterAction = () => { throw new Error("unconfirmed click"); };
+    if (receipt === "delivery pending") f.deferReplies = true;
+    assert.equal((await f.call(start, "gui.click", save)).status, receipt === "uncertain" ? "uncertain" : "ok");
+    if (receipt === "rejected" || receipt === "typed failure") {
+      assert.equal((await f.call(start, "gui.find", { name: "removed" })).status, "rejected");
+    }
+    if (receipt === "handler pending") {
+      f.mutation = deferred();
+      const other = await target("other");
+      start.run.onRequest(f.request(start, "gui.click", other));
+      await tick();
+    }
+
+    const wire = JSON.stringify(receipt === "typed failure" ? failedExecution() : evidence());
+    start.resolve(wire); assert.equal(await execution, wire);
+    f.mutation?.resolve();
+    f.deferredReplies[0]?.resolve();
+    await tick();
+    assert.deepEqual(f.host.verifyDetailed(wire, plan, signal()), { verified: false,
+      diagnostic: { code: receipt === "typed failure" ? "execution_object_unavailable" : "execution_failed" } });
+    assert.deepEqual(f.visible, evidence().native_after);
+    assert.equal(f.writes, 2);
+    f.host.close();
+  });
+}
 
 test("failure reasons remain subordinate to exact completion identity, binding lifetime and cancellation", async () => {
   for (const mode of ["plan", "report", "bindings", "abort", "closed", "foreign_identity"]) {

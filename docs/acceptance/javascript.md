@@ -7,6 +7,56 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Repeated article catalog discovery
+
+On macOS 27.0.1 arm64 with Node 24.6.0, 24 pairs compared the article
+Consumer with its original SDK and with the reusable declaration builder.
+The release worker was identical. Each workload ran in a fresh Node process
+per build and pair, alternating build order. Each process ran one first
+call and five repeats. The table shows medians across processes in ms,
+using each process's median for its repeats. The paired change uses the
+median of the 24 after/before ratios.
+
+| Timed work | Before (ms) | After (ms) | Paired change | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| First publication including catalog module load | 23.71 | 23.91 | +1.1% | 8/24 |
+| Repeat publication with fresh discovery and execution workers | 9.67 | 7.49 | −21.6% | 23/24 |
+| Catalog callback within repeat publication | 1.960 | 0.00108 | −99.94% | 24/24 |
+| Isolated repeat authoring with a mutable object base | 2.054 | 0.715 | −64.9% | 24/24 |
+
+The first publication includes catalog module import and task declaration
+setup plus the submission interval. SDK and application module imports
+precede those intervals. Catalog module load alone went from 0.225 to
+3.372 ms as declaration expansion moved to setup. Each repeat still
+discovered the worker catalog, ran 12 program Effects in a fresh scope,
+published exactly once and performed two independent application reads.
+In the separately profiled repeats, the candidate spent 2.32 ms obtaining
+the base description, 1.91 ms starting the execution worker through ready,
+1.71 ms across its 25 exchanges and 0.256 ms preparing and compiling the
+Lese program. These are medians of individual phases.
+
+Both isolated input forms matched the shared Rust catalog and program
+fixtures byte for byte. The real-worker regression replaced a fixed
+declaration with a stricter `published_once` predicate. The same source
+published once and verification identified the failed predicate. When the
+next discovery withdrew `gui.click`, execution never started and the saved
+article and publication count held their preceding values.
+[Consumer regression](../../consumer/javascript/agent/verification.test.mjs) ·
+[Benchmark commands](../../benchmarks/README.md#registered-gui-publication) ·
+[Raw samples and build identities](../../benchmarks/baselines/2026-12-07-macos-arm64/catalog-authoring.ndjson.gz)
+
+The focused SDK test first failed with `createSemanticCatalogBuilder is not a function`
+and passed after the builder was exported. The consumer test exercises the same
+public entry point with a real worker.
+
+```sh
+node --test --test-name-pattern='reusable catalog builder|rediscovery applies a changed' packages/javascript/test/semantic-authoring.test.mjs consumer/javascript/agent/verification.test.mjs
+```
+
+The `javascript`, `node-consumer`, `consumer`, `docs` and `tensor` check
+groups passed. The Node run included the external packed SDK Consumer.
+The 45 Node-hosted Wasm, page link, tab grant and routed host tests also passed.
+
 ## 2026-12-07 — Independent application readback
 
 The registered application captures the property descriptors returned by each

@@ -131,7 +131,7 @@ check_group() {
             ;;
         scalar-consumers)
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
-            run python3 -B -m unittest discover -s consumer/python
+            run env "PYTHONPATH=$repo_dir/packages/python" python3 -B -S -m unittest discover -s consumer/python
             run python3 scripts/check-scalar-consumers.py "$repo_dir/target/lean/leselang-agent-worker"
             ;;
         javascript)

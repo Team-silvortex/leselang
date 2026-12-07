@@ -288,3 +288,64 @@ profiled build/order groups). Encoding improved in every measured pair.
 The ordinary C# suites took longer in both orders, and Node's p95 moved in
 opposite directions across the two passes.
 [Measurements, build identities and sample hashes](baselines/2026-12-03-macos-arm64/request-frame/summary.json)
+
+## Fresh control observations and article publication, 2026-12-07
+
+Each registered gateway observation makes a request to the host and validates
+the target and its generation. The Rust gateway now compares the returned
+snapshot directly with its stored fields. It retains the stored strings if
+the revision and every field match. A newer revision replaces the snapshot.
+A regressed revision or a changed field at the same revision closes the
+connection and preserves the last accepted observation.
+[Gateway regression tests](../hosts/registered/src/gateway/wire_tests.rs)
+
+Both builds started from `59e6cba` and used the same compiled Node SDK. On
+macOS 27.0.1 arm64 with Rust 1.98.0 and Node 24.6.0, 24 pairs alternated
+build and payload order. Each in-process read-only batch made 2,048 complete
+gateway exchanges in 32 sessions. The existing edit-and-read workload made
+4,096 exchanges. The times are medians of batch means in µs per exchange.
+
+| Workload | Text | Before | After | Median paired change | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Read at the same revision | 5 B | 3.166 | 2.930 | −7.49% | 24/24 |
+| Read at the same revision | 4,080 B | 6.382 | 5.884 | −7.68% | 22/24 |
+| Edit and read at the new revision | 5 B | 2.442 | 2.391 | −1.82% | 22/24 |
+| Edit and read at the new revision | 4,080 B | 5.398 | 5.223 | −3.13% | 22/24 |
+
+The article benchmark uses the independent Consumer's application and catalog
+with the public Node SDK. Every submission discovers the catalog, prepares
+the plan, runs it in the Rust worker and verifies the report against two
+independent application reads. The harness checks 12 Effects, one publication,
+the saved title and body, and zero unrelated clicks. Profiling checks 25 wire
+exchanges, including nine during initial discovery and four final observations.
+[Benchmark source](article-worker.mjs)
+
+In each of 16 alternating build pairs, a new Node process ran a first
+submission followed by five more on the same host. Both executables were
+exercised before measurement. “First” denotes the first submission in that
+process. Every submission starts separate `--describe` and `--serve` children.
+Repeat rows use each process's median across its five repeat submissions.
+
+| Ordinary submission | Before, ms | After, ms | Median paired change | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| First on the host | 23.77 | 23.74 | +0.09% | 8/16 |
+| Repeat on the host | 9.61 | 9.68 | +0.45% | 7/16 |
+
+The ordinary runs show no consistent end-to-end speedup. A separate profiled
+pass on the candidate measured 2.30 ms for the base description call and
+2.00 ms for the application's catalog construction on repeat submissions.
+The execution worker took 2.00 ms to reach ready, 0.263 ms to prepare and
+compile the program, and 1.82 ms across its 25 exchanges, including handler
+time. These are medians of individual phases.
+[Raw samples and artifact digests](baselines/2026-12-07-macos-arm64/fresh-observation.ndjson.gz)
+
+Run from the repository root. Pass the same compiled SDK to compare workers,
+and run each build in a separate Node process.
+
+```sh
+npm run build --prefix packages/javascript
+cargo build --release --locked --offline --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+cargo bench --locked --offline --target-dir target --manifest-path hosts/registered/Cargo.toml --bench registered-wire -- --observe-only
+node benchmarks/article-worker.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6
+node benchmarks/article-worker.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6 --worker-phases
+```

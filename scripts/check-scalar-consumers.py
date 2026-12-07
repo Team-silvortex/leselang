@@ -17,19 +17,31 @@ FIXTURES = ROOT / "fixtures/application-operations"
 
 def build_native(output):
     source = ROOT / "consumer/native"
+    sdk = output / "sdk"
+    shutil.copytree(ROOT / "packages/native", sdk)
     cc = shlex.split(os.environ.get("CC", "cc"))
     cxx = shlex.split(os.environ.get("CXX", "c++"))
     cflags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "libcjson"], text=True))
     libs = shlex.split(subprocess.check_output(["pkg-config", "--libs", "libcjson"], text=True))
     warnings = ["-Wall", "-Wextra", "-Werror", "-pedantic"]
-    objects = []
+    includes = ["-I", sdk / "include", *cflags]
+    wire = output / "operations_wire.o"
+    subprocess.run([*cc, "-std=c11", *warnings, *includes, "-c", sdk / "src/operations_wire.c", "-o", wire],
+                   check=True)
+    objects = [wire]
     for module in ("meter_json", "meter_wire"):
         obj = output / (module + ".o")
-        subprocess.run([*cc, "-std=c11", *warnings, *cflags, "-c", source / (module + ".c"), "-o", obj], check=True)
+        subprocess.run([*cc, "-std=c11", *warnings, *includes, "-c", source / (module + ".c"), "-o", obj], check=True)
         objects.append(obj)
     for name, compiler, standard, app in [
         ("c", cc, "c11", "meter_c.c"), ("cpp", cxx, "c++17", "meter_cpp.cpp")
     ]:
+        smoke = output / ("sdk_wire_test" + Path(app).suffix)
+        shutil.copyfile(source / "sdk_wire_test.c", smoke)
+        executable = output / (name + "-sdk-test")
+        subprocess.run([*compiler, "-std=" + standard, *warnings, *includes, smoke, wire, *libs, "-o", executable],
+                       cwd=output, check=True)
+        subprocess.run([executable], cwd=output, check=True)
         subprocess.run([*compiler, "-std=" + standard, *warnings, source / app, *objects,
                         *libs, "-o", output / name], check=True)
 
@@ -106,7 +118,8 @@ def main(worker):
     build_native(build)
     for name in ("python", "c", "cpp"):
         if name == "python":
-            result = subprocess.run([sys.executable, ROOT / "consumer/python/meter.py", worker, FIXTURES],
+            result = subprocess.run([sys.executable, "-B", "-S", ROOT / "consumer/python/meter.py", worker, FIXTURES],
+                                    env={**os.environ, "PYTHONPATH": str(ROOT / "packages/python")},
                                     capture_output=True, text=True, timeout=60)
             if result.returncode:
                 raise RuntimeError(f"Python meter exited {result.returncode}\n{result.stderr}")

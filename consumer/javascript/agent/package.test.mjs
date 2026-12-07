@@ -417,6 +417,24 @@ const host = createRegisteredAgentHost({
 void host;
 const check = (report: Parameters<typeof host.verify>[0], plan: Parameters<typeof host.verify>[1], signal: AbortSignal): VerificationResult | Promise<VerificationResult> => host.verifyDetailed(report, plan, signal);
 void check;
+${archive ? "" : `
+// Locally packed SDK additions. Explicit version-pair checks retain the released surface.
+import type { RegisteredAgentHost, RegisteredExecutionHost, RegisteredExecutionResult, Scope, WorkflowPlan } from "@leselang/bridge";
+const executionHost: RegisteredExecutionHost = host;
+const { executeVerified, ...originalMethods } = executionHost;
+const customHost: RegisteredAgentHost = originalMethods;
+void customHost;
+async function verifyRun(plan: WorkflowPlan, signal: AbortSignal) {
+  const result: RegisteredExecutionResult = await host.executeVerified(plan, signal);
+  const report: string | null = result.report;
+  const scope: Readonly<Scope> = result.scope;
+  const verification: VerificationResult = result.verification;
+  // @ts-expect-error completed scope identities are read-only
+  result.scope.session = "other";
+  return { report, scope, verification };
+}
+void verifyRun;
+`}
 // @ts-expect-error worker paths are strings
 const badExecutable: NodeAgentTransportOptions = { executable: 123, catalog: (base) => base };
 // @ts-expect-error execution reports require the supported explicit dialect

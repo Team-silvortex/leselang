@@ -1,7 +1,7 @@
 /** Compose a native catalog with owned, checked application task declarations. */
 import { validate } from "./catalog.js";
 import type { SemanticDescription } from "./declarations.js";
-import { decode, encode, fail, ownDeclaration, record } from "./json.js";
+import { decode, encode, fail, ownDeclaration, record, type Json, type RecordValue } from "./json.js";
 
 const CATALOG_LIMIT = 256 * 1024;
 
@@ -13,9 +13,33 @@ const CATALOG_LIMIT = 256 * 1024;
  * JSON for providers/transports: ordinary JSON.stringify cannot encode bigint.
  */
 export function defineSemanticCatalog(base: unknown, semantics: SemanticDescription): string {
+  return compose(readBase(base), ownDeclaration(semantics, CATALOG_LIMIT));
+}
+
+/**
+ * Own a fixed set of task declarations for repeated discovery. Pass each fresh
+ * base to the returned function. Only identical raw strings reuse a result.
+ * Construct a new builder when the application changes its task declarations.
+ */
+export function createSemanticCatalogBuilder(semantics: SemanticDescription): (base: unknown) => string {
+  const owned = ownDeclaration(semantics, CATALOG_LIMIT);
+  let previous: { base: string; catalog: string } | undefined;
+  return (base) => {
+    if (previous && base === previous.base) return previous.catalog;
+    const catalog = compose(readBase(base), owned);
+    if (typeof base === "string") previous = { base, catalog };
+    return catalog;
+  };
+}
+
+function readBase(base: unknown): RecordValue {
   const catalog = record(decode(base, CATALOG_LIMIT));
   if (Object.hasOwn(catalog, "semantics")) fail("base catalog already has semantics");
-  catalog.semantics = ownDeclaration(semantics, CATALOG_LIMIT);
+  return catalog;
+}
+
+function compose(catalog: RecordValue, owned: Json): string {
+  catalog.semantics = owned;
   // Validate before encoding: e.g. a raw schema_version:1.0 must not become 1.
   validate(catalog);
   const raw = encode(catalog);

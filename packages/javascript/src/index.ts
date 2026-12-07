@@ -11,7 +11,7 @@ export type {
 } from "./agent/registered-application.js";
 export type {
   RegisteredApplicationConnection, RegisteredAgentTransport, RegisteredAgentRun,
-  RegisteredAgentEndpoint, RegisteredAgentHostOptions, RegisteredAgentHost,
+  RegisteredAgentEndpoint, RegisteredAgentHostOptions, RegisteredAgentHost, RegisteredExecutionHost, RegisteredExecutionResult,
 } from "./agent/registered-host.js";
 export { createRoutedWorkflowHost } from "./agent/routed-workflow-host.js";
 export { AgentWorkflowSession } from "./agent/workflow.js";
@@ -26,7 +26,7 @@ export type {
 } from "./agent/workflow-bindings.js";
 export { prepareSemanticCatalog } from "./semantics/index.js";
 export type { SemanticCatalog, SemanticTaskInfo, PreparedSemanticTask, SemanticReportOptions } from "./semantics/index.js";
-export { defineSemanticCatalog } from "./semantics/authoring.js";
+export { createSemanticCatalogBuilder, defineSemanticCatalog } from "./semantics/authoring.js";
 export { defineRegisteredTask, defineRegisteredTaskV3 } from "./semantics/registered-task.js";
 export type {
   RegisteredTaskDefinition, RegisteredTaskDefinitionV3, RegisteredTaskStep, RegisteredReadControlStep,

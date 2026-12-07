@@ -7,7 +7,7 @@ import { consumePromiseRejection } from "../native-promise.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
   type OperationWireValue } from "../operations/index.js";
 import { createWorkerTransport, type NodeAgentTransportOptions } from "./transport.js";
-import { decodeWorkerJson, exact } from "./worker-protocol.js";
+import { exact, parseWorkerJsonText } from "./worker-protocol.js";
 
 export type OperationProfile = "javascript.operations" | "lese.operations";
 
@@ -46,7 +46,7 @@ export interface NodeOperationHost extends AgentHost {
 }
 
 function admitReport<P extends OperationProfile>(raw: string, delivered: number, profile: P): OperationTaskReport<P> {
-  const report = decodeWorkerJson(new TextEncoder().encode(raw), 4);
+  const report = parseWorkerJsonText(raw, 4);
   exact(report, ["schema_version", "kind", "profile", "result", "effects", "fuel_remaining"]);
   exact(report.result, ["type", "value"]);
   if (report.schema_version !== 1 || report.kind !== "operation_task_run" || report.profile !== profile
@@ -117,8 +117,12 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     return unique;
   }
 
-  function available(signal: AbortSignal): void {
+  function checkOpen(signal: AbortSignal): void {
     if (lifetime.signal.aborted || signal.aborted) throw new Error("operation_host_closed");
+  }
+
+  function available(signal: AbortSignal): void {
+    checkOpen(signal);
     if (busy) throw new Error("operation_host_busy");
   }
 
@@ -146,12 +150,12 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       try {
         const plan = proposal(candidate);
         const before = snapshot();
+        checkOpen(signal);
         const admitted = currentGrants();
-        if (lifetime.signal.aborted || signal.aborted) throw new Error("operation_host_closed");
+        checkOpen(signal);
         if (serial === Number.MAX_SAFE_INTEGER) throw new Error("operation_session_exhausted");
         const scope = { ...endpoint, session: `run_${++serial}` };
         let delivered = 0;
-        let refused = false;
         attempt = { effects, grants: admitted };
 
         // The carrier checks scope, serial, operation name and challenge before delivery.
@@ -167,7 +171,6 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
             if (!allows(capabilities.get(request.operation)!)) throw new Error("operation_authority_lost");
           } catch {
             if (effects.signal.aborted || signal.aborted) return;
-            refused = true;
             effects.abort();
             await carrier.reply({ ...identity, status: "uncertain", value: null, error: "operation_failed" });
             return;
@@ -178,11 +181,9 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
 
         const raw = await carrier.execute({ scope, log, source: plan.source, arguments: plan.arguments,
           inputMode: plan.inputMode, onRequest(request) {
-            if (refused) throw new Error("operation_after_failure");
             void dispatch(request as Parameters<typeof dispatch>[0]).catch(() => carrier.cancel(scope));
           } }, signal);
-        if (lifetime.signal.aborted || signal.aborted) throw new Error("operation_host_closed");
-        if (refused) throw new Error("operation_after_failure");
+        checkOpen(signal);
         const report = admitReport(raw, delivered, profile);
         completion = { plan, raw, report, signal, before };
         return raw;

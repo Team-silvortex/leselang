@@ -7,6 +7,241 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Per-run registered host results
+
+On macOS arm64, an independent Node application ran `read_title` twice on
+the same registered article and reused the same plan and abort signal. Both
+real workers returned identical report text with the title `Same title`.
+Each result carried the scope seen by its transport, a different session
+ID, and its own successful verification. The trace contained one
+`gui.find` and one `gui.observe` per run. The application recorded four
+independent observations and its model stayed unchanged.
+[Node Consumer](../../consumer/javascript/agent/verification.test.mjs)
+
+The first SDK and independent Consumer runs failed because the host lacked
+`executeVerified`. After implementation, a callback queued during detach
+could neither consume the new result nor change the state used to verify it.
+A later edit produced `after_observation_mismatch` when it occurred before
+readback. A typed failure preserved one committed edit and its diagnostic.
+Invalid bounded text remained available, oversized or non-string payloads
+returned a null report, and a teardown exception propagated to the caller.
+[Host tests](../../packages/javascript/test/registered-host.test.mjs)
+
+The installed tarball's TypeScript test first failed on missing exported
+types. It then compiled both the new direct caller and a custom implementation
+of the existing `RegisteredAgentHost` interface. A separate smoke check
+ran the two reads with the Wasm VM under Node JSPI, obtaining `run_1` and
+`run_2`, two Effects and 9,942 Fuel remaining each. The Chrome/Wasm
+cross-tab suite also passed.
+[Package Consumer](../../consumer/javascript/agent/package.test.mjs)
+
+Run the focused checks after building the SDK and reference worker.
+
+```sh
+node --test --test-name-pattern=executeVerified packages/javascript/test/registered-host.test.mjs
+node --test --test-name-pattern='identical read reports' consumer/javascript/agent/verification.test.mjs
+node --test --test-name-pattern='an external installed Node SDK consumer' consumer/javascript/agent/package.test.mjs
+```
+
+## 2026-12-07 — Session ownership at admission and verification
+
+On macOS arm64 a registered GUI application closed its own Bridge during
+attachment. The old host still started its carrier. The corrected host
+stopped before startup with zero writes. In a second test the application
+edited a field, clicked Save and cancelled its Bridge after the final
+successful reply. The old host verified the report. The corrected host
+returned the report for inspection and verification gave
+`verification_interrupted`. One edit and one click remained. Passing the
+old session ID to the next run's Bridge left the new run active and its
+own report verified. These are in-memory application tests.
+[Registered host tests](../../packages/javascript/test/registered-host.test.mjs)
+
+Two routed-host tests changed the participant's report configuration between
+router construction and the first catalog discovery. Both failed before the
+fix. The corrected router kept its selected contract in both directions.
+A v1 router retained `execution_object_unavailable`; a default-mode router
+preserved the original interpretation of extension fields. Each accepted
+one verification attempt, and a subsequent normal run succeeded.
+[Router tests](../../packages/javascript/test/routed-workflow-host.test.mjs)
+
+In the Node scalar host, an initial observation that cancelled a run or
+closed the host used to trigger one more call to the grant provider. Both
+controls now record zero grant queries, handler calls and verifier calls.
+A new execution after per-task cancellation verified normally.
+[Node host tests](../../packages/javascript/test/operation-host.test.mjs)
+
+In the independent C# Consumer, cancellation inside the grant callback
+initially raised an exception carrying an internal linked token. The same
+test now observes the caller's token and one grant query, with zero handler
+calls and zero commits. A fresh read-only run on the same host used one
+Effect and returned the original balance of `10`.
+[C# Consumer](../../consumer/dotnet/Program.cs)
+
+All 15 publication cases matched across Rust, Node and C#. In the Chrome/Wasm
+cross-tab run, refreshing or closing before the save left zero old-page
+saves. Closing after the save retained it. Each replacement page observed
+zero input and click events, and the next authorized workflow completed.
+
+Run the focused checks from the repository root.
+
+```sh
+npm run build --prefix packages/javascript
+node --test --test-name-pattern='an application that closes its Bridge|a Bridge cancelled after the final reply' packages/javascript/test/registered-host.test.mjs
+node --test --test-name-pattern='routed verification keeps its original' packages/javascript/test/routed-workflow-host.test.mjs
+node --test --test-name-pattern='a before observation can' packages/javascript/test/operation-host.test.mjs
+sh scripts/check.sh dotnet-consumer
+```
+
+## 2026-12-07 — Terminal reports and local GUI replies
+
+On macOS arm64 the registered application test committed one edit and one
+click, then supplied a report whose before and after snapshots matched the
+controls. The old host verified the report in four cases: a rejected
+request, an uncertain click, a pending handler, and a pending reply
+delivery. After the fix, each case retained exactly two application writes
+and failed verification. Finishing the pending work afterwards did not
+change that result. A refused request also fenced later writes in its run.
+A fresh run could use the controls, and a v3 failure report kept its
+`execution_object_unavailable` diagnostic.
+An overlapping request had also triggered an extra application read before
+the carrier received the first reply. The corrected host kept the read
+count at three and the click count at zero. A carrier could still issue a
+new request synchronously while receiving a successful reply.
+[Registered host tests](../../packages/javascript/test/registered-host.test.mjs)
+
+The Node scalar receiver previously accepted an embedded report beginning
+with U+FEFF and returned text that an application could not parse as JSON.
+It now parses the original string directly. The same character inside the
+quoted scalar result survives unchanged.
+[Scalar protocol test](../../packages/javascript/test/worker-protocol.test.mjs)
+
+The Node and C# GUI Consumers had both accepted 10,001 remaining Fuel in
+a successful report from a task started with 10,000. The main execution
+and read-only reports now both require an integer from 0 through 10,000.
+Both bounds passed. A negative number, a fraction, exponent notation and
+a quoted number failed admission in the in-memory checks.
+The Node read-only Consumer also rejected a failed execution that carried
+a leftover string result and Effect count. A failure marker missing its
+status failed admission in the primary run. A well-formed primary failure
+report remained available for diagnosis.
+[Node Consumer tests](../../consumer/javascript/agent/registered-gui.test.mjs) ·
+[C# Consumer tests](../../consumer/dotnet/GuiPublicationChecks.cs)
+
+The Rust, Node and C# Consumers agreed on all 15 registered publication
+cases, including the edit and click counts after a lost acknowledgement.
+The Chrome/Wasm acceptance also exercised closing or refreshing the draft tab
+before the write and closing it after the save. All three runs cancelled.
+Only the last retained an old-page save. The replacement page received zero
+input and click events in every case.
+
+Run the focused checks after building the JS SDK. The independent GUI group
+then compares the three Consumers against the same publication fixture.
+
+```sh
+npm run build --prefix packages/javascript
+node --test --test-name-pattern='a refused GUI request|registered verification preserves the GUI receipt|overlapping GUI requests|carrier can issue the next GUI' packages/javascript/test/registered-host.test.mjs
+node --test --test-name-pattern='an embedded report preserves' packages/javascript/test/worker-protocol.test.mjs
+node --test --test-name-pattern='primary and readback GUI reports|a failed GUI execution cannot' consumer/javascript/agent/registered-gui.test.mjs
+sh scripts/check.sh dotnet-consumer
+sh scripts/check.sh registered-gui
+sh scripts/check.sh browser-wasm
+```
+
+## 2026-12-07 — Worker reply lifetime and request admission
+
+On macOS arm64 a Python meter handler applied one increment and cancelled
+its own exchange with the real v4 worker. The caller received cancellation
+in both runs. Before the fix, the SDK had already written a reply to the
+worker. After the fix, only the start frame left the host. The cancelled
+session dispatched one write and zero reads. A new worker with only the read
+grant returned `11` in one Effect, and the application still recorded one
+commit. A separate in-memory test covers a worker exit already observed
+when the handler returns. For a live worker, losing the grant or deadline
+after a write produces an uncertain reply.
+[Meter checks](../../consumer/python/test_meter.py)
+
+Node and C# receiver tests used in-memory requests to check two admission
+rules before application code runs. Each session consumes a challenge once,
+even if a different request intervenes. The first check admitted the repeated
+challenge before the fix. A new reader can start independently. The scalar v4
+size check admitted an oversized inner request before the fix. The corrected
+receivers accept exactly 32,768 compact UTF-8 bytes and refuse 32,769.
+The boundary inputs include multibyte characters and required JSON escapes.
+[Node receiver checks](../../packages/javascript/test/worker-protocol.test.mjs) ·
+[.NET receiver checks](../../consumer/dotnet/ProtocolChecks.cs)
+
+The C wire codec accepted 32 nested containers and a 524,288-byte input
+in both C11 and C++17 callers. Both refused the next depth and byte.
+These checks passed against the existing implementation.
+[Native caller](../../consumer/native/sdk_wire_test.c)
+
+Across the 15 registered GUI cases, Rust, Node and C# returned identical
+observations. Cancellation before the edit left zero edits and zero clicks.
+Cancellation after the edit retained one edit and zero clicks. Losing the
+click acknowledgement retained one edit and one click, with execution
+failed and verification false. Python, C and C++ also matched the five
+shared scalar cases, including zero commits on a missing grant and one
+commit on a wrong result type after a write.
+
+After building the reference worker, run the focused Python checks and
+the public SDK and independent Consumer groups from the repository root.
+
+```sh
+PYTHONPATH=packages/python:consumer/python python3 -B -S -m unittest test_meter.TerminalChecks.test_cancelling_the_exchange_after_commit_drops_the_reply test_meter.TerminalChecks.test_observed_worker_exit_after_commit_retires_the_pending_reply
+sh scripts/check.sh javascript
+sh scripts/check.sh node-consumer
+sh scripts/check.sh dotnet-consumer
+sh scripts/check.sh scalar-consumers
+sh scripts/check.sh registered-gui
+```
+
+## 2026-12-07 — Host SDK boundaries
+
+On macOS arm64, the Rust, Node, C#, Python, C and C++ Consumers checked the
+same two-Effect program. The result was `9007199254740993` with 9,994
+Fuel remaining. The missing write grant produced zero writes. A wrong
+result type after the write preserved one increment and stopped before the
+read. The tests compare application observations with the
+[success fixture](../../fixtures/application-operations/two-effects.json) and
+[failure vectors](../../fixtures/application-operations/failure-vectors.json).
+
+* The Python test first failed to import `leselang_operations` in a
+  separate application directory. With the SDK available, a palette
+  application supplied two new operation names and round-tripped all six
+  scalar types through the real worker. An offline wheel built with
+  Python 3.9.6 and installed for Python 3.14.3 ran the same probe.
+  A controlled clock also caught an incorrect `ok` after a synchronous
+  handler outlived its budget. The corrected reply was `uncertain` and
+  the application still contained exactly one write.
+  [Python application](../../consumer/python/sdk_probe.py) ·
+  [Deadline and grant checks](../../consumer/python/test_meter.py)
+* The C11 and C++17 probes linked the same C object with cJSON 1.7.18 in
+  a separate build directory. The initial compile failed at the missing
+  public header. Both compilers then built and ran the same caller, including
+  bounded byte slices, duplicate field rejection and the maximum unsigned
+  64-bit value. Both application peers also passed the five real-worker
+  meter cases. [Public header test](../../consumer/native/sdk_wire_test.c)
+* The C# Consumer initially compiled the framing code a second time. The
+  assembly identity check failed and then passed with the public
+  `WorkerWire` supplied by the SDK. A separate .NET 10 project restored
+  the local NuGet package into an empty cache. The installed DLL matched
+  the package contents and ran the scalar, interruption and 15 registered
+  GUI cases. [Assembly and frame checks](../../consumer/dotnet/ProtocolChecks.cs)
+* Rust's dependency test initially accepted a core Cargo target pointed at
+  an existing host source file. The same test now rejects it. The original
+  embedding entry and the packed Node SDK passed their independent
+  Consumers. [Cargo target check](../../consumer/tests/repository_boundary.rs) ·
+  [Installed Node application](../../consumer/javascript/agent/package.test.mjs)
+
+Run the affected suites from the repository root.
+
+```sh
+sh scripts/check.sh consumer
+sh scripts/check.sh node-consumer
+sh scripts/check.sh dotnet-consumer
+sh scripts/check.sh scalar-consumers
+```
+
 ## 2026-12-03 — Offline discovery of scalar worker capabilities
 
 Suzaku reported that its adapter had begun supplying named strings to worker

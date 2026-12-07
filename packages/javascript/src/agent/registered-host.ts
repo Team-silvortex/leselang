@@ -4,7 +4,7 @@ import { compileSemanticCatalog } from "../semantics/index.js";
 import { readReport } from "../semantics/report.js";
 import { fault, json, proposal } from "./data.js";
 import { observations, samePlan, snapshots } from "./registered-evidence.js";
-import type { AgentHost } from "./session.js";
+import type { AgentHost, WorkflowPlan } from "./session.js";
 import { VERIFICATION_SUCCESS, rejectVerification, type VerificationResult } from "../verification.js";
 import { consumePromiseRejection } from "../native-promise.js";
 
@@ -63,6 +63,19 @@ export interface RegisteredAgentHost extends AgentHost {
   close(): void;
 }
 
+export interface RegisteredExecutionResult {
+  readonly scope: Readonly<Scope>;
+  /** Original report text, or null when the transport returned no bounded text. */
+  readonly report: string | null;
+  readonly verification: VerificationResult;
+}
+
+/** The concrete host returned by createRegisteredAgentHost. */
+export interface RegisteredExecutionHost extends RegisteredAgentHost {
+  /** Execute once and independently verify this run before resolving. */
+  executeVerified(plan: WorkflowPlan, signal: AbortSignal, log?: SessionLog): Promise<RegisteredExecutionResult>;
+}
+
 interface Slot { stop(): void }
 
 /** TypeScript permits Promise-returning callbacks in void positions. */
@@ -80,6 +93,7 @@ interface Completion {
   readonly prepared: ReturnType<CompiledCatalog["prepare"]>;
   readonly before: string;
   readonly report: string | null;
+  readonly guiFailure?: "execution_failed" | "verification_interrupted";
   readonly bindingRevision?: number;
   readonly run: Slot;
   live(): boolean;
@@ -91,7 +105,7 @@ interface Completion {
  * increase monotonically within it; replacing a host requires a fresh epoch.
  * No VM loop, scheduler, automatic retry or rollback is installed here.
  */
-export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): RegisteredAgentHost {
+export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): RegisteredExecutionHost {
   const selectedBindingRevision = options?.application?.bindingRevision;
   const executionReports = options?.executionReports;
   if (!options || typeof options !== "object"
@@ -175,20 +189,24 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
     } finally { active = null; }
   }
 
-  function verifyDetailed(report: unknown, plan: Parameters<AgentHost["verify"]>[1], signal: AbortSignal): VerificationResult {
+  function verifyDetailed(report: unknown, plan: WorkflowPlan, signal: AbortSignal): VerificationResult {
     if (signal.aborted) fault("registered_host_cancelled");
     if (closed) return rejectVerification("verification_interrupted");
     if (active) return rejectVerification("completion_unavailable");
     const evidence = completed;
     completed = null;
     if (!evidence) return rejectVerification("completion_unavailable");
+    return verifyCompletion(evidence, report, plan, signal);
+  }
+
+  function verifyCompletion(evidence: Completion, report: unknown, plan: WorkflowPlan, signal: AbortSignal): VerificationResult {
     if (!evidence.live()) return rejectVerification("verification_interrupted");
     const current: Slot = { stop() {} };
     active = current;
     const live = () => !closed && !signal.aborted && evidence.live() && active === current;
     try {
       try {
-        if (!samePlan(proposal(plan), evidence.prepared.plan)) return rejectVerification("plan_mismatch");
+        if (plan !== evidence.prepared.plan && !samePlan(proposal(plan), evidence.prepared.plan)) return rejectVerification("plan_mismatch");
       } catch { return rejectVerification("plan_mismatch"); }
       // Bind every explanation to this attempt before exposing semantic detail.
       // Non-string/oversized transport results are never retained as evidence.
@@ -204,6 +222,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       if (decoded === null) return rejectVerification("invalid_report");
       const verification = evidence.prepared.checkReport(decoded);
       if (!verification.verified) return verification;
+      if (evidence.guiFailure) return rejectVerification(evidence.guiFailure);
       const observed = observations(decoded, observationFields);
       const after = observe();
       if (!live()) return rejectVerification("verification_interrupted");
@@ -221,7 +240,153 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
     } finally { if (active === current) active = null; }
   }
 
-  const host: RegisteredAgentHost = {
+  async function executePlan<T>(plan: WorkflowPlan, signal: AbortSignal, log: SessionLog | undefined,
+    finish: (scope: Readonly<Scope>, report: unknown, evidence: Completion) => T): Promise<T> {
+    available(signal);
+    if (!catalog) fault("registered_catalog_unavailable");
+    if (lastSession === 0xffff_ffff) fault("registered_session_exhausted");
+    const selectedCatalog = catalog.prepared;
+    const bridge = new Bridge({ ...endpoint, session: `run_${++lastSession}` });
+    const scope = bridge.scope;
+    const controller = new AbortController();
+    let stopped = false;
+    let started = false;
+    let attaching = false;
+    let attachmentStarted = false;
+    let detached = false;
+    let cleanupFailed = false;
+    let cleanupError: unknown;
+    let initialBindingRevision: number | undefined;
+    let bindingsCaptured = false;
+    let bindingsChanged = false;
+    let pendingReplies = 0;
+    let replyFailed = false;
+    let handlingRequest = false;
+    const detach = () => {
+      if (!attachmentStarted || attaching || detached) return;
+      detached = true;
+      try { synchronous(application.detach(bridge)); }
+      catch (error) { cleanupFailed = true; cleanupError = error; throw error; }
+    };
+    const current: Slot = {
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        if (completed?.run === current) completed = null;
+        bridge.close();
+        controller.abort();
+        try { detach(); } catch { /* Cleanup failure is retained for final settlement. */ }
+        // Even a late delivery failure belongs to this captured scope. A
+        // transport may still need to retire its delivery state after execute.
+        if (started) quietly(() => transport.cancel(scope));
+      },
+    };
+    const live = () => !closed && !stopped && !signal.aborted && !controller.signal.aborted;
+    const checkRun = () => {
+      check(signal);
+      if (bindingsChanged) fault("application_bindings_changed");
+      if (!live() || active !== current || (!started && bridge.closed)) fault("registered_host_cancelled");
+    };
+    const checkBindings = () => {
+      if (!bindingRevision || !bindingsCaptured) return;
+      const unchanged = sameBindings(initialBindingRevision);
+      // Revision readers are application callbacks and cannot override cancellation.
+      checkRun();
+      if (!unchanged) {
+        bindingsChanged = true;
+        current.stop();
+        fault("application_bindings_changed");
+      }
+    };
+    // Claim the slot and cancellation fence before any application callback,
+    // including observe() and partially successful attach().
+    active = current;
+    completed = null;
+    signal.addEventListener("abort", current.stop, { once: true });
+    let report: unknown;
+    let evidence: Completion;
+    try {
+      checkRun();
+      initialBindingRevision = readBindingRevision();
+      bindingsCaptured = true;
+      checkRun();
+      const ownedPlan = proposal(plan);
+      checkRun();
+      if (!ownedPlan.task) fault("registered_plan_task_required");
+      const prepared = selectedCatalog.prepare(ownedPlan.task, ownedPlan.arguments);
+      if (!samePlan(prepared.plan, ownedPlan)) fault("registered_plan_mismatch");
+      checkRun();
+      const before = observe();
+      checkRun();
+      checkBindings();
+      attachmentStarted = true;
+      attaching = true;
+      try { synchronous(application.attach(bridge)); } finally { attaching = false; }
+      checkRun();
+      checkBindings();
+      if (onSource) consumePromiseRejection(onSource(prepared.plan.source));
+      checkRun();
+      checkBindings();
+      const run: RegisteredAgentRun = Object.freeze({
+        scope, ...(log ? { log } : {}), task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
+        ...(prepared.plan.inputMode ? { inputMode: prepared.plan.inputMode } : {}),
+        onInterrupted: current.stop,
+        onRequest(request: unknown) {
+          // This closure always retains its own bridge and stop function.
+          // Late requests receive rejection without affecting a later run.
+          if (handlingRequest) {
+            replyFailed = true;
+            bridge.close();
+          }
+          handlingRequest = true;
+          if (bindingRevision && !bridge.closed && live() && active === current) {
+            try { checkBindings(); } catch { current.stop(); }
+          }
+          pendingReplies++;
+          void bridge.handle(request).then((reply) => {
+            if (reply.status !== "ok") {
+              replyFailed = true;
+              // Keep the reply channel open for the worker's terminal diagnostic.
+              bridge.close();
+            }
+            if (bindingRevision && live() && active === current) checkBindings();
+            // The carrier may synchronously present its next request from reply().
+            handlingRequest = false;
+            const delivery = transport.reply(reply);
+            if (delivery !== undefined) return Promise.resolve(delivery).then(() => { pendingReplies--; });
+            pendingReplies--;
+          }).catch(current.stop);
+        },
+      });
+      started = true;
+      try { report = await transport.execute(run, controller.signal); }
+      catch (error) {
+        if (bindingsChanged && !signal.aborted && !closed) fault("application_bindings_changed");
+        throw error;
+      }
+      if (bindingsChanged) { check(signal); fault("application_bindings_changed"); }
+      const raw = typeof report === "string" && report.length <= 128 * 1024
+        && new TextEncoder().encode(report).length <= 128 * 1024 ? report : null;
+      // Sample the application's Bridge before normal teardown closes every run.
+      const guiFailure = replyFailed || pendingReplies > 0 ? "execution_failed"
+        : bridge.closed ? "verification_interrupted" : undefined;
+      evidence = { prepared, before, report: raw, guiFailure,
+        bindingRevision: initialBindingRevision, run: current, live };
+    } finally {
+      bridge.close();
+      try {
+        detach();
+        if (cleanupFailed) throw cleanupError;
+      } finally {
+        signal.removeEventListener("abort", current.stop);
+        if (active === current) active = null;
+      }
+    }
+    // The verified path must consume its own evidence before yielding to another caller.
+    return finish(scope, report, evidence);
+  }
+
+  const host: RegisteredExecutionHost = {
     captureWorkflowGuard() {
       const initial = workflowSnapshot();
       let live = true;
@@ -265,131 +430,18 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       }
     },
 
-    async execute(plan, signal, log) {
-      available(signal);
-      if (!catalog) fault("registered_catalog_unavailable");
-      if (lastSession === 0xffff_ffff) fault("registered_session_exhausted");
-      const selectedCatalog = catalog.prepared;
-      const bridge = new Bridge({ ...endpoint, session: `run_${++lastSession}` });
-      const controller = new AbortController();
-      let stopped = false;
-      let started = false;
-      let attaching = false;
-      let attachmentStarted = false;
-      let detached = false;
-      let cleanupFailed = false;
-      let cleanupError: unknown;
-      let initialBindingRevision: number | undefined;
-      let bindingsCaptured = false;
-      let bindingsChanged = false;
-      const detach = () => {
-        if (!attachmentStarted || attaching || detached) return;
-        detached = true;
-        try { synchronous(application.detach(bridge)); }
-        catch (error) { cleanupFailed = true; cleanupError = error; throw error; }
-      };
-      const current: Slot = {
-        stop() {
-          if (stopped) return;
-          stopped = true;
-          if (completed?.run === current) completed = null;
-          bridge.close();
-          controller.abort();
-          try { detach(); } catch { /* Cleanup failure is retained for final settlement. */ }
-          // Even a late delivery failure belongs to this captured scope. A
-          // transport may still need to retire its delivery state after execute.
-          if (started) quietly(() => transport.cancel(bridge.scope));
-        },
-      };
-      const live = () => !closed && !stopped && !signal.aborted && !controller.signal.aborted;
-      const checkRun = () => {
-        check(signal);
-        if (bindingsChanged) fault("application_bindings_changed");
-        if (!live() || active !== current) fault("registered_host_cancelled");
-      };
-      const checkBindings = () => {
-        if (!bindingRevision || !bindingsCaptured) return;
-        const unchanged = sameBindings(initialBindingRevision);
-        // Revision readers are application callbacks and cannot override cancellation.
-        checkRun();
-        if (!unchanged) {
-          bindingsChanged = true;
-          current.stop();
-          fault("application_bindings_changed");
-        }
-      };
-      // Claim the slot and cancellation fence before any application callback,
-      // including observe() and partially successful attach().
-      active = current;
-      completed = null;
-      signal.addEventListener("abort", current.stop, { once: true });
-      let report: unknown;
-      let candidate: Completion | null = null;
-      try {
-        checkRun();
-        initialBindingRevision = readBindingRevision();
-        bindingsCaptured = true;
-        checkRun();
-        const ownedPlan = proposal(plan);
-        checkRun();
-        if (!ownedPlan.task) fault("registered_plan_task_required");
-        const prepared = selectedCatalog.prepare(ownedPlan.task, ownedPlan.arguments);
-        if (!samePlan(prepared.plan, ownedPlan)) fault("registered_plan_mismatch");
-        checkRun();
-        const before = observe();
-        checkRun();
-        checkBindings();
-        attachmentStarted = true;
-        attaching = true;
-        try { synchronous(application.attach(bridge)); } finally { attaching = false; }
-        checkRun();
-        checkBindings();
-        if (onSource) consumePromiseRejection(onSource(prepared.plan.source));
-        checkRun();
-        checkBindings();
-        const run: RegisteredAgentRun = Object.freeze({
-          scope: bridge.scope, ...(log ? { log } : {}), task: ownedPlan.task, source: prepared.plan.source, arguments: prepared.plan.arguments,
-          ...(prepared.plan.inputMode ? { inputMode: prepared.plan.inputMode } : {}),
-          onInterrupted: current.stop,
-          onRequest(request: unknown) {
-            // This closure always retains its own bridge and stop function.
-            // Late requests receive rejection without affecting a later run.
-            if (bindingRevision && live() && active === current) {
-              try { checkBindings(); } catch { current.stop(); }
-            }
-            void bridge.handle(request).then((reply) => {
-              if (bindingRevision && live() && active === current) checkBindings();
-              return transport.reply(reply);
-            }).catch(current.stop);
-          },
-        });
-        started = true;
-        try { report = await transport.execute(run, controller.signal); }
-        catch (error) {
-          if (bindingsChanged && !signal.aborted && !closed) fault("application_bindings_changed");
-          throw error;
-        }
-        if (bindingsChanged) { check(signal); fault("application_bindings_changed"); }
-        if (live()) {
-          const raw = typeof report === "string" && report.length <= 128 * 1024
-            && new TextEncoder().encode(report).length <= 128 * 1024 ? report : null;
-          candidate = { prepared, before, report: raw,
-            bindingRevision: initialBindingRevision, run: current, live };
-        }
-      } finally {
-        bridge.close();
-        try {
-          detach();
-          if (cleanupFailed) throw cleanupError;
-        } finally {
-          signal.removeEventListener("abort", current.stop);
-          if (active === current) active = null;
-        }
-      }
-      // Publish evidence only after successful teardown and all callbacks. A
-      // reentrant verify during detach cannot accept an unfinished execution.
-      if (candidate && live()) completed = candidate;
-      return report;
+    execute(plan, signal, log) {
+      return executePlan(plan, signal, log, (_scope, report, evidence) => {
+        if (evidence.live()) completed = evidence;
+        return report;
+      });
+    },
+
+    executeVerified(plan, signal, log) {
+      return executePlan(plan, signal, log, (scope, report, evidence) => Object.freeze({
+        scope, report: evidence.report,
+        verification: verifyCompletion(evidence, report, evidence.prepared.plan, signal),
+      }));
     },
 
     verify(report, plan, signal) {

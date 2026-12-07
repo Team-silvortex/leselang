@@ -29,7 +29,7 @@ exercise the shared contracts through their own bindings.
 | --- | --- |
 | Find the current capability status or next development task | [Project status](STATUS.md) and the [development mainline](docs/development-mainline.md) |
 | Write and run a LeseLang program | [Language and CLI](docs/language.md), or the quickstart below |
-| Implement a host in a new language | [Scalar application host contract and interoperability check](docs/operations-host-protocol.md) |
+| Embed Lese in an application or implement a host in a new language | [Host SDKs by language](packages/README.md) and the [scalar host contract](docs/operations-host-protocol.md) |
 | Embed the compiler and VM in Rust | [Rust embedding](docs/embedding.md) |
 | Expose JavaScript or TypeScript application controls | [JavaScript SDK](docs/javascript-sdk.md) |
 | Give an agent typed JS/TS application commands | [Application operations](docs/application-operations.md) |
@@ -48,8 +48,10 @@ contributor requirements and dated acceptance evidence.
 | [`crates/`](crates) | The five language crates: syntax, runtime contracts, HIR and VM |
 | [`packages/javascript/`](packages/javascript/README.md) | Framework-independent JavaScript bridge, agent sessions and semantic planning |
 | [`packages/dotnet/`](packages/dotnet/) | .NET operation declarations, live grants and process transport to the same Rust VM |
+| [`packages/python/`](packages/python/) | Python scalar worker binding for application-owned handlers |
+| [`packages/native/`](packages/native/) | C11 wire codec with a C++17-compatible public header |
 | [`hosts/`](hosts/README.md) | Standalone registered-object worker plus AppKit, macOS Accessibility and Tauri adapters |
-| [`consumer/`](consumer/README.md) | Independent Rust and JavaScript applications exercising public APIs |
+| [`consumer/`](consumer/README.md) | Independent Rust, Node, C#, Python, C and C++ applications exercising public APIs |
 | [`fixtures/host-semantics/`](fixtures/host-semantics/README.md) | Shared catalog and generated-program compatibility fixtures |
 | [`examples/`](examples) | Small LeseLang programs for the CLI |
 | [`scripts/`](scripts/README.md) | Shared local and CI check groups |

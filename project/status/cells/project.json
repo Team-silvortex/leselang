@@ -31,6 +31,11 @@
           "anchor": "fn patched_transitive_dependencies_are_checked_by_source_and_dependency_kind()"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/tests/repository_boundary.rs",
+          "anchor": "fn a_language_crate_cannot_compile_a_host_entry_point_as_its_own_target()"
+        },
+        {
           "kind": "integration-test",
           "path": "tools/leselang-dev/tests/cli.rs",
           "anchor": "fn tool_and_language_resolve_independent_cargo_graphs()"
@@ -40,7 +45,7 @@
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Independent metadata boundary test.",
       "acceptance_criteria": [
-        "Every supported crate and dependency resolves to the permitted package set."
+        "Every supported crate and dependency resolves to the permitted package set. Declared Cargo targets of the five core crates resolve to sources inside their owning crate."
       ]
     },
     {

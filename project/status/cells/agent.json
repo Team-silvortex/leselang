@@ -306,6 +306,11 @@
           "anchor": "retiring a routed execution interrupts its pending"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/routed-workflow-host.test.mjs",
+          "anchor": "report contract at first discovery"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/browser/workflow/page-link.test.mjs",
           "anchor": "verification on a page port stays bound to the signal of the completed write"
@@ -519,12 +524,32 @@
         {
           "kind": "source",
           "path": "packages/javascript/src/semantics/report.ts",
-          "anchor": "export function verifyDetailed("
+          "anchor": "export function verifyReport("
         },
         {
           "kind": "unit-test",
           "path": "packages/javascript/test/verification.test.mjs",
           "anchor": "malformed reports and duplicate keys have bounded value-free diagnostics"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "registered verification preserves the GUI receipt when"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "a Bridge cancelled after the final reply cannot verify its run or cancel the next one"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "executeVerified binds the original report to its run before queued work can consume it"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/verification.test.mjs",
+          "anchor": "identical read reports keep their own verified worker scopes"
         },
         {
           "kind": "consumer-test",
@@ -542,7 +567,8 @@
       "expected_artifact": "consumer/javascript/agent/verification.test.mjs",
       "acceptance_criteria": [
         "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once.",
-        "A malformed u32 click count in either registered report inventory yields observation_invalid after semantic verification. A fresh task can read back the committed state."
+        "A malformed u32 click count in either registered report inventory yields observation_invalid after semantic verification. A fresh task can read back the committed state.",
+        "The registered host can return a scoped report and verification together. Successive reads with identical report text retain distinct execution scopes."
       ]
     },
     {

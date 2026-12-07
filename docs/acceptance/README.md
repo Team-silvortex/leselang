@@ -16,6 +16,19 @@ Current setup and contract instructions remain in the linked guides.
 The [Python, C and C++ scalar run](agents.md#2026-11-27--scalar-hosts-in-python-c-and-c)
 records the two granted Effects, refusal before a write and invalid handler
 result after a write on macOS arm64.
+The [host SDK checks](agents.md#2026-12-07--host-sdk-boundaries) exercise a
+Python wheel, a local .NET package, separate C11 and C++17 callers, and the
+core Cargo target boundary.
+The [worker admission and cancellation checks](agents.md#2026-12-07--worker-reply-lifetime-and-request-admission)
+cover challenge reuse, inner request sizes and a fresh read after a cancelled write.
+The [terminal report checks](agents.md#2026-12-07--terminal-reports-and-local-gui-replies)
+cover GUI reply delivery, the original scalar report text and the GUI Fuel budget.
+The [session ownership checks](agents.md#2026-12-07--session-ownership-at-admission-and-verification)
+cover application cancellation before startup, after the final GUI reply and
+while the scalar host is reading grants.
+The [per-run result checks](agents.md#2026-12-07--per-run-registered-host-results)
+verify that identical reports returned by separate reads retain their own
+execution scope and verification.
 
 Each record distinguishes real GUI execution, an independent application
 observation, deterministic test coverage and local model-protocol fixtures.

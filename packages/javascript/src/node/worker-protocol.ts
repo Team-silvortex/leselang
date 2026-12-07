@@ -3,7 +3,24 @@ import { Buffer } from "node:buffer";
 export type WorkerVersion = 1 | 2 | 3 | 4;
 export const DEFAULT_WORKER_VERSION = 1;
 export const FRAME_LIMIT = 512 * 1024;
+export const REQUEST_LIMIT = 64 * 1024;
+const SCALAR_MESSAGE_LIMIT = 32 * 1024;
 const frameDecoder = new TextDecoder("utf-8", { fatal: true });
+
+/** The request comes from decodeWorkerJson. v4 numbers are canonical on ingress. */
+export function checkWorkerRequestSize(version: WorkerVersion, frameBytes: number, request: unknown): void {
+  if (frameBytes > REQUEST_LIMIT) throw new Error("node_worker_invalid_request");
+  if (version === 4 && frameBytes > SCALAR_MESSAGE_LIMIT
+    && Buffer.byteLength(JSON.stringify(request)) > SCALAR_MESSAGE_LIMIT) throw new Error("node_worker_invalid_request");
+}
+
+export function admitWorkerChallenge(value: unknown, used: Set<string>): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value) || used.has(value)) {
+    throw new Error("node_worker_invalid_request");
+  }
+  used.add(value);
+  return value;
+}
 
 export function validText(value: unknown, limit: number): value is string {
   if (typeof value !== "string" || Buffer.byteLength(value) > limit) return false;
@@ -19,7 +36,11 @@ export function validText(value: unknown, limit: number): value is string {
 
 /** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
 export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEFAULT_WORKER_VERSION): unknown {
-  const source = frameDecoder.decode(bytes);
+  return parseWorkerJsonText(frameDecoder.decode(bytes), version);
+}
+
+/** Frames supply well-formed text via fatal UTF-8 decoding; embedded report text has passed validText. */
+export function parseWorkerJsonText(source: string, version: WorkerVersion): unknown {
   const stringBoundary = /["\\\x00-\x1f]/g;
   let offset = 0, nodes = 0;
   const invalid = (): never => { throw new Error("node_worker_invalid_json"); };
@@ -31,8 +52,7 @@ export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEF
     if (!stringBoundary.test(source)) return invalid();
     offset = stringBoundary.lastIndex - 1;
     if (source[offset] === '"') {
-      // Fatal UTF-8 decoding yielded well-formed text. A UTF-16 code unit
-      // accounts for at most three UTF-8 bytes, including units in pairs.
+      // In well-formed text each UTF-16 code unit accounts for at most three UTF-8 bytes.
       const plain = source.slice(start + 1, offset++);
       if (plain.length > FRAME_LIMIT / 3 && Buffer.byteLength(plain) > FRAME_LIMIT) invalid();
       return plain;

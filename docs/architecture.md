@@ -55,6 +55,14 @@ implement alternative evaluators or serialize values merely to cross crate
 boundaries. The consumer workspace sits outside the package workspace and tests
 the same public types with distinct host representations.
 
+Applications depend on a public language binding. The Rust embedding API
+calls the evaluator in process. Worker bindings exchange protocol frames
+with a host-selected executable. Both paths use the same Lese program and
+conformance fixtures. Cargo checks the resolved core dependency graph and
+the source location of each language crate's declared targets. This keeps
+SDK and application code outside the core build.
+[Host SDKs](../packages/README.md) · [Dependency checks](../consumer/tests/repository_boundary.rs)
+
 ## Repository Organization
 
 The [repository map](../README.md#repository-map) and
@@ -66,6 +74,8 @@ follows the dependency boundaries:
 | `crates/` | Language libraries and their Rust CLI; no GUI framework or product dependency |
 | `packages/javascript/` | Reusable bridge, task session and semantic planning; no Tauri dependency |
 | `packages/dotnet/` | C# operation registry, cooperative commit authority and worker transport |
+| `packages/python/` | Python scalar conversion, dispatch and worker session |
+| `packages/native/` | Bounded worker metadata and decimal integer codec shared by C11 and C++17 |
 | `hosts/` | Independent reference adapters, application contracts and native transports |
 | `consumer/` | Independent applications and public API acceptance suites |
 | `fixtures/host-semantics/` | Shared, versioned catalog bytes and generated source; test data rather than runtime dependencies |

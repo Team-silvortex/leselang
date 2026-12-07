@@ -4,8 +4,10 @@ import asyncio
 import json
 from pathlib import Path
 import sys
+import time
 from types import SimpleNamespace
 import unittest
+import uuid
 from unittest.mock import AsyncMock, Mock, patch
 
 import meter
@@ -24,24 +26,117 @@ def request(serial, operation, arguments):
 def worker_with(frames, code=1):
     stdout = asyncio.StreamReader()
     for frame in frames:
-        stdout.feed_data(meter.encode(frame) + b"\n")
+        stdout.feed_data(json.dumps(frame).encode("utf-8") + b"\n")
     stdout.feed_eof()
     return SimpleNamespace(stdout=stdout, stdin=SimpleNamespace(write=Mock(), drain=AsyncMock()), returncode=None,
                            wait=AsyncMock(return_value=code))
 
 
 async def run_exchange(worker, app):
-    with patch.object(meter.uuid, "uuid4", return_value=SimpleNamespace(hex="test")):
-        return await meter.exchange(worker, fixture["operations"], fixture["source"], fixture["arguments"],
+    with patch.object(uuid, "uuid4", return_value=SimpleNamespace(hex="test")):
+        return await meter.run_case(meter.sdk.exchange, worker, fixture["operations"], fixture["source"], fixture["arguments"],
                                     fixture["grants"], app)
 
 
 class TerminalChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_cancelling_the_exchange_after_commit_drops_the_reply(self):
+        executable = Path(__file__).resolve().parents[2] / "target/lean/leselang-agent-worker"
+        worker = await asyncio.create_subprocess_exec(
+            str(executable), "--serve", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        app = meter.Meter("10", "balance")
+
+        def dispatch(name, values):
+            result = app.dispatch(name, values)
+            task.cancel()
+            return result
+
+        try:
+            with patch.object(worker.stdin, "write", wraps=worker.stdin.write) as write:
+                task = asyncio.create_task(meter.sdk.exchange(
+                    worker, window="meter", epoch="python", operations=fixture["operations"],
+                    source=fixture["source"], arguments=fixture["arguments"], grants=fixture["grants"],
+                    dispatch=dispatch))
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 5)
+                self.assertEqual([json.loads(call.args[0])["kind"] for call in write.call_args_list], ["start"])
+            self.assertEqual(app.observations(), dict(add_calls=1, read_calls=0, committed_writes=1, balance="11"))
+        finally:
+            if worker.returncode is None:
+                worker.kill()
+            await worker.communicate()
+
+        readback = await meter.sdk.execute(
+            executable, window="meter", epoch="python", operations=fixture["operations"],
+            source="fn main() = meter.read()", arguments={}, grants=["meter.read"], dispatch=app.dispatch)
+        self.assertEqual(readback["result"], {"type": "integer", "value": "11"})
+        self.assertEqual(readback["effects"], 1)
+        self.assertEqual(app.observations(), dict(add_calls=1, read_calls=1, committed_writes=1, balance="11"))
+
+    async def test_observed_worker_exit_after_commit_retires_the_pending_reply(self):
+        worker = worker_with([request(1, "meter.add", {"amount": "1"})])
+        app = meter.Meter("10", "balance")
+
+        def dispatch(name, values):
+            result = app.dispatch(name, values)
+            worker.returncode = 0
+            return result
+
+        with patch.object(uuid, "uuid4", return_value=SimpleNamespace(hex="test")):
+            with self.assertRaisesRegex(ValueError, "worker exited before reply"):
+                await meter.sdk.exchange(worker, window="meter", epoch="python",
+                                         operations=fixture["operations"], source=fixture["source"],
+                                         arguments=fixture["arguments"], grants=fixture["grants"], dispatch=dispatch)
+        self.assertEqual(worker.stdin.write.call_count, 1)  # Only the start frame.
+        self.assertEqual(app.observations(), dict(add_calls=1, read_calls=0, committed_writes=1, balance="11"))
+
+    async def test_fresh_exchange_with_same_application_preserves_its_balance(self):
+        app = meter.Meter("10", "balance")
+        for expected in ("11", "12"):
+            terminal = dict(agent_worker_version=4, kind="report", report_json=json.dumps({
+                "schema_version": 1, "kind": "operation_task_run", "profile": "lese.operations",
+                "result": {"type": "integer", "value": expected}, "effects": 2, "fuel_remaining": 9994,
+            }))
+            observed = await run_exchange(worker_with([
+                request(1, "meter.add", {"amount": "1"}), request(2, "meter.read", {}), terminal,
+            ], code=0), app)
+            self.assertEqual(observed["balance"], expected)
+        self.assertEqual(app.committed_writes, 2)
+
+    async def test_sync_handler_losing_its_deadline_or_grant_never_acknowledges_the_write(self):
+        for loss in ("deadline", "grant", "queued_grant_revocation"):
+            with self.subTest(loss=loss):
+                clock = [time.monotonic()]
+                worker = worker_with([request(1, "meter.add", {"amount": "1"}),
+                                      dict(agent_worker_version=4, kind="error", error="outcome_uncertain")])
+                app = meter.Meter("10", "balance")
+                grants = fixture["grants"].copy()
+
+                def dispatch(name, values):
+                    result = app.dispatch(name, values)
+                    if loss == "deadline":
+                        clock[0] += 5.1
+                    elif loss == "grant":
+                        grants.remove("meter.write")
+                    else:
+                        asyncio.get_running_loop().call_soon(grants.remove, "meter.write")
+                    return result
+
+                with patch.object(uuid, "uuid4", return_value=SimpleNamespace(hex="test")), \
+                        patch.object(time, "monotonic", side_effect=lambda: clock[0]):
+                    with self.assertRaises(meter.sdk.WorkerError):
+                        await meter.sdk.exchange(worker, window="meter", epoch="python",
+                                                 operations=fixture["operations"], source=fixture["source"],
+                                                 arguments={}, grants=grants, dispatch=dispatch)
+                reply = json.loads(worker.stdin.write.call_args.args[0])["reply"]
+                self.assertEqual(reply["status"], "uncertain")
+                self.assertIsNone(reply["value"])
+                self.assertEqual(app.observations(), dict(add_calls=1, read_calls=0, committed_writes=1, balance="11"))
+
     async def test_worker_exit_before_dispatch_preserves_only_earlier_writes(self):
         add = request(1, "meter.add", {"amount": "1"})
         read = request(2, "meter.read", {})
         report = dict(agent_worker_version=4, kind="report", report_json=json.dumps({
-            "schema_version": 1, "kind": "operation_task_run", "profile": meter.PROFILE,
+            "schema_version": 1, "kind": "operation_task_run", "profile": "lese.operations",
             "result": {"type": "integer", "value": "11"}, "effects": 2, "fuel_remaining": 9994,
         }))
         # Wait for start, then for one reply before sending each subsequent frame.

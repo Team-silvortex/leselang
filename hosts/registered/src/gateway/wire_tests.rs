@@ -1,4 +1,4 @@
-use super::{Connection, Error, Scope, Transport};
+use super::{Backend, Connection, Error, RemoteGui, Scope, Transport};
 use serde_json::{Value, json};
 
 const WIRE_LIMIT: usize = 32_768;
@@ -116,4 +116,96 @@ fn revocation_during_a_write_precedes_the_reply_size_check() {
     ));
     assert!(!connection.is_live());
     assert_eq!(host.writes.len(), 1);
+}
+
+struct ObservationHost {
+    reads: std::vec::IntoIter<Value>,
+}
+
+impl Transport for ObservationHost {
+    fn is_live(&self) -> bool {
+        true
+    }
+
+    fn exchange(&mut self, request: Value) -> Result<Value, String> {
+        let target = json!({"name":"draft","generation":1});
+        let value = match request["operation"].as_str() {
+            Some("gui.list") => json!(["draft"]),
+            Some("gui.find") => target,
+            Some("gui.observe") => {
+                assert_eq!(request["arguments"]["target"], target);
+                self.reads.next().expect("unexpected observation")
+            }
+            operation => panic!("unexpected operation {operation:?}"),
+        };
+        Ok(reply(&request["request_id"], &value))
+    }
+}
+
+fn draft() -> Value {
+    json!({"identifier":"draft","generation":1,"revision":7,"role":"text_field",
+        "title":"Draft title","value":"original body","enabled":true,"editable":true,"clicks":0})
+}
+
+#[test]
+fn unchanged_observation_keeps_cached_strings_after_a_fresh_read() {
+    let mut updated = draft();
+    updated["revision"] = json!(8);
+    updated["value"] = json!("updated body");
+    let mut host = ObservationHost {
+        reads: vec![draft(), draft(), updated].into_iter(),
+    };
+    let gui = RemoteGui::registered(&mut host, scope()).unwrap();
+    let storage = || {
+        let rows = gui.snapshots.borrow();
+        (rows[0].title.as_ptr(), rows[0].value.as_ptr())
+    };
+    let before = storage();
+    gui.observe(0).unwrap();
+    assert_eq!(
+        storage(),
+        before,
+        "unchanged text should retain its storage"
+    );
+    gui.observe(0).unwrap();
+    let snapshot = gui.snapshot(0).unwrap();
+    assert_eq!(snapshot.mutation, 8);
+    assert_eq!(snapshot.value, "updated body");
+    drop(gui);
+    assert_eq!(host.reads.len(), 0, "all three reads reached the host");
+}
+
+#[test]
+fn uncovered_field_changes_and_regressed_revisions_retire_without_publishing() {
+    for (field, changed) in [
+        ("title", json!("changed title")),
+        ("value", json!("changed body")),
+        ("role", json!("button")),
+        ("enabled", json!(false)),
+        ("editable", json!(false)),
+        ("clicks", json!(1)),
+        ("revision", json!(6)),
+    ] {
+        let mut next = draft();
+        next[field] = changed;
+        let mut host = ObservationHost {
+            reads: vec![draft(), next].into_iter(),
+        };
+        let gui = RemoteGui::registered(&mut host, scope()).unwrap();
+        let before = gui.public_snapshots();
+        assert!(
+            matches!(
+                gui.observe(0),
+                Err(Error::Native(
+                    "JavaScript revision did not cover state changes"
+                ))
+            ),
+            "{field}"
+        );
+        assert!(!gui.is_open().unwrap(), "{field}");
+        assert_eq!(gui.public_snapshots(), before, "{field}");
+        assert!(gui.observe(0).is_err(), "{field}");
+        drop(gui);
+        assert_eq!(host.reads.len(), 0, "{field}");
+    }
 }

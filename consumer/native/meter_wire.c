@@ -2,7 +2,7 @@
  * to one worker. The enclosing runner supervises both process exit statuses. */
 #include "meter_app.h"
 #include "meter_json.h"
-#include <inttypes.h>
+#include <leselang/operations_wire.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,8 +101,8 @@ static void start(const Run *run) {
 }
 
 static cJSON *decimal_string(uint64_t value) {
-    char text[21];
-    snprintf(text, sizeof(text), "%" PRIu64, value);
+    char text[LESE_WIRE_U64_CAPACITY];
+    lese_wire_format_u64(value, text);
     return cJSON_CreateString(text);
 }
 

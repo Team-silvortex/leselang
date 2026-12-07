@@ -109,7 +109,7 @@ struct Target {
     generation: u32,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Snapshot {
     identifier: String,
@@ -445,26 +445,28 @@ impl Backend for RemoteGui<'_> {
     }
     fn observe(&self, slot: usize) -> Result<(), Error> {
         self.admitted(|| {
-            let prior = self
-                .snapshots
-                .borrow()
-                .get(slot)
-                .cloned()
-                .ok_or(Error::Native("unknown object slot"))?;
-            let target = Target {
-                name: prior.identifier.clone(),
-                generation: prior.generation,
+            let target = {
+                let snapshots = self.snapshots.borrow();
+                let prior = snapshots
+                    .get(slot)
+                    .ok_or(Error::Native("unknown object slot"))?;
+                Target {
+                    name: prior.identifier.clone(),
+                    generation: prior.generation,
+                }
             };
             let fresh = self.read(&target)?;
-            if fresh.revision < prior.revision
-                || (fresh.revision == prior.revision && fresh.local() != prior.local())
-            {
-                self.open.set(false);
-                return Err(Error::Native(
-                    "JavaScript revision did not cover state changes",
-                ));
+            let mut snapshots = self.snapshots.borrow_mut();
+            let prior = &mut snapshots[slot];
+            match fresh.revision.cmp(&prior.revision) {
+                std::cmp::Ordering::Greater => *prior = fresh,
+                std::cmp::Ordering::Equal if *prior == fresh => {}
+                _ => {
+                    return Err(Error::Native(
+                        "JavaScript revision did not cover state changes",
+                    ));
+                }
             }
-            self.snapshots.borrow_mut()[slot] = fresh;
             Ok(())
         })
     }

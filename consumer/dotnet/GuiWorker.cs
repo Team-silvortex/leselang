@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using LeseLang.Operations;
 using static LeseLang.Operations.WorkerWire;
@@ -6,6 +7,7 @@ using static LeseLang.Operations.WorkerWire;
 // Test peer for registered GUI tasks. The public scalar OperationHost uses worker v4.
 internal static class GuiWorker
 {
+    private static readonly UTF8Encoding Utf8 = new(false, true);
     internal sealed record Reply(object? Value, string? Error = null);
 
     internal static async Task<JsonElement> RunAsync(string executable, string source, JsonElement arguments,
@@ -86,11 +88,10 @@ internal static class GuiWorker
                 var request = root.GetProperty("request");
                 Fields(request, "transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments");
                 string challenge = Text(root, "challenge");
-                if (bytes.Length > RequestLimit || serial > 256 || Number(request, "request_id") != serial
+                if (bytes.Length > RequestLimit || Number(request, "request_id") != serial
                     || Number(request, "transport_version") != 1 || Number(request, "budget_ms") != 5000
                     || Text(request, "window") != scope.window || Text(request, "epoch") != scope.epoch
-                    || Text(request, "session") != scope.session || challenge.Length != 64
-                    || !challenge.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'))
+                    || Text(request, "session") != scope.session || !output.TryAcceptChallenge(challenge))
                     throw new InvalidDataException("Foreign or malformed GUI request");
                 string operation = Text(request, "operation");
                 var inputs = request.GetProperty("arguments");

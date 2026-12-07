@@ -24,7 +24,11 @@ fn inside(root: &Path, value: &Value) -> Result<(), String> {
         .canonicalize()
         .map_err(|error| format!("cannot resolve {path}: {error}"))?;
     if !path.starts_with(root) {
-        return Err(format!("source escapes repository: {}", path.display()));
+        return Err(format!(
+            "source {} is outside {}",
+            path.display(),
+            root.display()
+        ));
     }
     Ok(())
 }
@@ -63,8 +67,13 @@ fn validate(metadata: &Value, root: &Path, expected: &[&str]) -> Result<(), Stri
                 return Err(format!("unexpected external dependency: {name}"));
             }
         }
+        let target_root = if CRATES.contains(&name) {
+            root.join("crates").join(name)
+        } else {
+            root.clone()
+        };
         for target in package["targets"].as_array().ok_or("missing targets")? {
-            inside(&root, &target["src_path"])?;
+            inside(&target_root, &target["src_path"])?;
         }
     }
     if names != expected.iter().copied().collect() {
@@ -314,6 +323,17 @@ fn rejects_sibling_source_dependencies_and_targets() {
     let mut value = fixture();
     value["packages"][0]["targets"][0]["src_path"] = json!(root().parent().unwrap());
     assert!(validate(&value, root(), &["leselang-vm"]).is_err());
+}
+
+#[test]
+fn a_language_crate_cannot_compile_a_host_entry_point_as_its_own_target() {
+    let mut value = fixture();
+    value["packages"][0]["targets"][0]["src_path"] =
+        json!(root().join("hosts/registered/src/lib.rs"));
+    assert!(
+        validate(&value, root(), &["leselang-vm"]).is_err(),
+        "the target source must belong to the language crate"
+    );
 }
 
 #[test]

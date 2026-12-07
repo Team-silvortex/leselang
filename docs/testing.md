@@ -80,7 +80,8 @@ The consumer is a separate Cargo workspace. Its repository-boundary tests
 check declared dependencies and Cargo's locked, all-features resolution.
 They follow normal and build dependencies transitively, including
 target-specific edges. A local package on those paths must resolve to its
-canonical language-crate manifest. Tests cover registry dependencies patched
+canonical language-crate manifest. Each declared core target must resolve to
+a source in its own crate. Tests cover registry dependencies patched
 to a host directory and development-only edges in the same graph.
 
 Use the `lean` profile for local checks. The independent workspaces share the repository's

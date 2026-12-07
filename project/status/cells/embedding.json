@@ -332,6 +332,16 @@
           "anchor": "export async function checkRegisteredGui("
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/registered-gui.test.mjs",
+          "anchor": "primary and readback GUI reports require canonical remaining Fuel within the initial budget"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/GuiPublicationChecks.cs",
+          "anchor": "internal static void CheckSuccessFuelBounds()"
+        },
+        {
           "kind": "benchmark",
           "path": "benchmarks/registered-gui.mjs",
           "anchor": "verifiedObservations(stdout, expected, consumer);"

@@ -269,6 +269,20 @@
           ]
         },
         {
+          "id": "python",
+          "owner": "packages/python and the independent Python operation host",
+          "functions": [
+            "scalar-operations"
+          ]
+        },
+        {
+          "id": "native",
+          "owner": "packages/native and its C11 and C++17 Consumers",
+          "functions": [
+            "operations-wire-codec"
+          ]
+        },
+        {
           "id": "nuis",
           "owner": "Nuis host integration and independent Consumer",
           "functions": [

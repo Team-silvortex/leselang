@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using static LeseLang.Operations.WorkerWire;
@@ -14,6 +15,32 @@ internal static class GuiPublicationChecks
         Converters = { new JsonStringEnumConverter<GuiFault>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) }
     };
 
+    internal static void CheckSuccessFuelBounds()
+    {
+        foreach (string type in new[] { "boolean", "string" })
+        {
+            JsonElement Report(string fuel)
+            {
+                using var amount = JsonDocument.Parse(fuel);
+                return JsonSerializer.SerializeToElement(new
+                {
+                    schema_version = 1, kind = "javascript_task_run", profile = "javascript.registered",
+                    result = new { type, value = type == "boolean" ? (object)false : "draft" },
+                    effects = 2, fuel_remaining = amount.RootElement,
+                    objects_before = Array.Empty<object>(), objects_after = Array.Empty<object>()
+                });
+            }
+
+            foreach (string valid in new[] { "0", "10000" }) TypedResult(Report(valid), type);
+            foreach (string invalid in new[] { "10001", "-1", "\"1\"", "1.0", "1e0", "-0" })
+            {
+                try { TypedResult(Report(invalid), type); }
+                catch (InvalidDataException) { continue; }
+                throw new Exception($"GUI {type} report accepted invalid remaining Fuel {invalid}");
+            }
+        }
+    }
+
     internal static async Task RunAsync(string worker, string fixturePath, GuiMeasurement measurement)
     {
         bool benchmark = measurement == GuiMeasurement.Timings;
@@ -22,7 +49,8 @@ internal static class GuiPublicationChecks
         var fixture = document.RootElement;
         if (Number(fixture, "version") != 1) throw new InvalidDataException("Unknown publication fixture version");
         var directory = Path.GetDirectoryName(Path.GetFullPath(fixturePath))!;
-        Task<string> Load(string key) => File.ReadAllTextAsync(Path.Combine(directory, Text(fixture, key)), Utf8);
+        var utf8 = new UTF8Encoding(false, true);
+        Task<string> Load(string key) => File.ReadAllTextAsync(Path.Combine(directory, Text(fixture, key)), utf8);
         var program = await Load("program");
         var readDraft = await Load("read_draft");
         var readPublication = await Load("read_publication");
@@ -127,6 +155,7 @@ internal static class GuiPublicationChecks
     private static JsonElement TypedResult(JsonElement report, string type)
     {
         Fields(report, "schema_version", "kind", "profile", "result", "effects", "fuel_remaining", "objects_before", "objects_after");
+        if (Number(report, "fuel_remaining") > 10_000) throw new InvalidDataException("GUI report exceeds initial Fuel");
         var result = report.GetProperty("result");
         Fields(result, "type", "value");
         if (Text(result, "type") != type) throw new InvalidDataException("Unexpected GUI result type");

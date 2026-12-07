@@ -14,7 +14,7 @@ interface CatalogSnapshot {
 
 // Validate each catalog on its own before taking the union. A task on one
 // endpoint cannot borrow another endpoint's declaration to pass admission.
-function joinCatalogs(hosts: readonly AgentHost[], snapshots: CatalogSnapshot[]) {
+function joinCatalogs(hosts: readonly AgentHost[], snapshots: CatalogSnapshot[], executionReports: AgentHost["executionReports"]) {
   const owners = new Map<string, AgentHost>();
   const operations = new Map<string, RecordValue>();
   const tasks: RecordValue[] = [];
@@ -50,7 +50,7 @@ function joinCatalogs(hosts: readonly AgentHost[], snapshots: CatalogSnapshot[])
     }
   }
   const raw = encode({ ...base, semantics: { version: version!, operations: [...operations.values()], tasks } });
-  const catalog = prepareSemanticCatalog(raw, { executionReports: hosts[0]!.executionReports });
+  const catalog = prepareSemanticCatalog(raw, { executionReports });
   return { raw, catalog, owners, snapshots };
 }
 
@@ -169,7 +169,7 @@ export function createRoutedWorkflowHost(participants: readonly AgentHost[]): Ag
           if (previous && (previous.raw !== raw || previous.fromText !== fromText)) fault("workflow_catalog_changed");
           snapshots.push({ raw, fromText });
         }
-        pinned ??= joinCatalogs(hosts, snapshots);
+        pinned ??= joinCatalogs(hosts, snapshots, executionReports);
         signal.throwIfAborted();
         ready = true;
         return pinned.raw;

@@ -8,7 +8,8 @@ import type { Reply, Scope } from "../bridge.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { OperationSchema } from "../operations/index.js";
 import type { OperationProfile } from "./operation-host.js";
-import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
+import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
+  decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, type NodeGuiWorkerProfile } from "./worker-profile.js";
 
 /** A trusted executable implementing the registered-agent worker protocol. */
@@ -50,7 +51,6 @@ interface OperationMode {
 }
 
 const START_LIMIT = 128 * 1024;
-const REQUEST_LIMIT = 64 * 1024;
 const REPORT_LIMIT = 128 * 1024;
 const CATALOG_LIMIT = 256 * 1024;
 const STDERR_LIMIT = 128 * 1024;
@@ -130,6 +130,8 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       let timer: ReturnType<typeof setTimeout> | undefined;
       let terminal = false, report: string | undefined;
       let pending: { readonly challenge: string; readonly serial: number } | null = null;
+      const challenges = new Set<string>();
+      let operationRefused = false;
       let stdoutBytes = 0, stderrBytes = 0, lastSerial = 0;
       let buffer = Buffer.alloc(0), buffered = 0;
       // Only descriptions and split frames need storage beyond the current pipe chunk.
@@ -173,6 +175,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             challenge: pending.challenge, reply }) + "\n");
           if (bytes.length > REQUEST_LIMIT) throw failure("node_worker_reply_limit");
           // Retire this delivery before callbacks or the next worker request.
+          if (operationMode && reply.status !== "ok") operationRefused = true;
           pending = null;
           return new Promise<void>((yes, no) => child.stdin.write(bytes, (writeError) => {
             if (writeError) { current.fail(failure("node_worker_write_failed")); no(writeError); }
@@ -206,11 +209,10 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         if (message.kind === "request") {
           if (child.exitCode !== null || child.signalCode !== null) throw failure("node_worker_incomplete_result");
           exact(message, ["agent_worker_version", "kind", "challenge", "request"]);
-          if (bytes.length > REQUEST_LIMIT || pending || typeof message.challenge !== "string"
-            || !/^[0-9a-f]{64}$/.test(message.challenge)) {
-            throw failure("node_worker_invalid_request");
-          }
           const request = message.request;
+          checkWorkerRequestSize(version, bytes.length, request);
+          if (pending) throw failure("node_worker_invalid_request");
+          if (operationRefused) throw failure("operation_after_failure");
           exact(request, ["transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments"]);
           if (!run || !sameScope(request, run.scope) || request.transport_version !== 1
             || typeof request.request_id !== "number" || request.request_id !== lastSerial + 1 || request.request_id > 256
@@ -219,8 +221,9 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             || !request.arguments || typeof request.arguments !== "object" || Array.isArray(request.arguments)) {
             throw failure("node_worker_foreign_request");
           }
+          const challenge = admitWorkerChallenge(message.challenge, challenges);
           lastSerial = request.request_id;
-          const delivery = { challenge: message.challenge, serial: lastSerial };
+          const delivery = { challenge, serial: lastSerial };
           pending = delivery;
           let dispatched: unknown;
           try { dispatched = run.onRequest(request); }
@@ -339,6 +342,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             resolve(new TextDecoder("utf-8", { fatal: true }).decode(description));
           } else {
             if (pending || buffered || !terminal || typeof report !== "string") throw failure("node_worker_incomplete_result");
+            if (operationRefused) throw failure("operation_after_failure");
             if (clock && closeAt !== undefined) notifyObserver(onProfile, clock.finish(closeAt, lastSerial));
             resolve(report);
           }

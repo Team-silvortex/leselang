@@ -165,6 +165,32 @@ test("routing refuses ambiguous task ownership, incompatible runtimes, and confl
   }
 });
 
+for (const mode of ["v1", undefined]) {
+  test(`routed verification keeps its original ${mode ?? "default"} report contract at first discovery`, async () => {
+    const source = endpoint("read_count"), dest = endpoint("save_count");
+    for (const { host } of [source, dest]) host.executionReports = mode;
+    const router = createRoutedWorkflowHost([source.host, dest.host]);
+    for (const { host } of [source, dest]) host.executionReports = mode === "v1" ? undefined : "v1";
+
+    const catalog = prepareSemanticCatalog(await router.describe(signal));
+    const plan = catalog.prepare("save_count", { content: "7" }).plan;
+    const execute = dest.host.execute;
+    dest.host.execute = async (...args) => JSON.stringify({ ...JSON.parse(await execute(...args)),
+      status: "failed", error: "The application could not finish", possible_partial_effects: true,
+      execution_failure: { code: "execution_object_unavailable" } });
+    const report = await router.execute(plan, signal);
+    assert.equal(router.executionReports, mode);
+    const expected = mode === "v1"
+      ? { verified: false, diagnostic: { code: "execution_object_unavailable" } } : { verified: true };
+    assert.deepEqual(await router.verifyDetailed(report, plan, signal), expected);
+    assert.equal(await router.verify(report, plan, signal), false);
+
+    dest.host.execute = execute;
+    await router.describe(signal);
+    assert.equal(await router.verify(await router.execute(plan, signal), plan, signal), true);
+  });
+}
+
 test("composing raw catalogs preserves the types of numeric tokens and validates each original signature", async () => {
   const first = endpoint("read_count"), second = endpoint("save_count");
   for (const participant of [first, second]) {

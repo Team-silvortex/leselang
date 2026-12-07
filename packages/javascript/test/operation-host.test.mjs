@@ -140,6 +140,35 @@ test("closing a host fences a verifier awaiting application evidence", async (t)
   assert.equal(await pending, false);
 });
 
+for (const interruptedBy of ["cancel", "close"]) {
+  test(`a before observation can ${interruptedBy} without entering grant policy`, async (t) => {
+    const controller = new AbortController();
+    let interrupt = true, grantReads = 0;
+    const f = fixture(t, undefined, undefined, {
+      observe() {
+        if (interrupt) {
+          interrupt = false;
+          if (interruptedBy === "cancel") controller.abort();
+          else f.host.close();
+        }
+        return "current";
+      },
+      grants() { grantReads++; return ["test.write"]; },
+    });
+    const plan = f.plan("ok");
+    await assert.rejects(f.host.execute(plan, controller.signal), /operation_host_closed/);
+    assert.equal(grantReads, 0);
+    assert.equal(f.calls(), 0);
+    assert.equal(f.checks(), 0);
+    if (interruptedBy === "cancel") {
+      const fresh = new AbortController().signal;
+      const report = await f.host.execute(plan, fresh);
+      assert.equal(await f.host.verify(report, plan, fresh), true);
+      assert.equal(grantReads, 1);
+    }
+  });
+}
+
 for (const stage of ["grant", "before", "after"]) {
   test(`a refused async ${stage} callback can reject after the host call finishes`, async (t) => {
     const late = Promise.withResolvers();

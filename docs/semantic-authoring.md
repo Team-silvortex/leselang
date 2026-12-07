@@ -84,6 +84,36 @@ An unknown operation, forward binding, wrong type or unsupported version throws
 before any catalog is returned. Rust still compiles the generated LeseLang
 before execution; TypeScript types do not replace that check.
 
+## Reuse Fixed Declarations Across Discoveries
+
+For an application with fixed task definitions, construct its catalog callback
+once when installing the host. Each discovery still supplies the worker's
+current base catalog.
+
+```ts
+import { createSemanticCatalogBuilder } from "@leselang/bridge";
+import { createNodeAgentTransport } from "@leselang/bridge/node";
+
+const build = createSemanticCatalogBuilder(declaration);
+const transport = createNodeAgentTransport({ executable: workerPath, catalog: build });
+```
+
+The builder takes an owned snapshot of the declaration at construction.
+At discovery it validates the declaration against the supplied base using
+the same checks and output limits as `defineSemanticCatalog`. Each builder
+retains at most one successful raw base string and its output. Identical text
+can reuse that output. The builder validates every other string and reads every
+object input again, including its current operation signatures and required
+capabilities.
+
+When the application changes a task or verification condition, install a
+new builder in the discovery callback. For declarations computed on every
+request, keep calling `defineSemanticCatalog(base, currentDeclaration)`.
+Effect authorization and independent application readback still happen at
+execution time. The [article Consumer](../consumer/javascript/agent/multi-input-catalog.mjs)
+uses a fixed declaration. Its [worker test](../consumer/javascript/agent/verification.test.mjs)
+changes a publication predicate between requests, then withdraws the click operation.
+
 ## Versions And Public Types
 
 | Public types | Purpose |

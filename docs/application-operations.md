@@ -100,7 +100,9 @@ inner wire limit, including JSON escaping and envelope fields. Use
 
 ## Authority, completion and verification
 
-The Node host pins current grants at admission. The worker compiles the program
+The Node host pins current grants at admission. If the application's initial
+observation cancels the task or closes the host, admission ends before the
+SDK calls the grant provider. The worker compiles the program
 against the declared signatures and grants before the first callback. It starts
 with 10,000 Fuel and drives each Effect through
 `poll → authorize → dispatch → accept`. Each exchange has a scope, a serial,

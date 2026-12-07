@@ -137,7 +137,8 @@ remaining Fuel uses nonnegative JSON numbers in plain decimal integer syntax.
 Every request or reply envelope contains exactly `agent_worker_version` (4),
 `kind`, `challenge` and a nested object named for its kind. For each request
 the worker generates a fresh 32-byte challenge encoded as 64 lowercase hex
-characters. Only one request may be pending.
+characters. The receiver remembers each challenge for the lifetime of the
+session and rejects reuse before dispatch. Only one request may be pending.
 
 | Nested object | Exact fields and handling |
 | --- | --- |
@@ -153,8 +154,10 @@ foreign-scope replies retire the connection.
 ### Terminal result and bounds
 
 A success frame has exactly `agent_worker_version`, `kind: "report"` and
-`report_json`. Parse the last field as a **string containing JSON**. The
-meter's decoded report is shown below.
+`report_json`. Parse the last field as a **string containing JSON**. Its
+first character must be valid in a JSON document. A leading byte-order mark
+is invalid here. U+FEFF inside a quoted result remains part of that value.
+The meter's decoded report is shown below.
 
 ```json
 {"schema_version":1,"kind":"operation_task_run","profile":"lese.operations","result":{"type":"integer","value":"9007199254740993"},"effects":2,"fuel_remaining":9994}
@@ -184,6 +187,8 @@ to five seconds for the start and sets a five-second deadline per exchange.
 
 The gateway counts the compact UTF-8 JSON representation of each inner
 object, including field names and string escapes. Exactly 32,768 bytes fit.
+Receivers apply the same bound before invoking the application, including
+when the enclosing request frame fits within 64 KiB.
 An oversized request fails before the transport receives it. If the host
 has already written and its reply exceeds the limit, the gateway retires the
 connection and the host retains that write. A newly authorized session can
@@ -213,8 +218,10 @@ The check requires Python 3.8+, a C11 compiler, a C++17 compiler and
 sh scripts/check.sh scalar-consumers
 ```
 
-The [Python application](../consumer/python/meter.py) uses only the standard
-library. It takes a worker executable and a fixture directory.
+The [Python application](../consumer/python/meter.py) uses the
+[Python SDK](../packages/python/README.md) for dispatch and worker lifetime.
+It owns the balance and checks its state against the returned report. From
+the checkout it takes a worker executable and a fixture directory.
 
 ```sh
 python3 consumer/python/meter.py /absolute/path/to/leselang-agent-worker fixtures/application-operations
@@ -226,7 +233,9 @@ balance, handlers and commit counter. They share a [C implementation of the
 meter protocol](../consumer/native/meter_wire.c). The runner connects each
 native executable's standard streams directly to a fresh worker. Python
 supervises those processes and collects observations on a separate channel.
-The native programs link cJSON for parsing and talk to Lese through worker v4.
+The [C11 source SDK](../packages/native/README.md) provides the bounded JSON
+object and decimal integer codec. The native programs link cJSON and talk to
+Lese through worker v4.
 
 The [comparison](../scripts/check-scalar-consumers.py) checks all three hosts
 against the fixture. The successful run verifies the typed integer, two

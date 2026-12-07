@@ -156,6 +156,39 @@ monotonically increasing execution sessions within it; it never reuses a
 session or depends on a global random-number API. Recreating a host requires a
 new epoch, even if the application window has the same name.
 
+## Execute and verify a plan in one call
+
+When calling the registered host directly, use `executeVerified` to keep the
+report, its execution scope and its verification result together. For example,
+an application that declares `read_review_status` can keep a history of reads:
+
+```ts
+import { prepareSemanticCatalog, type RegisteredExecutionHost } from "@leselang/bridge";
+
+async function readTwice(host: RegisteredExecutionHost, signal: AbortSignal) {
+  const catalog = prepareSemanticCatalog(await host.describe(signal));
+  const { plan } = catalog.prepare("read_review_status", {});
+  const first = await host.executeVerified(plan, signal);
+  const second = await host.executeVerified(plan, signal);
+  return [first, second];
+}
+```
+
+Each call waits for transport settlement and successful teardown, then checks
+the admitted plan and reads current application state before resolving. Two
+identical reports still have distinct `scope.session` values on the same
+endpoint. Keep the whole `scope` when correlating runs across endpoints.
+The frozen `RegisteredExecutionResult` describes the state observed at
+verification time. Subsequent application changes leave that record intact.
+
+Check `result.verification.verified` before using a report as evidence. A
+failed check supplies `result.verification.diagnostic.code` and preserves prior
+application writes. `result.report` holds the original text up to 128 KiB,
+including a bounded failure report. A non-string or oversized payload yields
+`null`. Admission, transport and teardown exceptions reject the call.
+The original `execute(plan, signal, log?)` and separate verification methods
+remain available for applications that need a later readback.
+
 ## Optional Execution Failure Reports
 
 Set `executionReports: "v1"` explicitly when the transport returns the bounded
@@ -236,7 +269,7 @@ registration, replacement and mutation gates.
 | Method | Contract |
 | --- | --- |
 | `describe(signal)` | Return the application's current semantic catalog; preserve original JSON text for exact integers. |
-| `execute(run, signal)` | Compile and execute the admitted source and arguments, route host requests to `run.onRequest`, and resolve with the complete original report JSON text. |
+| `execute(run, signal)` | Compile and execute the admitted source and arguments, route host requests to `run.onRequest`, and settle every reply delivery before resolving with a success report. Return the original report JSON text. |
 | `reply(reply)` | Deliver the Bridge reply to the same correlated execution. Delivery failure must reject or throw. |
 | `cancel(scope)` | Request cancellation of that exact execution and arrange for its pending execution Promise to settle. |
 | `close(endpoint)` | Retire the endpoint's transport resources and settle pending work. |
@@ -294,6 +327,27 @@ Acceptance requires all of the following:
    application state.
 4. The report's after-state equals a fresh application observation at
    verification time, while the execution is still eligible for acceptance.
+5. Every GUI request routed through this run has produced an `ok` reply and
+   its delivery has settled by the time the transport returns the report.
+
+A rejected or uncertain reply closes this run's Bridge. Submit the next
+request once the host hands the current reply to the transport. A request
+that arrives earlier closes the Bridge as well. The transport can
+still deliver the worker's typed failure report. If it returns a success
+report, verification fails even when an earlier write left the controls in
+the requested state. A fresh read-only run can inspect those controls.
+
+The application can close its Bridge during attachment to stop the carrier
+from starting. If it cancels the Bridge after the last successful reply and
+before the transport returns the report, the host keeps the raw report and
+returns `verification_interrupted` on verification. Earlier edits remain
+in the application. After normal teardown, use the original execution signal
+to cancel a pending verification.
+
+When using the separate `execute` and `verifyDetailed` calls, finish or cancel
+verification before starting another execution. The host retains the latest
+completion for this path. `executeVerified` privately consumes its own
+completion and returns a result that the caller can retain across later runs.
 
 Evidence is consumed once. Cancellation, closing, a mismatched report or plan,
 or a change in current application state prevents acceptance. Original report

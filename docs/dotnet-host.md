@@ -26,6 +26,8 @@ Effect count, remaining Fuel and failure-path checks. The C# library
 uses only the .NET base class library. Restore uses a local package source,
 and managed build outputs go under `target/dotnet/`. The C# project is available
 as a [project reference](../packages/dotnet/LeseLang.Operations.csproj).
+The scalar host and GUI peer both use the public `WorkerWire` type from
+that assembly. [Framing API and ownership](../packages/dotnet/README.md)
 
 The same Consumer has a registered GUI example. It accepts
 `--registered-gui WORKER FIXTURE`, serves a two-control editor over the v3
@@ -112,7 +114,8 @@ The worker starts with 10,000 Fuel and permits up to 256 exchanges, with a
 five-second budget per Effect. The parent bounds the worker lifetime to 15
 seconds. An expired request or worker deadline faults `ExecuteAsync` with
 `TimeoutException`. Cancellation through the caller's token produces
-`OperationCanceledException`. These budgets apply to the worker and
+`OperationCanceledException` carrying the caller's token, including when
+the application cancels while supplying its initial grants. These budgets apply to the worker and
 cooperative code. A blocking application callback must implement its own work limit.
 
 `ExecuteAsync` returns VM evidence after a complete report and clean worker exit.

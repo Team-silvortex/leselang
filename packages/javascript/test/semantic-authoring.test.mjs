@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defineSemanticCatalog, prepareSemanticCatalog } from "@leselang/bridge";
+import { createSemanticCatalogBuilder, defineSemanticCatalog, prepareSemanticCatalog } from "@leselang/bridge";
 
 const limit = 256 * 1024;
 const max = 18_446_744_073_709_551_615n;
@@ -37,6 +37,30 @@ function semantics(version = 1) {
 }
 
 const report = (integer = "42") => `{"schema_version":1,"profile":"author.counter","kind":"counter_run","result":{"type":"integer","value":${integer}},"effects":1,"fuel_remaining":90,"fresh":true,"observed_count":${integer}}`;
+
+test("a reusable catalog builder snapshots its verification rules and checks each fresh base", () => {
+  const authored = semantics();
+  authored.tasks[0].verification.result.value = 42n;
+  const raw = JSON.stringify(base());
+  const original = defineSemanticCatalog(raw, authored);
+  const build = createSemanticCatalogBuilder(authored);
+  authored.tasks[0].verification.result.value = 43n;
+  assert.equal(build(raw), original);
+  assert.equal(build(raw), original);
+  const revised = createSemanticCatalogBuilder(authored);
+  assert.equal(prepareSemanticCatalog(revised(raw)).prepare("read_counter", {}).verify(report("42")), false);
+  assert.equal(prepareSemanticCatalog(revised(raw)).prepare("read_counter", {}).verify(report("43")), true);
+  const native = base();
+  native.operations[0].required_capability = "counter.audit";
+  assert.match(build(JSON.stringify(native)), /"required_capability":"counter.audit"/u);
+  assert.equal(build(native), build(JSON.stringify(native)));
+  native.operations.length = 0;
+  assert.throws(() => build(native), /semantic operation reference/u);
+  assert.throws(() => build(JSON.stringify(native)), /semantic operation reference/u);
+  assert.throws(() => build(raw.replace('"schema_version":1', '"schema_version":1.0')), /unsigned integer/u);
+  assert.throws(() => build(raw.slice(0, -1) + ',"profile":"author.counter"}'), /duplicate JSON key/u);
+  assert.equal(build(raw), original);
+});
 
 test("host-authored v1 and v2 declarations use the existing planner and independent verifier", () => {
   for (const version of [1, 2]) {

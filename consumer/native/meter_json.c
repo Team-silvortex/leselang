@@ -1,4 +1,5 @@
 #include "meter_json.h"
+#include <leselang/operations_wire.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,68 +11,9 @@ void require(bool condition, const char *message) {
     }
 }
 
-static bool digit(char c) { return c >= '0' && c <= '9'; }
-
-/* cJSON represents numbers as doubles and strings as NUL-terminated UTF-8.
- * Check the wire spelling before those representations discard information. */
-static void check_lexemes(const char *bytes, size_t length) {
-    bool quoted = false;
-    unsigned depth = 0;
-    for (size_t i = 0; i < length; ++i) {
-        unsigned char c = (unsigned char)bytes[i];
-        if (c == '"') {
-            quoted = !quoted;
-        } else if (quoted && c == '\\') {
-            require(++i < length, "incomplete JSON escape");
-            if (bytes[i] == 'u') {
-                require(length - i > 4 && strspn(bytes + i + 1, "0123456789abcdefABCDEF") >= 4 &&
-                        memcmp(bytes + i + 1, "0000", 4) != 0, "invalid Unicode escape");
-                i += 4;
-            }
-        } else if (c >= 0x80) {
-            unsigned count = c >= 0xf0 ? 3 : (c >= 0xe0 ? 2 : 1);
-            require(quoted && c >= 0xc2 && c <= 0xf4 && length - i > count, "invalid UTF-8");
-            unsigned char next = (unsigned char)bytes[i+1];
-            require(!(c == 0xe0 && next < 0xa0) && !(c == 0xed && next >= 0xa0) &&
-                    !(c == 0xf0 && next < 0x90) && !(c == 0xf4 && next >= 0x90), "invalid UTF-8");
-            while (count-- > 0)
-                require(((unsigned char)bytes[++i] & 0xc0) == 0x80, "invalid UTF-8 continuation");
-        } else if (c < 0x20) {
-            require(!quoted && (c == '\t' || c == '\r' || c == '\n'), "control byte in JSON");
-        } else if (!quoted && digit((char)c)) {
-            require(c != '0' || i + 1 == length || !digit(bytes[i+1]), "noncanonical JSON number");
-            while (i + 1 < length && digit(bytes[i+1])) ++i;
-            require(i + 1 == length || strchr(",}] \t\r\n", bytes[i+1]) != NULL,
-                    "invalid JSON metadata number");
-        } else if (!quoted) {
-            require(c != '-' && c != '+' && c != '.', "invalid JSON metadata number");
-            if (c == '{' || c == '[') require(++depth <= 32, "excessive JSON depth");
-            if (c == '}' || c == ']') {
-                require(depth > 0, "unbalanced JSON");
-                --depth;
-            }
-        }
-    }
-}
-
-static void check_keys(const cJSON *value) {
-    const cJSON *child;
-    if (cJSON_IsObject(value))
-        require(cJSON_GetArraySize(value) <= 32, "too many fields in meter object");
-    cJSON_ArrayForEach(child, value) {
-        if (cJSON_IsObject(value)) {
-            for (const cJSON *previous = value->child; previous != child; previous = previous->next)
-                require(strcmp(previous->string, child->string) != 0, "duplicate JSON field");
-        }
-        check_keys(child);
-    }
-}
-
 cJSON *parse_json(const char *bytes, size_t length) {
-    check_lexemes(bytes, length);
-    cJSON *value = cJSON_ParseWithLengthOpts(bytes, length + 1, NULL, 1);
-    require(value && cJSON_IsObject(value), "expected a JSON object");
-    check_keys(value);
+    cJSON *value = lese_wire_parse_object(bytes, length);
+    require(value != NULL, "invalid worker JSON object");
     return value;
 }
 
@@ -140,14 +82,8 @@ unsigned number_field(const cJSON *object, const char *key, unsigned maximum) {
 }
 
 uint64_t decimal(const char *text) {
-    require(*text && !(text[0] == '0' && text[1]), "noncanonical decimal integer");
-    uint64_t result = 0;
-    for (; *text; ++text) {
-        require(digit(*text), "invalid decimal integer");
-        unsigned next = (unsigned)(*text - '0');
-        require(result <= (UINT64_MAX - next) / 10, "integer outside u64 range");
-        result = result * 10 + next;
-    }
+    uint64_t result;
+    require(lese_wire_parse_u64(text, strlen(text), &result), "invalid decimal u64");
     return result;
 }
 

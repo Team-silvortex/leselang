@@ -32,6 +32,25 @@ creation and the subsequent wait for readiness under two pinned .NET runtimes.
 The [Node decoder comparison](node-worker-decoding.md) measures frame decoding,
 the same 15 cases against one fixed worker, and the combined SDK and gateway changes.
 
+The [article worker benchmark](worker-phases.md#fresh-control-observations-and-article-publication-2026-12-07)
+runs the independent Node Consumer's 12-Effect publication through the Release
+worker. It measures a first submission and repeat submissions on the same host,
+with a fresh discovery process and a fresh execution process each time.
+
+To isolate the cost of authoring the article's catalog, run both input forms
+against the same worker. The first record includes catalog module loading time.
+All records check the emitted bytes against the independent Rust fixture.
+
+```sh
+node benchmarks/article-catalog.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6 wire
+node benchmarks/article-catalog.mjs packages/javascript/dist/index.js target/release/leselang-agent-worker 6 object
+```
+
+Both article benchmarks accept `--consumer-dir DIR` to load
+`multi-input-catalog.mjs` and `multi-input-application.mjs` from the source
+revision paired with the supplied SDK.
+[First and repeat publication measurements](../docs/acceptance/javascript.md#2026-12-07--repeated-article-catalog-discovery)
+
 ### JavaScript registered-host report verification
 
 Build the JavaScript SDK and run the in-process benchmark from the repository root.

@@ -92,6 +92,16 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/registered-task.test.mjs",
           "anchor": "a worker click that opens an editor cannot commit again under its old role"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/semantic-authoring.test.mjs",
+          "anchor": "a reusable catalog builder snapshots its verification rules and checks each fresh base"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/verification.test.mjs",
+          "anchor": "rediscovery applies a changed publication predicate and fences a withdrawn operation"
         }
       ],
       "next_action": "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
@@ -101,7 +111,8 @@
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
         "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window.",
         "A native Promise returned during the pre-click read blocks invocation even when it carries cached control fields. A later rejection preserves earlier writes and the next read succeeds.",
-        "When an action changes the target's role in its own commit, a later commit must still match the current role. A fresh read observes the first write."
+        "When an action changes the target's role in its own commit, a later commit must still match the current role. A fresh read observes the first write.",
+        "The same agent applies revised verification rules on rediscovery and refuses the next publication before execution when the native base withdraws a required operation."
       ]
     },
     {
@@ -137,6 +148,21 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/worker-protocol.test.mjs",
           "anchor": "plain and escaped worker strings retain their contents and key identity"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "a worker challenge remains consumed for the full run and starts fresh in another"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "v4 request admission counts compact UTF-8 bytes including escaped application strings"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "an embedded report preserves U+FEFF in scalar text and rejects it before the JSON document"
         },
         {
           "kind": "integration-test",
@@ -196,6 +222,11 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations.test.mjs",
           "anchor": "an incorrect handler result after commit fails the run and retains the application effect"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "without entering grant policy"
         },
         {
           "kind": "consumer-test",
@@ -752,6 +783,26 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/dotnet/ProtocolChecks.cs",
+          "anchor": "Worker framing must come from the public LeseLang.Operations assembly"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/ProtocolChecks.cs",
+          "anchor": "private static void CheckSessionChallenges()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/Program.cs",
+          "anchor": "async Task CheckCancellationDuringAdmission()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/ProtocolChecks.cs",
+          "anchor": "private static void CheckScalarRequestSize()"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/dotnet/InterruptionChecks.cs",
           "anchor": "private static async Task CheckInterruption("
         },
@@ -852,6 +903,99 @@
         "A native Windows x64 run establishes the worker baseline for fresh challenges, scoped replies, a two-Effect result and retained post-write failure effects.",
         "The shared four-case fixture and the C# Consumer have a reference run measuring readback and commit counts on both sides of caller cancellation and worker exit.",
         "A Windows x64 run of the interruption suite records four matching LESE_INTERRUPTION rows with zero tail reads and 0/1 commits, refuses late commits despite inherited pipes, preserves caller cancellation and the next session's result."
+      ]
+    },
+    {
+      "id": "hosts/python/scalar-operations",
+      "architecture": "hosts",
+      "module": "python",
+      "function": "scalar-operations",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 80,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "An application uses the standalone Python module to serve synchronous handlers through worker v4, with six bounded scalar types, live grants and independent readback.",
+      "dependencies": ["embedding/compatibility/scalar-operations-profile"],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "consumer-test",
+          "path": "consumer/python/test_sdk.py",
+          "anchor": "def test_new_application_roundtrips_all_six_scalar_types("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/python/test_meter.py",
+          "anchor": "def test_sync_handler_losing_its_deadline_or_grant_never_acknowledges_the_write("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/python/test_meter.py",
+          "anchor": "def test_cancelling_the_exchange_after_commit_drops_the_reply("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-07 — Host SDK boundaries",
+          "date": "2026-12-07",
+          "version": "local leselang-operations 0.1.0, worker v4",
+          "platform": "macOS arm64, Python 3.9.6 and 3.14.3"
+        }
+      ],
+      "next_action": "Run the installed wheel probe on the declared minimum Python version and repeat the shared fixture on Linux.",
+      "validation_command": "sh scripts/check.sh scalar-consumers",
+      "expected_artifact": "A two-operation application using the installed module and the shared meter observations.",
+      "acceptance_criteria": [
+        "A separately installed SDK round-trips all six scalar types and reports exactly two Effects.",
+        "An invalid return after a commit or a lost grant preserves that write and never produces a successful receipt.",
+        "The installed application runs on the package's declared minimum Python version."
+      ]
+    },
+    {
+      "id": "hosts/native/operations-wire-codec",
+      "architecture": "hosts",
+      "module": "native",
+      "function": "operations-wire-codec",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 80,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "A C11 source package provides bounded cJSON metadata decoding and exact decimal u64 conversion to C11 and C++17 callers. The application owns worker sessions and dispatch.",
+      "dependencies": ["embedding/compatibility/scalar-operations-profile"],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "packages/native/include/leselang/operations_wire.h",
+          "anchor": "cJSON *lese_wire_parse_object("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/native/sdk_wire_test.c",
+          "anchor": "lese_wire_format_u64(UINT64_MAX, encoded)"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/native/sdk_wire_test.c",
+          "anchor": "static void check_object_limits(void)"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "The C11 and C++17 probes linked",
+          "date": "2026-12-07",
+          "version": "worker v4 and cJSON 1.7.18",
+          "platform": "macOS arm64, Apple Clang"
+        }
+      ],
+      "next_action": "Record the same independent C11 and C++17 build and five real-worker cases using the Linux toolchain.",
+      "validation_command": "sh scripts/check.sh scalar-consumers",
+      "expected_artifact": "Two external codec executables and the C and C++ meter observations.",
+      "acceptance_criteria": [
+        "Both language consumers compile with the public header and retain exact u64 values.",
+        "Both real worker peers match the five scalar fixtures on macOS and Linux."
       ]
     },
     {

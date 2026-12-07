@@ -73,6 +73,7 @@ Console.WriteLine($"Verified two Effects. Balance {meter.Balance}, Fuel remainin
 
 await CheckSessionLogs();
 await CheckSharedFailureVectors();
+await CheckCancellationDuringAdmission();
 if (args.Length == 3) await LostReplyChecks.RunAsync(executable, args[2]);
 await CheckAwaitedWrite(cancel: false);
 Console.WriteLine("Passed revocation during await: pending write and stale context fenced, subsequent run verified.");
@@ -145,6 +146,33 @@ async Task CheckSharedFailureVectors()
         Console.WriteLine($"Shared failure {id}: {observed.GetRawText()}");
     }
     Check(remaining.Count == 0, $"Missing failure vectors: {string.Join(", ", remaining)}");
+}
+
+async Task CheckCancellationDuringAdmission()
+{
+    using var caller = new CancellationTokenSource();
+    var app = new Meter(10);
+    int policyReads = 0;
+    var runner = new OperationHost(executable, app.Registry, () =>
+    {
+        if (++policyReads == 1) caller.Cancel();
+        return app.Grants();
+    });
+    try
+    {
+        await runner.ExecuteAsync(source, inputs, caller.Token);
+        throw new Exception("Cancelled admission produced a report");
+    }
+    catch (OperationCanceledException error)
+    {
+        Check(error.CancellationToken == caller.Token, "admission cancellation lost its caller token");
+    }
+    Check(policyReads == 1 && app.AddCalls == 0 && app.ReadCalls == 0 && app.CommittedWrites == 0,
+        "cancelled admission reached a handler or read policy again");
+    app.CanWrite = false;
+    var readback = await runner.ExecuteAsync("fn main() = meter.read()", inputs);
+    Check(readback.Effects == 1 && readback.Result.GetString() == "10" && app.ReadCalls == 1 && app.CommittedWrites == 0,
+        "fresh read after cancelled admission did not observe the original balance");
 }
 
 async Task CheckAwaitedWrite(bool cancel)

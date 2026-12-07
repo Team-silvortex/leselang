@@ -37,7 +37,9 @@ owner. Where two hosts describe a shared operation differently, its common
 summary uses the operation name. Its effect and completion classifications
 must agree.
 
-The router pins each endpoint's first successfully admitted catalog and reads
+The router captures the shared execution-report mode at construction. To change
+how terminal failures are interpreted, construct a new router with the updated
+endpoints. The router pins each endpoint's first successfully admitted catalog and reads
 every endpoint again before each workflow step. Raw catalog strings must still
 match byte-for-byte. Create a fresh router when installing new application
 catalogs. The declared task selects the endpoint that executes the prepared

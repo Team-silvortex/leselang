@@ -99,7 +99,11 @@ public sealed class OperationHost
             child.StartInfo.ArgumentList.Add(log.Minimum.ToString().ToLowerInvariant());
         }
         child.StartInfo.ArgumentList.Add("--serve");
-        token.ThrowIfCancellationRequested();
+        if (token.IsCancellationRequested)
+        {
+            caller.ThrowIfCancellationRequested();
+            throw new TimeoutException("Operation worker deadline exceeded");
+        }
         if (!child.Start()) throw new IOException("Worker did not start");
         using var registration = token.Register(() => Kill(child));
         // Process leaves explicitly accessed standard streams for its caller to close.
@@ -195,18 +199,18 @@ public sealed class OperationHost
             switch (Text(root, "kind"))
             {
                 case "request":
-                    Fields(root, "agent_worker_version", "kind", "challenge", "request");
-                    if (line.Length > RequestLimit || delivered >= 256) throw new InvalidDataException("Worker request limit exceeded");
+                    RequireDeclaredFields(root, "agent_worker_version", "kind", "challenge", "request");
+                    if (line.Length > RequestLimit) throw new InvalidDataException("Worker request limit exceeded");
                     await DispatchAsync(reader, stdin, root, scope, delivered + 1, admitted, exited, token).ConfigureAwait(false);
                     delivered++;
                     break;
                 case "report":
-                    Fields(root, "agent_worker_version", "kind", "report_json");
+                    RequireDeclaredFields(root, "agent_worker_version", "kind", "report_json");
                     var report = ReadReport(Text(root, "report_json"), delivered);
                     await reader.RequireEndAsync(token).ConfigureAwait(false);
                     return report;
                 case "error":
-                    Fields(root, "agent_worker_version", "kind", "error");
+                    RequireDeclaredFields(root, "agent_worker_version", "kind", "error");
                     string message = Text(root, "error");
                     if (message.Length == 0 || Utf8.GetByteCount(message) > 1024) throw new InvalidDataException("Invalid worker error");
                     throw new InvalidDataException("Worker failed: " + message);
@@ -220,13 +224,14 @@ public sealed class OperationHost
         int serial, HashSet<string> admitted, Task exited, CancellationToken token)
     {
         var request = frame.GetProperty("request");
-        Fields(request, "transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments");
+        RequireDeclaredFields(request, "transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments");
         string challenge = Text(frame, "challenge");
         int budget = Number(request, "budget_ms");
-        if (challenge.Length != 64 || !challenge.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f')
-            || budget is < 1 or > 5000 || Number(request, "transport_version") != 1 || Number(request, "request_id") != serial
-            || Text(request, "window") != scope.window || Text(request, "epoch") != scope.epoch || Text(request, "session") != scope.session)
+        if (budget is < 1 or > 5000 || Number(request, "transport_version") != 1 || Number(request, "request_id") != serial
+            || Text(request, "window") != scope.window || Text(request, "epoch") != scope.epoch || Text(request, "session") != scope.session
+            || !reader.TryAcceptChallenge(challenge))
             throw new InvalidDataException("Foreign or malformed worker request");
+        RequireScalarRequestSize(request);
         string name = Text(request, "operation");
         string capability = registry.CapabilityFor(name);
         using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -283,12 +288,12 @@ public sealed class OperationHost
         if (Utf8.GetByteCount(raw) > 128 * 1024) throw new InvalidDataException("Oversized operation report");
         using var document = Parse(Utf8.GetBytes(raw));
         var report = document.RootElement;
-        Fields(report, "schema_version", "kind", "profile", "result", "effects", "fuel_remaining");
+        RequireDeclaredFields(report, "schema_version", "kind", "profile", "result", "effects", "fuel_remaining");
         int fuel = Number(report, "fuel_remaining");
         if (Number(report, "schema_version") != 1 || Text(report, "kind") != "operation_task_run" || Text(report, "profile") != Profile
             || Number(report, "effects") != delivered || fuel > 10_000) throw new InvalidDataException("Invalid operation report");
         var result = report.GetProperty("result");
-        Fields(result, "type", "value");
+        RequireDeclaredFields(result, "type", "value");
         string type = Text(result, "type");
         var value = result.GetProperty("value");
         OperationRegistry.ValidateWireValue(type, value);
