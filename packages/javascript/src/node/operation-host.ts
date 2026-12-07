@@ -1,3 +1,5 @@
+import type { SessionLog } from "../agent/log.js";
+import type { NodeOperationWorkerProfile } from "./worker-profile.js";
 import { randomUUID } from "node:crypto";
 import { isPromise } from "node:util/types";
 import { json, proposal } from "../agent/data.js";
@@ -47,6 +49,12 @@ export interface NodeOperationHost extends AgentHost {
   close(): void;
 }
 
+export interface ProfiledNodeOperationHost extends NodeOperationHost {
+  /** Opt in only for this child. Report verification remains a separate call. */
+  executeProfiled(plan: WorkflowPlan, signal: AbortSignal, onProfile: (sample: NodeOperationWorkerProfile) => void,
+    log?: SessionLog): Promise<string>;
+}
+
 function admitReport<P extends OperationProfile>(raw: string, delivered: number, profile: P): OperationTaskReport<P> {
   const report = parseWorkerJsonText(raw, 4);
   exact(report, ["schema_version", "kind", "profile", "result", "effects", "fuel_remaining"]);
@@ -75,7 +83,7 @@ interface Completion<P extends OperationProfile> {
 }
 
 /** Run application-declared scalar operations through the standalone Rust VM. */
-export function createNodeOperationHost(options: NodeOperationHostOptions): NodeOperationHost {
+export function createNodeOperationHost(options: NodeOperationHostOptions): ProfiledNodeOperationHost {
   if (options.profile === "lese.operations") return operationHost("lese.operations", options);
   if (options.profile === undefined || options.profile === "javascript.operations") {
     return operationHost("javascript.operations", options);
@@ -83,7 +91,7 @@ export function createNodeOperationHost(options: NodeOperationHostOptions): Node
   throw new Error("operation_invalid_profile");
 }
 
-function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): NodeOperationHost {
+function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): ProfiledNodeOperationHost {
   const { registry, grants, verify, observe, compileDiagnostics } = options;
   if (typeof grants !== "function" || typeof verify !== "function" || typeof registry?.dispatch !== "function"
     || (observe !== undefined && typeof observe !== "function") || (compileDiagnostics !== undefined && compileDiagnostics !== "v1")) {
@@ -139,62 +147,69 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     return json(value, "operation_observation");
   }
 
+  async function execute(candidate: WorkflowPlan, signal: AbortSignal, log?: SessionLog,
+    onProfile?: (sample: NodeOperationWorkerProfile) => void): Promise<string> {
+    available(signal);
+    busy = true;
+    completion = undefined;
+    const effects = new AbortController();
+    try {
+      const plan = proposal(candidate);
+      const before = snapshot();
+      checkOpen(signal);
+      const admitted = currentGrants();
+      checkOpen(signal);
+      if (serial === Number.MAX_SAFE_INTEGER) throw new Error("operation_session_exhausted");
+      const scope = { ...endpoint, session: `run_${++serial}` };
+      let delivered = 0;
+      attempt = { effects, grants: admitted };
+
+      // The carrier checks scope, serial, operation name and challenge before delivery.
+      async function dispatch(request: { operation: string; arguments: unknown; request_id: number; budget_ms: number }) {
+        const deadline = performance.now() + request.budget_ms;
+        const actionSignal = AbortSignal.any([signal, effects.signal, AbortSignal.timeout(request.budget_ms)]);
+        const allows = (cap: string) => admitted.has(cap) && currentGrants().has(cap)
+          && !actionSignal.aborted && performance.now() < deadline;
+        const identity = { transport_version: 1 as const, ...scope, request_id: request.request_id };
+        let value: OperationWireValue;
+        try {
+          value = await registry.dispatch(request.operation, request.arguments, { signal: actionSignal, allows });
+          if (!allows(capabilities.get(request.operation)!)) throw new Error("operation_authority_lost");
+        } catch {
+          if (effects.signal.aborted || signal.aborted) return;
+          effects.abort();
+          await carrier.reply({ ...identity, status: "uncertain", value: null, error: "operation_failed" });
+          return;
+        }
+        delivered++;
+        await carrier.reply({ ...identity, status: "ok", value, error: null });
+      }
+
+      const raw = await carrier.execute({ scope, log, source: plan.source, arguments: plan.arguments,
+        inputMode: plan.inputMode, onRequest(request) {
+          void dispatch(request as Parameters<typeof dispatch>[0]).catch(() => carrier.cancel(scope));
+        } }, signal, onProfile);
+      checkOpen(signal);
+      const report = admitReport(raw, delivered, profile);
+      completion = { plan, raw, report, signal, before };
+      return raw;
+    } finally {
+      effects.abort();
+      attempt = undefined;
+      busy = false;
+    }
+  }
+
   return {
     async describe(signal) {
       available(signal);
       completion = undefined;
       return carrier.describe(signal);
     },
-    async execute(candidate, signal, log) {
-      available(signal);
-      busy = true;
-      completion = undefined;
-      const effects = new AbortController();
-      try {
-        const plan = proposal(candidate);
-        const before = snapshot();
-        checkOpen(signal);
-        const admitted = currentGrants();
-        checkOpen(signal);
-        if (serial === Number.MAX_SAFE_INTEGER) throw new Error("operation_session_exhausted");
-        const scope = { ...endpoint, session: `run_${++serial}` };
-        let delivered = 0;
-        attempt = { effects, grants: admitted };
-
-        // The carrier checks scope, serial, operation name and challenge before delivery.
-        async function dispatch(request: { operation: string; arguments: unknown; request_id: number; budget_ms: number }) {
-          const deadline = performance.now() + request.budget_ms;
-          const actionSignal = AbortSignal.any([signal, effects.signal, AbortSignal.timeout(request.budget_ms)]);
-          const allows = (cap: string) => admitted.has(cap) && currentGrants().has(cap)
-            && !actionSignal.aborted && performance.now() < deadline;
-          const identity = { transport_version: 1 as const, ...scope, request_id: request.request_id };
-          let value: OperationWireValue;
-          try {
-            value = await registry.dispatch(request.operation, request.arguments, { signal: actionSignal, allows });
-            if (!allows(capabilities.get(request.operation)!)) throw new Error("operation_authority_lost");
-          } catch {
-            if (effects.signal.aborted || signal.aborted) return;
-            effects.abort();
-            await carrier.reply({ ...identity, status: "uncertain", value: null, error: "operation_failed" });
-            return;
-          }
-          delivered++;
-          await carrier.reply({ ...identity, status: "ok", value, error: null });
-        }
-
-        const raw = await carrier.execute({ scope, log, source: plan.source, arguments: plan.arguments,
-          inputMode: plan.inputMode, onRequest(request) {
-            void dispatch(request as Parameters<typeof dispatch>[0]).catch(() => carrier.cancel(scope));
-          } }, signal);
-        checkOpen(signal);
-        const report = admitReport(raw, delivered, profile);
-        completion = { plan, raw, report, signal, before };
-        return raw;
-      } finally {
-        effects.abort();
-        attempt = undefined;
-        busy = false;
-      }
+    execute(plan, signal, log) { return execute(plan, signal, log); },
+    executeProfiled(plan, signal, onProfile, log) {
+      if (typeof onProfile !== "function") return Promise.reject(new Error("operation_invalid_profile_sink"));
+      return execute(plan, signal, log, onProfile);
     },
     async verify(raw, candidate, signal) {
       if (busy || lifetime.signal.aborted || signal.aborted) return false;

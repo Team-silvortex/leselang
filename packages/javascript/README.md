@@ -153,6 +153,12 @@ callback captures the state before execution and again at verification. The
 [application operations guide](../../docs/application-operations.md) includes
 a typed example and an executable two-Effect Consumer.
 
+For one sampled scalar run, call
+`host.executeProfiled(plan, signal, onProfile, log?)` with a supporting
+worker. The callback receives a `NodeOperationWorkerProfile` from the Node
+entry point. The returned report goes through the same `host.verify` call
+as an ordinary execution. [Fields, timing boundaries and example](../../docs/operations-host-protocol.md#optional-per-execution-performance-summary)
+
 Node applications can import `createNodeAgentTransport` and
 `NodeAgentTransportOptions` from `@leselang/bridge/node`. This entry owns the
 bounded stdio protocol and child lifecycle for the standalone Rust `leselang-agent-worker`:

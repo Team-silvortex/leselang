@@ -1,6 +1,6 @@
 //! Bounded task admission and typed reports for the application-owned agent entry.
 use crate::{
-    Error, ExecutionFailure, Scope, Transport, drive, gateway, gui_profile::GuiProfile, host,
+    Error, ExecutionFailure, Scope, Transport, drive, gateway, host, worker_profile::PhaseTimings,
 };
 use leselang_vm::{
     embedding::bind_entry_arguments,
@@ -145,7 +145,7 @@ pub(crate) fn run_registered_task(
     transport: &mut dyn Transport,
     scope: Scope,
     task: PreparedTask,
-    profile: Option<&GuiProfile>,
+    profile: Option<&PhaseTimings>,
     log: Option<&crate::logging::SessionLog<'_>>,
 ) -> Result<Value, ExecutionFailure> {
     let gui = gateway::RemoteGui::registered(transport, scope).map_err(ExecutionFailure::from)?;

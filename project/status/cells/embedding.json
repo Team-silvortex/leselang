@@ -513,6 +513,16 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "anchor": "per-run profiling preserves the shared meter report, failures and committed state"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_operation_profile.rs",
+          "anchor": "fn profiling_requires_explicit_scalar_selection()"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations-wire.test.mjs",
           "anchor": "a host can run the neutral two-Effect fixture against an external worker"
         },

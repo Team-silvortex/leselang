@@ -31,6 +31,9 @@ subscription to its driver. For a compatible child process, pass
 UTF-8 stderr lines into `log.acceptRuntimeLine(line)`. The standard Node
 transport does this and correlates records with the active task and step.
 The registered worker supports GUI protocols 1–3 and scalar protocol 4.
+Scalar worker v4 also has an independently selectable per-execution timing
+summary. The application can associate that summary with the same opaque
+label in its callback. [Scalar performance measurements](operations-host-protocol.md#optional-per-execution-performance-summary)
 The bundled Wasm module has an optional logged entry point. Its SDK delivers
 the instance's bounded records at settlement. An older Wasm module still
 runs through its original entry and supplies agent-phase observations only.

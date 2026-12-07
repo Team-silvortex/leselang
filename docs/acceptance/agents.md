@@ -7,6 +7,39 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Opt-in scalar execution profiling
+
+On macOS arm64 we ran the same two-Effect meter through a real v4
+worker with ordinary and profiled starts. Both returned the exact same
+report bytes, including `9007199254740993`, two Effects and 9,994 Fuel
+remaining. The meter recorded one write. A missing write grant left the
+balance untouched. Returning the wrong type after committing left that
+write in place and yielded a profile with one exchange and zero accepted
+Effects. An interrupted live handler kept its first write and could no
+longer commit after cancellation. The host delivered one bounded sample
+with no worker terminal record.
+
+The focused Node Consumer tests initially failed at the missing
+`executeProfiled` entry. The wire test initially saw EOF before ready.
+An additional controlled peer wrote an otherwise valid error followed by
+extra stdout. The host now discards the worker measurements after that
+closure, while retaining the failure. Run the focused real-worker cases
+after building the SDK and lean worker.
+
+```sh
+node --test --test-name-pattern='per-run profiling|cancelling a real profiled' consumer/javascript/agent/operations-conformance.test.mjs
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_operation_profile
+```
+
+The paged reader also ran 12 alternating pairs per input on the Release
+worker. For the 17-session ASCII read the median within-pair cost of
+selecting profiling was +2.66%. The 18-session Chinese read measured
++4.65%. Each profiled session produced one exchange, one accepted Effect
+and an independent verification. These runs used a local development
+checkout based on `80cef26`. The benchmark records the executable digest.
+[Protocol](../operations-host-protocol.md#optional-per-execution-performance-summary)
+· [Benchmark and samples](../../benchmarks/README.md#reading-a-paged-report)
+
 ## 2026-12-07 — Kyuubiki Hub navigation and Workbench readback
 
 We reran Kyuubiki daji 3.8.8's two integration tests on macOS arm64 with

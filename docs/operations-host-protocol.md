@@ -189,7 +189,7 @@ foreign-scope replies retire the connection.
 
 ### Terminal result and bounds
 
-A success frame has exactly `agent_worker_version`, `kind: "report"` and
+An ordinary success frame has exactly `agent_worker_version`, `kind: "report"` and
 `report_json`. Parse the last field as a **string containing JSON**. Its
 first character must be valid in a JSON document. A leading byte-order mark
 is invalid here. U+FEFF inside a quoted result remains part of that value.
@@ -243,6 +243,82 @@ Hosts that need content-free telemetry can record that the worker failed
 and retain application receipts separately. Worker v4 defines no general
 redacted terminal reason or phase. The `rejected` and `uncertain` statuses
 belong to the host's reply to a specific Effect.
+
+### Optional per-execution performance summary
+
+A worker that advertises `"execution_profile":["v1"]` in
+`--describe-operations` supports the following opt-in for either scalar
+profile. Select it for a single process by launching
+`--profile-operations=v1 --serve`. Before sending any source, arguments
+or grants, the host waits for the following exact LF-terminated record.
+
+```json
+{"agent_worker_version":4,"kind":"profile_ready","profile_version":1}
+```
+
+Then send the ordinary v4 start and drive each request and reply as usual.
+If the handshake fails, stop the selected run. Never replay it to obtain
+measurements. An ordinary `--serve` run proceeds directly to start and
+uses its existing frame shapes. The separate GUI v3 profiling handshake
+remains specific to registered GUI sessions.
+
+A profiled worker adds one bounded `worker_profile` object to its
+terminal report or error envelope. The inner business report, error text
+and optional editor diagnostic follow the usual contracts. A host can
+consume the summary independently of the business result.
+
+| Worker field | Measurement |
+| --- | --- |
+| `compile_ns` | After start decoding and profile/scope admission: validate source, inputs and grants, register declarations, compile, and bind the entry arguments. A failure during this interval still has a duration. `null` means preparation never began. |
+| `vm_local_ns` | Elapsed VM drive time with nested exchange time removed. `null` means the drive never began. |
+| `exchange_ns` | Cumulative time inside the worker's transport exchanges, including the wait for the application. |
+| `exchange_count` | Number of measured transport exchanges. A refused exchange can still count. |
+| `effects_accepted` | Number of receipts accepted by the VM. A host write can commit and subsequently fail to return an acceptable receipt. |
+
+Durations are nonnegative integer nanoseconds. Counts refer to this
+execution. Read Fuel from the ordinary report and committed writes from
+the application's state or receipts. A worker killed during a handler may
+never send a terminal summary. Retain independently measured host times
+and use `null` for the missing worker record. Validate the business frame
+and process closure as usual. Unusable timing values can be discarded.
+
+#### Measuring a scalar run in Node
+
+Select `executeProfiled` only for runs the application wants to sample.
+Its callback is bound to that execution. An application collecting several
+page reads can attach the same workflow label and its own page ordinal in
+the callback's closure. The summary contains timings and counts only.
+
+```js
+const signal = new AbortController().signal;
+let execution;
+const raw = await host.executeProfiled(plan, signal, sample => { execution = sample; });
+const start = performance.now();
+const verified = await host.verify(raw, plan, signal);
+const verificationMs = performance.now() - start;
+```
+
+The host measures `wall_ns` through child close, `spawn_call_ns` around
+the process launch, `startup_ns` through receipt of ready, and
+`shutdown_ns` from terminal receipt or stopping the run through close.
+`request_count` counts admitted requests. `handler_ns` covers local
+request handling through return of a reply to the transport, including
+live permission checks. A missing boundary yields `null` for its interval.
+The independent application's `verify` call happens after execution and
+can be measured separately as above.
+
+A failure in local plan or grant admission before process launch has no
+worker sample. An initiated process can report host timings even if it
+exits before the ready frame. The Node binding publishes worker timings
+from a terminal frame only after clean stream closure and the expected
+exit status (zero for a report, positive for an error). Exceptions from
+the observer and rejected observer promises do not replace the result.
+
+Startup includes spawn. Exchange time includes handler time. Adding all
+fields together would count these intervals twice. Collect the summary
+with a short callback and let the application choose storage and sampling.
+[Two-Effect and partial-write cases](../consumer/javascript/agent/operations-conformance.test.mjs)
+· [Paged read measurements](../benchmarks/README.md#reading-a-paged-report)
 
 ### Worker lifetime and frame limits
 

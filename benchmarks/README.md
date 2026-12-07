@@ -33,6 +33,55 @@ These timings cover the local scalar path. The Kyuubiki reader serves
 registered GUI controls in a browser and uses a direct short-report path.
 [Downstream workload and scope](../docs/acceptance/agents.md#2026-12-07--kyuubiki-hub-navigation-and-workbench-readback)
 
+### Compare ordinary and profiled scalar reads
+
+Run the comparison from the repository root using the matching JS SDK and
+Release worker.
+
+```sh
+node benchmarks/report-pages.mjs target/release/leselang-agent-worker --worker-phases
+```
+
+Each pair reads the same immutable snapshot twice with fresh readers.
+Two warmup pairs precede 12 measured pairs for each input. Ordinary and
+profiled execution alternate first position, and the input order rotates.
+The benchmark compares both completed strings with the original and checks
+one exchange and one accepted Effect per measured session. The paired
+change includes the opt-in ready handshake, timers, sample delivery and
+the consumer's separate timing of each `host.verify`. The ordinary path
+only measures the end-to-end read.
+
+Each `pairs[].phases` object sums durations in nanoseconds across the
+sessions of one profiled read. `wall_ns` covers worker lifetimes and
+`verify_ns` covers the subsequent host verification calls.
+`startup_ns` includes `spawn_call_ns`. The worker reports compilation,
+VM-local execution and exchange time. `exchange_ns` already includes
+the measured host handler. Per-read wall time also covers host creation,
+source preparation in the reader, page assembly and final delivery.
+
+On 2026-12-07 with Node 24.6.0 on macOS arm64, both halves of every
+pair used Release worker `cc3a440f38454cfe02a59a02c4de785f5c11a2479d5c53621f4b473ea298533e`.
+The change column is the median of the 12 within-pair percentage changes.
+
+| Input | Sessions | Ordinary p50 (ms) | Profiled p50 (ms) | Paired change | Pairs slower with profiling |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4 KiB ASCII | 2 | 6.70 | 6.94 | +3.42% | 8/12 |
+| 64 KiB ASCII | 17 | 58.90 | 60.91 | +2.66% | 7/12 |
+| 64 KiB predominantly Chinese | 18 | 61.41 | 64.38 | +4.65% | 9/12 |
+
+For the 64 KiB inputs, launch through readiness was the largest measured
+interval. Each column below gives the median of the per-read phase totals,
+in milliseconds. The handler column is part of the exchange column.
+
+| Input | Launch to ready | Compilation | VM local | Exchange | Host handler | Shutdown | Host verification |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ASCII | 44.60 | 0.84 | 0.30 | 2.75 | 0.75 | 6.65 | 0.45 |
+| Predominantly Chinese | 47.89 | 0.87 | 0.30 | 3.01 | 0.84 | 7.01 | 0.47 |
+
+Individual 64 KiB pairs varied in both directions. The comparison measures
+this implementation opening a process per page on one machine.
+[Raw paired durations, phase totals and artifact digest](baselines/2026-12-07-macos-arm64/scalar-profile-pages-v1.json.gz)
+
 ## Session logging
 
 The session logging benchmark times a precompiled two-Effect program in Rust

@@ -90,28 +90,39 @@ export function prepareReportRead(store, args) {
 
 export function openReportReader(store, { grants = () => [], executable = process.platform === "win32" ? worker + ".exe" : worker } = {}) {
   const lifetime = new AbortController();
-  async function run(args, signal) {
+  async function run(args, signal, sessions) {
     const read = prepareReportRead(store, args);
     const host = createNodeOperationHost({ executable, profile: "lese.operations", registry: read.registry,
       grants, verify: read.verify });
     try {
-      const raw = await host.execute(read.plan, signal);
-      if (!await host.verify(raw, read.plan, signal)) throw new Error("unverified_report_read");
+      let execution = null;
+      const raw = sessions
+        ? await host.executeProfiled(read.plan, signal, sample => { execution = sample; })
+        : await host.execute(read.plan, signal);
+      const start = sessions ? process.hrtime.bigint() : undefined;
+      const verified = await host.verify(raw, read.plan, signal);
+      if (sessions) sessions.push({ execution, verify_ns: Number(process.hrtime.bigint() - start) });
+      if (!verified) throw new Error("unverified_report_read");
       return JSON.parse(raw).result.value;
     } finally {
       host.close();
     }
   }
+  async function read(signal, sessions) {
+    const live = AbortSignal.any([lifetime.signal, signal]);
+    const summary = JSON.parse(await run({}, live, sessions));
+    const body = await assembleReport(summary, (id, index) => run({ id, index: String(index) }, live, sessions), live);
+    live.throwIfAborted();
+    const current = grants();
+    if (!Array.isArray(current) || !current.includes("reports.read")) throw new Error("report_read_withheld");
+    live.throwIfAborted();
+    return body;
+  }
   return {
-    async read(signal) {
-      const live = AbortSignal.any([lifetime.signal, signal]);
-      const summary = JSON.parse(await run({}, live));
-      const body = await assembleReport(summary, (id, index) => run({ id, index: String(index) }, live), live);
-      live.throwIfAborted();
-      const current = grants();
-      if (!Array.isArray(current) || !current.includes("reports.read")) throw new Error("report_read_withheld");
-      live.throwIfAborted();
-      return body;
+    read(signal) { return read(signal); },
+    async readProfiled(signal) {
+      const sessions = [];
+      return { body: await read(signal, sessions), sessions };
     },
     close() { lifetime.abort(); },
   };

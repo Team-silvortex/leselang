@@ -104,6 +104,84 @@ test("the Node meter matches the shared operation failure vectors", async (t) =>
   }
 });
 
+test("per-run profiling preserves the shared meter report, failures and committed state", async t => {
+  const readFixture = async name => JSON.parse(await readFile(
+    new URL(`../../../fixtures/application-operations/${name}.json`, import.meta.url), "utf8"));
+  const meter = await readFixture("two-effects");
+  const failures = await readFixture("failure-vectors");
+  const success = { id: "two-effects", write_reply: "balance", grants: meter.grants,
+    expected: { outcome: "reported", balance: meter.expected.result.value, add_calls: 1, read_calls: 1, committed_writes: 1 } };
+  for (const sample of [success, ...failures.cases]) {
+    await t.test(sample.id, async () => {
+      const runs = [];
+      const { outcome, ...expectedState } = sample.expected;
+      for (const profiled of [false, true]) {
+        const { registry, state } = createMeter(BigInt(failures.initial_balance), sample.write_reply);
+        const host = createNodeOperationHost({ executable: worker, registry, profile: "lese.operations",
+          grants: () => sample.grants, verify: ({ report }) => report.result.value === state.balance.toString() });
+        const plan = { source: meter.source, arguments: meter.arguments, summary: "Increment and read the meter" };
+        const signal = new AbortController().signal;
+        const summaries = [];
+        try {
+          const execution = profiled ? host.executeProfiled(plan, signal, stats => summaries.push(stats))
+            : host.execute(plan, signal);
+          if (outcome === "reported") {
+            const raw = await execution;
+            assert.equal(await host.verify(raw, plan, signal), true);
+            const { effects, result, fuel_remaining } = JSON.parse(raw);
+            assert.deepEqual({ effects, result, fuel_remaining }, meter.expected);
+            runs.push(raw);
+          } else {
+            await assert.rejects(execution, error => { runs.push(error.message); return true; });
+          }
+          const observed = { add_calls: state.addCalls, read_calls: state.readCalls,
+            committed_writes: state.committedWrites, balance: state.balance.toString() };
+          assert.deepEqual(observed, expectedState);
+          assert.equal(summaries.length, profiled ? 1 : 0);
+          if (profiled) {
+            const [stats] = summaries;
+            assert.equal(stats.worker_profile.exchange_count, observed.add_calls + observed.read_calls);
+            assert.equal(stats.request_count, stats.worker_profile.exchange_count);
+            assert.equal(stats.worker_profile.effects_accepted, outcome === "reported" ? meter.expected.effects : 0);
+          }
+        } finally { host.close(); }
+      }
+      assert.equal(runs[0], runs[1]);
+    });
+  }
+});
+
+test("cancelling a real profiled handler with a committed write retains one write and no late commit", async () => {
+  let writes = 0;
+  const entered = Promise.withResolvers(), release = Promise.withResolvers(), finished = Promise.withResolvers();
+  const registry = createOperationRegistry([{ name: "meter.add", parameters: {}, result: "integer", capability: "meter.write",
+    async handle(_, context) {
+      context.commit(() => { writes++; });
+      entered.resolve();
+      await release.promise;
+      try { context.commit(() => { writes++; }); finished.resolve(null); }
+      catch (error) { finished.resolve(error); }
+      return BigInt(writes);
+    } }]);
+  const host = createNodeOperationHost({ executable: worker, registry, profile: "lese.operations",
+    grants: () => ["meter.write"], verify: () => true });
+  const controller = new AbortController(), samples = [];
+  try {
+    const attempt = host.executeProfiled({ source: "fn main() = meter.add()", arguments: {}, summary: "Add once" },
+      controller.signal, sample => samples.push(sample));
+    await Promise.race([entered.promise, attempt.then(() => assert.fail("handler did not enter"))]);
+    controller.abort();
+    await assert.rejects(attempt);
+    assert.equal(samples.length, 1);
+    assert.equal(samples[0].worker_profile, null);
+    assert.equal(samples[0].request_count, 1);
+    assert.equal(samples[0].handler_ns, null);
+    release.resolve();
+    assert.ok((await finished.promise) instanceof Error);
+    assert.equal(writes, 1);
+  } finally { release.resolve(); host.close(); }
+});
+
 test("only an exact filter returned by the application is selected", async (t) => {
   const fixture = JSON.parse(await readFile(new URL("../../../fixtures/application-operations/list-membership.json", import.meta.url), "utf8"));
   for (const { options, wanted, matched } of fixture.cases) {

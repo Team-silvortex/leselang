@@ -4,6 +4,7 @@ use crate::{
     Transport,
     gateway::{Connection, PeerDiagnostics},
     task::{self, input_name, validate_inputs},
+    worker_profile::PhaseTimings,
 };
 use leselang_vm::embedding::{
     Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue,
@@ -86,7 +87,7 @@ pub(super) fn capabilities() -> Value {
     json!({
         "schema_version": 1, "kind": "scalar_worker_capabilities",
         "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": LEGACY_PROFILE,
-        "compile_diagnostics": ["v1"],
+        "compile_diagnostics": ["v1"], "execution_profile": ["v1"],
         "entry": {
             "name": ENTRY, "arguments": "named_strings", "max_arguments": task::MAX_NAMED_ARGUMENTS,
             "max_argument_bytes": task::MAX_ARGUMENT_BYTES, "max_total_argument_bytes": task::MAX_TOTAL_ARGUMENT_BYTES,
@@ -215,6 +216,7 @@ pub(super) fn execute(
     transport: &mut dyn Transport,
     mut initial: Value,
     log: Option<&crate::logging::SessionLog<'_>>,
+    profile: Option<&PhaseTimings>,
 ) -> Result<Value, WorkerFailure> {
     // Serde can also deserialize named structs from positional arrays; the
     // wire contract requires records so their field names remain explicit.
@@ -243,6 +245,7 @@ pub(super) fn execute(
         return Err("unsupported operation profile".into());
     }
     let scope = start.scope.admit()?;
+    let compile_timer = profile.map(PhaseTimings::start_compile);
     let arguments: Vec<_> = start.arguments.into_iter().collect();
     validate_inputs(&start.source, &arguments, task::MAX_NAMED_ARGUMENTS)?;
     let grants: Vec<_> = start.grants.iter().map(String::as_str).collect();
@@ -309,8 +312,9 @@ pub(super) fn execute(
         None => host.start_with_arguments(&program, arguments, &grants, fuel),
     }
     .map_err(|error| error.to_string())?;
+    drop(compile_timer);
     let mut effects = 0;
-    loop {
+    let mut drive = || loop {
         ensure_live(&connection).inspect_err(|_| {
             session.cancel();
         })?;
@@ -345,6 +349,14 @@ pub(super) fn execute(
                 return Err("operation task stopped before completion".into());
             }
         }
+    };
+    match profile {
+        Some(timings) => {
+            let result = timings.measure_vm(drive);
+            timings.effects_accepted.set(effects);
+            result
+        }
+        None => drive(),
     }
 }
 
@@ -353,7 +365,7 @@ mod tests {
     use super::*;
 
     fn execute(transport: &mut dyn Transport, initial: Value) -> Result<Value, String> {
-        super::execute(transport, initial, None).map_err(|error| error.message)
+        super::execute(transport, initial, None, None).map_err(|error| error.message)
     }
 
     struct Echo {

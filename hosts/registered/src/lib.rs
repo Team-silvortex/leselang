@@ -2,11 +2,11 @@
 mod catalog;
 mod failure;
 pub mod gateway;
-mod gui_profile;
 pub mod host;
 pub mod log_output;
 mod task;
 mod worker;
+mod worker_profile;
 
 pub use failure::{ExecutionFailure, ExecutionFailureCode};
 pub use leselang_vm::logging;

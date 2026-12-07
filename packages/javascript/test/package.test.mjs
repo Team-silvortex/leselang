@@ -310,7 +310,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
 import { createNodeAgentTransport, createNodeOperationHost, NodeOperationCompileError, type OperationCompileDiagnostic,
-  type NodeAgentTransportOptions, type NodeOperationHostOptions } from "@leselang/bridge/node";
+  type NodeAgentTransportOptions, type NodeOperationHostOptions, type NodeOperationHost, type NodeOperationWorkerProfile } from "@leselang/bridge/node";
 import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
 import type { OperationRegistry } from "@leselang/bridge/operations";
 import { defineSemanticCatalog, defineRegisteredTask, defineRegisteredTaskV3, type RegisteredTaskDefinition, type RegisteredTaskDefinitionV3, type RegisteredTaskStep,
@@ -423,7 +423,19 @@ const neutralOptions: NodeOperationHostOptions = { ...operationOptions, profile:
   const profile: "lese.operations" = report.profile;
   return !!profile;
 } };
-createNodeOperationHost(neutralOptions);
+declare const compatibleHost: AgentHost;
+const wrapped: NodeOperationHost = {
+  describe: compatibleHost.describe, execute: compatibleHost.execute, verify: compatibleHost.verify, close() {}
+};
+const measuredHost = createNodeOperationHost(neutralOptions);
+const profiledRun: Promise<string> = measuredHost.executeProfiled(
+  { source: "fn main() = 1", arguments: {}, summary: "Read" }, new AbortController().signal,
+  sample => {
+    const typed: NodeOperationWorkerProfile = sample;
+    const duration: number | null | undefined = typed.worker_profile?.compile_ns;
+    void duration;
+  });
+void wrapped; void profiledRun;
 function diagnosticParameter(error: unknown): string | undefined {
   if (!(error instanceof NodeOperationCompileError)) return undefined;
   const diagnostic: OperationCompileDiagnostic = error.diagnostic;

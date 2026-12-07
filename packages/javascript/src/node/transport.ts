@@ -10,7 +10,7 @@ import type { OperationSchema } from "../operations/index.js";
 import type { OperationProfile } from "./operation-host.js";
 import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
   decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
-import { GuiWorkerClock, type NodeGuiWorkerProfile } from "./worker-profile.js";
+import { GuiWorkerClock, OperationWorkerClock, type NodeGuiWorkerProfile, type NodeOperationWorkerProfile } from "./worker-profile.js";
 import { NodeOperationCompileError, readCompileDiagnostic } from "./compile-diagnostic.js";
 
 /** A trusted executable implementing the registered-agent worker protocol. */
@@ -39,8 +39,10 @@ interface ActiveWorker {
 }
 type CapturedRun = Pick<RegisteredAgentRun, "scope" | "source" | "onRequest" | "onInterrupted" | "log"> & { readonly version: WorkerVersion };
 
+type OperationProfileSink = (sample: NodeOperationWorkerProfile) => void;
+
 interface WorkerTransport extends RegisteredAgentTransport {
-  execute(run: RegisteredAgentRun, signal: AbortSignal): Promise<string>;
+  execute(run: RegisteredAgentRun, signal: AbortSignal, onOperationProfile?: OperationProfileSink): Promise<string>;
   reply(reply: WorkerReply): Promise<void>;
 }
 
@@ -114,7 +116,8 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     if (active) throw failure("node_worker_busy");
   }
 
-  function launch(mode: "--describe" | "--serve", signal: AbortSignal, run?: CapturedRun, first?: Uint8Array): Promise<string> {
+  function launch(mode: "--describe" | "--serve", signal: AbortSignal, run?: CapturedRun, first?: Uint8Array,
+    onOperationProfile?: OperationProfileSink): Promise<string> {
     available(signal);
     const version = run?.version ?? DEFAULT_WORKER_VERSION;
     return new Promise<string>((resolve, reject) => {
@@ -122,12 +125,16 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       const log = run?.log;
       const launchArgs = [...args];
       if (profile) launchArgs.push("--profile-gui");
+      if (onOperationProfile) launchArgs.push("--profile-operations=v1");
       if (log) launchArgs.push("--log-session", log.sessionId, "--log-level", log.minLevel);
       launchArgs.push(mode);
-      const clock = profile ? new GuiWorkerClock() : undefined;
+      const guiClock = profile ? new GuiWorkerClock() : undefined;
+      const operationClock = onOperationProfile ? new OperationWorkerClock() : undefined;
+      const clock = guiClock ?? operationClock;
       const child = spawn(executable, launchArgs, { shell: false, stdio: ["pipe", "pipe", "pipe"] });
       clock?.spawnReturned();
       let error: Error | null = null;
+      let terminalFailure: Error | undefined;
       let forceKill: ReturnType<typeof setTimeout> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let terminal = false, report: string | undefined;
@@ -153,6 +160,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         scope: run?.scope,
         fail(reason) {
           if (error) return;
+          operationClock?.stop();
           error = reason instanceof Error ? reason : failure("node_worker_failed");
           pending = null;
           operationMode?.retire();
@@ -173,6 +181,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           if (!sameScope(reply, current.scope) || reply.transport_version !== 1 || reply.request_id !== pending.serial) {
             throw failure("node_worker_foreign_reply");
           }
+          operationClock?.reply();
           const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "reply",
             challenge: pending.challenge, reply }) + "\n");
           if (bytes.length > REQUEST_LIMIT) throw failure("node_worker_reply_limit");
@@ -187,7 +196,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       };
       active = current;
       const abort = () => {
-        if (!error) clock?.cancel();
+        if (!error) guiClock?.cancel();
         current.fail(failure("node_worker_cancelled"));
       };
       const sendStart = () => {
@@ -199,10 +208,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       timer = setTimeout(() => current.fail(failure("node_worker_deadline")), timeoutMs);
       const frame = (bytes: Uint8Array): void => {
         if (terminal) throw failure("node_worker_after_terminal");
-        const message = decodeWorkerJson(bytes, version);
+        const message = decodeWorkerJson(bytes, version, !!operationClock);
         if (!record(message) || message.agent_worker_version !== version) throw failure("node_worker_invalid_version");
         if (clock && message.kind === "profile_ready") {
-          exact(message, ["agent_worker_version", "kind"]);
+          if (operationClock) {
+            exact(message, ["agent_worker_version", "kind", "profile_version"]);
+            if (message.profile_version !== 1) throw failure("node_worker_invalid_profile_version");
+          } else exact(message, ["agent_worker_version", "kind"]);
           clock.ready();
           sendStart();
           return;
@@ -227,6 +239,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           lastSerial = request.request_id;
           const delivery = { challenge, serial: lastSerial };
           pending = delivery;
+          operationClock?.request();
           let dispatched: unknown;
           try { dispatched = run.onRequest(request); }
           catch (reason) {
@@ -241,26 +254,36 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             });
           }
         } else if (message.kind === "report") {
-          exact(message, clock ? ["agent_worker_version", "kind", "report_json", "worker_profile"]
+          exact(message, (guiClock || (operationClock && Object.hasOwn(message, "worker_profile")))
+            ? ["agent_worker_version", "kind", "report_json", "worker_profile"]
             : ["agent_worker_version", "kind", "report_json"]);
           if (pending || !validText(message.report_json, REPORT_LIMIT) || !message.report_json) throw failure("node_worker_invalid_report");
-          if (clock) {
+          operationClock?.terminal(message.worker_profile, lastSerial, true);
+          if (guiClock) {
             const fields = message.worker_profile;
             exact(fields, ["compile_ns", "vm_local_ns", "exchange_ns", "exchange_count"]);
-            clock.report(fields, lastSerial);
+            guiClock.report(fields, lastSerial);
           }
           terminal = true;
           report = message.report_json;
         } else if (message.kind === "error") {
           const detailed = Object.hasOwn(message, "diagnostic") && operationMode?.compileDiagnostics === "v1";
-          exact(message, detailed ? ["agent_worker_version", "kind", "error", "diagnostic"] : ["agent_worker_version", "kind", "error"]);
+          const keys = ["agent_worker_version", "kind", "error"];
+          if (detailed) keys.push("diagnostic");
+          if (operationClock && Object.hasOwn(message, "worker_profile")) keys.push("worker_profile");
+          exact(message, keys);
           if (!validText(message.error, 1024) || !message.error) throw failure("node_worker_invalid_error");
           terminal = true;
           if (detailed) {
             if (lastSerial !== 0 || !run) throw failure("node_worker_invalid_diagnostic");
-            throw new NodeOperationCompileError(`node_worker_failed: ${message.error}`, readCompileDiagnostic(message.diagnostic, run.source));
-          }
-          throw failure(`node_worker_failed: ${message.error}`);
+            terminalFailure = new NodeOperationCompileError(`node_worker_failed: ${message.error}`, readCompileDiagnostic(message.diagnostic, run.source));
+          } else terminalFailure = failure(`node_worker_failed: ${message.error}`);
+          if (!operationClock) throw terminalFailure;
+          operationClock.terminal(message.worker_profile, lastSerial, false);
+          // Fence outstanding work now. Keep observing the stream and process
+          // until both settle so a partial terminal cannot pass as a complete sample.
+          pending = null;
+          operationMode?.retire();
         } else throw failure("node_worker_unknown_frame");
       };
       child.stdout.on("data", (chunk) => {
@@ -324,7 +347,8 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       child.stderr.on("error", () => current.fail(failure("node_worker_read_failed")));
       child.on("error", () => current.fail(failure("node_worker_spawn_failed")));
       child.once("exit", (code, exitSignal) => {
-        if (exitSignal || code !== 0) current.fail(failure("node_worker_exit_failed"));
+        const expectedFailure = operationClock && terminalFailure && code !== null && code > 0;
+        if (exitSignal || (code !== 0 && !expectedFailure)) current.fail(failure("node_worker_exit_failed"));
         else if (pending) current.fail(failure("node_worker_incomplete_result"));
       });
       child.on("close", (code, exitSignal) => {
@@ -333,16 +357,21 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         signal.removeEventListener("abort", abort);
         if (active === current) active = null;
         operationMode?.retire();
+        let usableTerminal = false;
         try {
           if (error) {
-            if (clock && closeAt !== undefined && clock.readyAt !== undefined && signal.aborted
-              && error.message === "node_worker_cancelled") notifyObserver(onProfile, clock.finish(closeAt, lastSerial));
+            if (guiClock && closeAt !== undefined && guiClock.readyAt !== undefined && signal.aborted
+              && error.message === "node_worker_cancelled") notifyObserver(onProfile, guiClock.finish(closeAt, lastSerial));
             throw error;
           }
           if (signal.aborted || closed) throw failure("node_worker_cancelled");
-          if (exitSignal || code !== 0) throw failure("node_worker_exit_failed");
           stderrDecoder.decode();
           if (stderrBytes - Math.min(LOG_LIMIT, logBytes) > STDERR_LIMIT) throw failure("node_worker_stderr_limit");
+          if (terminalFailure) {
+            usableTerminal = !exitSignal && code !== null && code > 0 && !buffered && child.stdout.readableEnded;
+            throw terminalFailure;
+          }
+          if (exitSignal || code !== 0) throw failure("node_worker_exit_failed");
           if (mode === "--describe") {
             const description = buffer.subarray(0, buffered);
             decodeWorkerJson(description);
@@ -350,10 +379,16 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           } else {
             if (pending || buffered || !terminal || typeof report !== "string") throw failure("node_worker_incomplete_result");
             if (operationRefused) throw failure("operation_after_failure");
-            if (clock && closeAt !== undefined) notifyObserver(onProfile, clock.finish(closeAt, lastSerial));
+            if (guiClock && closeAt !== undefined) notifyObserver(onProfile, guiClock.finish(closeAt, lastSerial));
+            usableTerminal = true;
             resolve(report);
           }
         } catch (caught) { reject(caught); }
+        finally {
+          if (operationClock && closeAt !== undefined) {
+            notifyObserver(onOperationProfile, operationClock.summary(closeAt, lastSerial, usableTerminal));
+          }
+        }
       });
       if (signal.aborted) abort();
       if (!clock) sendStart();
@@ -373,7 +408,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       if (!validText(described, CATALOG_LIMIT)) throw failure("node_worker_invalid_catalog");
       return described;
     },
-    async execute(run, signal) {
+    async execute(run, signal, onOperationProfile) {
       available(signal);
       if (!run) throw failure("node_worker_invalid_scope");
       const selected = run.scope, onRequest = run.onRequest, onInterrupted = run.onInterrupted;
@@ -415,7 +450,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         ...(operationMode ? { operations: operationMode.operations, grants: operationMode.grants() } : {}) }) + "\n");
       if (bytes.length > START_LIMIT) throw failure("node_worker_start_limit");
       endpoint ??= Object.freeze({ window: scope.window, epoch: scope.epoch });
-      return launch("--serve", signal, captured, bytes);
+      return launch("--serve", signal, captured, bytes, operationMode ? onOperationProfile : undefined);
     },
     reply(reply) {
       // A late old reply must not retire the currently running new child.

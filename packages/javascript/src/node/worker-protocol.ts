@@ -35,12 +35,12 @@ export function validText(value: unknown, limit: number): value is string {
 }
 
 /** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
-export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEFAULT_WORKER_VERSION): unknown {
-  return parseWorkerJsonText(frameDecoder.decode(bytes), version);
+export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEFAULT_WORKER_VERSION, scalarProfile = false): unknown {
+  return parseWorkerJsonText(frameDecoder.decode(bytes), version, scalarProfile);
 }
 
 /** Frames supply well-formed text via fatal UTF-8 decoding; embedded report text has passed validText. */
-export function parseWorkerJsonText(source: string, version: WorkerVersion): unknown {
+export function parseWorkerJsonText(source: string, version: WorkerVersion, scalarProfile = false): unknown {
   const stringBoundary = /["\\\x00-\x1f]/g;
   let offset = 0, nodes = 0;
   const invalid = (): never => { throw new Error("node_worker_invalid_json"); };
@@ -68,7 +68,7 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion): unk
     }
     return invalid();
   };
-  const value = (depth: number): unknown => {
+  const value = (depth: number, profileField = false): unknown => {
     if (++nodes > 16_384 || depth > 32) invalid();
     whitespace();
     const token = source[offset];
@@ -83,7 +83,7 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion): unk
         if (Object.hasOwn(object, key)) invalid();
         whitespace();
         if (source[offset++] !== ":") invalid();
-        object[key] = value(depth + 1);
+        object[key] = value(depth + 1, profileField || (scalarProfile && depth === 0 && key === "worker_profile"));
         whitespace();
         const next = source[offset++];
         if (next === "}") return object;
@@ -95,7 +95,7 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion): unk
       const array: unknown[] = [];
       if (source[offset] === "]") { offset++; return array; }
       for (;;) {
-        array.push(value(depth + 1)); whitespace();
+        array.push(value(depth + 1, profileField)); whitespace();
         const next = source[offset++];
         if (next === "]") return array;
         if (next !== ",") invalid();
@@ -110,7 +110,11 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion): unk
     const result = Number(number[0]);
     // Protocol 4 emits canonical integer tokens. Converting first without
     // checking the spelling can round a fractional request ID into a valid one.
-    if (!Number.isSafeInteger(result) || (version === 4 && String(result) !== number[0])) invalid();
+    if (!Number.isSafeInteger(result) || (version === 4 && String(result) !== number[0])) {
+      // Numeric metrics are optional. Never coerce a bad metric into a plausible duration.
+      if (profileField) return undefined;
+      invalid();
+    }
     return result;
   };
   const result = value(0);

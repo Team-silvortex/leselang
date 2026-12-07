@@ -37,7 +37,7 @@ the worker's `profile_ready` frame before sending the v3 start record. A
 completed worker places its elapsed durations in the outer report envelope.
 The Consumer's monotonic clock measures the worker lifetime and the local
 handler calls. Each subtraction uses either timestamps from the same clock or
-elapsed durations for intervals known to nest. [Worker timers](../hosts/registered/src/gui_profile.rs)
+elapsed durations for intervals known to nest. [Worker timers](../hosts/registered/src/worker_profile.rs)
 · [Attribution code](worker-phases.mjs)
 
 | Component | Measured interval or calculation |

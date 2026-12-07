@@ -45,6 +45,25 @@ test("the real worker reads the published snapshot under a read-only grant", asy
   assert.deepEqual(calls, ["summary", [id, 0], [id, 1]]);
 });
 
+test("profiled report reads return the same bytes and one verified scalar sample per session", async t => {
+  const store = createReportStore(), body = sample(4097, "中");
+  store.publish(body);
+  const reader = openReportReader(store, { grants: () => ["reports.read"] });
+  t.after(() => reader.close());
+  const signal = new AbortController().signal;
+  assert.equal(await reader.read(signal), body);
+  const measured = await reader.readProfiled(signal);
+  assert.equal(measured.body, body);
+  assert.equal(measured.sessions.length, 3);
+  for (const { execution, verify_ns } of measured.sessions) {
+    assert.equal(execution.request_count, 1);
+    assert.equal(execution.worker_profile.exchange_count, 1);
+    assert.equal(execution.worker_profile.effects_accepted, 1);
+    assert.ok(Number.isSafeInteger(verify_ns) && verify_ns >= 0);
+  }
+  assert.equal(await reader.read(signal), body);
+});
+
 test("a rejected publication preserves the previous snapshot and its read limits", () => {
   const store = createReportStore();
   store.publish("complete");

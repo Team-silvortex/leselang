@@ -5,11 +5,11 @@ mod operations;
 
 use crate::{
     ExecutionFailure, ExecutionFailureCode, PreparedTask, Scope, Transport, describe_registered,
-    gui_profile::{GuiProfile, ProfiledTransport},
     log_output::LogLines,
     logging::{LogLevel, SessionLog},
     prepare_named_task, prepare_task,
     task::run_registered_task,
+    worker_profile::{PhaseTimings, ProfiledTransport},
 };
 use json_lines::{Correlation, challenge, read_record};
 use serde::{Deserialize, Serialize};
@@ -41,10 +41,15 @@ Usage: leselang-agent-worker COMMAND
   --describe             Print the registered GUI operation catalog as JSON.
   --describe-operations  Print scalar worker profiles, encodings and limits as JSON.
 
-  [--profile-gui] [--log-session ID [--log-level LEVEL]] --serve
+  [--profile-gui | --profile-operations=v1] [--log-session ID [--log-level LEVEL]] --serve
                          Serve one task over standard input and output.
                          Log levels: debug, info (default), warn, error.
 ";
+
+enum WorkerProfile {
+    Gui(PhaseTimings),
+    Operations(PhaseTimings),
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,7 +87,7 @@ struct Start {
 
 fn admit_start(
     mut value: Value,
-    profile: Option<&GuiProfile>,
+    profile: Option<&PhaseTimings>,
 ) -> Result<(Scope, PreparedTask), String> {
     // Version three opts into terminal execution reports without conflating
     // that choice with the independent single/named-input admission rules.
@@ -107,16 +112,11 @@ fn admit_start(
     let scope = start.scope.admit()?;
     // Complete syntax, type and argument admission before any Bridge request.
     let arguments = start.arguments.into_iter().collect();
-    let compile = || {
-        if named_inputs {
-            prepare_named_task(&start.source, arguments)
-        } else {
-            prepare_task(&start.source, arguments)
-        }
-    };
-    let prepared = match profile {
-        Some(profile) => profile.measure_compile(compile),
-        None => compile(),
+    let _compile_timer = profile.map(PhaseTimings::start_compile);
+    let prepared = if named_inputs {
+        prepare_named_task(&start.source, arguments)
+    } else {
+        prepare_task(&start.source, arguments)
     }?;
     Ok((scope, prepared))
 }
@@ -284,32 +284,55 @@ impl StdioTransport {
 
     fn serve(
         &mut self,
-        profile: Option<&GuiProfile>,
+        profile: Option<&WorkerProfile>,
         log: Option<&SessionLog<'_>>,
     ) -> Result<Value, WorkerFailure> {
-        if profile.is_some() {
-            self.version = 3;
-            self.write(
-                json!({"agent_worker_version":3,"kind":"profile_ready"}),
-                WIRE_LIMIT,
-            )?;
+        if let Some(profile) = profile {
+            let ready = match profile {
+                WorkerProfile::Gui(_) => {
+                    self.version = 3;
+                    json!({"agent_worker_version":3,"kind":"profile_ready"})
+                }
+                WorkerProfile::Operations(_) => {
+                    self.version = operations::WORKER_VERSION;
+                    json!({"agent_worker_version":self.version,"kind":"profile_ready","profile_version":1})
+                }
+            };
+            self.write(ready, WIRE_LIMIT)?;
         }
         let initial = self.initial()?;
-        if profile.is_some() && initial["agent_worker_version"].as_u64() != Some(3) {
-            return Err("GUI profiling requires worker version three".into());
-        }
-        if let Some(version @ 1..=4) = initial["agent_worker_version"].as_u64() {
+        let version = initial["agent_worker_version"].as_u64();
+        let gui_profile = match profile {
+            Some(WorkerProfile::Gui(timings)) => {
+                if version != Some(3) {
+                    return Err("GUI profiling requires worker version three".into());
+                }
+                Some(timings)
+            }
+            Some(WorkerProfile::Operations(timings)) => {
+                if version != Some(u64::from(operations::WORKER_VERSION)) {
+                    return Err("scalar profiling requires worker version four".into());
+                }
+                let mut measured = ProfiledTransport {
+                    inner: self,
+                    profile: timings,
+                };
+                return operations::execute(&mut measured, initial, log, Some(timings));
+            }
+            None => None,
+        };
+        if let Some(version @ 1..=4) = version {
             self.version = version as u32;
         }
         if self.version == operations::WORKER_VERSION {
-            return operations::execute(self, initial, log);
+            return operations::execute(self, initial, log, None);
         }
-        let (scope, prepared) = admit_start(initial, profile)?;
+        let (scope, prepared) = admit_start(initial, gui_profile)?;
         if !self.is_live() {
             return Err("worker connection closed before execution".into());
         }
         let version = self.version;
-        execute_admitted(self, scope, prepared, version, profile, log).map_err(Into::into)
+        execute_admitted(self, scope, prepared, version, gui_profile, log).map_err(Into::into)
     }
 }
 
@@ -369,7 +392,7 @@ fn execute_admitted(
     scope: Scope,
     prepared: PreparedTask,
     version: u32,
-    profile: Option<&GuiProfile>,
+    profile: Option<&PhaseTimings>,
     log: Option<&SessionLog<'_>>,
 ) -> Result<Value, String> {
     let result = match profile {
@@ -482,7 +505,7 @@ pub fn run_registered_v3_logged(
     encode_report(&report)
 }
 
-fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<(), String> {
+fn serve(profile: Option<WorkerProfile>, log: Option<&SessionLog<'_>>) -> Result<(), String> {
     let mut transport = StdioTransport::open();
     let mut terminal_started = false;
     let result = transport.serve(profile.as_ref(), log).and_then(|report| {
@@ -494,7 +517,10 @@ fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<()
         let mut frame =
             json!({"agent_worker_version":transport.version,"kind":"report","report_json":report_json});
         if let Some(profile) = &profile {
-            frame["worker_profile"] = profile.report();
+            frame["worker_profile"] = match profile {
+                WorkerProfile::Gui(timings) => timings.gui_report(),
+                WorkerProfile::Operations(timings) => timings.operations_report(),
+            };
         }
         transport.write(frame, TERMINAL_LIMIT)?;
         if !transport.is_live() {
@@ -511,6 +537,9 @@ fn serve(profile: Option<GuiProfile>, log: Option<&SessionLog<'_>>) -> Result<()
             let mut frame = json!({"agent_worker_version":transport.version,"kind":"error","error":error_message(&error.message)});
             if let Some(diagnostic) = &error.diagnostic {
                 frame["diagnostic"] = diagnostic.clone();
+            }
+            if let Some(WorkerProfile::Operations(timings)) = &profile {
+                frame["worker_profile"] = timings.operations_report();
             }
             let _ = transport.write(frame, TERMINAL_LIMIT);
         }
@@ -533,7 +562,11 @@ fn serve_options(mut options: &[&str]) -> Result<(), String> {
     while !options.is_empty() {
         match options {
             ["--profile-gui", rest @ ..] if profile.is_none() => {
-                profile = Some(GuiProfile::default());
+                profile = Some(WorkerProfile::Gui(PhaseTimings::default()));
+                options = rest;
+            }
+            ["--profile-operations=v1", rest @ ..] if profile.is_none() => {
+                profile = Some(WorkerProfile::Operations(PhaseTimings::default()));
                 options = rest;
             }
             ["--log-session", value, rest @ ..] if id.is_none() => {
