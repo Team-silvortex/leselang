@@ -990,6 +990,174 @@ fn unselected_operation_requires_its_own_live_grant_before_poll_exposes_work() {
 }
 
 #[test]
+fn sessions_own_grant_names_and_recheck_exact_replacements() {
+    let source = "fn main() = bind(first: counter.write(), body: counter.write())";
+    for length in [11, 12, 23, 24, 128] {
+        let prefix = "x".repeat(length - '界'.len_utf8());
+        let capability = format!("{prefix}界");
+        let near_match = format!("{prefix}畍");
+        let writes = Cell::new(0);
+        let mut builder = HostBuilder::new();
+        builder
+            .register(
+                "counter.read",
+                vec![],
+                ScalarType::Integer,
+                "read",
+                |_, _| panic!("unused operation"),
+            )
+            .unwrap();
+        builder
+            .register(
+                "counter.write",
+                vec![],
+                ScalarType::Integer,
+                &capability,
+                |_, _| {
+                    writes.set(writes.get() + 1);
+                    Ok(ScalarValue::Integer(writes.get()))
+                },
+            )
+            .unwrap();
+        let host = builder.build();
+        let program = host.compile(source, &[&capability]).unwrap();
+        let mut session = {
+            let mut caller_grant = capability.clone();
+            let session = host
+                .start(&program, &[&caller_grant], Fuel::new(10))
+                .unwrap();
+            caller_grant.clear();
+            session
+        };
+        let first = request(session.poll().unwrap());
+        let pending_fuel = session.fuel_remaining();
+        session.set_grants(&[&near_match]);
+        let denied = session.authorize(first).unwrap_err();
+        assert!(matches!(denied.error, Error::Denied));
+
+        session.set_grants(&["unknown", &capability, &capability]);
+        let authorized = session.authorize(denied.input).unwrap();
+        session.set_grants(&[]);
+        let denied = session.dispatch(authorized).unwrap_err();
+        assert!(matches!(denied.error, Error::Denied));
+        assert_eq!(writes.get(), 0);
+        assert_eq!(session.fuel_remaining(), pending_fuel);
+
+        {
+            let mut caller_grant = capability.clone();
+            session.set_grants(&[&caller_grant]);
+            caller_grant.clear();
+        }
+        let receipt = session.dispatch(denied.request.unwrap()).unwrap();
+        session.set_grants(&[&prefix, &near_match, "unknown"]);
+        let denied = session.accept(receipt).unwrap_err();
+        assert_eq!(denied.input.value(), &ScalarValue::Integer(1));
+        assert_eq!(writes.get(), 1);
+        assert_eq!(session.fuel_remaining(), pending_fuel);
+        session.set_grants(&[&capability]);
+        session.accept(denied.input).unwrap();
+
+        let second = request(session.poll().unwrap());
+        let authorized = session.authorize(second).unwrap();
+        let receipt = session.dispatch(authorized).unwrap();
+        session.accept(receipt).unwrap();
+        assert!(matches!(
+            session.poll().unwrap(),
+            Poll::Value(ScalarValue::Integer(2))
+        ));
+        assert_eq!(writes.get(), 2);
+        assert_eq!(session.fuel_remaining(), 7);
+    }
+}
+
+#[test]
+fn live_grants_distinguish_shared_and_neighboring_operations_in_large_catalogs() {
+    use std::cell::RefCell;
+
+    let capability = |slot| match slot {
+        0 | 63 => "shared",
+        62 => "edit62",
+        64 => "edit64",
+        _ => "unused",
+    };
+    for count in [64, 65] {
+        let writes = RefCell::new(Vec::new());
+        let mut limits = Limits::default();
+        limits.catalog.max_operations = count;
+        let mut builder = HostBuilder::with_limits(limits);
+        for slot in 0..count {
+            let writes = &writes;
+            builder
+                .register(
+                    &format!("op{slot}"),
+                    vec![],
+                    ScalarType::Integer,
+                    capability(slot),
+                    move |_, _| {
+                        let mut writes = writes.borrow_mut();
+                        writes.push(slot);
+                        Ok(ScalarValue::Integer(writes.len() as u64))
+                    },
+                )
+                .unwrap();
+        }
+        let host = builder.build();
+        for target in 62..count {
+            writes.borrow_mut().clear();
+            let allowed = ["shared", capability(target)];
+            let other_grants: Vec<_> = ["shared", "edit62", "edit64", "unknown"]
+                .into_iter()
+                .filter(|&name| name != capability(target))
+                .collect();
+            let source = format!("fn main() = bind(first: op0(), body: op{target}())");
+            let program = host.compile(&source, &allowed).unwrap();
+            let mut session = host.start(&program, &allowed, Fuel::new(10)).unwrap();
+            let first = request(session.poll().unwrap());
+            let authorized = session.authorize(first).unwrap();
+            let receipt = session.dispatch(authorized).unwrap();
+            session.accept(receipt).unwrap();
+            let second = request(session.poll().unwrap());
+            let fuel = session.fuel_remaining();
+            let peer_program = host
+                .compile(&format!("fn main() = op{target}()"), &allowed)
+                .unwrap();
+            let mut peer = host.start(&peer_program, &allowed, Fuel::new(10)).unwrap();
+            let peer_work = request(peer.poll().unwrap());
+            session.set_grants(&other_grants);
+            // The peer can still authorize this slot. Its successful lookup
+            // must not let the revoked session authorize the same slot.
+            let peer_authorized = peer.authorize(peer_work).unwrap();
+            let denied = session.authorize(second).unwrap_err();
+            assert!(matches!(denied.error, Error::Denied));
+            session.set_grants(&["unknown", capability(target), capability(target)]);
+            let authorized = session.authorize(denied.input).unwrap();
+            session.set_grants(&other_grants);
+            let denied = session.dispatch(authorized).unwrap_err();
+            assert!(matches!(denied.error, Error::Denied));
+            assert_eq!(writes.borrow().as_slice(), [0]);
+            assert_eq!(session.fuel_remaining(), fuel);
+            session.set_grants(&[capability(target)]);
+            let receipt = session.dispatch(denied.request.unwrap()).unwrap();
+            session.accept(receipt).unwrap();
+            assert!(matches!(
+                session.poll().unwrap(),
+                Poll::Value(ScalarValue::Integer(2))
+            ));
+            assert_eq!(writes.borrow().as_slice(), [0, target]);
+            assert_eq!(session.fuel_remaining(), 7);
+            let peer_receipt = peer.dispatch(peer_authorized).unwrap();
+            peer.accept(peer_receipt).unwrap();
+            assert!(matches!(
+                peer.poll().unwrap(),
+                Poll::Value(ScalarValue::Integer(3))
+            ));
+            assert_eq!(writes.borrow().as_slice(), [0, target, target]);
+            assert_eq!(peer.fuel_remaining(), 9);
+        }
+    }
+}
+
+#[test]
 fn denied_poll_is_terminal_and_never_invokes_the_host() {
     let total = Cell::new(0);
     let calls = Cell::new(0);

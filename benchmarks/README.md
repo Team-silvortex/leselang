@@ -259,7 +259,9 @@ that encodes each event as JSON Lines in memory.
 [Zero and one argument Effect timings](session-log.md#zero-and-one-argument-effects-2026-12-07) ·
 [Continuation restoration and next Effect preparation](second-poll/README.md) ·
 [Signature construction, operand evaluation and request ownership](second-poll/README.md#inside-request-preparation) ·
-[Evaluating and storing a single operand](second-poll/operand.md)
+[Evaluating and storing a single operand](second-poll/operand.md) ·
+[Second poll latency per call and per batch](second-poll/tails.md) ·
+[Live grants in two-Effect sessions](second-poll/grants.md)
 
 ## Registered GUI publication
 

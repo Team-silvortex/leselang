@@ -15,7 +15,7 @@ export const rustToolchain = () => ({ rustc: version("rustc", "--version") });
 // Each binary emits one timed batch per mode. Workloads check their own output
 // contract and supply the number of completed units represented by the timer.
 export async function comparePairs({ suite, modes, configuration, units, env = {}, args = () => [],
-  paths = process.argv.slice(2), command = binary => [binary], toolchain = {} }) {
+  paths = process.argv.slice(2), command = binary => [binary], toolchain = {}, summarizeSamples }) {
   assert.equal(paths.length, 2, "Supply BEFORE_BINARY and AFTER_BINARY");
   const binaries = paths.map(path => resolve(path));
   const fingerprints = await Promise.all(binaries.map(async path => hash(await readFile(path))));
@@ -60,6 +60,7 @@ export async function comparePairs({ suite, modes, configuration, units, env = {
     configuration, binaries_sha256: { before: fingerprints[0], after: fingerprints[1] },
     samples_sha256: hash(raw), results: statistics,
   };
+  if (summarizeSamples) report.sample_analysis = summarizeSamples(rows);
   const parent = join(root, "target/benchmarks");
   await mkdir(parent, { recursive: true });
   const directory = await mkdtemp(join(parent, suite + "."));

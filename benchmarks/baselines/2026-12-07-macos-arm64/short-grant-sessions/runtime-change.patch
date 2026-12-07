@@ -1,0 +1,158 @@
+diff --git a/crates/leselang-vm/src/embedding.rs b/crates/leselang-vm/src/embedding.rs
+index 2bee8d4..a038cef 100644
+--- a/crates/leselang-vm/src/embedding.rs
++++ b/crates/leselang-vm/src/embedding.rs
+@@ -446,7 +446,7 @@ impl<'a> Host<'a> {
+             host: self,
+             lease: scope.lease(),
+             serial: std::cell::Cell::new(0),
+-            grants: grants.iter().map(|s| (*s).into()).collect(),
++            grants: self.live_grants(grants),
+         };
+         Session {
+             vm: LocalVm::new(
+@@ -516,14 +516,13 @@ impl std::error::Error for StartError {}
+ /// Declaration-ordered, evaluated scalar operands. Values are read-only to handlers.
+ #[derive(Debug)]
+ pub struct Arguments {
+-    values: Vec<(ArgumentName, ScalarValue)>,
++    values: Vec<(OwnedName, ScalarValue)>,
+ }
+ 
+-// Keep short names in the owned argument row. The pending request itself
+-// still holds only the vector, regardless of how many arguments it carries.
++// Short names fit in the owned argument row or single-grant snapshot.
+ const INLINE_NAME_BYTES: usize = size_of::<String>() - 1;
+ 
+-enum ArgumentName {
++enum OwnedName {
+     Inline {
+         len: u8,
+         bytes: [u8; INLINE_NAME_BYTES],
+@@ -531,7 +530,7 @@ enum ArgumentName {
+     Long(Box<str>),
+ }
+ 
+-impl From<&str> for ArgumentName {
++impl From<&str> for OwnedName {
+     fn from(name: &str) -> Self {
+         if name.len() > INLINE_NAME_BYTES {
+             return Self::Long(name.into());
+@@ -545,7 +544,7 @@ impl From<&str> for ArgumentName {
+     }
+ }
+ 
+-impl ArgumentName {
++impl OwnedName {
+     fn as_bytes(&self) -> &[u8] {
+         match self {
+             Self::Inline { len, bytes } => &bytes[..usize::from(*len)],
+@@ -563,7 +562,7 @@ impl ArgumentName {
+     }
+ }
+ 
+-impl fmt::Debug for ArgumentName {
++impl fmt::Debug for OwnedName {
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+         fmt::Debug::fmt(self.as_str(), f)
+     }
+@@ -712,7 +711,7 @@ impl<'h> Session<'_, 'h, '_> {
+ 
+     /// Replace live capability grants. Compiled grants never override this list.
+     pub fn set_grants(&mut self, grants: &[&str]) {
+-        self.environment.grants = grants.iter().map(|s| (*s).into()).collect();
++        self.environment.grants = self.environment.host.live_grants(grants);
+     }
+ 
+     /// Evaluate until a request/value/terminal boundary; never dispatch host work.
+diff --git a/crates/leselang-vm/src/embedding/environment.rs b/crates/leselang-vm/src/embedding/environment.rs
+index 98023fc..fcc1748 100644
+--- a/crates/leselang-vm/src/embedding/environment.rs
++++ b/crates/leselang-vm/src/embedding/environment.rs
+@@ -25,14 +25,67 @@ use crate::native::{
+ };
+ 
+ use super::{
+-    Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request, borrow_parameter,
++    Arguments, Error, Host, Identity, Node, Operation, OperationKey, OwnedName, Request,
++    borrow_parameter,
+ };
+ 
++enum GrantNames {
++    Single(OwnedName),
++    List(Vec<String>),
++}
++
++pub(super) struct LiveGrants {
++    names: GrantNames,
++    // A valid operation slot is always smaller than the host vector's length.
++    last_allowed: Cell<usize>,
++}
++
++impl Host<'_> {
++    pub(super) fn live_grants(&self, grants: &[&str]) -> LiveGrants {
++        if let [operation] = self.operations.as_slice() {
++            // This frozen host has only one possible capability check.
++            let allowed = grants.contains(&operation.capability.as_str());
++            return LiveGrants {
++                names: GrantNames::List(Vec::new()),
++                last_allowed: Cell::new(if allowed { 0 } else { usize::MAX }),
++            };
++        }
++        let names = match grants {
++            [name] => GrantNames::Single((*name).into()),
++            _ => GrantNames::List(grants.iter().map(|&name| name.to_owned()).collect()),
++        };
++        LiveGrants {
++            names,
++            last_allowed: Cell::new(usize::MAX),
++        }
++    }
++}
++
++impl LiveGrants {
++    fn allows(&self, slot: usize, capability: &str) -> bool {
++        // set_grants replaces this entire snapshot, including the remembered slot.
++        self.last_allowed.get() == slot || self.match_name(slot, capability)
++    }
++
++    // Keep the repeated slot check small at each authorization boundary.
++    #[inline(never)]
++    fn match_name(&self, slot: usize, capability: &str) -> bool {
++        let allowed = match &self.names {
++            GrantNames::Single(name) => name.as_bytes() == capability.as_bytes(),
++            GrantNames::List(names) => names.iter().any(|name| name == capability),
++        };
++        if allowed {
++            self.last_allowed.set(slot);
++        }
++        allowed
++    }
++}
++
+ pub(super) struct Env<'host, 'callback> {
+     pub(super) host: &'host Host<'callback>,
+     pub(super) lease: LocalExecutionLease,
+     pub(super) serial: Cell<u64>,
+-    pub(super) grants: Vec<String>,
++    pub(super) grants: LiveGrants,
+ }
+ 
+ pub(super) struct Prepared {
+@@ -42,6 +95,7 @@ pub(super) struct Prepared {
+ }
+ 
+ impl<'host, 'callback> Env<'host, 'callback> {
++    #[inline]
+     pub(super) fn check_operation(
+         &self,
+         index: usize,
+@@ -54,7 +108,7 @@ impl<'host, 'callback> Env<'host, 'callback> {
+             .operations
+             .get(index)
+             .ok_or(Error::ForeignRequest)?;
+-        if !self.grants.contains(&operation.capability) {
++        if !self.grants.allows(index, &operation.capability) {
+             return Err(Error::Denied);
+         }
+         Ok(operation)

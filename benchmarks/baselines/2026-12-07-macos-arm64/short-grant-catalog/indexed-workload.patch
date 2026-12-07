@@ -1,0 +1,92 @@
+--- a/crates/leselang-vm/benches/effect-arguments.rs
++++ b/crates/leselang-vm/benches/effect-arguments.rs
+@@ -27,6 +27,18 @@
+     omitted: Option<usize>,
+     profile: Profile,
+ ) -> Option<tails::Batch> {
++    const LONG: &str = "canvas.documents.persistence.changes.write";
++    const TARGET: &str = "canvas.write";
++    const MULTIPLE: &[&str] = &["workspace.group3", "workspace.group11", "canvas.audit", TARGET];
++    let (capability, grants, operations): (&str, &[&str], usize) = match mode {
++        "long-0" | "long-1" => (LONG, &[LONG], 1),
++        "list-0" | "list-1" => (TARGET, MULTIPLE, 1),
++        "catalog64-single-1" => (TARGET, &[TARGET], 64),
++        "catalog64-list-1" => (TARGET, MULTIPLE, 64),
++        "catalog65-single-1" => (TARGET, &[TARGET], 65),
++        "catalog65-list-1" => (TARGET, MULTIPLE, 65),
++        _ => unreachable!(),
++    };
+     let names = &NAMES[..width];
+     let supplied: Vec<_> = names
+         .iter()
+@@ -36,7 +48,16 @@
+         .collect();
+     let calls = Cell::new(0);
+     let total = Cell::new(0);
+-    let mut builder = HostBuilder::new();
++    let mut limits = leselang_vm::embedding::Limits::default();
++    limits.catalog.max_operations = operations;
++    let mut builder = HostBuilder::with_limits(limits);
++    for index in 0..operations - 1 {
++        builder.register(
++            &format!("other.action{index}"), vec![], ScalarType::Integer,
++            &format!("workspace.group{}", index % 16),
++            |_, _| panic!("unexpected filler operation")
++        ).unwrap();
++    }
+     builder
+         .register(
+             "canvas.update",
+@@ -50,7 +71,7 @@
+                 })
+                 .collect(),
+             ScalarType::Integer,
+-            "canvas.write",
++            capability,
+             |args, _| {
+                 assert_eq!(args.iter().len(), supplied.len());
+                 let mut delta = 1;
+@@ -79,12 +100,11 @@
+     }
+     let call = format!("canvas.update({})", operands.join(", "));
+     let source = format!("fn main() = bind(first: {call}, body: {call})");
+-    let grants = ["canvas.write"];
+-    let program = host.compile(&source, &grants).unwrap();
++    let program = host.compile(&source, grants).unwrap();
+     let expected = 2 * (1 + supplied.iter().map(|(_, value)| value).sum::<u64>());
+     // One bind, two Effect nodes, and one integer literal per supplied operand per Effect.
+     let expected_fuel = 997 - 2 * supplied.len() as u64;
+-    let start_session = || host.start(&program, &grants, Fuel::new(1_000)).unwrap();
++    let start_session = || host.start(&program, grants, Fuel::new(1_000)).unwrap();
+     match profile {
+         Profile::PollTails => {
+             return Some(tails::measure(
+@@ -107,7 +127,7 @@
+         let start = Instant::now();
+         for _ in 0..BATCH {
+             total.set(0);
+-            let mut session = host.start(&program, &grants, Fuel::new(1_000)).unwrap();
++            let mut session = host.start(&program, grants, Fuel::new(1_000)).unwrap();
+             for _ in 0..2 {
+                 let Poll::Request(request) = session.poll().unwrap() else {
+                     panic!("expected Effect")
+@@ -145,11 +165,14 @@
+         _ => Profile::Sessions,
+     };
+     let mut cases = [
+-        ("args-0", 0, false, None),
+-        ("args-1", 1, false, None),
+-        ("args-8", 8, false, None),
+-        ("args-8-reverse", 8, true, None),
+-        ("args-8-omit-scale", 8, false, Some(4)),
++        ("long-0", 0, false, None),
++        ("long-1", 1, false, None),
++        ("list-0", 0, false, None),
++        ("list-1", 1, false, None),
++        ("catalog64-single-1", 1, false, None),
++        ("catalog64-list-1", 1, false, None),
++        ("catalog65-single-1", 1, false, None),
++        ("catalog65-list-1", 1, false, None),
+     ];
+     let length = cases.len();
+     cases.rotate_left(rotation % length);

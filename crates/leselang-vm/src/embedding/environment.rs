@@ -25,14 +25,67 @@ use crate::native::{
 };
 
 use super::{
-    Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request, borrow_parameter,
+    Arguments, Error, Host, Identity, Node, Operation, OperationKey, OwnedName, Request,
+    borrow_parameter,
 };
+
+enum GrantNames {
+    Single(OwnedName),
+    List(Vec<String>),
+}
+
+pub(super) struct LiveGrants {
+    names: GrantNames,
+    // A valid operation slot is always smaller than the host vector's length.
+    last_allowed: Cell<usize>,
+}
+
+impl Host<'_> {
+    pub(super) fn live_grants(&self, grants: &[&str]) -> LiveGrants {
+        if let [operation] = self.operations.as_slice() {
+            // This frozen host has only one possible capability check.
+            let allowed = grants.contains(&operation.capability.as_str());
+            return LiveGrants {
+                names: GrantNames::List(Vec::new()),
+                last_allowed: Cell::new(if allowed { 0 } else { usize::MAX }),
+            };
+        }
+        let names = match grants {
+            [name] => GrantNames::Single((*name).into()),
+            _ => GrantNames::List(grants.iter().map(|&name| name.to_owned()).collect()),
+        };
+        LiveGrants {
+            names,
+            last_allowed: Cell::new(usize::MAX),
+        }
+    }
+}
+
+impl LiveGrants {
+    fn allows(&self, slot: usize, capability: &str) -> bool {
+        // set_grants replaces this entire snapshot, including the remembered slot.
+        self.last_allowed.get() == slot || self.match_name(slot, capability)
+    }
+
+    // Keep the repeated slot check small at each authorization boundary.
+    #[inline(never)]
+    fn match_name(&self, slot: usize, capability: &str) -> bool {
+        let allowed = match &self.names {
+            GrantNames::Single(name) => name.as_bytes() == capability.as_bytes(),
+            GrantNames::List(names) => names.iter().any(|name| name == capability),
+        };
+        if allowed {
+            self.last_allowed.set(slot);
+        }
+        allowed
+    }
+}
 
 pub(super) struct Env<'host, 'callback> {
     pub(super) host: &'host Host<'callback>,
     pub(super) lease: LocalExecutionLease,
     pub(super) serial: Cell<u64>,
-    pub(super) grants: Vec<String>,
+    pub(super) grants: LiveGrants,
 }
 
 pub(super) struct Prepared {
@@ -42,6 +95,7 @@ pub(super) struct Prepared {
 }
 
 impl<'host, 'callback> Env<'host, 'callback> {
+    #[inline]
     pub(super) fn check_operation(
         &self,
         index: usize,
@@ -54,7 +108,7 @@ impl<'host, 'callback> Env<'host, 'callback> {
             .operations
             .get(index)
             .ok_or(Error::ForeignRequest)?;
-        if !self.grants.contains(&operation.capability) {
+        if !self.grants.allows(index, &operation.capability) {
             return Err(Error::Denied);
         }
         Ok(operation)

@@ -446,7 +446,7 @@ impl<'a> Host<'a> {
             host: self,
             lease: scope.lease(),
             serial: std::cell::Cell::new(0),
-            grants: grants.iter().map(|s| (*s).into()).collect(),
+            grants: self.live_grants(grants),
         };
         Session {
             vm: LocalVm::new(
@@ -516,14 +516,13 @@ impl std::error::Error for StartError {}
 /// Declaration-ordered, evaluated scalar operands. Values are read-only to handlers.
 #[derive(Debug)]
 pub struct Arguments {
-    values: Vec<(ArgumentName, ScalarValue)>,
+    values: Vec<(OwnedName, ScalarValue)>,
 }
 
-// Keep short names in the owned argument row. The pending request itself
-// still holds only the vector, regardless of how many arguments it carries.
+// Short names fit in the owned argument row or single-grant snapshot.
 const INLINE_NAME_BYTES: usize = size_of::<String>() - 1;
 
-enum ArgumentName {
+enum OwnedName {
     Inline {
         len: u8,
         bytes: [u8; INLINE_NAME_BYTES],
@@ -531,7 +530,7 @@ enum ArgumentName {
     Long(Box<str>),
 }
 
-impl From<&str> for ArgumentName {
+impl From<&str> for OwnedName {
     fn from(name: &str) -> Self {
         if name.len() > INLINE_NAME_BYTES {
             return Self::Long(name.into());
@@ -545,7 +544,7 @@ impl From<&str> for ArgumentName {
     }
 }
 
-impl ArgumentName {
+impl OwnedName {
     fn as_bytes(&self) -> &[u8] {
         match self {
             Self::Inline { len, bytes } => &bytes[..usize::from(*len)],
@@ -563,7 +562,7 @@ impl ArgumentName {
     }
 }
 
-impl fmt::Debug for ArgumentName {
+impl fmt::Debug for OwnedName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(self.as_str(), f)
     }
@@ -712,7 +711,7 @@ impl<'h> Session<'_, 'h, '_> {
 
     /// Replace live capability grants. Compiled grants never override this list.
     pub fn set_grants(&mut self, grants: &[&str]) {
-        self.environment.grants = grants.iter().map(|s| (*s).into()).collect();
+        self.environment.grants = self.environment.host.live_grants(grants);
     }
 
     /// Evaluate until a request/value/terminal boundary; never dispatch host work.

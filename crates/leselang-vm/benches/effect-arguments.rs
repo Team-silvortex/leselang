@@ -5,13 +5,28 @@ use leselang_vm::embedding::{Fuel, HostBuilder, Poll, ScalarType, ScalarValue, p
 
 #[path = "support/effect_phases.rs"]
 mod phases;
+#[path = "support/effect_poll_tails.rs"]
+mod tails;
 
 const NAMES: [&str; 8] = [
     "left", "top", "width", "height", "scale", "layer", "page", "revision",
 ];
 const BATCH: usize = 4_000;
 
-fn measure(mode: &str, width: usize, reverse: bool, omitted: Option<usize>, profile: bool) {
+#[derive(Clone, Copy)]
+enum Profile {
+    Sessions,
+    Phases,
+    PollTails,
+}
+
+fn measure(
+    mode: &'static str,
+    width: usize,
+    reverse: bool,
+    omitted: Option<usize>,
+    profile: Profile,
+) -> Option<tails::Batch> {
     let names = &NAMES[..width];
     let supplied: Vec<_> = names
         .iter()
@@ -69,16 +84,23 @@ fn measure(mode: &str, width: usize, reverse: bool, omitted: Option<usize>, prof
     let expected = 2 * (1 + supplied.iter().map(|(_, value)| value).sum::<u64>());
     // One bind, two Effect nodes, and one integer literal per supplied operand per Effect.
     let expected_fuel = 997 - 2 * supplied.len() as u64;
-    if profile {
-        phases::measure(
-            mode,
-            || host.start(&program, &grants, Fuel::new(1_000)).unwrap(),
-            &calls,
-            &total,
-            expected,
-            expected_fuel,
-        );
-        return;
+    let start_session = || host.start(&program, &grants, Fuel::new(1_000)).unwrap();
+    match profile {
+        Profile::PollTails => {
+            return Some(tails::measure(
+                mode,
+                start_session,
+                &calls,
+                &total,
+                expected,
+                expected_fuel,
+            ));
+        }
+        Profile::Phases => {
+            phases::measure(mode, start_session, &calls, &total, expected, expected_fuel);
+            return None;
+        }
+        Profile::Sessions => {}
     }
     for round in 0..3 {
         calls.set(0);
@@ -112,11 +134,16 @@ fn measure(mode: &str, width: usize, reverse: bool, omitted: Option<usize>, prof
             );
         }
     }
+    None
 }
 
 fn main() {
     let rotation: usize = std::env::args().nth(1).map_or(0, |s| s.parse().unwrap());
-    let profile = std::env::args().nth(2).as_deref() == Some("--phases");
+    let profile = match std::env::args().nth(2).as_deref() {
+        Some("--phases") => Profile::Phases,
+        Some("--poll-tails") => Profile::PollTails,
+        _ => Profile::Sessions,
+    };
     let mut cases = [
         ("args-0", 0, false, None),
         ("args-1", 1, false, None),
@@ -126,9 +153,15 @@ fn main() {
     ];
     let length = cases.len();
     cases.rotate_left(rotation % length);
+    let mut batches = Vec::new();
     for (mode, width, reverse, omitted) in cases {
-        if !profile || width <= 1 {
-            measure(mode, width, reverse, omitted, profile);
+        if (matches!(profile, Profile::Sessions) || width <= 1)
+            && let Some(batch) = measure(mode, width, reverse, omitted, profile)
+        {
+            batches.push(batch);
         }
+    }
+    for batch in batches {
+        batch.print();
     }
 }

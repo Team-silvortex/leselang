@@ -107,6 +107,10 @@ build and was replaced by a fresh run with the same binaries.
 [Public polls](../baselines/2026-12-07-macos-arm64/operand-storage-outer-phases/summary.json) ·
 [Repeated public polls](../baselines/2026-12-07-macos-arm64/operand-storage-outer-phases/repeat-summary.json)
 
+The follow-up identifies the two batches behind the 1,570 ns result and
+repeats the comparison with individual calls recorded in order.
+[Second poll latency per call and per batch](tails.md)
+
 An earlier prototype kept the entire single row inline in the HIR and VM
 request objects. Reserving temporary storage fell from 30.57 to 17.61 ns.
 It enlarged the common request representation. Complete zero-argument sessions

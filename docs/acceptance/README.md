@@ -45,6 +45,43 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-07 — Session-local grant lookup
+
+The allocation probe first failed on a short grant with three startup
+allocations. The retained implementation used one allocation of 24 bytes
+on macOS arm64 and replaced a short grant without allocating. A separate
+64-operation regression first failed with 71 allocations on the first
+session in an indexed candidate. The retained implementation used one on
+both the first and second starts. The allocator check is reproducible with
+`cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-grants --check-polls`.
+
+The independent Consumer exercised exact UTF-8 grants, revocation after
+authorization and dispatch, two sessions sharing one host and catalogs of
+64 and 65 operations. Rejected calls preserved Fuel and the observed write
+count. After reauthorization the two-Effect program returned 2 with 7 of 10
+Fuel. The peer completed independently with one write and 9 Fuel. The Rust
+workspace and independent Consumer passed. All 15 registered GUI cases
+agreed across Rust, Node and C#, and Python, C and C++ agreed on all five
+scalar cases. Node executed both focused Consumer cases in Wasm32.
+[Two-Effect timings, startup controls, regressions and reproduction](../../benchmarks/second-poll/grants.md)
+
+## 2026-12-07 — Second poll latency distribution
+
+Two comparisons and a same-binary control recorded 1,536,000 individual
+second polls on macOS arm64. Every measured session completed two writes,
+returned the actual host balance (2 or 4) and retained 997 or 995 Fuel.
+The previous 1,570 ns batch-mean p95 came from two adjacent batches. Using
+the original release binaries, single-argument batch-mean p95 measured
+373 → 359 and 391 → 353 ns on the two fresh comparisons. With individual
+calls recorded, single-argument call p95 measured 500 → 417 and 375 → 375 ns.
+The probe contract first failed on the original executable because it
+supplied no `poll_2_ns` samples. The new executable passed the same checks
+in both workload orders. The two cases in `node --test benchmarks/poll-tail-stats.test.mjs`
+verify the percentile calculation and distinguish a single spike from many
+slower calls at the same batch mean. Compressed samples retain their order
+and were verified against the uncompressed SHA-256 in each summary.
+[Measurements, raw samples and reproduction](../../benchmarks/second-poll/tails.md)
+
 ## 2026-12-07 — Single-operand request ownership
 
 The allocation check first measured 3 allocations per single-argument poll

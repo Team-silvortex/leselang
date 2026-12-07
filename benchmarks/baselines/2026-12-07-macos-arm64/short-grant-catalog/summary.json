@@ -1,0 +1,132 @@
+{
+  "suite": "session-grants-fallbacks",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T07:44:58.948Z",
+  "driver_checkout": "7b1bd91d4d4778cd2f65a9f1666144b9dc22c3a4",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "sessions_per_batch": 4000,
+    "warmup_rounds_per_mode": 2,
+    "single_long_grant": "canvas.documents.persistence.changes.write",
+    "multiple_grants": [
+      "workspace.group3",
+      "workspace.group11",
+      "canvas.audit",
+      "canvas.write"
+    ],
+    "catalog_controls": "64 or 65 operations, sixteen distinct filler capabilities and the granted target registered last",
+    "workload": "two canvas.update Effects (zero/one argument); capability lookup matches the fourth grant in the list cases"
+  },
+  "binaries_sha256": {
+    "before": "924a09f049c323c3a22137fcae6ec84faa27cedcf1d0dd49195c71000a4dec18",
+    "after": "6fd7f942b4371ad48e91f24f0f6eb1ee40a8da720cfc0a8a346ee4513fadb2f5"
+  },
+  "samples_sha256": "3bf33b281c5a6d192f36784f12b36a251627b53bac3760d303f27bbf6f0a82c0",
+  "results": {
+    "long-0": {
+      "before_ns": {
+        "p50": 692.3958749999999,
+        "p95": 781.323
+      },
+      "after_ns": {
+        "p50": 615.911375,
+        "p95": 688
+      },
+      "paired_change_pct": -11.032266796926594,
+      "faster_pairs": 31
+    },
+    "long-1": {
+      "before_ns": {
+        "p50": 880.9791250000001,
+        "p95": 1011.82275
+      },
+      "after_ns": {
+        "p50": 786.3072500000001,
+        "p95": 953.823
+      },
+      "paired_change_pct": -9.051644895836192,
+      "faster_pairs": 30
+    },
+    "list-0": {
+      "before_ns": {
+        "p50": 774.161375,
+        "p95": 829.97925
+      },
+      "after_ns": {
+        "p50": 619.27075,
+        "p95": 682.46875
+      },
+      "paired_change_pct": -19.73078907242491,
+      "faster_pairs": 32
+    },
+    "list-1": {
+      "before_ns": {
+        "p50": 977.28125,
+        "p95": 1054.97925
+      },
+      "after_ns": {
+        "p50": 788.1822500000001,
+        "p95": 866.01025
+      },
+      "paired_change_pct": -19.072116579829206,
+      "faster_pairs": 32
+    },
+    "catalog64-single-1": {
+      "before_ns": {
+        "p50": 859.59375,
+        "p95": 935.60425
+      },
+      "after_ns": {
+        "p50": 803.874875,
+        "p95": 925.15625
+      },
+      "paired_change_pct": -6.447541632767162,
+      "faster_pairs": 26
+    },
+    "catalog64-list-1": {
+      "before_ns": {
+        "p50": 982.9478750000001,
+        "p95": 1106.2605
+      },
+      "after_ns": {
+        "p50": 917.7760000000001,
+        "p95": 1008.8125
+      },
+      "paired_change_pct": -6.594561044775233,
+      "faster_pairs": 29
+    },
+    "catalog65-single-1": {
+      "before_ns": {
+        "p50": 858.8697500000001,
+        "p95": 926.46875
+      },
+      "after_ns": {
+        "p50": 797.3958749999999,
+        "p95": 1078.823
+      },
+      "paired_change_pct": -7.3515070648359275,
+      "faster_pairs": 30
+    },
+    "catalog65-list-1": {
+      "before_ns": {
+        "p50": 989.401125,
+        "p95": 1114.4375
+      },
+      "after_ns": {
+        "p50": 900.7447500000001,
+        "p95": 1035.2395
+      },
+      "paired_change_pct": -8.74967060849739,
+      "faster_pairs": 29
+    }
+  }
+}

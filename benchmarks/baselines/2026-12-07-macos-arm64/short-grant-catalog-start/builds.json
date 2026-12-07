@@ -1,0 +1,22 @@
+{
+  "production_changes": {
+    "crates/leselang-vm/src/embedding.rs": {
+      "before": "ddf33a533f041db140b0dcde3fafc2d8fe45f1f0ae443a4b4699c3af5842a0d6",
+      "after": "26e6ec30926ccf0a1210131d9dcba925120d5ef01d7e37ea7cb39793999053f9"
+    },
+    "crates/leselang-vm/src/embedding/environment.rs": {
+      "before": "443941525d5fe8e3cc5f018fa91d4812ffacb4b501838dc8135d0a8adf07b965",
+      "after": "0d48111d3eea9bd36e4d1bfe214b5860e82017ab7031a44e0cb1c74eb969e31d"
+    }
+  },
+  "checkout": "7b1bd91d4d4778cd2f65a9f1666144b9dc22c3a4",
+  "harness_sha256": "fbab97e2eee3cb2e830bda1770179007b68aaa0f6260192ec718c962a6e6f527",
+  "driver_sha256": "71c89659895565a8fb08a3d5c719fc72d8c4e9f1ac2778d874deb8f8608c7cc0",
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "binaries_sha256": {
+    "before": "ee66f9b803819c99c5a7c9c341c898066a2a7f9bb7a692827348af0aec51f5eb",
+    "after": "db3e919806b2de460f3c2ad0a90258aecee5a71ea4f3a08734feb44568681f18"
+  },
+  "archived_driver_sha256": "735d8fdaf69c0f0974ea78e8e139a92cf77d7ab7a57598c8572df65abac85a21",
+  "archived_driver_change": "Relative import of paired-binaries.mjs adjusted for the archive directory."
+}

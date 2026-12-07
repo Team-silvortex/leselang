@@ -1,0 +1,18 @@
+{
+  "checkout": "7b1bd91d4d4778cd2f65a9f1666144b9dc22c3a4",
+  "bench_sha256": "f5b84c08aed4c8eee264c8668661eb05063540debbaa529efacf2b0c02380945",
+  "source_sha256": {
+    "before": {
+      "crates/leselang-vm/src/embedding.rs": "ddf33a533f041db140b0dcde3fafc2d8fe45f1f0ae443a4b4699c3af5842a0d6",
+      "crates/leselang-vm/src/embedding/environment.rs": "443941525d5fe8e3cc5f018fa91d4812ffacb4b501838dc8135d0a8adf07b965"
+    },
+    "after": {
+      "crates/leselang-vm/src/embedding.rs": "25604641c5d52cd46f08ef2a17884031c511d5764a739131d4fc936d9734c434",
+      "crates/leselang-vm/src/embedding/environment.rs": "65ffb1ffa86f28d129d595818688b803bff6495d82eb12ca6c2f3a185f372561"
+    }
+  },
+  "binaries_sha256": {
+    "before": "924a09f049c323c3a22137fcae6ec84faa27cedcf1d0dd49195c71000a4dec18",
+    "after": "98130ae95542d5b75867f04f7856ad612734ed24da362b91100eef568271d2e8"
+  }
+}

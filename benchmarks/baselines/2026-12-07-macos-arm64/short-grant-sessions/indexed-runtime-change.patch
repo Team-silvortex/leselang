@@ -1,0 +1,124 @@
+diff --git a/crates/leselang-vm/src/embedding.rs b/crates/leselang-vm/src/embedding.rs
+index 2bee8d4..ebb8c41 100644
+--- a/crates/leselang-vm/src/embedding.rs
++++ b/crates/leselang-vm/src/embedding.rs
+@@ -6,7 +6,7 @@
+ //! accept`; acceptance does not run the continuation. Requests and receipts are
+ //! local, move-only handles, not durable or wire protocols.
+ 
+-use std::{borrow::Borrow, fmt, rc::Rc};
++use std::{borrow::Borrow, cell::OnceCell, collections::HashMap, fmt, rc::Rc};
+ 
+ use crate::logging::{LogEvent, LogStage};
+ 
+@@ -195,6 +195,7 @@ impl<'a> HostBuilder<'a> {
+         Self {
+             host: Host {
+                 operations: Vec::new(),
++                grant_slots: OnceCell::new(),
+                 limits,
+                 identity: Rc::new(()),
+             },
+@@ -276,6 +277,7 @@ fn valid_name(name: &str) -> bool {
+ /// An immutable, process-local registry. Programs are pinned to this host's identity.
+ pub struct Host<'a> {
+     operations: Vec<Operation<'a>>,
++    grant_slots: OnceCell<HashMap<String, u64>>,
+     limits: Limits,
+     identity: Rc<()>,
+ }
+@@ -446,7 +448,7 @@ impl<'a> Host<'a> {
+             host: self,
+             lease: scope.lease(),
+             serial: std::cell::Cell::new(0),
+-            grants: grants.iter().map(|s| (*s).into()).collect(),
++            grants: self.live_grants(grants),
+         };
+         Session {
+             vm: LocalVm::new(
+@@ -712,7 +714,7 @@ impl<'h> Session<'_, 'h, '_> {
+ 
+     /// Replace live capability grants. Compiled grants never override this list.
+     pub fn set_grants(&mut self, grants: &[&str]) {
+-        self.environment.grants = grants.iter().map(|s| (*s).into()).collect();
++        self.environment.grants = self.environment.host.live_grants(grants);
+     }
+ 
+     /// Evaluate until a request/value/terminal boundary; never dispatch host work.
+diff --git a/crates/leselang-vm/src/embedding/environment.rs b/crates/leselang-vm/src/embedding/environment.rs
+index 98023fc..4f7f9da 100644
+--- a/crates/leselang-vm/src/embedding/environment.rs
++++ b/crates/leselang-vm/src/embedding/environment.rs
+@@ -1,6 +1,6 @@
+ //! The scalar host adapter delegates compilation and evaluation to the native HIR.
+ 
+-use std::cell::Cell;
++use std::{cell::Cell, collections::HashMap};
+ 
+ use crate::native::{
+     core::{
+@@ -28,11 +28,54 @@ use super::{
+     Arguments, Error, Host, Identity, Node, Operation, OperationKey, Request, borrow_parameter,
+ };
+ 
++pub(super) enum LiveGrants {
++    Slots(u64),
++    Names(Vec<String>),
++}
++
++impl Host<'_> {
++    pub(super) fn live_grants(&self, grants: &[&str]) -> LiveGrants {
++        if self.operations.len() > u64::BITS as usize {
++            return LiveGrants::Names(grants.iter().map(|&name| name.to_owned()).collect());
++        }
++        if grants.is_empty() || self.operations.is_empty() {
++            return LiveGrants::Slots(0);
++        }
++        if let [operation] = self.operations.as_slice() {
++            return LiveGrants::Slots(u64::from(grants.contains(&operation.capability.as_str())));
++        }
++        // The host is frozen. Cache only the mapping from a capability name to
++        // its operation slots. Each session resolves its own current grants.
++        let index = self.grant_slots.get_or_init(|| {
++            let mut slots = HashMap::new();
++            for (slot, operation) in self.operations.iter().enumerate() {
++                *slots.entry(operation.capability.clone()).or_default() |= 1u64 << slot;
++            }
++            slots
++        });
++        LiveGrants::Slots(
++            grants
++                .iter()
++                .filter_map(|&name| index.get(name))
++                .fold(0, |mask, slots| mask | slots),
++        )
++    }
++}
++
++impl LiveGrants {
++    fn allows(&self, slot: usize, capability: &str) -> bool {
++        match self {
++            Self::Slots(mask) => slot < u64::BITS as usize && mask & (1u64 << slot) != 0,
++            Self::Names(names) => names.iter().any(|name| name == capability),
++        }
++    }
++}
++
+ pub(super) struct Env<'host, 'callback> {
+     pub(super) host: &'host Host<'callback>,
+     pub(super) lease: LocalExecutionLease,
+     pub(super) serial: Cell<u64>,
+-    pub(super) grants: Vec<String>,
++    pub(super) grants: LiveGrants,
+ }
+ 
+ pub(super) struct Prepared {
+@@ -54,7 +97,7 @@ impl<'host, 'callback> Env<'host, 'callback> {
+             .operations
+             .get(index)
+             .ok_or(Error::ForeignRequest)?;
+-        if !self.grants.contains(&operation.capability) {
++        if !self.grants.allows(index, &operation.capability) {
+             return Err(Error::Denied);
+         }
+         Ok(operation)

@@ -1,0 +1,103 @@
+{
+  "suite": "catalog-grant-start",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T07:36:39.630Z",
+  "driver_checkout": "7b1bd91d4d4778cd2f65a9f1666144b9dc22c3a4",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "hosts_per_batch": 96,
+    "warmup_batches": 2,
+    "sessions_per_fresh_host": 2,
+    "distinct_capability_per_operation": true,
+    "grants_per_start": 1,
+    "clock": "each host.start only; build, compile, two verified writes per session and session drop outside timer"
+  },
+  "binaries_sha256": {
+    "before": "ee66f9b803819c99c5a7c9c341c898066a2a7f9bb7a692827348af0aec51f5eb",
+    "after": "ef2fcbda9a25012c90bb94bacfe9527ea35072f31e43aef3db87ad97f417690c"
+  },
+  "samples_sha256": "a82126b05a161d21c0cfbb2947119c3ca82368518a4e2e7e8a770b3b684b88f2",
+  "results": {
+    "ops-2/first": {
+      "before_ns": {
+        "p50": 74.20833333333333,
+        "p95": 79.83333333333333
+      },
+      "after_ns": {
+        "p50": 155.8125,
+        "p95": 227.44791666666666
+      },
+      "paired_change_pct": 111.85695799801636,
+      "faster_pairs": 0
+    },
+    "ops-2/second": {
+      "before_ns": {
+        "p50": 73.78645833333334,
+        "p95": 78.625
+      },
+      "after_ns": {
+        "p50": 66.63020833333334,
+        "p95": 75.90625
+      },
+      "paired_change_pct": -10.30191869724726,
+      "faster_pairs": 29
+    },
+    "ops-64/first": {
+      "before_ns": {
+        "p50": 79.38020833333334,
+        "p95": 90.64583333333333
+      },
+      "after_ns": {
+        "p50": 4163.03125,
+        "p95": 4539.458333333333
+      },
+      "paired_change_pct": 5200.058842782357,
+      "faster_pairs": 0
+    },
+    "ops-64/second": {
+      "before_ns": {
+        "p50": 76.81770833333334,
+        "p95": 82.04166666666667
+      },
+      "after_ns": {
+        "p50": 68.55729166666666,
+        "p95": 78.11458333333333
+      },
+      "paired_change_pct": -11.777567354085978,
+      "faster_pairs": 30
+    },
+    "ops-65/first": {
+      "before_ns": {
+        "p50": 79.78125,
+        "p95": 94.17708333333333
+      },
+      "after_ns": {
+        "p50": 80.71875,
+        "p95": 86.84375
+      },
+      "paired_change_pct": 2.1523932847599236,
+      "faster_pairs": 12
+    },
+    "ops-65/second": {
+      "before_ns": {
+        "p50": 77.03645833333333,
+        "p95": 83.71875
+      },
+      "after_ns": {
+        "p50": 78.59375,
+        "p95": 84.67708333333333
+      },
+      "paired_change_pct": 1.9317140964394408,
+      "faster_pairs": 9
+    }
+  }
+}

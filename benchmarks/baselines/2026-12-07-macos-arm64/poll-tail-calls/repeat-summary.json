@@ -1,0 +1,356 @@
+{
+  "suite": "second-poll-tails",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T07:18:44.706Z",
+  "driver_checkout": "7b1bd91d4d4778cd2f65a9f1666144b9dc22c3a4",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "sessions_per_batch": 4000,
+    "warmup_rounds_per_mode": 2,
+    "width_order": "flip every two pairs, independent of alternating build order",
+    "clock_control": "adjacent timestamps immediately after the second poll",
+    "batch_thread_cpu": "nanoseconds on macOS when available, otherwise null"
+  },
+  "binaries_sha256": {
+    "before": "5e30f7fadfedc6b9ed2eb5a573817bfacc9a73beebaa961dd91a506087a327e9",
+    "after": "85671f6ca2fd2d4ee0b0966d9db57f8f8b5aab0decdbd3bd7072c26d84c789ef"
+  },
+  "samples_sha256": "b8e21a80b82d7cd2429f28d7a239a2bd013671ad3c17e953d9bb4d020bf3bf44",
+  "results": {
+    "args-0": {
+      "before_ns": {
+        "p50": 270.15,
+        "p95": 297.31325
+      },
+      "after_ns": {
+        "p50": 265.560875,
+        "p95": 286.36675
+      },
+      "paired_change_pct": -1.3418354460714654,
+      "faster_pairs": 23
+    },
+    "args-1": {
+      "before_ns": {
+        "p50": 353.580375,
+        "p95": 369.7845
+      },
+      "after_ns": {
+        "p50": 332.9325,
+        "p95": 354.1295
+      },
+      "paired_change_pct": -5.632447536209289,
+      "faster_pairs": 30
+    }
+  },
+  "sample_analysis": {
+    "args-0": {
+      "before": {
+        "batches": 32,
+        "calls": 128000,
+        "poll_2_call_ns": {
+          "p50": 250,
+          "p95": 292,
+          "max": 148417,
+          "p99": 583,
+          "p999": 666
+        },
+        "poll_2_batch_mean_ns": {
+          "p50": 270.15,
+          "p95": 297.31325,
+          "max": 546.8105
+        },
+        "median_poll_2_batch_p95_ns": 292,
+        "reference_call_ns": {
+          "poll_1_ns": {
+            "p50": 208,
+            "p95": 209,
+            "max": 82250
+          },
+          "accept_1_ns": {
+            "p50": 42,
+            "p95": 83,
+            "max": 9416
+          },
+          "clock_ns": {
+            "p50": 0,
+            "p95": 42,
+            "max": 14917
+          }
+        },
+        "by_batch_mean": {
+          "p95": {
+            "pair": 32,
+            "sessions": 4000,
+            "poll_2_mean_ns": 297.31325,
+            "poll_2_p50_ns": 291,
+            "poll_2_p95_ns": 334,
+            "poll_2_max_ns": 16125,
+            "max_index": 936,
+            "max_offset_ns": 779958,
+            "mean_without_max_ns": 293.3553388347087,
+            "top_1pct_share": 0.06425714292921691,
+            "batch_elapsed_ns": 3327792,
+            "batch_thread_cpu_ns": 3327625,
+            "at_max": {
+              "poll_1_ns": 208,
+              "accept_1_ns": 41,
+              "clock_ns": 42
+            }
+          },
+          "max": {
+            "pair": 7,
+            "sessions": 4000,
+            "poll_2_mean_ns": 546.8105,
+            "poll_2_p50_ns": 334,
+            "poll_2_p95_ns": 625,
+            "poll_2_max_ns": 148417,
+            "max_index": 968,
+            "max_offset_ns": 1625958,
+            "mean_without_max_ns": 509.8337084271068,
+            "top_1pct_share": 0.20568414468997945,
+            "batch_elapsed_ns": 6156375,
+            "batch_thread_cpu_ns": 5509625,
+            "at_max": {
+              "poll_1_ns": 208,
+              "accept_1_ns": 41,
+              "clock_ns": 333
+            }
+          }
+        }
+      },
+      "after": {
+        "batches": 32,
+        "calls": 128000,
+        "poll_2_call_ns": {
+          "p50": 250,
+          "p95": 292,
+          "max": 12458,
+          "p99": 375,
+          "p999": 584
+        },
+        "poll_2_batch_mean_ns": {
+          "p50": 265.560875,
+          "p95": 286.36675,
+          "max": 300.93225
+        },
+        "median_poll_2_batch_p95_ns": 292,
+        "reference_call_ns": {
+          "poll_1_ns": {
+            "p50": 167,
+            "p95": 209,
+            "max": 21792
+          },
+          "accept_1_ns": {
+            "p50": 42,
+            "p95": 83,
+            "max": 11500
+          },
+          "clock_ns": {
+            "p50": 0,
+            "p95": 42,
+            "max": 167
+          }
+        },
+        "by_batch_mean": {
+          "p95": {
+            "pair": 2,
+            "sessions": 4000,
+            "poll_2_mean_ns": 286.36675,
+            "poll_2_p50_ns": 291,
+            "poll_2_p95_ns": 375,
+            "poll_2_max_ns": 1500,
+            "max_index": 3214,
+            "max_offset_ns": 2694209,
+            "mean_without_max_ns": 286.06326581645413,
+            "top_1pct_share": 0.01786432957038483,
+            "batch_elapsed_ns": 3312834,
+            "batch_thread_cpu_ns": 3300166,
+            "at_max": {
+              "poll_1_ns": 2750,
+              "accept_1_ns": 917,
+              "clock_ns": 41
+            }
+          },
+          "max": {
+            "pair": 32,
+            "sessions": 4000,
+            "poll_2_mean_ns": 300.93225,
+            "poll_2_p50_ns": 291,
+            "poll_2_p95_ns": 583,
+            "poll_2_max_ns": 12458,
+            "max_index": 2745,
+            "max_offset_ns": 2250125,
+            "mean_without_max_ns": 297.89222305576396,
+            "top_1pct_share": 0.03513000019107291,
+            "batch_elapsed_ns": 3568417,
+            "batch_thread_cpu_ns": 3504167,
+            "at_max": {
+              "poll_1_ns": 167,
+              "accept_1_ns": 42,
+              "clock_ns": 42
+            }
+          }
+        }
+      }
+    },
+    "args-1": {
+      "before": {
+        "batches": 32,
+        "calls": 128000,
+        "poll_2_call_ns": {
+          "p50": 334,
+          "p95": 375,
+          "max": 14333,
+          "p99": 500,
+          "p999": 542
+        },
+        "poll_2_batch_mean_ns": {
+          "p50": 353.580375,
+          "p95": 369.7845,
+          "max": 372.3695
+        },
+        "median_poll_2_batch_p95_ns": 375,
+        "reference_call_ns": {
+          "poll_1_ns": {
+            "p50": 292,
+            "p95": 334,
+            "max": 27459
+          },
+          "accept_1_ns": {
+            "p50": 42,
+            "p95": 83,
+            "max": 12625
+          },
+          "clock_ns": {
+            "p50": 0,
+            "p95": 42,
+            "max": 35834
+          }
+        },
+        "by_batch_mean": {
+          "p95": {
+            "pair": 8,
+            "sessions": 4000,
+            "poll_2_mean_ns": 369.7845,
+            "poll_2_p50_ns": 375,
+            "poll_2_p95_ns": 458,
+            "poll_2_max_ns": 2542,
+            "max_index": 290,
+            "max_offset_ns": 301667,
+            "mean_without_max_ns": 369.2413103275819,
+            "top_1pct_share": 0.017778598075365516,
+            "batch_elapsed_ns": 4282459,
+            "batch_thread_cpu_ns": 4280375,
+            "at_max": {
+              "poll_1_ns": 292,
+              "accept_1_ns": 42,
+              "clock_ns": 0
+            }
+          },
+          "max": {
+            "pair": 32,
+            "sessions": 4000,
+            "poll_2_mean_ns": 372.3695,
+            "poll_2_p50_ns": 375,
+            "poll_2_p95_ns": 417,
+            "poll_2_max_ns": 3792,
+            "max_index": 508,
+            "max_offset_ns": 625625,
+            "mean_without_max_ns": 371.5143785946487,
+            "top_1pct_share": 0.019386657607564528,
+            "batch_elapsed_ns": 4403042,
+            "batch_thread_cpu_ns": 4382000,
+            "at_max": {
+              "poll_1_ns": 917,
+              "accept_1_ns": 12625,
+              "clock_ns": 0
+            }
+          }
+        }
+      },
+      "after": {
+        "batches": 32,
+        "calls": 128000,
+        "poll_2_call_ns": {
+          "p50": 333,
+          "p95": 375,
+          "max": 24458,
+          "p99": 458,
+          "p999": 542
+        },
+        "poll_2_batch_mean_ns": {
+          "p50": 332.9325,
+          "p95": 354.1295,
+          "max": 364.75975
+        },
+        "median_poll_2_batch_p95_ns": 375,
+        "reference_call_ns": {
+          "poll_1_ns": {
+            "p50": 291,
+            "p95": 333,
+            "max": 19625
+          },
+          "accept_1_ns": {
+            "p50": 42,
+            "p95": 83,
+            "max": 22958
+          },
+          "clock_ns": {
+            "p50": 0,
+            "p95": 42,
+            "max": 5333
+          }
+        },
+        "by_batch_mean": {
+          "p95": {
+            "pair": 21,
+            "sessions": 4000,
+            "poll_2_mean_ns": 354.1295,
+            "poll_2_p50_ns": 333,
+            "poll_2_p95_ns": 375,
+            "poll_2_max_ns": 24458,
+            "max_index": 1194,
+            "max_offset_ns": 1194834,
+            "mean_without_max_ns": 348.1020255063766,
+            "top_1pct_share": 0.06080967555654076,
+            "batch_elapsed_ns": 4027500,
+            "batch_thread_cpu_ns": 4027375,
+            "at_max": {
+              "poll_1_ns": 250,
+              "accept_1_ns": 0,
+              "clock_ns": 0
+            }
+          },
+          "max": {
+            "pair": 19,
+            "sessions": 4000,
+            "poll_2_mean_ns": 364.75975,
+            "poll_2_p50_ns": 334,
+            "poll_2_p95_ns": 459,
+            "poll_2_max_ns": 8000,
+            "max_index": 1520,
+            "max_offset_ns": 1588458,
+            "mean_without_max_ns": 362.8504626156539,
+            "top_1pct_share": 0.021879469979897728,
+            "batch_elapsed_ns": 4277792,
+            "batch_thread_cpu_ns": 4269125,
+            "at_max": {
+              "poll_1_ns": 375,
+              "accept_1_ns": 41,
+              "clock_ns": 42
+            }
+          }
+        }
+      }
+    }
+  }
+}
