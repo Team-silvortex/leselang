@@ -66,13 +66,24 @@
           "kind": "unit-test",
           "path": "crates/leselang-runtime-core/tests/catalog.rs",
           "anchor": "fn unrelated_native_hosts_share_registration_lookup_and_declaration_order_binding()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-runtime-core/tests/signature.rs",
+          "anchor": "fn complete_declaration_order_compares_each_submitted_key_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn detached_request_retains_supplied_arguments_in_declaration_order()"
         }
       ],
       "next_action": "Two unrelated native hosts resolve their own keys, reject duplicates and preserve declaration order.",
       "validation_command": "sh scripts/check.sh language",
       "expected_artifact": "crates/leselang-runtime-core/tests/catalog.rs",
       "acceptance_criteria": [
-        "Two unrelated native hosts resolve their own keys, reject duplicates and preserve declaration order."
+        "Two unrelated native hosts resolve their own keys, reject duplicates and preserve declaration order.",
+        "A complete submission in declaration order uses one comparison per supplied name after checking declaration uniqueness. A detached request with an omitted optional argument exposes the supplied values in declaration order."
       ]
     },
     {
@@ -110,13 +121,24 @@
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn cold_compilation_rejects_invalid_calls_and_denied_capabilities_without_dispatch()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding.rs",
+          "anchor": "fn registration_failures_preserve_a_large_prefix_and_the_retried_handler()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/README.md",
+          "anchor": "Rust host registration"
         }
       ],
       "next_action": "A denied or revoked operation leaves the callback count at zero.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "consumer/tests/embedding.rs",
       "acceptance_criteria": [
-        "A denied or revoked operation leaves the callback count at zero."
+        "A denied or revoked operation leaves the callback count at zero.",
+        "Rejecting a declaration preserves the accepted prefix, the diagnostic index and the next registration slot."
       ]
     },
     {
@@ -147,6 +169,16 @@
           "anchor": "fn two_effects_require_every_explicit_step_and_reuse_the_original_session()"
         },
         {
+          "kind": "unit-test",
+          "path": "crates/leselang-vm/tests/embedding_entry.rs",
+          "anchor": "fn scoped_compiler_checks_each_source_entry_and_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/receipt_jobs.rs",
+          "anchor": "fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window()"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/README.md",
           "anchor": "All 132 pairs produced identical",
@@ -160,7 +192,8 @@
       "expected_artifact": "consumer/tests/embedding.rs",
       "acceptance_criteria": [
         "One independent application drives both Effects on the original session and observes the typed result.",
-        "Requests from repeated helper calls retain the original host call's source span after the source buffer is dropped."
+        "Requests from repeated helper calls retain the original host call's source span after the source buffer is dropped.",
+        "Programs compiled with one borrowed catalog each check their own grants and can run after the compiler scope ends on their original host."
       ]
     },
     {

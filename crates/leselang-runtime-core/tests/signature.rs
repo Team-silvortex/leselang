@@ -51,6 +51,26 @@ fn required_presence_optional_omission_and_empty_signatures_are_explicit() {
 }
 
 #[test]
+fn complete_declaration_order_compares_each_submitted_key_once() {
+    struct Key<'a>(&'static str, Option<&'a Cell<usize>>);
+    impl PartialEq for Key<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            if let Some(comparisons) = self.1.or(other.1) {
+                comparisons.set(comparisons.get() + 1);
+            }
+            self.0 == other.0
+        }
+    }
+    let labels = ["target", "caption", "value", "revision"];
+    let comparisons = Cell::new(0);
+    let names = labels.map(|label| Key(label, Some(&comparisons)));
+    let parameters = labels.map(|label| NamedParameter::required(Key(label, None), ()));
+
+    validate_named_arguments(&names, &parameters).unwrap();
+    assert_eq!(comparisons.get(), names.len());
+}
+
+#[test]
 fn error_positions_and_count_schema_submission_required_order_are_stable() {
     let schema = [
         NamedParameter::required("target", ()),
@@ -86,6 +106,10 @@ fn error_positions_and_count_schema_submission_required_order_are_stable() {
         NamedParameter::optional("same", ()),
         NamedParameter::required("same", ()),
     ];
+    assert_eq!(
+        validate_named_arguments(&["same", "same"], &duplicated),
+        Err(NamedArgumentError::DuplicateParameter { index: 1 })
+    );
     assert_eq!(
         validate_named_arguments(&["unknown"], &duplicated),
         Err(NamedArgumentError::DuplicateParameter { index: 1 })

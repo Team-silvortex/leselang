@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use leselang_runtime_core::OptionalStringValue;
 use leselang_vm::embedding::{
     Arguments, AuthorizedRequest, EffectSessionEnd, Error, Fuel, Host, HostBuilder, HostFailure,
-    Poll, Program, ScalarType, ScalarValue, Session, parameter,
+    Poll, Program, ScalarType, ScalarValue, Session, diagnostics, parameter,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -72,6 +72,7 @@ impl Job {
 struct Jobs {
     entries: RefCell<Vec<Job>>,
     submit_calls: Cell<usize>,
+    read_calls: Cell<usize>,
 }
 
 impl Jobs {
@@ -139,6 +140,7 @@ impl Jobs {
                 ScalarType::OptionalString,
                 "jobs.read",
                 |args, _| {
+                    self.read_calls.set(self.read_calls.get() + 1);
                     let receipt = self.receipt_for(text(args, "key"));
                     Ok(ScalarValue::OptionalString(OptionalStringValue(receipt)))
                 },
@@ -151,6 +153,7 @@ impl Jobs {
                 ScalarType::OptionalString,
                 "jobs.read",
                 |args, _| {
+                    self.read_calls.set(self.read_calls.get() + 1);
                     let receipt = text(args, "receipt");
                     let snapshot = self
                         .entries
@@ -255,11 +258,27 @@ fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window() {
     let running_receipt = jobs.receipt_for(&f.current.key).unwrap();
     jobs.set_status(&running_receipt, Status::Running);
     let host = jobs.host();
-    let lookup = host.compile_task(&f.sources.lookup, "main", READ).unwrap();
-    let observe = host.compile_task(&f.sources.observe, "main", READ).unwrap();
-    let submit = host
-        .compile_task(&f.sources.submit, "main", SUBMIT)
-        .unwrap();
+    let (lookup, observe, submit) = host.with_compiler(|compiler| {
+        let lookup = compiler
+            .compile_task(&f.sources.lookup, "main", READ)
+            .unwrap();
+        let denied = compiler
+            .compile_task(&f.sources.observe, "main", SUBMIT)
+            .err()
+            .expect("the earlier read grant cannot authorize this compilation");
+        assert_eq!(
+            diagnostics::compile(&denied)[0].kind,
+            diagnostics::DiagnosticKind::CapabilityDenied
+        );
+        let observe = compiler
+            .compile_task(&f.sources.observe, "main", READ)
+            .unwrap();
+        let submit = compiler
+            .compile_task(&f.sources.submit, "main", SUBMIT)
+            .unwrap();
+        (lookup, observe, submit)
+    });
+    assert_eq!((jobs.submit_calls.get(), jobs.read_calls.get()), (2, 0));
     let key = ("key", f.current.key.as_str());
     assert!(start(&host, &lookup, &[key], &[]).poll().is_err());
     assert!(start(&host, &submit, &input, READ).poll().is_err());
@@ -290,6 +309,7 @@ fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window() {
         Some(json!({"receipt":old_receipt,"status":"succeeded","result":f.previous.result}))
     );
     assert_eq!(jobs.submit_calls.get(), 2);
+    assert_eq!(jobs.read_calls.get(), 6);
     assert_eq!(jobs.entries.borrow().len(), 2);
 }
 

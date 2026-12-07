@@ -50,6 +50,13 @@ one scalar result type, a required capability label, and a Rust callback.
 omission supplies no value or implicit default. The callback can read arguments
 by name through `Arguments::get`.
 
+Registration checks each new signature before adding it. A rejected
+declaration leaves its slot available for a corrected retry. Hosts that keep
+their own ordered declarations can use `OperationCatalogLimits::validate_append`
+with the keys of a prefix already checked under the same limits. For an
+entirely new or edited set of schemas, `OperationCatalog::new` checks the
+whole set. [Registration benchmark](../benchmarks/README.md#rust-host-registration)
+
 Operation names use dot-separated ASCII identifiers. The entire operation
 name, including dots, can occupy up to 128 bytes. A single-segment operation
 can use that full budget. Parameter names are single identifiers of up to 64
@@ -130,21 +137,33 @@ the exact JSON contract and the corresponding offline GUI catalog profiles.
 
 ## Select And Inspect A Program
 
-`host.compile(source, grants)` keeps `main` as the default entry. Use
-`host.compile_entry(source, entry, grants)` to select a different parameterless
-function from the same complete source:
+`host.compile(source, grants)` keeps `main` as the default entry.
+`host.compile_entry(source, entry, grants)` selects a named parameterless
+function. When preparing several programs on one host, `with_compiler`
+constructs the catalog view once for the closure. The scoped compiler offers
+`compile`, `compile_entry` and `compile_task` with the same arguments as the
+host methods.
 
 ```rust
-use leselang_vm::embedding::{HostBuilder, ScalarType};
+use leselang_vm::embedding::{CompileError, HostBuilder, ScalarType};
 
 let host = HostBuilder::new().build();
 let source = "fn answer() = 42\nfn preview() = answer()\nfn report() = to_string(value: answer())";
-let program = host.compile_entry(source, "preview", &[])?;
+let (program, report) = host.with_compiler(|compiler| -> Result<_, CompileError> {
+    let preview = compiler.compile_entry(source, "preview", &[])?;
+    let report = compiler.compile_entry(source, "report", &[])?;
+    Ok((preview, report))
+})?;
 assert_eq!(program.entry_name(), "preview");
 assert_eq!(program.result_type(), ScalarType::Integer);
-let report = host.compile_entry(source, "report", &[])?;
 assert_eq!(report.result_type(), ScalarType::String);
 ```
+
+Each call parses and checks its complete source with the grants supplied to
+that call. It returns an owned program bound to the original host. The receipt
+Consumer uses one scope for lookup, observation and submission, each with
+its own permissions. Starting and driving those programs still requires live
+session grants. [Receipt Consumer](../consumer/tests/receipt_jobs.rs)
 
 Entry names use the same bounded, case-sensitive identifier rules as function
 declarations. Selection does not require a `main` declaration. All other

@@ -4,6 +4,7 @@ import { createOperationRegistry } from "@leselang/bridge/operations";
 import { worker } from "./operations.mjs";
 
 const PAGE_BYTES = 4096;
+const MAX_PAGES_PER_SESSION = 8;
 const MAX_PAGES = 64; // Local retention policy for this reference application.
 const digest = text => createHash("sha256").update(text).digest("hex");
 
@@ -36,7 +37,7 @@ export function createReportStore() {
   };
 }
 
-export async function assembleReport(summary, readPage, signal) {
+function reportAssembly(summary, signal) {
   signal.throwIfAborted();
   const { id, pages, bytes: expectedBytes, sha256 } = summary ?? {};
   if (typeof id !== "string" || !id || Buffer.byteLength(id) > PAGE_BYTES ||
@@ -47,25 +48,34 @@ export async function assembleReport(summary, readPage, signal) {
   }
   const parts = [];
   let bytes = 0;
-  for (let i = 0; i < pages; i++) {
-    const page = await readPage(id, i, signal);
+  function append(page) {
     signal.throwIfAborted();
     if (page === null) throw new Error("snapshot_expired");
     if (typeof page !== "string" || !page.length) throw new Error("page_missing");
     const size = Buffer.byteLength(page);
+    if (size > PAGE_BYTES || bytes + size > expectedBytes || !page.isWellFormed()) throw new Error("invalid_report_page");
     bytes += size;
-    if (size > PAGE_BYTES || bytes > expectedBytes || !page.isWellFormed()) throw new Error("invalid_report_page");
     parts.push(page);
   }
-  const body = parts.join("");
-  if (bytes !== expectedBytes || digest(body) !== sha256) throw new Error("report_digest_mismatch");
-  return body;
+  function finish() {
+    signal.throwIfAborted();
+    const body = parts.join("");
+    if (parts.length !== pages || bytes !== expectedBytes || digest(body) !== sha256) throw new Error("report_digest_mismatch");
+    return body;
+  }
+  return { id, pages, append, finish };
+}
+
+export async function assembleReport(summary, readPage, signal) {
+  const report = reportAssembly(summary, signal);
+  for (let i = 0; i < report.pages; i++) report.append(await readPage(report.id, i, signal));
+  return report.finish();
 }
 
 const summarySource = "fn main() = reports.summary()";
 const pageSource = "fn main(id: string, index: string) = reports.page(id: id, index: index)";
 
-// Each program reads exactly one owner value. Its verification evidence lives for that run.
+// A manifest or a single page can return its owner value directly.
 export function prepareReportRead(store, args) {
   const { id, index } = args;
   const isPage = id !== undefined;
@@ -88,10 +98,56 @@ export function prepareReportRead(store, args) {
   } };
 }
 
-export function openReportReader(store, { grants = () => [], executable = process.platform === "win32" ? worker + ".exe" : worker } = {}) {
+// Each continuation carries the VM's previous result. The snapshot and evidence
+// belong to this program, even when another read is using the same store.
+export function prepareReportBatch(store, id, first, count, append) {
+  if (!Number.isSafeInteger(first) || first < 0 || !Number.isInteger(count) ||
+      count < 2 || count > MAX_PAGES_PER_SESSION || first + count > MAX_PAGES) throw new Error("invalid_report_batch");
+  let body;
+  for (let offset = count - 1; offset >= 0; offset--) {
+    const index = first + offset;
+    const call = offset === 0 ? `reports.page(id: id, index: "${index}")`
+      : `reports.next(index: "${index}", previous: p${offset - 1})`;
+    body = body === undefined ? call : `bind(p${offset}: ${call}, body: ${body})`;
+  }
+  const plan = { source: `fn main(id: string) = ${body}`, arguments: { id }, inputMode: "named_strings",
+    summary: "Read numbered pages of the published report" };
+  let cursor = first, previous, pageError;
+  function nextPage() {
+    previous = store.page(id, cursor);
+    cursor++;
+    return previous;
+  }
+  const registry = createOperationRegistry([
+    { name: "reports.page", parameters: { id: "string", index: "string" }, result: "optional_string", capability: "reports.read",
+      handle(actual) {
+        if (cursor !== first || actual.id !== id || actual.index !== String(first)) throw new Error("unexpected_report_page");
+        return nextPage();
+      } },
+    { name: "reports.next", parameters: { index: "string", previous: "optional_string" }, result: "optional_string", capability: "reports.read",
+      handle(actual) {
+        if (cursor === first || cursor >= first + count || actual.index !== String(cursor) || actual.previous !== previous) {
+          throw new Error("unexpected_report_page");
+        }
+        // Stop before the next owner read. The transport masks handler errors,
+        // so retain the local validation failure for the report reader.
+        try { append(previous); } catch (error) { pageError = error; throw error; }
+        return nextPage();
+      } },
+  ]);
+  return { plan, registry, get pageError() { return pageError; }, verify({ report }) {
+    return cursor === first + count && report.effects === count &&
+      report.result.type === "optional_string" && report.result.value === previous;
+  } };
+}
+
+export function openReportReader(store, { grants = () => [], executable = process.platform === "win32" ? worker + ".exe" : worker,
+  pagesPerSession = MAX_PAGES_PER_SESSION } = {}) {
+  if (!Number.isInteger(pagesPerSession) || pagesPerSession < 1 || pagesPerSession > MAX_PAGES_PER_SESSION) {
+    throw new Error("invalid_pages_per_session");
+  }
   const lifetime = new AbortController();
-  async function run(args, signal, sessions) {
-    const read = prepareReportRead(store, args);
+  async function run(read, signal, sessions) {
     const host = createNodeOperationHost({ executable, profile: "lese.operations", registry: read.registry,
       grants, verify: read.verify });
     try {
@@ -104,14 +160,23 @@ export function openReportReader(store, { grants = () => [], executable = proces
       if (sessions) sessions.push({ execution, verify_ns: Number(process.hrtime.bigint() - start) });
       if (!verified) throw new Error("unverified_report_read");
       return JSON.parse(raw).result.value;
+    } catch (error) {
+      throw read.pageError ?? error;
     } finally {
       host.close();
     }
   }
   async function read(signal, sessions) {
     const live = AbortSignal.any([lifetime.signal, signal]);
-    const summary = JSON.parse(await run({}, live, sessions));
-    const body = await assembleReport(summary, (id, index) => run({ id, index: String(index) }, live, sessions), live);
+    const summary = JSON.parse(await run(prepareReportRead(store, {}), live, sessions));
+    const report = reportAssembly(summary, live);
+    for (let first = 0; first < report.pages; first += pagesPerSession) {
+      const count = Math.min(pagesPerSession, report.pages - first);
+      const batch = count === 1 ? prepareReportRead(store, { id: report.id, index: String(first) })
+        : prepareReportBatch(store, report.id, first, count, report.append);
+      report.append(await run(batch, live, sessions));
+    }
+    const body = report.finish();
     live.throwIfAborted();
     const current = grants();
     if (!Array.isArray(current) || !current.includes("reports.read")) throw new Error("report_read_withheld");

@@ -483,6 +483,112 @@ fn registration_rejects_duplicates_without_corrupting_existing_operations() {
 }
 
 #[test]
+fn registration_failures_preserve_a_large_prefix_and_the_retried_handler() {
+    use leselang_runtime_core::OperationCatalogError::{
+        DuplicateOperation, DuplicateParameter, OperationLimit, ParameterLimit,
+    };
+    use leselang_vm::embedding::RegistrationError;
+
+    let mut limits = Limits::default();
+    limits.catalog.max_operations = 32;
+    limits.catalog.max_parameters_per_operation = 2;
+    let reads = Cell::new(0);
+    let writes = Cell::new(0);
+    let mut builder = HostBuilder::with_limits(limits);
+    let names: Vec<_> = (1..32).rev().map(|n| format!("menu.item{n}")).collect();
+    for (index, name) in names.iter().enumerate() {
+        let reads = &reads;
+        builder
+            .register(
+                name,
+                vec![],
+                ScalarType::Integer,
+                "menu.read",
+                move |_, _| {
+                    reads.set(reads.get() + 1);
+                    Ok(ScalarValue::Integer(index as u64))
+                },
+            )
+            .unwrap();
+    }
+    let operation_index = names.len();
+    let value_parameter = parameter("value", ScalarType::Integer);
+    for (name, count, expected) in [
+        ("menu.item1", 3, ParameterLimit { operation_index }),
+        ("menu.item1", 2, DuplicateOperation { operation_index }),
+        (
+            "menu.choose",
+            2,
+            DuplicateParameter {
+                operation_index,
+                parameter_index: 1,
+            },
+        ),
+    ] {
+        let parameters = vec![value_parameter.clone(); count];
+        let result = builder.register(name, parameters, ScalarType::None, "unused", |_, _| {
+            panic!("rejected handler reached dispatch")
+        });
+        let Err(RegistrationError::Catalog(error)) = result else {
+            panic!("expected catalog rejection for {name}");
+        };
+        assert_eq!(error, expected);
+    }
+    builder
+        .register(
+            "menu.choose",
+            vec![value_parameter.clone()],
+            ScalarType::Integer,
+            "menu.write",
+            |args, _| {
+                writes.set(writes.get() + 1);
+                Ok(ScalarValue::Integer(integer(args, "value")))
+            },
+        )
+        .unwrap();
+    let full = builder.register(
+        "menu.item1",
+        vec![value_parameter; 3],
+        ScalarType::None,
+        "unused",
+        |_, _| panic!("registration past capacity reached dispatch"),
+    );
+    assert!(matches!(
+        full,
+        Err(RegistrationError::Catalog(OperationLimit))
+    ));
+
+    let host = builder.build();
+    let description = host.describe();
+    let operations = description.operations();
+    assert_eq!(operations.len(), 32);
+    for (row, name) in operations.iter().zip(&names) {
+        assert_eq!(row.name(), name);
+        assert_eq!(row.required_capability(), "menu.read");
+    }
+    assert_eq!(operations[31].name(), "menu.choose");
+    assert_eq!(operations[31].required_capability(), "menu.write");
+    let source = "fn main() = bind(n: menu.item1(), body: menu.choose(value: n))";
+    assert!(host.compile(source, &["menu.read"]).is_err());
+    let grants = ["menu.read", "menu.write"];
+    let program = host.compile(source, &grants).unwrap();
+    let mut session = host.start(&program, &grants, Fuel::new(1000)).unwrap();
+    assert_eq!((reads.get(), writes.get()), (0, 0));
+    for operation in ["menu.item1", "menu.choose"] {
+        let work = request(session.poll().unwrap());
+        assert_eq!(work.operation(), operation);
+        let allowed = session.authorize(work).unwrap();
+        let reply = session.dispatch(allowed).unwrap();
+        session.accept(reply).unwrap();
+    }
+    assert!(matches!(
+        session.poll().unwrap(),
+        Poll::Value(ScalarValue::Integer(30))
+    ));
+    assert_eq!((reads.get(), writes.get()), (1, 1));
+}
+
+#[test]
 fn cold_compilation_rejects_invalid_calls_and_denied_capabilities_without_dispatch() {
     let total = Cell::new(0);
     let calls = Cell::new(0);
@@ -696,6 +802,43 @@ fn named_and_optional_parameters_are_bound_through_the_existing_catalog() {
         session.poll().unwrap(),
         Poll::Value(ScalarValue::Integer(42))
     ));
+}
+
+#[test]
+fn detached_request_retains_supplied_arguments_in_declaration_order() {
+    let work = {
+        let mut builder = HostBuilder::new();
+        builder
+            .register(
+                "math.combine",
+                vec![
+                    parameter("left", ScalarType::Integer),
+                    NamedParameter::optional(
+                        "gap".into(),
+                        ScalarTypeSet::only(ScalarType::Integer),
+                    ),
+                    parameter("right", ScalarType::Integer),
+                ],
+                ScalarType::Integer,
+                "math",
+                |_, _| panic!("polling must not dispatch"),
+            )
+            .unwrap();
+        let host = builder.build();
+        let program = host
+            .compile("fn main() = math.combine(right: 2, left: 4)", &["math"])
+            .unwrap();
+        let mut session = host.start(&program, &["math"], Fuel::new(1000)).unwrap();
+        request(session.poll().unwrap())
+    };
+
+    let arguments = work.arguments();
+    assert!(arguments.get("gap").is_none());
+    let mut supplied = arguments.iter();
+    assert_eq!(supplied.len(), 2);
+    assert_eq!(supplied.next(), Some(("left", &ScalarValue::Integer(4))));
+    assert_eq!(supplied.next(), Some(("right", &ScalarValue::Integer(2))));
+    assert_eq!(supplied.next(), None);
 }
 
 #[test]

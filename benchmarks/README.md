@@ -11,9 +11,10 @@ node benchmarks/report-pages.mjs target/release/leselang-agent-worker
 ```
 
 The timer starts at the summary request and ends when the reader has
-verified and assembled all pages. Each summary and each numbered page
-uses one fresh scalar worker session, including setup of its operation
-host. Publication, splitting, creation of the report reader and the
+verified and assembled all pages. This command fixes `pagesPerSession` at 1
+so each summary and each numbered page uses one fresh scalar worker session,
+including setup of its operation host. Publication, splitting, creation of
+the report reader and the
 benchmark's independent comparison with the original text are
 outside the timer. The 4 KiB case also uses the paged reader. One warmup
 round precedes five measured rounds with rotating case order. The JSON
@@ -42,7 +43,8 @@ Release worker.
 node benchmarks/report-pages.mjs target/release/leselang-agent-worker --worker-phases
 ```
 
-Each pair reads the same immutable snapshot twice with fresh readers.
+Each pair reads the same immutable snapshot twice with fresh readers and
+`pagesPerSession` fixed at 1.
 Two warmup pairs precede 12 measured pairs for each input. Ordinary and
 profiled execution alternate first position, and the input order rotates.
 The benchmark compares both completed strings with the original and checks
@@ -82,6 +84,169 @@ Individual 64 KiB pairs varied in both directions. The comparison measures
 this implementation opening a process per page on one machine.
 [Raw paired durations, phase totals and artifact digest](baselines/2026-12-07-macos-arm64/scalar-profile-pages-v1.json.gz)
 
+### Compare single-page and batched reads
+
+```sh
+node benchmarks/report-pages.mjs target/release/leselang-agent-worker --compare-reads
+```
+
+This comparison times ordinary reads for 4 KiB and 64 KiB snapshots with ASCII
+and predominantly Chinese text. Both halves use the same snapshot, SDK and
+Release worker. Each starts with a fresh reader and a manifest session. One
+reads a single page per subsequent session, the other up to eight. Each
+numbered page still requires its own host request and accepted Effect.
+
+Two warmup pairs precede 12 measured pairs per input. First position alternates
+between strategies, and the case order rotates each round. Each result must
+match the published text. After all timed pairs, independent profiled reads
+check the exact number of sessions, requests, exchanges and accepted Effects
+for both strategies. The paired change is the median of the 12 within-pair
+percentage changes.
+
+On 2026-12-07, Node 24.6.0 on macOS arm64 used Release worker
+`cc3a440f38454cfe02a59a02c4de785f5c11a2479d5c53621f4b473ea298533e`.
+Session counts include the manifest.
+
+| Input | Sessions, single → batched | Single p50 (ms) | Batched p50 (ms) | Paired change | Pairs faster batched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4 KiB ASCII | 2 → 2 | 4.92 | 4.85 | −1.26% | 7/12 |
+| 4 KiB predominantly Chinese | 2 → 2 | 4.88 | 4.84 | −1.00% | 7/12 |
+| 64 KiB ASCII | 17 → 3 | 41.89 | 9.64 | −77.32% | 12/12 |
+| 64 KiB predominantly Chinese | 18 → 4 | 44.21 | 12.15 | −72.37% | 12/12 |
+
+Both 4 KiB controls fit on one page and take the same execution path. At
+64 KiB, batching saved 14 worker launches for each input. The separate
+profiled reads counted 17 requests, exchanges and accepted Effects for ASCII
+and 18 for predominantly Chinese text under both strategies.
+[Raw ordinary pairs, separate profiles and worker digest](baselines/2026-12-07-macos-arm64/report-page-batches.json.gz)
+
+## Rust host registration
+
+`host-registration` times a fresh `HostBuilder`, registration in declaration
+order and `build()` for catalogs of 1, 25, 32 and 64 operations. Each operation
+has one required string parameter, a string result and a shared read capability.
+Names and owned parameter lists are prepared before the timer. After the
+timer stops, the benchmark checks every operation's position, name, parameter
+declaration, result and capability in every built catalog. No handler is invoked.
+
+Build the same benchmark source in both checkouts using a separate Cargo
+target directory for each checkout. Save both executable paths and run the paired driver from
+the repository root using the executable paths printed by Cargo.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench host-registration --no-run
+node benchmarks/compare-host-registration.mjs BEFORE_BINARY AFTER_BINARY
+```
+
+Each process warms up for two rounds, then measures a batch of fresh registries
+at each size. Each batch registers about 4,096 operations in total. The driver
+rotates the size order and alternates which build goes first across 24 pairs.
+The unit reported is time per complete registry.
+
+On 2026-12-07 an Apple M2 on macOS arm64 compared revision `6968b69` with
+incremental validation of each appended operation, using Rust 1.98.0. The two
+timing columns show medians of batch means. The change column is the median
+percentage change within pairs.
+
+| Operations per registry | Before (µs) | After (µs) | Paired change | Faster pairs |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.186 | 0.113 | −39.67% | 24/24 |
+| 25 | 19.145 | 2.973 | −84.75% | 24/24 |
+| 32 | 33.104 | 3.870 | −88.29% | 24/24 |
+| 64 | 171.224 | 9.814 | −94.28% | 24/24 |
+
+Compilation, worker startup and execution are outside this timer.
+[Distributions and binary digests](baselines/2026-12-07-macos-arm64/host-registration/summary.json) ·
+[Paired samples](baselines/2026-12-07-macos-arm64/host-registration/samples.ndjson.gz)
+
+### Registration in a real scalar worker
+
+The same Node Consumer SDK ran the shared two-Effect meter against both Release
+workers. Additional read operations brought the catalog to 25 or 32 entries.
+Every run verified one write and one read, the returned balance of
+9,007,199,254,740,993, and 9,994 remaining Fuel.
+
+```sh
+node benchmarks/host-registration-worker.mjs BEFORE_WORKER AFTER_WORKER --pairs 60 --warmup 8
+```
+
+On macOS arm64 with Node 24.6.0, the benchmark timed worker preparation
+and ordinary end-to-end latency in separate pairs. The worker's
+`compile_ns` includes catalog registration, source validation, compilation
+and entry binding. The ordinary timer starts before the SDK constructs the
+host and ends when it verifies the result.
+
+| Catalog | Worker preparation p50, µs | Median paired change | Faster pairs | End-to-end p50, ms | Median paired change | Faster pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 | 72.54 → 52.02 | −30.75% | 59/60 | 2.549 → 2.543 | −0.85% | 34/60 |
+| 32 | 91.10 → 54.71 | −40.60% | 60/60 | 2.610 → 2.560 | −2.53% | 36/60 |
+
+The ordinary pairs varied in both directions at both catalog sizes. The
+consistent improvement appeared inside worker preparation.
+[Raw pairs, fixture and worker digests](baselines/2026-12-07-macos-arm64/host-registration-worker.json.gz)
+
+## Repeated compilation on one Rust host
+
+Build the Release benchmark and pass the executable path printed by Cargo to
+the driver. The two paths run on the same frozen host in the same process.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench host-compile --no-run
+node benchmarks/compare-host-compile.mjs HOST_COMPILE_BENCH
+```
+
+Each pair compiles 96 distinct programs using the ordinary `Host` methods
+and the scoped methods from `with_compiler`. The repeated workloads include
+construction and teardown of one compiler scope for all 96 sources. The
+three-program workload shares one scope across three sources, and the
+single-program control builds one scope per source. Hosts have 1, 25, 32
+or 64 operations, each with one parameter. Pure programs compile a literal.
+The other programs call the final registered operation twice under its grant.
+
+Timing covers compilation up to delivery of the owned programs. Outside
+the timer every program runs to completion on its original host, and a
+different host must refuse it. The harness checks the returned integer,
+the exact number of calls and the remaining Fuel. Each process runs two
+warmup rounds and a measured round. The driver alternates which strategy
+goes first and rotates the 16 workload positions across 24 pairs.
+
+On 2026-12-07 on Apple M2, macOS arm64, the table gives ordinary → scoped
+median µs per program. Each column uses its own ordinary control.
+
+| Operations | Pure, 96 per scope | Two Effects, 96 per scope | Two Effects, 3 per scope | Two Effects, 1 per scope |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.859 → 0.785 | 3.657 → 3.651 | 3.779 → 3.712 | 3.638 → 3.763 |
+| 25 | 1.977 → 0.799 | 5.081 → 3.811 | 4.966 → 4.135 | 5.031 → 5.008 |
+| 32 | 2.523 → 0.796 | 5.497 → 3.766 | 5.504 → 4.313 | 5.496 → 5.584 |
+| 64 | 6.064 → 0.834 | 9.443 → 3.982 | 9.250 → 5.654 | 9.128 → 9.520 |
+
+With three two-Effect programs per scope, the 25- and 32-operation
+catalogs improved in all 24 pairs. Their median within-pair reductions
+were 17.49% and 20.78%. With 96 programs per scope those catalogs improved
+in 23 of 24 pairs, by 24.03% and 32.32%. For one two-Effect program per
+scope, the median paired change ranged from +0.81% to +2.02% across catalog
+sizes. All executed two-Effect programs used five Fuel and pure programs
+used one.
+[384 raw pairs, distributions and executable digest](baselines/2026-12-07-macos-arm64/host-compile.json.gz)
+
+Each scalar worker compiles one program on a fresh host. The cold-path
+control compared the pre-change worker with the candidate using the
+two-Effect meter and 60 pairs per size and metric. A second pass swapped
+the binary arguments. The table gives median within-pair changes relative
+to the original worker, identified by its SHA-256 in both files.
+
+| Catalog | Worker preparation, first / reverse pass | Ordinary end-to-end, first / reverse pass |
+| ---: | ---: | ---: |
+| 25 | +12.28% / −0.59% | +0.49% / +0.30% |
+| 32 | −0.03% / +0.92% | −2.36% / −1.50% |
+
+The 25-operation preparation increase in the first pass did not recur in
+the reverse pass. End-to-end time includes a fresh child, both Effects and
+verification. All runs returned the expected balance with 9,994 Fuel left.
+[Cold-path workload](host-registration-worker.mjs) ·
+[First pass](baselines/2026-12-07-macos-arm64/host-compile-worker.json.gz) ·
+[Reverse pass](baselines/2026-12-07-macos-arm64/host-compile-worker-reverse.json.gz)
+
 ## Session logging
 
 The session logging benchmark times a precompiled two-Effect program in Rust
@@ -89,7 +254,9 @@ and an in-process JavaScript agent task. Both run with logging off, with all
 success events filtered, with a counting subscriber, and with a subscriber
 that encodes each event as JSON Lines in memory.
 [Method and measurements](session-log.md) ·
-[Before/after comparison of compiled operation lookup](session-log.md#frozen-operation-lookup-2026-12-03)
+[Before/after comparison of compiled operation lookup](session-log.md#frozen-operation-lookup-2026-12-03) ·
+[Named argument validation during two Effects](session-log.md#named-argument-validation-2026-12-07) ·
+[Zero and one argument Effect timings](session-log.md#zero-and-one-argument-effects-2026-12-07)
 
 ## Registered GUI publication
 

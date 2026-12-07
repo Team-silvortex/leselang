@@ -7,6 +7,26 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-07 — Bounded page reads in one scalar session
+
+The focused test first read a two-page report through three real v4 workers.
+The same test now observes one manifest session followed by one session with
+two accepted page Effects. A 64-page report of full 4,096-byte pages with
+JSON control characters completed in nine sessions and returned all 262,144
+original bytes. Two concurrent reads kept their own manifest IDs, indexes
+and verified bodies. Withdrawing the read grant before page 1 prevented its
+owner callback. Cancellation, replacement inside or between batches, a
+missing page, and equal-length content with a different digest all withheld
+the body. Each failed read requested its manifest once.
+
+On macOS arm64, 12 ordinary pairs per input used the same release worker.
+The 64 KiB ASCII median fell from 41.89 to 9.64 ms (17 to 3 sessions).
+The predominantly Chinese median fell from 44.21 to 12.15 ms (18 to 4).
+Separate profiled passes counted the same 17 and 18 accepted Effects
+respectively for both strategies.
+[Focused tests and command](../guarded-jobs.md#read-a-completed-report-by-snapshot-and-page) ·
+[Benchmark method and samples](../../benchmarks/README.md#compare-single-page-and-batched-reads)
+
 ## 2026-12-07 — Opt-in scalar execution profiling
 
 On macOS arm64 we ran the same two-Effect meter through a real v4

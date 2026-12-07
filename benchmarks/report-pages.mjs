@@ -6,14 +6,16 @@ import { performance } from "node:perf_hooks";
 import { createReportStore, openReportReader } from "../consumer/javascript/agent/report-pages.mjs";
 
 const flags = process.argv.slice(2);
-const paired = flags.includes("--worker-phases");
-const paths = flags.filter(arg => arg !== "--worker-phases");
-if (paths.length > 1 || paths.some(path => path.startsWith("--"))) {
-  throw new Error("Usage: node benchmarks/report-pages.mjs [worker] [--worker-phases]");
+const workerPhases = flags.includes("--worker-phases");
+const compareReads = flags.includes("--compare-reads");
+const paths = flags.filter(arg => arg !== "--worker-phases" && arg !== "--compare-reads");
+if ((workerPhases && compareReads) || paths.length > 1 || paths.some(path => path.startsWith("--"))) {
+  throw new Error("Usage: node benchmarks/report-pages.mjs [worker] [--worker-phases | --compare-reads]");
 }
 const executable = resolve(paths[0] ?? "target/release/leselang-agent-worker");
 const cases = [
   { character: "x", bytes: 4096, pages: 1 },
+  ...(compareReads ? [{ character: "中", bytes: 4096, pages: 1 }] : []),
   { character: "x", bytes: 65536, pages: 16 },
   { character: "中", bytes: 65536, pages: 17 },
 ];
@@ -30,34 +32,40 @@ const workloads = cases.map(({ character, bytes, pages }) => {
   return { body, store, samples: [], pairs: [] };
 });
 
-async function measure({ body, store }, profile) {
-  const reader = openReportReader(store, { executable, grants: () => ["reports.read"] });
+async function measure({ body, store }, profile, pagesPerSession = 1) {
+  const reader = openReportReader(store, { executable, grants: () => ["reports.read"], pagesPerSession });
   try {
     const signal = new AbortController().signal;
     const start = performance.now();
     if (profile) {
       const { body: result, sessions } = await reader.readProfiled(signal);
-      const elapsed = performance.now() - start;
+      const elapsed_ms = performance.now() - start;
       assert.equal(result, body);
-      assert.equal(sessions.length, store.summary().pages + 1);
-      return { elapsed, phases: sumPhases(sessions) };
+      const pages = store.summary().pages;
+      const effects = [1]; // Reading the manifest always has its own session.
+      for (let first = 0; first < pages; first += pagesPerSession) {
+        effects.push(Math.min(pages - first, pagesPerSession));
+      }
+      const phases = sumPhases(sessions, effects);
+      return { elapsed_ms, phases, sessions: sessions.length };
     }
     const result = await reader.read(signal);
-    const elapsed = performance.now() - start;
+    const elapsed_ms = performance.now() - start;
     assert.equal(result, body);
-    return { elapsed };
+    return { elapsed_ms };
   } finally {
     reader.close();
   }
 }
 
-function sumPhases(sessions) {
+function sumPhases(sessions, expectedEffects) {
+  assert.equal(sessions.length, expectedEffects.length);
   const totals = {};
-  for (const { execution, verify_ns } of sessions) {
+  for (const [i, { execution, verify_ns }] of sessions.entries()) {
     const worker = execution.worker_profile;
-    assert.equal(execution.request_count, 1);
-    assert.equal(worker.exchange_count, 1);
-    assert.equal(worker.effects_accepted, 1);
+    assert.equal(execution.request_count, expectedEffects[i]);
+    assert.equal(worker.exchange_count, expectedEffects[i]);
+    assert.equal(worker.effects_accepted, expectedEffects[i]);
     const fields = {
       wall_ns: execution.wall_ns, startup_ns: execution.startup_ns, spawn_call_ns: execution.spawn_call_ns,
       shutdown_ns: execution.shutdown_ns, handler_ns: execution.handler_ns, verify_ns,
@@ -78,31 +86,46 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-const warmup = paired ? 2 : 1;
-const rounds = paired ? 12 : 5;
+const pairedRun = workerPhases || compareReads;
+const warmup = pairedRun ? 2 : 1;
+const rounds = pairedRun ? 12 : 5;
 for (let round = 0; round < warmup + rounds; round++) {
   for (let offset = 0; offset < workloads.length; offset++) {
     const workload = workloads[(round + offset) % workloads.length];
-    if (!paired) {
-      const { elapsed } = await measure(workload, false);
-      if (round >= warmup) workload.samples.push(Number(elapsed.toFixed(2)));
+    if (!pairedRun) {
+      const { elapsed_ms } = await measure(workload, false);
+      if (round >= warmup) workload.samples.push(Number(elapsed_ms.toFixed(2)));
       continue;
     }
-    const profileFirst = round % 2 === 1;
-    const first = await measure(workload, profileFirst);
-    const second = await measure(workload, !profileFirst);
+    const candidateFirst = round % 2 === 1;
+    const run = candidate => measure(workload, workerPhases && candidate, compareReads && candidate ? 8 : 1);
+    const first = await run(candidateFirst);
+    const second = await run(!candidateFirst);
     if (round >= warmup) {
-      const [ordinary, profiled] = profileFirst ? [second, first] : [first, second];
-      workload.pairs.push({ profile_first: profileFirst, ordinary_ms: ordinary.elapsed, profiled_ms: profiled.elapsed,
-        change_pct: 100 * (profiled.elapsed / ordinary.elapsed - 1), phases: profiled.phases });
+      const [ordinary, candidate] = candidateFirst ? [second, first] : [first, second];
+      const change_pct = 100 * (candidate.elapsed_ms / ordinary.elapsed_ms - 1);
+      workload.pairs.push(compareReads
+        ? { batched_first: candidateFirst, single_ms: ordinary.elapsed_ms, batched_ms: candidate.elapsed_ms, change_pct }
+        : { profile_first: candidateFirst, ordinary_ms: ordinary.elapsed_ms, profiled_ms: candidate.elapsed_ms, change_pct,
+          phases: candidate.phases });
     }
   }
 }
 
-function describe(input, i) {
-  const { samples, pairs } = workloads[i];
+async function describe(input, workload) {
+  const { samples, pairs } = workload;
+  if (compareReads) {
+    // Collect counts after the ordinary pairs, on isolated fresh readers.
+    const single = await measure(workload, true, 1);
+    const batched = await measure(workload, true, 8);
+    return { ...input, pages_per_session: [1, 8], pairs,
+      median_single_ms: median(pairs.map(pair => pair.single_ms)),
+      median_batched_ms: median(pairs.map(pair => pair.batched_ms)),
+      median_paired_change_pct: median(pairs.map(pair => pair.change_pct)),
+      profiled: { single, batched } };
+  }
   const common = { ...input, sessions: 1 + input.pages };
-  if (!paired) return { ...common, samples_ms: samples, median_ms: median(samples) };
+  if (!workerPhases) return { ...common, samples_ms: samples, median_ms: median(samples) };
   return {
     ...common, pairs, median_paired_change_pct: median(pairs.map(pair => pair.change_pct)),
     median_ordinary_ms: median(pairs.map(pair => pair.ordinary_ms)),
@@ -110,8 +133,10 @@ function describe(input, i) {
   };
 }
 
+const measurements = [];
+for (const [i, workload] of workloads.entries()) measurements.push(await describe(cases[i], workload));
 console.log(JSON.stringify({
   node: process.version, platform: process.platform, arch: process.arch,
   worker_sha256: createHash("sha256").update(await readFile(executable)).digest("hex"),
-  cases: cases.map(describe),
+  cases: measurements,
 }, null, 2));

@@ -22,9 +22,7 @@ use crate::native::{
         OperationCatalogLimits, OperationSchema, ReplyAuthority,
     },
     hir::{
-        catalog_program::{
-            CatalogProgramLimits, compile_catalog_program, compile_catalog_typed_program,
-        },
+        catalog_program::CatalogProgramLimits,
         catalog_source::{CatalogSourceError, CatalogSourceLimits},
         control_source::ControlSourceLimits,
         effect_evaluation::EffectEvaluationLimits,
@@ -34,10 +32,13 @@ use crate::native::{
         ir,
         pure_evaluation::{PureEvaluationLimits, PureValue},
         pure_typing::MAX_LOCAL_NAME_BYTES,
-        source_call::{MAX_SOURCE_CALL_NAME_BYTES, SourceCallHost, SourceCallLimits},
+        source_call::{MAX_SOURCE_CALL_NAME_BYTES, SourceCallLimits},
     },
-    syntax::{Diagnostic, Span, parse},
+    syntax::{Diagnostic, Span},
 };
+
+mod compiler;
+pub use compiler::HostCompiler;
 
 pub mod diagnostics;
 
@@ -45,7 +46,7 @@ mod entry_arguments;
 pub use entry_arguments::{EntryArgumentError, EntryParameter, bind_entry_arguments};
 
 mod environment;
-use environment::{Env, SourceCompiler};
+use environment::Env;
 
 // Names identify operations during catalog validation. Compiled calls also
 // retain their slot in the frozen host whose identity is checked at start.
@@ -237,6 +238,15 @@ impl<'a> HostBuilder<'a> {
         {
             return Err(RegistrationError::InvalidName);
         }
+        self.host
+            .limits
+            .catalog
+            .validate_append(
+                self.host.operations.iter().map(|op| op.name.as_ref()),
+                name,
+                &parameters,
+            )
+            .map_err(RegistrationError::Catalog)?;
         self.host.operations.push(Operation {
             name: name.into(),
             parameters,
@@ -245,13 +255,6 @@ impl<'a> HostBuilder<'a> {
             capability: capability.into(),
             callback: Box::new(callback),
         });
-        let checked = self.host.catalog_view(|schemas| {
-            OperationCatalog::new(1, schemas, self.host.limits.catalog).map(|_| ())
-        });
-        if let Err(error) = checked {
-            self.host.operations.pop();
-            return Err(RegistrationError::Catalog(error));
-        }
         Ok(())
     }
 
@@ -383,133 +386,6 @@ impl<'a> Host<'a> {
                 })
                 .collect(),
         }
-    }
-
-    fn catalog_view<T>(&self, use_schemas: impl FnOnce(&[Schema<'_>]) -> T) -> T {
-        let parameters: Vec<_> = self
-            .operations
-            .iter()
-            .map(Operation::borrowed_parameters)
-            .collect();
-        let schemas: Vec<_> = self
-            .operations
-            .iter()
-            .zip(&parameters)
-            .enumerate()
-            .map(|(slot, (op, params))| op.schema(slot, params))
-            .collect();
-        use_schemas(&schemas)
-    }
-
-    fn with_catalog<T>(&self, use_catalog: impl FnOnce(&Catalog<'_>) -> T) -> T {
-        self.catalog_view(|schemas| {
-            let catalog = OperationCatalog::new(1, schemas, self.limits.catalog)
-                .expect("builder validated immutable catalog");
-            use_catalog(&catalog)
-        })
-    }
-
-    /// Compile `main` and cold-check all declarations using explicit compile-time grants.
-    /// This calls the native parser/compiler without invoking any registered callback.
-    /// See [`Self::compile_entry`] to select another parameterless declaration.
-    pub fn compile(&self, source: &str, grants: &[&str]) -> Result<Program, CompileError> {
-        self.compile_entry(source, "main", grants)
-    }
-
-    /// Compile the named, parameterless entry using explicit compile-time grants.
-    ///
-    /// Every declaration and cold branch is checked, including unused helpers.
-    /// The selected entry cannot be called by any declaration; an unselected
-    /// `main` is an ordinary helper. Entry selection does not add entry arguments,
-    /// invoke registered callbacks or grant permission to a later session.
-    ///
-    /// The returned program owns its entry name and inferred scalar result type,
-    /// so it does not borrow either input string. It remains tied to this host.
-    pub fn compile_entry(
-        &self,
-        source: &str,
-        entry: &str,
-        grants: &[&str],
-    ) -> Result<Program, CompileError> {
-        if source.len() > self.limits.max_source_bytes {
-            return Err(CompileError::SourceLimit);
-        }
-        let parsed = parse(source);
-        if !parsed.diagnostics.is_empty() {
-            return Err(CompileError::Syntax(parsed.diagnostics));
-        }
-        let declarations: Vec<_> = parsed.function.iter().chain(&parsed.helpers).collect();
-        let (node, result_type) = self.with_catalog(|catalog| {
-            compile_catalog_program::<(), _, (), (), _, _, _, _>(
-                &declarations,
-                entry,
-                self.limits.compilation,
-                &SourceCallHost {
-                    catalog,
-                    version: 1,
-                    granted: grants,
-                },
-                &SourceCompiler(self),
-            )
-            .map_err(CompileError::Source)
-        })?;
-        let result_type = result_type
-            .scalar_type()
-            .expect("scalar embedding compiler returned a non-scalar result type");
-        Ok(Program {
-            node,
-            host: self.identity.clone(),
-            entry_name: entry.into(),
-            result_type,
-            parameters: Vec::new(),
-        })
-    }
-
-    /// Compile a task with required, named scalar entry parameters.
-    ///
-    /// Unlike [`Self::compile_entry`], this explicitly admits parameterized
-    /// entries. All six scalar types are supported without coercion or defaults.
-    /// All declarations and cold branches are checked before producing a program;
-    /// input values are supplied later through [`Self::start_with_arguments`].
-    /// Compilation invokes no registered callback and grants no live authority.
-    pub fn compile_task(
-        &self,
-        source: &str,
-        entry: &str,
-        grants: &[&str],
-    ) -> Result<Program, CompileError> {
-        if source.len() > self.limits.max_source_bytes {
-            return Err(CompileError::SourceLimit);
-        }
-        let parsed = parse(source);
-        if !parsed.diagnostics.is_empty() {
-            return Err(CompileError::Syntax(parsed.diagnostics));
-        }
-        let declarations: Vec<_> = parsed.function.iter().chain(&parsed.helpers).collect();
-        let compiled = self.with_catalog(|catalog| {
-            compile_catalog_typed_program::<(), _, (), (), _, _, _, _>(
-                &declarations,
-                entry,
-                self.limits.compilation,
-                &SourceCallHost {
-                    catalog,
-                    version: 1,
-                    granted: grants,
-                },
-                &SourceCompiler(self),
-            )
-            .map_err(CompileError::Source)
-        })?;
-        Ok(Program {
-            node: compiled.node,
-            host: self.identity.clone(),
-            entry_name: entry.into(),
-            result_type: compiled
-                .result_type
-                .scalar_type()
-                .expect("scalar embedding compiler returned a non-scalar result type"),
-            parameters: compiled.entry_parameters,
-        })
     }
 
     /// Start an independent local scope with exactly the supplied fuel and live grants.

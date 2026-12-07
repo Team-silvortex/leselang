@@ -1,0 +1,75 @@
+{
+  "suite": "embedding-pairs",
+  "schema_version": 1,
+  "measured_utc": "2026-12-07T05:51:21.674Z",
+  "driver_checkout": "6968b69bed80ddc950e2a012d8e85f65ff05a0a0",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "configuration": {
+    "pairs": 32,
+    "warmup_rounds_per_process": 2,
+    "sessions_per_batch": 4000
+  },
+  "binaries_sha256": {
+    "before": "94aa1ac32e4c1bc5f66ab53f65643e834680595d574933ae3cd73977773187cc",
+    "after": "cb210208ac97182decfeee7583c41bedb19adda0b24e8aadf5e833ffb6e25593"
+  },
+  "samples_sha256": "48b2aadb26ddb3a0528cba337ed4527a46738fe0a27d05587746157d0fa80928",
+  "results": {
+    "off": {
+      "before_ns": {
+        "p50": 1554.6146250000002,
+        "p95": 1679.33325
+      },
+      "after_ns": {
+        "p50": 1569.140625,
+        "p95": 1647.427
+      },
+      "paired_change_pct": 0.015164114371318815,
+      "faster_pairs": 16
+    },
+    "filtered": {
+      "before_ns": {
+        "p50": 1576.755125,
+        "p95": 1717.73975
+      },
+      "after_ns": {
+        "p50": 1584.4635,
+        "p95": 1794.1145
+      },
+      "paired_change_pct": 0.4016510858772526,
+      "faster_pairs": 16
+    },
+    "on": {
+      "before_ns": {
+        "p50": 1623.8229999999999,
+        "p95": 1897.1355
+      },
+      "after_ns": {
+        "p50": 1630.5208750000002,
+        "p95": 1774.23975
+      },
+      "paired_change_pct": -0.26337623454821824,
+      "faster_pairs": 17
+    },
+    "jsonl": {
+      "before_ns": {
+        "p50": 4125.807375,
+        "p95": 4650.5835
+      },
+      "after_ns": {
+        "p50": 4029.2448750000003,
+        "p95": 4237.625
+      },
+      "paired_change_pct": -2.763661302216386,
+      "faster_pairs": 29
+    }
+  }
+}

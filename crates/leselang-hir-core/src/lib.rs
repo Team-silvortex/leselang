@@ -51,6 +51,7 @@ pub mod native_group_lookup;
 pub mod native_group_preparation;
 pub mod native_group_signature;
 pub mod parallel_evaluation;
+mod preflight_stack;
 pub mod prepared_call_evaluation;
 pub mod prepared_parallel;
 pub mod prepared_sequence;

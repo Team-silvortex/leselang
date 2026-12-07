@@ -1,0 +1,309 @@
+{
+  "probe_sha256": "bb91ca148692be5868887e86a2f0cee8a653072f0e24938a35ded5008678980b",
+  "profile": "bench",
+  "source": "crates/leselang-vm/benches/effect-allocations.rs",
+  "command": "cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-polls",
+  "workload": "two precompiled canvas.update Effects with 0 or 1 integer operand",
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "kernel": "27.0.0",
+    "platform": "darwin",
+    "node": "v24.6.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+  },
+  "warmup_sessions_per_mode": 1,
+  "measured_sessions_per_mode": 3,
+  "counters": [
+    "allocs",
+    "reallocs",
+    "frees",
+    "requested_bytes"
+  ],
+  "results": {
+    "before": {
+      "probe_binary_sha256": "c82dfecfa8140070d762b33b72505012835c9b2b062ba470d0bf1e04b39940ab",
+      "execution_benchmark_sha256": "fdf3a73cbed43287ee8539744245d3e24235c0821cabdf640a41d713e0c5e52f",
+      "per_session": {
+        "0": {
+          "start": [
+            3,
+            0,
+            0,
+            60
+          ],
+          "poll-1": [
+            3,
+            1,
+            2,
+            304
+          ],
+          "authorize-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "accept-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-2": [
+            3,
+            0,
+            4,
+            240
+          ],
+          "authorize-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "accept-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "drop": [
+            0,
+            0,
+            3,
+            0
+          ]
+        },
+        "1": {
+          "start": [
+            3,
+            0,
+            0,
+            60
+          ],
+          "poll-1": [
+            10,
+            2,
+            7,
+            516
+          ],
+          "authorize-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-1": [
+            0,
+            0,
+            2,
+            0
+          ],
+          "accept-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-2": [
+            9,
+            1,
+            8,
+            436
+          ],
+          "authorize-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-2": [
+            0,
+            0,
+            2,
+            0
+          ],
+          "accept-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "drop": [
+            0,
+            0,
+            3,
+            0
+          ]
+        }
+      }
+    },
+    "after": {
+      "probe_binary_sha256": "1fa854eb360197ac9f93a8ea1531d3a7dfbefc30d111ad0cdd5df9dd1583ae51",
+      "execution_benchmark_sha256": "9c8a56fc620095b82ce8aa01d953dfa55ac24fff0fe12526b61fccb71a70b9de",
+      "per_session": {
+        "0": {
+          "start": [
+            3,
+            0,
+            0,
+            60
+          ],
+          "poll-1": [
+            2,
+            0,
+            1,
+            224
+          ],
+          "authorize-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "accept-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-2": [
+            2,
+            0,
+            3,
+            224
+          ],
+          "authorize-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "accept-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "drop": [
+            0,
+            0,
+            3,
+            0
+          ]
+        },
+        "1": {
+          "start": [
+            3,
+            0,
+            0,
+            60
+          ],
+          "poll-1": [
+            6,
+            1,
+            3,
+            388
+          ],
+          "authorize-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-1": [
+            0,
+            0,
+            2,
+            0
+          ],
+          "accept-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-2": [
+            6,
+            1,
+            5,
+            388
+          ],
+          "authorize-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "dispatch-2": [
+            0,
+            0,
+            2,
+            0
+          ],
+          "accept-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "poll-final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "drop": [
+            0,
+            0,
+            3,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

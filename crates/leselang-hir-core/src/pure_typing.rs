@@ -178,7 +178,7 @@ pub(crate) fn preflight_with_budget<Field, Operation, HostEffect, IrResult>(
     depth: usize,
     budget: &mut StructureBudget,
 ) -> Result<(), PureTypeError> {
-    let mut pending = vec![(expression, depth)];
+    let mut pending = crate::preflight_stack::PreflightStack::new((expression, depth));
     while let Some((node, depth)) = pending.pop() {
         budget
             .visit(depth, 0, 0)

@@ -133,9 +133,10 @@ expected revision when it commits.
 
 ## Read a completed report by snapshot and page
 
-A host can publish a completed result once and give the reader a catalog
-containing only `reports.summary()` and `reports.page(id, index)`. Both
-require `reports.read`. The summary contains a host-issued snapshot ID,
+A host can publish a completed result once. The reference reader asks for its
+manifest with `reports.summary()` and reads the first page of each session
+with `reports.page(id, index)`. Each operation requires the current
+`reports.read` grant. The summary contains a host-issued snapshot ID,
 the number of pages, the total UTF-8 byte length and the SHA-256 of the
 entire text. Pages are numbered from zero. Each page returns its original
 text as an optional string, which leaves the full 4,096-byte scalar budget
@@ -150,22 +151,41 @@ Publishing a new report gives it a fresh ID even when its length matches
 the previous one. Reading the expired ID returns an absent optional string.
 Those retention and size limits belong to the example host.
 
-The reader fetches the summary once and uses its ID for every numbered
-read. For each program, the verifier compares the reported value with
-the actual return from that run's owner callback. A page callback also
-checks the requested snapshot and index. The reader keeps the parts
-private until the byte count and digest match.
-An expired snapshot, a missing or substituted page, or a cancelled read
-discards the provisional result. The read catalog has no operation that
-can regenerate the report. An application can keep its direct scalar
-read for short results and use this pattern for larger ones.
+The Node reader starts one session for the manifest, then reads up to eight
+pages per session. For example, this program reads two pages.
+
+```lese
+fn main(id: string) =
+  bind(p0: reports.page(id: id, index: "0"),
+       body: reports.next(index: "1", previous: p0))
+```
+
+The application registers `reports.next` for the ID and page range of that
+session. Each call requires `reports.read`. Before reading another page,
+the handler checks the next index and compares `previous` with the exact
+value the owner returned. The session verifier checks the Effect count and
+compares the terminal result with the last owner value. Page text travels
+back across the worker boundary once for each continuation. Set
+`pagesPerSession: 1` in `openReportReader` to use a fresh worker for every
+page. The supported range is 1–8. All pages in one session share the Node
+worker's 15-second deadline. A host with slow reads can choose a smaller
+batch size.
+
+The reader keeps all parts private until the byte count and SHA-256 match
+the original manifest and the delivery grant is still live. A missing or
+substituted page, an expired snapshot, cancellation or revocation stops the
+read. The caller receives no partial body, and the reader does not restart
+at a newer manifest. A 64-page snapshot takes nine sessions at the default
+of eight pages per session and still requires 65 separately authorized
+Effects. The application chooses how to respond to a failed read.
 [Owner and reader](../consumer/javascript/agent/report-pages.mjs) ·
-[UTF-8 and interruption cases](../consumer/javascript/agent/report-pages.test.mjs)
+[UTF-8 and verification cases](../consumer/javascript/agent/report-pages.test.mjs) ·
+[Concurrent reads and interruptions](../consumer/javascript/agent/report-page-batch.test.mjs)
 
 Run the example with the locally built worker and Consumer dependencies.
 
 ```sh
-node --test consumer/javascript/agent/report-pages.test.mjs
+node --test consumer/javascript/agent/report-pages.test.mjs consumer/javascript/agent/report-page-batch.test.mjs
 ```
 
 ## Run the reference

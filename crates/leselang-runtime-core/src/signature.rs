@@ -110,6 +110,15 @@ pub fn validate_named_arguments<Key: PartialEq, Domain>(
     if let Some(index) = duplicate_named_parameter_index(parameters) {
         return Err(NamedArgumentError::DuplicateParameter { index });
     }
+    // Matching the complete, unique declaration proves presence and uniqueness together.
+    if names.len() == parameters.len()
+        && parameters
+            .iter()
+            .zip(names)
+            .all(|(parameter, name)| parameter.name == *name)
+    {
+        return Ok(());
+    }
     for (index, name) in names.iter().enumerate() {
         if names[..index].contains(name) {
             return Err(NamedArgumentError::DuplicateArgument { index });

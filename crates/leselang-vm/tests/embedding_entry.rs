@@ -248,3 +248,63 @@ fn named_entry_preserves_source_limits_and_syntax_errors() {
         Err(CompileError::Syntax(_))
     ));
 }
+
+#[test]
+fn scoped_compiler_checks_each_source_entry_and_grant() {
+    let limits = Limits {
+        max_source_bytes: 160,
+        ..Limits::default()
+    };
+    let mut builder = HostBuilder::with_limits(limits);
+    builder
+        .register("meter.read", vec![], ScalarType::Integer, "read", |_, _| {
+            panic!("compilation must never dispatch")
+        })
+        .unwrap();
+    let host = builder.build();
+    let (pure, task) = host.with_compiler(|compiler| {
+        let guarded = "fn task() = choose(when: true, then: 42, otherwise: meter.read())";
+        compiler.compile_entry(guarded, "task", &["read"]).unwrap();
+        let Err(denied) = compiler.compile_entry(guarded, "task", &[]) else {
+            panic!("previous compile grant was reused")
+        };
+        assert_eq!(
+            diagnostics::compile(&denied)[0].kind,
+            DiagnosticKind::CapabilityDenied
+        );
+        assert!(matches!(
+            compiler.compile(&" ".repeat(161), &[]),
+            Err(CompileError::SourceLimit)
+        ));
+        assert!(matches!(
+            compiler.compile("fn main(", &[]),
+            Err(CompileError::Syntax(_))
+        ));
+        let typed = String::from("fn task(n: integer) = n");
+        assert!(compiler.compile_entry(&typed, "task", &[]).is_err());
+        (
+            compiler.compile("fn main() = 42", &[]).unwrap(),
+            compiler.compile_task(&typed, "task", &[]).unwrap(),
+        )
+    });
+    assert_eq!(value(&host, &pure), ScalarValue::Integer(42));
+    assert_eq!(task.entry_name(), "task");
+    assert_eq!(task.parameters()[0].name, "n");
+    let mut session = host
+        .start_with_arguments(
+            &task,
+            vec![("n".into(), ScalarValue::Integer(7))],
+            &[],
+            Fuel::new(1000),
+        )
+        .unwrap();
+    assert!(matches!(
+        session.poll().unwrap(),
+        Poll::Value(ScalarValue::Integer(7))
+    ));
+    let other = HostBuilder::new().build();
+    assert!(matches!(
+        other.start(&pure, &[], Fuel::new(1000)),
+        Err(Error::ForeignProgram)
+    ));
+}

@@ -557,3 +557,36 @@ fn catalog_send_and_sync_follow_only_the_borrowed_native_metadata() {
             .unwrap();
     });
 }
+
+#[test]
+fn appending_compares_only_the_new_key_against_the_accepted_prefix() {
+    let comparisons = Cell::new(0);
+    struct Key<'a>(usize, &'a Cell<usize>);
+    impl PartialEq for Key<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.1.set(self.1.get() + 1);
+            self.0 == other.0
+        }
+    }
+
+    let limits = OperationCatalogLimits {
+        max_operations: 32,
+        max_parameters_per_operation: 2,
+    };
+    let prior: Vec<_> = (0..31).map(|i| Key(i, &comparisons)).collect();
+    let parameters = [NamedParameter::required("text", ())];
+    assert_eq!(
+        limits.validate_append(prior.iter(), &Key(31, &comparisons), &parameters),
+        Ok(())
+    );
+    assert_eq!(comparisons.get(), 31);
+
+    comparisons.set(0);
+    assert_eq!(
+        limits.validate_append(prior.iter(), &Key(0, &comparisons), &parameters),
+        Err(OperationCatalogError::DuplicateOperation {
+            operation_index: 31
+        })
+    );
+    assert_eq!(comparisons.get(), 1);
+}

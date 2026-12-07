@@ -45,6 +45,135 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-07 — Short Effect preflight
+
+An isolated allocator probe measured each public session boundary in three
+repetitions of the two-Effect benchmark on macOS arm64. The original zero-argument
+program allocated three times in each request-producing poll. With one integer
+argument those counts were ten and nine. All four exceeded the probe's expected
+ceilings of two, two, nine and eight. Running the same assertions after the
+change observed two, two, six and six allocations. The independent HIR unit
+test covers inline traversal of a binary fork and depth-first order on overflow.
+
+A second control passed the sum of eight integer leaves in a balanced tree
+to each of two Effects. Four nodes could be pending at once. Each session
+dispatched two writes of 36, returned 72 and left 72 in the host with 967
+Fuel remaining. Median session time fell from 2.536 to 2.218 µs across 32
+alternating pairs. Local source, samples and binary digests are in
+`target/verification/effect-spill.loP8mmmt/`.
+
+The registered GUI checks matched all 15 cases across Rust, Node and C#.
+The Python, C and C++ hosts matched all five scalar cases. The rebuilt Wasm
+module passed all 16 transport and registered-application tests under Node.
+
+```sh
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-polls
+cargo test --locked --offline --profile lean -p leselang-hir-core --lib preflight_stack::tests::binary_frontier_stays_inline_and_spilled_nodes_keep_depth_first_order -- --exact
+```
+
+Rechecking the allocator probe initially exposed a stale dependency record in
+the default Release target pointing to a previous benchmark checkout.
+Rebuilding HIR from the current source made the same probe pass in that
+target too. The paired timing builds used separate scratch directories from
+the default target.
+
+[Phase timings, allocation counts and two-Effect comparison](../../benchmarks/session-log.md#zero-and-one-argument-effects-2026-12-07)
+
+## 2026-12-07 — Named arguments on the Effect path
+
+With four required keys in declaration order, the focused runtime-core test
+observed 26 comparisons involving submitted keys and failed its expectation
+of four. The same test now passes. The schema still checks its own keys for
+duplicates first. A duplicate declaration and a duplicate submission in the
+same call still report the declaration error at index 1.
+
+The independent Rust Consumer submitted `right: 2, left: 4` to a signature
+with an optional argument between them. After dropping the session, program
+and host, it read `left = 4` followed by `right = 2` from the pending request.
+The optional argument was absent and the handler had never run.
+
+An earlier prototype shared each registered parameter table with pending
+requests. The eight-argument reverse-source workload improved by 9.23%, but
+cold registration took 15.35% to 21.81% longer across catalogs of 1, 25, 32
+and 64 operations (24 pairs per size). Those measurements led us to retain
+the original ownership model and optimize validation in runtime-core.
+Local prototype samples are in `target/benchmarks/effect-argument-pairs.8w0VAQ/`
+and `target/benchmarks/host-registration.J8eyyg/`.
+
+Rust, Node and C# agreed on the observed results and edits for all 15 shared
+GUI cases. Python, C and C++ agreed on all five scalar cases. A missing grant
+left the balance untouched. An invalid result after a write left exactly one
+commit. The language, independent Consumer and CLI smoke checks passed. Five
+Tauri HTTP tests initially lacked permission to listen on loopback. The
+desktop group passed when run with local loopback access.
+
+```sh
+cargo test --locked --offline --profile lean -p leselang-runtime-core --test signature complete_declaration_order_compares_each_submitted_key_once -- --exact
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test embedding detached_request_retains_supplied_arguments_in_declaration_order -- --exact
+```
+
+[Two-Effect measurements](../../benchmarks/session-log.md#named-argument-validation-2026-12-07)
+
+## 2026-12-07 — Reusing a scalar catalog across compilations
+
+On macOS arm64 the scoped compiler first failed its focused test at the
+missing `with_compiler` entry. The same test then admitted a program with
+its read grant, refused the same cold branch on a fresh compile with empty
+grants, and accepted a subsequent typed program. Source limits and syntax
+errors remained distinguishable. After the scope ended, an owned program ran
+on its original host and another host refused to start it.
+
+The independent receipt Consumer compiled lookup, observe and submit against
+one catalog. A submission grant was insufficient to compile observe.
+Supplying the read grant succeeded. No host callbacks ran during compilation.
+The window reconciliation scenario ended with the two original submissions
+and six reads. It verified both the current failure and the prior job's success.
+
+A separate old/new Release control exercised the ordinary `Host::compile_task`
+entry on a single host. Each of 32 pairs timed 512 different two-Effect
+programs per size. The median paired change was +2.22% at 25 operations and
+−2.00% at 32. Local samples and binary digests are in
+`target/benchmarks/direct-compile-control.5jWhth/`. The scoped comparison
+below uses one binary for both strategies and includes the cost of opening
+and closing its compiler scope.
+
+```sh
+cargo test --locked --offline --profile lean -p leselang-vm --test embedding_entry scoped_compiler_checks_each_source_entry_and_grant
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test receipt_jobs
+```
+
+[Embedding guide](../embedding.md#select-and-inspect-a-program) ·
+[Repeated compilation measurements](../../benchmarks/README.md#repeated-compilation-on-one-rust-host)
+
+## 2026-12-07 — Incremental host registration
+
+An independent Rust Consumer registered 31 operations in descending name
+order and submitted conflicting declarations at slot 31. Parameter count,
+duplicate operation name and duplicate parameter errors retained their
+precedence and indexes. After a corrected retry filled the last slot,
+the operation limit took precedence. Discovery returned all 32 operations
+in registration order with their original capabilities. The read-only grant
+refused compilation of the write. With both grants the Consumer authorized
+and accepted two Effects, returned 30, and recorded one read and one write.
+
+The focused core test first failed because incremental validation was
+unavailable. For a valid 31-entry prefix it now observes exactly 31 key
+comparisons on success, or one comparison for a duplicate of the first key.
+The full catalog constructor still validates arbitrary schema slices.
+[Independent Consumer](../../consumer/tests/embedding.rs) ·
+[Comparison-count test](../../crates/leselang-runtime-core/tests/catalog.rs) ·
+[Registration benchmark](../../benchmarks/README.md#rust-host-registration)
+
+```sh
+cargo test --locked --offline --profile lean -p leselang-runtime-core --test catalog appending_compares_only_the_new_key_against_the_accepted_prefix
+```
+
+On macOS arm64 the Rust, Node and C# Consumers agreed on all 15 shared GUI
+cases. Python, C and C++ agreed on the five scalar cases. Five Tauri desktop
+HTTP tests initially lacked permission to bind a loopback socket. The
+desktop group passed with loopback access, and the CLI and embedding smoke
+group passed separately.
+
 ## 2026-12-02 — CLI Effect tracing
 
 On macOS arm64, the local CLI ran `examples/two_effects.lese` with the

@@ -58,6 +58,36 @@ pub struct OperationCatalogLimits {
     pub max_parameters_per_operation: usize,
 }
 
+impl OperationCatalogLimits {
+    /// Check one declaration against the keys of a previously validated, unchanged prefix.
+    /// The host supplies all prefix keys in declaration order under these same limits.
+    /// Success lets the host append its metadata. It grants no execution authority.
+    pub fn validate_append<'a, Key: PartialEq + ?Sized + 'a, Parameter: PartialEq, Domain>(
+        self,
+        mut prior_keys: impl ExactSizeIterator<Item = &'a Key>,
+        key: &Key,
+        parameters: &[NamedParameter<Parameter, Domain>],
+    ) -> Result<(), OperationCatalogError> {
+        let operation_index = prior_keys.len();
+        if operation_index >= self.max_operations {
+            return Err(OperationCatalogError::OperationLimit);
+        }
+        if parameters.len() > self.max_parameters_per_operation {
+            return Err(OperationCatalogError::ParameterLimit { operation_index });
+        }
+        if prior_keys.any(|previous| previous == key) {
+            return Err(OperationCatalogError::DuplicateOperation { operation_index });
+        }
+        if let Some(parameter_index) = duplicate_named_parameter_index(parameters) {
+            return Err(OperationCatalogError::DuplicateParameter {
+                operation_index,
+                parameter_index,
+            });
+        }
+        Ok(())
+    }
+}
+
 /// Payload-free metadata/lookup failures. Indices are positions, not operation IDs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OperationCatalogError {

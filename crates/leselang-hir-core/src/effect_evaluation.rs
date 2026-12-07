@@ -9,6 +9,7 @@ use crate::effect_reentry::{EffectContinuation, ResumableEffectOutcome};
 use crate::flow_typing::MAX_TYPED_GROUP_BRANCHES;
 use crate::ir::Computation;
 use crate::native_group::preflight_native_group_members;
+use crate::preflight_stack::PreflightStack;
 use crate::pure_evaluation::{
     PureEvaluationEnvironment, PureEvaluationFailure, PureEvaluationFault, PureEvaluationLimits,
     PureValue, evaluate_preflighted_in_scope, preflight_value_scope,
@@ -222,7 +223,7 @@ pub(crate) fn preflight_into<'expression, Field, Operation, HostEffect, IrResult
     budget: &mut StructureBudget,
     effects: &mut EffectSites<'expression, Field, Operation, HostEffect, IrResult>,
 ) -> Result<(), EffectEvaluationFailure<Native>> {
-    let mut pending = vec![(expression, 0)];
+    let mut pending = PreflightStack::new((expression, 0));
     while let Some((node, depth)) = pending.pop() {
         match node {
             Computation::Bind { .. }

@@ -302,6 +302,19 @@
           "anchor": "the real worker reads the published snapshot under a read-only grant"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/report-page-batch.test.mjs",
+          "anchor": "each page rechecks the live grant even after the first page was returned"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "Bounded page reads in one scalar session",
+          "date": "2026-12-07",
+          "version": "Node 24.6.0, worker v4",
+          "platform": "macOS arm64, independent Node scalar Consumer"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "remaining. The real v4 worker reported two Effects and 9,988",
@@ -314,7 +327,8 @@
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/operations.test.mjs",
       "acceptance_criteria": [
-        "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write."
+        "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
+        "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption."
       ]
     },
     {
