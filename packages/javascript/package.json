@@ -1,6 +1,6 @@
 {
   "name": "@leselang/bridge",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Explicit registered-object bridge for JavaScript and TypeScript LeseLang hosts",
   "private": true,
   "license": "MIT",

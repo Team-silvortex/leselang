@@ -1,6 +1,6 @@
 [package]
 name = "leselang-syntax"
-version = "0.1.0"
+version = "0.3.0"
 publish = false
 edition = "2024"
 description = "Lossless lexer, parser, spans, and diagnostics for Leselang"

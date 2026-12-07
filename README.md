@@ -211,8 +211,8 @@ of the protocol, with the adapter and workflow acceptance owned by Kyuubiki.
 Native callbacks are trusted code: Fuel does not sandbox them, and cancellation
 does not roll back committed external effects. See [security boundaries](SECURITY.md).
 
-The Rust crate, npm package and Tauri application manifests at the published
-source baseline declare package version `0.1.0`. The Rust crates use `publish = false`.
+The Rust crates, JavaScript bridge, Python and .NET SDKs, and Tauri reference
+application in this checkout use version `0.3.0`. The Rust crates use `publish = false`.
 Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
 [Version history and provenance](docs/migration.md#origin)
 

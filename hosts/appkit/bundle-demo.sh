@@ -15,7 +15,8 @@ cat > "$bundle/Contents/MacOS/demo" <<'LAUNCHER'
 exec "$(dirname -- "$0")/host" --demo --hold
 LAUNCHER
 chmod +x "$bundle/Contents/MacOS/demo"
-cat > "$bundle/Contents/Info.plist" <<'PLIST'
+package_id=$(cargo pkgid --manifest-path hosts/appkit/Cargo.toml --locked --offline -p leselang-appkit-host)
+cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -24,7 +25,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>demo</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>${package_id##*@}</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

@@ -85,7 +85,7 @@ cargo build --locked --offline --profile lean --target-dir target \
   --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 node scripts/build-manifest.mjs create \
   --worker target/lean/leselang-agent-worker \
-  --bridge "$bundle_dir/leselang-bridge-0.1.0.tgz" \
+  --bridge "$bundle_dir/leselang-bridge-0.3.0.tgz" \
   --output "$bundle_dir/inventory.json"
 ```
 
@@ -101,7 +101,7 @@ sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.1.0.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.0.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and

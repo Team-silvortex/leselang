@@ -319,9 +319,8 @@ an atomic compare-and-update; workflow requirements do not provide one.
 
 ## Let the agent choose the final step
 
-An application-owned provider can select a final task from two candidates
-after verifying an observation. This SDK interface was added after the 0.2.5
-source release.
+With `@leselang/bridge` 0.3.0, an application-owned provider can select a
+final task from two candidates after verifying an observation.
 
 Pass `{ afterStep, format }` as the third argument to `prepareSemanticWorkflow`.
 The plan runs in order through the read-only step at zero-based `afterStep`.

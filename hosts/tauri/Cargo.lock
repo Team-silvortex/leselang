@@ -1647,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "leselang-hir"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "leselang-hir-core",
  "leselang-runtime-core",
@@ -1657,7 +1657,7 @@ dependencies = [
 
 [[package]]
 name = "leselang-hir-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "leselang-runtime-core",
  "leselang-syntax",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "leselang-registered-host"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "leselang-vm",
  "serde",
@@ -1675,21 +1675,21 @@ dependencies = [
 
 [[package]]
 name = "leselang-runtime-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "leselang-syntax"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "leselang-tauri-host"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "leselang-registered-host",
  "leselang-vm",
@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "leselang-vm"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "leselang-hir",
  "leselang-runtime-core",
