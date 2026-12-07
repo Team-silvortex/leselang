@@ -78,8 +78,12 @@ Set `profile: "lese.operations"` on `createNodeOperationHost` to use the same
 catalog and report identity as the [C# host](dotnet-host.md). The host pins this
 choice across discovery, execution and report admission. Omit the option for
 the original `javascript.operations` identity.
-Editors using the direct host API can opt into compiler error codes, named
-parameter types and byte ranges. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
+
+The 0.3.0 scalar worker returns compile errors as text. The 0.3.5
+development snapshot supports `compileDiagnostics: "v1"` on the Node host.
+An editor can request error codes, parameter types and source byte ranges
+when the installed worker's `--describe-operations` output lists `"v1"`
+in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
 A counter provider can return `{summary: "Increment the counter", source:
 "fn main() = counter.increment()", arguments: {}}`. For several string inputs,

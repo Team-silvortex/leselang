@@ -96,6 +96,19 @@ stdout Effects. Keep the examples in `examples/` executable when changing the
 scalar language or CLI host; document profile changes in
 [the language guide](language.md).
 
+For scalar embedding grants, the independent test target exercises revocation
+at each Effect boundary, the original receipt after a write, and two sessions
+using different grants on the same frozen host. Run it directly from the root.
+
+```sh
+cargo test --manifest-path consumer/Cargo.toml --locked --offline --profile lean --test embedding
+```
+
+The [live-grant benchmark](../benchmarks/second-poll/grants.md) gives the separate
+Release allocation check and the paired timing commands. The
+[second-poll latency guide](../benchmarks/second-poll/tails.md) explains how
+to distinguish a percentile of individual calls from a percentile of batch means.
+
 ## Diagnostics
 
 Keep `embedding::diagnostics` host-neutral. Structured categories and source

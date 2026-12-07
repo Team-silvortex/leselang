@@ -20,6 +20,11 @@ cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --pro
 
 ## First GUI workflow
 
+This walkthrough uses the one-button Consumer in the 0.3.5 development
+snapshot. If you built from the registered 0.3.0 source pin, run the
+four-step publication agent with the same build instead.
+[Publication agent](#run-the-publication-agent) · [Development snapshots](versioning.md#development-snapshots)
+
 The independent Consumer starts each invocation with one in-memory `review`
 button in state `pending`. The program finds the button by name, observes
 its revision and requests a click against that revision. By default the host

@@ -125,8 +125,9 @@ regressed by at least 2%. That representation was discarded.
 Use the same drivers for both trees. The probe builder inserts markers in
 temporary copies. For the ordinary session and public poll comparisons, run
 `cargo bench --locked --offline -p leselang-vm --bench effect-arguments --no-run`
-in each tree and use the executable paths printed by Cargo. To reconstruct
-the baseline from this round's final sources, reverse the archived
+in each tree and use the executable paths printed by Cargo. Start both trees
+at this experiment's final revision, `7b1bd91`. To reconstruct its baseline,
+reverse the archived
 [two-file runtime change](../baselines/2026-12-07-macos-arm64/operand-storage-sessions/runtime-change.patch)
 in a private copy before building. Release binary digests are in the summaries.
 

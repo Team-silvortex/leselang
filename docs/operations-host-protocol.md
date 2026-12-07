@@ -82,9 +82,12 @@ LF. The inner-message limit counts compact UTF-8 JSON, and the report-text
 limit counts UTF-8 bytes before enclosing the text in the terminal frame.
 [Complete schema-1 example](../fixtures/application-operations/worker-capabilities-v1.json)
 
-An executable that supports opt-in compile diagnostics includes
-`"compile_diagnostics":["v1"]`. Check for this entry before enabling the
-extension. Workers predating it omit the field.
+The registered 0.3.0 source baseline and the 0.3.5 development snapshot
+both speak worker v4. The snapshot advertises `"compile_diagnostics":["v1"]`
+and `"execution_profile":["v1"]` in discovery.
+The baseline omits both fields. Check for the specific feature before
+requesting [editor diagnostics](#locate-scalar-call-errors-in-an-editor) or
+[performance measurements](#optional-per-execution-performance-summary).
 
 For example, a target that declares 21 operations has 11 slots left at the
 advertised limit of 32. Count only declarations the target actually serves.

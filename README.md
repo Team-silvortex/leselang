@@ -2,8 +2,10 @@
 
 **Project version 0.3.0** · [Source revision `fb5e28c`](https://github.com/Team-silvortex/leselang/commit/fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9)
 
-Downstream integrations can read the [registered source pin](project/version.json)
-and verify the worker, packed SDK or Wasm they install. [Release lines and upgrade checks](docs/versioning.md)
+The registered pin above is for downstream installs. The development snapshot
+labelled **0.3.5** (`952d66a`) includes session-local grant lookup and the
+two-Effect VM benchmarks. Both revisions use package version `0.3.0`.
+[Registered source pin](project/version.json) · [Choosing a development revision](docs/versioning.md#development-snapshots)
 
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task
@@ -31,6 +33,7 @@ exercise the shared contracts through their own bindings.
 | Write and run a LeseLang program | [Language and CLI](docs/language.md), or the quickstart below |
 | Embed Lese in an application or implement a host in a new language | [Run a first host and check its writes](packages/README.md#run-a-first-host-from-source), [choose a binding](packages/README.md), or read the [scalar host contract](docs/operations-host-protocol.md) |
 | Embed the compiler and VM in Rust | [Rust embedding](docs/embedding.md) |
+| Compare two-Effect session time, individual polls or allocations | [VM benchmarks](benchmarks/README.md#two-effect-vm-sessions) |
 | Expose JavaScript or TypeScript application controls | [Run a first GUI workflow](docs/node-agent-host.md#first-gui-workflow) or explore the [JavaScript SDK](docs/javascript-sdk.md) |
 | Give an agent typed JS/TS application commands | [Application operations](docs/application-operations.md) |
 | Give an agent C# application commands | [.NET host and three-host conformance example](docs/dotnet-host.md) |

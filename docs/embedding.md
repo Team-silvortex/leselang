@@ -6,6 +6,10 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
+The registration and two-Effect loop below work on the registered 0.3.0
+source baseline. This guide also covers additions available at development
+commit `952d66a` (0.3.5). [Cargo pins for both revisions](#dependency-setup)
+
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
 registers `counter.add(amount: integer)`, compiles a helper/capture program and
 returns **42** after two host Effects:
@@ -51,11 +55,11 @@ omission supplies no value or implicit default. The callback can read arguments
 by name through `Arguments::get`.
 
 Registration checks each new signature before adding it. A rejected
-declaration leaves its slot available for a corrected retry. Hosts that keep
-their own ordered declarations can use `OperationCatalogLimits::validate_append`
-with the keys of a prefix already checked under the same limits. For an
-entirely new or edited set of schemas, `OperationCatalog::new` checks the
-whole set. [Registration benchmark](../benchmarks/README.md#rust-host-registration)
+declaration leaves its slot available for a corrected retry. For native hosts
+with their own schemas, `OperationCatalog::new` checks the whole set on both
+revisions. The development snapshot also provides
+`OperationCatalogLimits::validate_append` for extending a prefix already
+checked under the same limits. [Registration benchmark](../benchmarks/README.md#rust-host-registration)
 
 Operation names use dot-separated ASCII identifiers. The entire operation
 name, including dots, can occupy up to 128 bytes. A single-segment operation
@@ -139,10 +143,11 @@ the exact JSON contract and the corresponding offline GUI catalog profiles.
 
 `host.compile(source, grants)` keeps `main` as the default entry.
 `host.compile_entry(source, entry, grants)` selects a named parameterless
-function. When preparing several programs on one host, `with_compiler`
-constructs the catalog view once for the closure. The scoped compiler offers
-`compile`, `compile_entry` and `compile_task` with the same arguments as the
-host methods.
+function. On the registered 0.3.0 baseline, call `host.compile_entry` for
+each program. The development snapshot also offers `Host::with_compiler`,
+which constructs the catalog view once for several compilations. Its scoped
+`compile`, `compile_entry` and `compile_task` take the same arguments as
+the host methods.
 
 ```rust
 use leselang_vm::embedding::{CompileError, HostBuilder, ScalarType};
@@ -304,11 +309,18 @@ external queue, worker scheduling, durable receipt serialization or retry loop.
 
 ## Revocation, Cancellation And Failure
 
-Use `session.set_grants(&[])` to revoke capabilities for that session. Grants
-are checked during execution, authorization, dispatch, receipt acceptance and
-continuation re-entry. A token authorized before revocation cannot dispatch
-under the revoked policy. If authority is revoked after `accept`, the next
-`poll` refuses re-entry without running the next Effect.
+`start` and `start_with_arguments` take a fresh set of grants for each session.
+The caller can drop its input strings after the call. `session.set_grants(grants)`
+replaces that session's entire set immediately. Pass `&[]` to revoke all of
+its grants. A label must match the operation's registered capability exactly,
+including its UTF-8 bytes. Other sessions on the same host keep their own grants.
+
+| Where a required grant is missing | What the host can do |
+| --- | --- |
+| `poll` during preflight or continuation re-entry | The session fails before yielding the next request. Earlier host writes remain committed. Restoring the grant does not reopen the failed session. |
+| `authorize(request)` | Recover the request from `Rejected::input`. After an explicit regrant, the host can authorize it again. |
+| `dispatch(authorized)` before the callback | The callback has not run. `DispatchError::request` contains `Some(authorized)`, which the host can dispatch after an explicit regrant. |
+| `accept(receipt)` after the callback | The write has already happened if the callback committed it. The session stays pending and returns the same receipt in `Rejected::input`. After an explicit regrant, pass that receipt to `accept` to continue without repeating the write. |
 
 `session.cancel()` closes the local scope and prevents further language or
 callback work. Completion, terminal failure and dropping the session also close
@@ -317,11 +329,12 @@ the mutation already committed by the callback. Deliver cancellation to any
 external queue or resource yourself; the VM cannot cancel arbitrary native work
 or undo it.
 
-An ordinary failed acceptance returns `Rejected<Receipt>` with the original
-receipt in `input`, preserving its ownership and the pending session. This
-does not authorize another dispatch. A host may explicitly reconsider a receipt
-after a policy change, or cancel the session. Invalid results retain their
-original value for inspection through `Receipt::value()`.
+An otherwise invalid result, such as a value of the wrong type, also retains
+its original value for inspection through `Receipt::value()`. Restoring a
+grant leaves result validation in force. The independent Consumer checks the
+returned handles, actual writes, remaining Fuel and isolation between sessions.
+[Consumer tests](../consumer/tests/embedding.rs) ·
+[Live-grant measurements and allocation checks](../benchmarks/second-poll/grants.md)
 
 Callback failures are classified explicitly:
 
@@ -350,7 +363,8 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
-- `operation_call(&host, original_source, &error)` locates an unknown operation's
+- The development snapshot adds `operation_call(&host, original_source, &error)`.
+  It locates an unknown operation's
   name or a named literal argument with the wrong scalar type. Pass the same
   host and source used for compilation. An argument diagnostic carries the
   operation, parameter, declared type, actual type and half-open UTF-8 byte
@@ -599,3 +613,12 @@ leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "f
 
 Cargo selects the project revision through `rev` and reports the crate's
 manifest version as `0.3.0` in the consuming application's lockfile.
+
+For the 0.3.5 development snapshot with the scoped compiler and
+`diagnostics::operation_call`, use this dependency.
+Its crate manifest also reports `0.3.0`.
+
+```toml
+[dependencies]
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "952d66a58d2746824a0902c2362b9d65db96cf0e" }
+```

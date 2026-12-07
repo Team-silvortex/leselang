@@ -42,11 +42,12 @@ Each compares the VM outcome with the actual balance in the application.
 | `missing-grant` | Refused before a callback | 0 | 9007199254740992 |
 | `post-write-invalid-result` | Failed after the write callback returned the wrong type | 1 | 9007199254740993 |
 
-On development builds after the 0.3.0 source release, run `"$worker" --help`
-for available commands or `"$worker" --version` for its package version.
-For GUI controls, `"$worker" --describe` returns the base catalog. The Node
-walkthrough uses one review button to exercise an explicit grant, denial
-and failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow)
+The 0.3.0 source baseline supports both `--describe-operations` and the
+GUI catalog query `--describe`. The 0.3.5 development snapshot also supports
+`--help` and `--version`. Its worker reports package version `0.3.0`. The
+snapshot's one-button Node Consumer exercises an explicit grant, denial and
+failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow) ·
+[Development snapshots](../docs/versioning.md#development-snapshots)
 
 ## Keep a worker-only upgrade receipt
 
@@ -61,7 +62,10 @@ receipt=$(mktemp -d "$PWD/target/worker-receipt.XXXXXX")
 node scripts/build-manifest.mjs create --worker "$worker" --output "$receipt/inventory.json"
 node scripts/build-manifest.mjs verify --worker "$worker" --manifest "$receipt/inventory.json"
 uname -sm > "$receipt/platform.txt"
-"$worker" --version > "$receipt/worker-package.txt"
+cp hosts/registered/Cargo.toml "$receipt/worker-package-manifest.toml"
+if worker_version=$("$worker" --version </dev/null 2>/dev/null); then
+  printf '%s\n' "$worker_version" > "$receipt/worker-package.txt"
+fi
 "$worker" --describe-operations > "$receipt/discovery.json"
 PYTHONPATH=packages/python python3 -B consumer/python/meter.py "$worker" fixtures/application-operations > "$receipt/meter.log"
 printf '%s\n' 'PASS: Python meter, including its refusal and partial-write cases' > "$receipt/result.txt"
@@ -70,9 +74,10 @@ printf '%s\n' 'PASS: Python meter, including its refusal and partial-write cases
 `inventory.json` records the registered project baseline, actual checkout
 revision and dirty flag, plus the executable's byte count and SHA-256.
 `discovery.json` identifies the discovery schema and scalar worker protocol.
-For a worker predating `--version`, record the package version from the
-build's `hosts/registered/Cargo.toml` and label its source. Save the downstream
-application's revision, selected profile, tested workflows, results and skips
+The copied Cargo manifest identifies the worker package in the build checkout.
+For workers supporting `--version`, `worker-package.txt` also records the
+version reported by the executable. Save the downstream application's
+revision, selected profile, tested workflows, results and skips
 alongside the meter result.
 
 For a registered release, run the inventory tool from the checkout containing

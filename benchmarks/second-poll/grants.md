@@ -126,11 +126,13 @@ at that boundary. The comparison selected the session-local approach above.
 
 ## Reproduce
 
-Use two private copies of this source tree. In the baseline copy use
+Use two private copies of revision `952d66a`. In the baseline copy use
 `crates/leselang-vm/src/embedding.rs` and
 `crates/leselang-vm/src/embedding/environment.rs` from `7b1bd91`. Keep
 the benchmark source and toolchain identical in both copies. Build the
-executables first, then run each comparison twice, sequentially.
+timing executables first, then run each comparison twice, sequentially. Run
+the allocation assertions on the retained implementation. The baseline is
+expected to fail the short-grant budget.
 
 ```sh
 cargo bench --locked --offline -p leselang-vm --bench effect-arguments --no-run

@@ -7,6 +7,20 @@ The scope of each compatibility claim is the interface and the Consumer
 tested. Platform qualification and feature maturity have their own
 [evidence](../STATUS.md).
 
+## Development snapshots
+
+| Source to use | Full Git revision | What to expect |
+| --- | --- | --- |
+| Registered 0.3.0 source baseline | `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` | The pin in `project/version.json`. Rust callers can compile a named entry with `Host::compile_entry`. |
+| Development snapshot labelled 0.3.5 | `952d66a58d2746824a0902c2362b9d65db96cf0e` | Includes `Host::with_compiler` for repeated compilation, session-local live grants and the two-Effect benchmarks. |
+
+The 0.3.5 label is the Git commit subject. Both revisions declare `0.3.0`
+for the Rust VM and the JavaScript bridge. To reproduce the newer behavior,
+use the snapshot's full SHA in the source dependency or record the digest of
+the worker or Wasm artifact you actually run. The 0.4.0 integration goals are
+tracked separately. [Rust dependency setup](embedding.md#dependency-setup) ·
+[Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
 ## Upgrade from 0.2.x to 0.3.0
 
 Update the source pin or the packages your application consumes, regenerate

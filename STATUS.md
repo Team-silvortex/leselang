@@ -2,13 +2,16 @@
 
 ## Integration experience for 0.4.0
 
-The goal for 0.4.0 is to help an application developer inspect a worker,
-run a first GUI workflow and see what the application actually changed.
-The [mainline](project/status/milestones.json) tracks two acceptance gates.
+The 0.4.0 integration goal is to help an application developer inspect a
+worker, run a first GUI workflow and see what the application changed.
+At the 0.3.5 development snapshot (`952d66a`), both goals in the
+ordered mainline are complete. The tensor records 91 of 104 contracts
+closed across the full inventory. [Mainline manifest](project/status/milestones.json) ·
+[Development snapshots](docs/versioning.md#development-snapshots)
 
 - **Inspect the worker.** A shell or application can query the executable's
   package version and discover the commands for GUI and scalar capabilities
-  before opening a session.
+  before opening a session. [Worker inspection acceptance](docs/acceptance/README.md#2026-12-07--inspecting-a-worker-before-the-first-session)
 - **Run a first GUI workflow.** From one documented entry point, a new
   host integrator can discover a control, grant an action, execute it once
   and verify it by reading application state. The same example shows what
@@ -19,6 +22,16 @@ The 0.3.x benchmarks and authority, Fuel and cancellation checks below remain
 regression gates for these changes.
 
 ## Performance and security on the 0.3.x line
+
+The 0.3.5 scalar embedding snapshot reduced startup with a single short grant
+from three allocations to one on macOS arm64. In two paired runs, complete
+two-Effect sessions took 8.0–8.3% less time with zero arguments and
+6.2–7.5% less with one. The zero-argument second poll took about 17 ns
+longer on the phase timer. Its individual-call p95 stayed at 292 ns in both
+runs. The independent Consumer exercised revocation between authorization,
+dispatch and acceptance, and two sessions sharing one host.
+[Measurements and reproduction](benchmarks/second-poll/grants.md) ·
+[Grant lookup acceptance](docs/acceptance/README.md#2026-12-07--session-local-grant-lookup)
 
 The [registered GUI benchmarks](benchmarks/README.md#registered-gui-publication)
 measure worker startup, protocol exchanges, VM execution and host verification.

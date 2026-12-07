@@ -1,7 +1,7 @@
 # Second poll latency per call and per batch
 
-In the original single-argument repeat, two adjacent batches determined
-the jump from 395 to 1,570 ns. Each observation was the mean of 4,000
+In the single-argument repeat of the operand-storage comparison, two adjacent
+batches determined the jump from 395 to 1,570 ns. Each observation was the mean of 4,000
 second calls to `Session::poll`. With 32 batches, nearest-rank p95 is the
 second-largest mean. The original archive contains stage totals, so the
 number and duration of individual stalls in those two batches are unknown.
@@ -80,6 +80,10 @@ second batch were slower too. These are observations of the new runs.
 [Run 2](../baselines/2026-12-07-macos-arm64/poll-tail-calls/repeat-summary.json) ·
 [A/A](../baselines/2026-12-07-macos-arm64/poll-tail-calls/aa-summary.json)
 
+The subsequent live-grant comparison used the same per-call probe. Its two
+runs found a pooled second-poll p95 of 292 ns with zero arguments and 375 ns
+with one argument on both builds. [Live-grant timings](grants.md#timing-the-retained-implementation)
+
 ## Measurement boundaries and reproduction
 
 The driver alternates build order every pair and swaps argument-width order
@@ -104,13 +108,14 @@ arrays retain the original order.
 [Run 2 samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/repeat-samples.ndjson.gz) ·
 [A/A samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/aa-samples.ndjson.gz)
 
-Use the same benchmark sources in two private copies of the checkout.
-In the baseline copy reverse the [operand ownership change](../baselines/2026-12-07-macos-arm64/operand-storage-sessions/runtime-change.patch).
-In each copy run the Cargo command below and keep the resulting executable.
-Run the three comparisons sequentially after the builds finish. To repeat
-the original timing harness exactly, build the first two drivers' executables
-from the benchmark sources at `7b1bd91` with the same runtime patch applied
-in reverse to the baseline.
+Use two private source trees at `7b1bd91`. In the before tree, reverse the
+[operand ownership change](../baselines/2026-12-07-macos-arm64/operand-storage-sessions/runtime-change.patch).
+Build the ordinary benchmark in each tree and save the two executables as
+`BEFORE_BINARY` and `AFTER_BINARY`. For the sampled pair, copy
+`crates/leselang-vm/benches/effect-arguments.rs` and
+`crates/leselang-vm/benches/support/effect_poll_tails.rs` from `952d66a`
+into both trees, then rebuild and save the two sampled executables.
+Run the drivers from `952d66a` sequentially after all four builds finish.
 [Sampled build fingerprints](../baselines/2026-12-07-macos-arm64/poll-tail-calls/builds.json)
 
 ```sh

@@ -253,15 +253,26 @@ The session logging benchmark times a precompiled two-Effect program in Rust
 and an in-process JavaScript agent task. Both run with logging off, with all
 success events filtered, with a counting subscriber, and with a subscriber
 that encodes each event as JSON Lines in memory.
-[Method and measurements](session-log.md) ·
+[Method and measurements](session-log.md)
+
+## Two-Effect VM sessions
+
+These Rust benchmarks compile before timing and start a fresh session for
+each execution. The live-grant comparison measures the whole session, its
+public API calls and the first start on a fresh host. The tail analysis
+explains how to read the p95 of individual second polls and the p95 of batch
+means, including the historical 395 → 1,570 ns result for operand storage.
+[Live grants and startup costs](second-poll/grants.md) ·
+[Individual calls and batch means](second-poll/tails.md)
+
+Earlier comparisons isolate changes to operation lookup, preflight and
+argument storage.
 [Before/after comparison of compiled operation lookup](session-log.md#frozen-operation-lookup-2026-12-03) ·
 [Named argument validation during two Effects](session-log.md#named-argument-validation-2026-12-07) ·
 [Zero and one argument Effect timings](session-log.md#zero-and-one-argument-effects-2026-12-07) ·
 [Continuation restoration and next Effect preparation](second-poll/README.md) ·
 [Signature construction, operand evaluation and request ownership](second-poll/README.md#inside-request-preparation) ·
-[Evaluating and storing a single operand](second-poll/operand.md) ·
-[Second poll latency per call and per batch](second-poll/tails.md) ·
-[Live grants in two-Effect sessions](second-poll/grants.md)
+[Evaluating and storing a single operand](second-poll/operand.md)
 
 ## Registered GUI publication
 

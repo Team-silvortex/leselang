@@ -38,7 +38,8 @@ Two batch p95s changed direction. For a whole one-argument session the first
 run measured 1,156 → 1,253 ns and the repeat measured 1,697 → 1,574 ns.
 For the zero-argument second poll those runs measured 351 → 387 ns and
 324 → 306 ns. Each p95 describes variation between 32 batch means.
-Measuring individual session tail latency would require per-session sampling.
+Those runs retained only batch totals. The later tail probe records each
+second poll in call order. [Per-call measurements and batching](tails.md)
 [Repeat session summary](../baselines/2026-12-07-macos-arm64/second-poll-sessions/repeat-summary.json) ·
 [Repeat session samples](../baselines/2026-12-07-macos-arm64/second-poll-sessions/repeat-samples.ndjson.gz) ·
 [Repeat public call summary](../baselines/2026-12-07-macos-arm64/second-poll-outer-phases/repeat-summary.json) ·
