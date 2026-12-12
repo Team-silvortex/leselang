@@ -6,8 +6,8 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
-The registration and two-Effect loop below work on 0.3.0 and 0.3.6.
-Use [the 0.3.6 Cargo pin](#dependency-setup) for the scoped compiler,
+The registration and two-Effect loop below work on 0.3.0, 0.3.6 and 0.3.7.
+Use [the 0.3.7 Cargo pin](#dependency-setup) for the scoped compiler,
 operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
@@ -56,8 +56,8 @@ by name through `Arguments::get`.
 
 Registration checks each new signature before adding it. A rejected
 declaration leaves its slot available for a corrected retry. For native hosts
-with their own schemas, `OperationCatalog::new` checks the whole set on both
-revisions. Version 0.3.6 also provides
+with their own schemas, `OperationCatalog::new` checks the whole set.
+Since 0.3.6 the catalog also provides
 `OperationCatalogLimits::validate_append` for extending a prefix already
 checked under the same limits. [Registration benchmark](../benchmarks/README.md#rust-host-registration)
 
@@ -359,7 +359,7 @@ values it already consumed. [Cleanup tests](acceptance/README.md#2026-12-12--unp
 
 ### Select verification receipts
 
-In leselang-vm 0.3.6, call
+In leselang-vm 0.3.7, call
 `session.enable_receipts(&["documents.save", "jobs.submit"])` before the
 first poll. Drive the same explicit loop. After `Poll::Value`,
 `session.take_receipts()` transfers the selected results to the verifier
@@ -645,14 +645,14 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.3.6 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.3.7 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "b4633c6fbf974dee2449b9e711198c2b0306f020" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.3.6` in the consuming application's lockfile.
+manifest version as `0.3.7` in the consuming application's lockfile.
 For earlier pins and compatibility checks, see the
 [source revision table](versioning.md#development-snapshots).

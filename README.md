@@ -1,11 +1,12 @@
 # LeseLang
 
-**Project version 0.3.6** · [Source revision `b4633c6`](https://github.com/Team-silvortex/leselang/commit/b4633c6fbf974dee2449b9e711198c2b0306f020)
+**Project version 0.3.7** · [Source revision `14b6ff2`](https://github.com/Team-silvortex/leselang/commit/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d)
 
-Rust, Node and C# hosts can now [verify selected identifiers and report interruptions](docs/operations-host-protocol.md#host-interruptions-and-verification-receipts).
-Dynamic GUI hosts recheck application bindings before invoking a write and
-at each commit. The first-party packages in this source release use `0.3.6`.
-[Registered source pin](project/version.json) · [Upgrade from 0.3.0](docs/versioning.md#upgrade-from-030-to-036)
+This patch tightens cancellation during Effect delivery and group recovery.
+Registered GUI applications and hosts can load [separate copies of the JavaScript SDK](docs/javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately)
+in one realm. The independent Rust Consumer demonstrates how to
+[recheck permissions during concurrent recovery](docs/architecture.md#revocation-during-recovery).
+[Registered source pin](project/version.json) · [Upgrade from 0.3.6](docs/versioning.md#upgrade-from-036-to-037)
 
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task
@@ -216,7 +217,7 @@ Native callbacks are trusted code: Fuel does not sandbox them, and cancellation
 does not roll back committed external effects. See [security boundaries](SECURITY.md).
 
 The Rust crates, JavaScript bridge, Python and .NET SDKs, and Tauri reference
-application in this checkout use version `0.3.6`. The Rust crates use `publish = false`.
+application in this checkout use version `0.3.7`. The Rust crates use `publish = false`.
 Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
 [Version history and provenance](docs/migration.md#origin)
 

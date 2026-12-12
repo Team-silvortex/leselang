@@ -92,11 +92,11 @@ rustup target add --toolchain 1.98.0 wasm32-unknown-unknown
 cargo build --locked --release --target wasm32-unknown-unknown --target-dir target --manifest-path hosts/wasm/Cargo.toml
 ```
 
-Install the resulting `leselang-bridge-0.3.6.tgz` in the application and
+Install the resulting `leselang-bridge-0.3.7.tgz` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.3.6 and the
-package is `@leselang/bridge@0.3.6`.
+application's dependency lock. The project baseline is 0.3.7 and the
+package is `@leselang/bridge@0.3.7`.
 
 Use `build-manifest.mjs create --wasm … --bridge …` to inventory the
 deployed pair and `verify` at installation. [Artifact verification](versioning.md#identify-the-actual-build)

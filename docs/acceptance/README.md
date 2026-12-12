@@ -5,9 +5,11 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
-The [0.3.6 upgrade checks](#2026-12-12--leselang-036-downstream-upgrade)
+The [0.3.7 upgrade checks](#2026-12-12--leselang-037-downstream-upgrade)
 cover older Consumers, mixed worker and SDK versions and the
-[tested artifact inventory](0.3.6-macos-arm64.json).
+[tested artifact inventory](0.3.7-macos-arm64.json).
+The [0.3.6 record](#2026-12-12--leselang-036-downstream-upgrade)
+retains the earlier comparison with 0.3.0.
 
 | Record | Milestones and evidence |
 | --- | --- |
@@ -67,6 +69,45 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-12 — LeseLang 0.3.7 downstream upgrade
+
+The clean macOS arm64 source commit
+[`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`](https://github.com/Team-silvortex/leselang/commit/14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d)
+produced a Release worker reporting `leselang-agent-worker 0.3.7`,
+a Release Wasm module and the packed `@leselang/bridge@0.3.7`.
+The [inventory](0.3.7-macos-arm64.json) verified all three with
+`--require-baseline`. Python wheel and NuGet package metadata each
+reported 0.3.7. These digests identify the tested artifacts of a source
+release. Rebuilt artifacts need their own inventory.
+
+The previous Consumers came from `b4633c6fbf974dee2449b9e711198c2b0306f020`.
+The previous worker, bridge and Wasm bytes matched the
+[0.3.6 inventory](0.3.6-macos-arm64.json) before testing.
+
+| Application | Pairing and result |
+| --- | --- |
+| Rust 0.3.6 | 65 embedding, diagnostic, receipt, operation evidence and session logging tests passed with the five 0.3.7 crates. |
+| Node 0.3.6 | Installed-package workflows passed with the 0.3.6 bridge and 0.3.7 worker, then the 0.3.7 bridge and 0.3.6 worker. The current Consumer also passed with both 0.3.7 components. |
+| C# compiled against 0.3.6 | The same application ran with the 0.3.7 worker and each version of the Operations DLL. Both runs returned `9007199254740993` with 9,994 Fuel remaining and passed the interruption and GUI checks. |
+| Python 0.3.6 probe | Both wheel versions passed with both worker versions. Each of the four pairings ran seven two-Effect cases, including the exact unsigned 64-bit maximum, optional strings and a string list. |
+
+The first C# interruption run stopped before the intended lost-reply
+cut because the isolated relay could not find its sibling worker.
+Placing the verified 0.3.7 executable in the relay's Cargo profile
+directory allowed both runs to complete without changing the application.
+
+Node 24.6.0 passed 47 Wasm and workflow checks and two separate-copy
+SDK checks. Chrome 158 compared the native worker with offline Wasm.
+The draft cases each wrote once. Success used 10 Effects and left 9,535
+Fuel. A missing acknowledgement failed verification with 9,525 Fuel
+and preserved the draft. Queue, cross-page and independent-tab workflows
+passed. The receipt job preserved the human draft `37 N`, submitted
+once and displayed no prior result after reopening a failed job.
+
+[Upgrade instructions](../versioning.md#upgrade-from-036-to-037) ·
+[Cross-process grant checks](#2026-12-12--revocation-during-checkpoint-recovery) ·
+[SDK copies](javascript.md#2026-12-12--registered-applications-with-two-sdk-copies)
 
 ## 2026-12-12 — Revocation during checkpoint recovery
 

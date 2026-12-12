@@ -11,16 +11,41 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.3.6 source baseline | `b4633c6fbf974dee2449b9e711198c2b0306f020` | Current pin in `project/version.json`. Includes scoped compilation, live grants, dynamic binding checks and host verification receipts. |
+| Registered 0.3.7 source baseline | `14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` | Current pin in `project/version.json`. Covers cancellation, recovery, logging and JavaScript GUI lifecycle fixes. |
+| Previous 0.3.6 source baseline | `b4633c6fbf974dee2449b9e711198c2b0306f020` | Includes scoped compilation, live grants, dynamic binding checks and host verification receipts. |
 | Development snapshot labelled 0.3.5 | `952d66a58d2746824a0902c2362b9d65db96cf0e` | Includes `Host::with_compiler` for repeated compilation, session-local live grants and the two-Effect benchmarks. |
 | Previous 0.3.0 source baseline | `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` | Earlier release with `Host::compile_entry`. Used for the 0.3.6 compatibility checks. |
 
 The 0.3.5 label is the Git commit subject. That snapshot and the 0.3.0
-release both declare package version `0.3.0`. The 0.3.6 release carries
+release both declare package version `0.3.0`. Each release since 0.3.6 carries
 matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.3.6 to 0.3.7
+
+Update the [Rust revision](embedding.md#dependency-setup) or the packages
+you consume, refresh the application's locks and rerun its workflows.
+For a local NuGet feed use `Version="[0.3.7]"`. The assembly identity
+remains `1.0.0.0`. The scalar worker still uses v4 and the registered GUI
+still uses v3. No protocol migration is required.
+
+- Recheck interruption paths. Cancellation during cleanup can now prevent
+  delivery of a prepared Effect. Preserve prior commits and inspect the
+  current state before choosing another action.
+- A JavaScript GUI shell and application may load separate copies of
+  [bridge 0.3.7](javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately)
+  in one realm. If either side is still on 0.3.6, keep using one shared
+  SDK instance. Dispose the current DOM binding before binding a control again.
+- Use detailed [execution reports](execution-reports.md) to distinguish
+  `execution_fuel_exhausted` from a loop limit. The legacy error string
+  alone can be identical in both cases.
+- For host-owned persistence, see [revocation during recovery](architecture.md#revocation-during-recovery).
+  The independent Consumer coordinates local writers. Each application
+  still supplies its own persistence and live authorization.
+
+[Compatibility checks and artifact inventory](acceptance/README.md#2026-12-12--leselang-037-downstream-upgrade)
 
 ## Upgrade from 0.3.0 to 0.3.6
 
@@ -132,7 +157,7 @@ cargo build --locked --offline --profile lean --target-dir target \
   --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 node scripts/build-manifest.mjs create \
   --worker target/lean/leselang-agent-worker \
-  --bridge "$bundle_dir/leselang-bridge-0.3.6.tgz" \
+  --bridge "$bundle_dir/leselang-bridge-0.3.7.tgz" \
   --output "$bundle_dir/inventory.json"
 ```
 
@@ -148,7 +173,7 @@ sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.6.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.7.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -173,9 +198,11 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For 0.3.0 and 0.3.6, use the 0.3.0 Consumer from `fb5e28c` in the two
-directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.0
-artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.6 artifacts.
+For 0.3.6 and 0.3.7, use the 0.3.6 Consumer from `b4633c6` in the two
+directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.6
+artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.7 artifacts.
+To repeat the 0.3.0 and 0.3.6 comparison, set
+`consumer_rev=fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` and use those artifacts.
 
 For the earlier 0.2.5 and 0.3.0 source baselines, the 0.3.0 example catalog imports
 `createSemanticCatalogBuilder`, which the older SDK does not export.
@@ -185,7 +212,7 @@ Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScri
 compiler already installed under `packages/javascript`.
 
 ```sh
-consumer_rev=fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9
+consumer_rev=b4633c6fbf974dee2449b9e711198c2b0306f020
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
 git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"

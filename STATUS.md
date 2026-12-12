@@ -4,7 +4,7 @@
 
 The 0.4.0 integration goal is to help an application developer inspect a
 worker, run a first GUI workflow and see what the application changed.
-At the 0.3.6 source release (`b4633c6`), both goals in the
+At the 0.3.7 source release (`14b6ff2`), both goals in the
 ordered mainline are complete. The tensor records 91 of 104 contracts
 closed across the full inventory. [Mainline manifest](project/status/milestones.json) ·
 [Development snapshots](docs/versioning.md#development-snapshots)
@@ -42,7 +42,14 @@ paths and platforms have been exercised.
 
 ## Host evidence, cross-tab workflows and session logging
 
-The [0.3.6 project revision](README.md#leselang) gives Rust, Node and C#
+The [0.3.7 project revision](README.md#leselang) passed
+[upgrade checks](docs/acceptance/README.md#2026-12-12--leselang-037-downstream-upgrade)
+with Rust, Node, C# and Python Consumers from 0.3.6. The independent Rust
+Consumer also tests [concurrent recovery and grant revocation](docs/acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery).
+The host owns the storage and coordinates recovery. The VM retains its
+explicit Effect handoffs.
+
+LeseLang gives Rust, Node and C#
 hosts a shared contract for explicit interruptions and opt-in receipt
 verification. In [six cross-host cases](docs/acceptance/agents.md#2026-12-12--cross-host-operation-evidence),
 the Consumers rejected a previous job's result and reconciled an interrupted
