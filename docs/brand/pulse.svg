@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 608 384" fill="none">
+  <defs>
+    <linearGradient id="signal">
+      <stop stop-color="#0e504e" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#13a1a4"/>
+      <stop offset=".5" stop-color="#20f5c6"/>
+      <stop offset=".76" stop-color="#13a1a4"/>
+      <stop offset="1" stop-color="#0e504e" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#00dba9" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#00dba9" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1" fill="#69d9db" opacity=".22"/>
+    </pattern>
+    <path id="wave" d="M0 0 C120 0 174 17 221 -5 C264 -25 275 -80 304 0 C333 -80 344 -25 387 -5 C434 17 488 0 608 0"/>
+    <g id="band" stroke="url(#signal)" stroke-width="1.4">
+      <use xlink:href="#wave" transform="translate(0 -12) scale(1 1.36)"/>
+      <use xlink:href="#wave" transform="translate(0 -9) scale(1 1.27)"/>
+      <use xlink:href="#wave" transform="translate(0 -6) scale(1 1.18)"/>
+      <use xlink:href="#wave" transform="translate(0 -3) scale(1 1.09)"/>
+      <use xlink:href="#wave"/>
+    </g>
+    <g id="half">
+      <use xlink:href="#band" opacity=".92"/>
+      <use xlink:href="#band" transform="translate(0 -12) scale(1 1.36)" opacity=".48"/>
+      <use xlink:href="#band" transform="translate(0 -28.32) scale(1 1.85)" opacity=".21"/>
+    </g>
+  </defs>
+  <path fill="#04101b" d="M0 0h608v384H0z"/>
+  <rect x="32" y="32" width="544" height="320" fill="url(#grid)"/>
+  <ellipse cx="304" cy="176" rx="286" ry="165" fill="url(#light)"/>
+  <g transform="translate(0 176)">
+    <path stroke="url(#signal)" stroke-dasharray="3 7" d="M0 0H608"/>
+    <use xlink:href="#half"/>
+    <use xlink:href="#half" transform="scale(1 -1)"/>
+    <circle cx="304" r="5" fill="white"/>
+  </g>
+</svg>

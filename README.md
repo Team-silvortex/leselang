@@ -1,197 +1,189 @@
+<div align="center">
+
+<img src="docs/brand/pulse.svg" width="38%" alt=""><img src="docs/brand/lese-pulsar.png" width="24%" alt="Lese Pulsar"><img src="docs/brand/pulse.svg" width="38%" alt="">
+
 # LeseLang
 
-**Project version 0.3.8** · [Source revision `7a2cc85`](https://github.com/Team-silvortex/leselang/commit/7a2cc85c1d9a315cb70fedaaaa4895e37aed6179)
+**Let agents use a GUI like a CLI.**
 
-The independent Rust Consumer shows how a host can [recover after a lost reply](docs/architecture.md#reconciling-an-independently-committed-operation)
-and [cancel one outstanding write](docs/architecture.md#interrupted-cancellation-intent)
-while preserving a committed sibling. The host chooses how to persist
-and reconcile results. This patch also shares Rust conformance tests
-across workspaces and keeps the VM APIs and worker protocols unchanged.
-[Registered source pin](project/version.json) · [Upgrade from 0.3.7](docs/versioning.md#upgrade-from-037-to-038)
+[Quick start](#try-it) · [Guide](docs/using-lese.md) · [SDKs](packages/README.md) · [Docs](docs/README.md) · [中文](README.zh-CN.md)
 
-An embeddable agent control language with GUI control as its first host target
-and support for CLI hosts. An application declares its operations and task
-semantics; an agent can discover that contract, generate a typed LeseLang
-program, execute authorized Effects and verify the observed result.
+</div>
 
-**[How to use Lese](docs/using-lese.md) · [Lese 的正确打开方式](docs/using-lese.zh-CN.md)**
-Start with one GUI action and learn what to report when the application
-changes but the reply goes missing.
+LeseLang is a typed language you can embed in a GUI or CLI application.
+Your app declares the operations it supports. An agent reads that catalog,
+chooses what to do and generates a Lese program. The host authorizes each
+call and checks what actually changed.
 
-The language owns compilation, the VM and Fuel. Hosts own application objects,
-live permissions and event processing. Execution keeps the explicit
-`poll → authorize → dispatch → accept` boundary. There is no implicit scheduler,
-automatic action retry or rollback of committed effects. Hosts can subscribe to
-[session logs](docs/session-logging.md) to follow agent verification and each
-Effect boundary under one session ID.
+## One button, three outcomes
 
-Nuis is LeseLang's only planned native host. Lese defines the execution and
-host contracts that other languages implement. Rust supplies the current
-reference compiler and VM. Rust, JS/TS, C#, Python, C and C++ applications
-exercise the shared contracts through their own bindings.
-[Host direction](docs/architecture.md#host-direction) · [Scalar host contract](docs/operations-host-protocol.md)
+> Mark this report as reviewed. Tell me what changed.
 
-## Choose A Starting Point
+The [review button example](docs/node-agent-host.md#first-gui-workflow) starts
+with a pending report. The [first program](fixtures/host-semantics/tauri-board-complete-review.lese)
+requests a click on the button at the revision it observed. A fresh session
+then runs this [read-only program](fixtures/host-semantics/tauri-board-read-review.lese) to check the result.
 
-| I want to… | Start here |
-| --- | --- |
-| Find the current capability status or next development task | [Project status](STATUS.md) and the [development mainline](docs/development-mainline.md) |
-| Write and run a LeseLang program | [Language and CLI](docs/language.md), or the quickstart below |
-| Embed Lese in an application or implement a host in a new language | [Run a first host and check its writes](packages/README.md#run-a-first-host-from-source), [choose a binding](packages/README.md), or read the [scalar host contract](docs/operations-host-protocol.md) |
-| Embed the compiler and VM in Rust | [Rust embedding](docs/embedding.md) |
-| Compare two-Effect session time, individual polls or allocations | [VM benchmarks](benchmarks/README.md#two-effect-vm-sessions) |
-| Expose JavaScript or TypeScript application controls | [Run a first GUI workflow](docs/node-agent-host.md#first-gui-workflow) or explore the [JavaScript SDK](docs/javascript-sdk.md) |
-| Give an agent typed JS/TS application commands | [Application operations](docs/application-operations.md) |
-| Give an agent C# application commands | [.NET host and three-host conformance example](docs/dotnet-host.md) |
-| Give an application an agent conversation entry | [Agent entry](docs/agent-entry.md), then [sequential workflows](docs/agent-workflows.md) |
-| Build or use a GUI adapter | [Reference hosts](hosts/README.md) and [local host protocol](docs/host-protocol.md) |
-| Contribute to the repository | [Architecture](docs/architecture.md) and [contributor checks](CONTRIBUTING.md) |
+```lese
+fn main() = bind(
+  task_object: gui.find(
+    name: "review"),
+  body: bind(
+    task_state: gui.observe(
+      target: task_object),
+    body: field(value: task_state,
+      name: "value")))
+```
 
-The [documentation index](docs/README.md) separates guides, protocol references,
-contributor requirements and dated acceptance evidence.
+Try the same request with read-only access, then grant the click. In the
+third run, let the handler write the change and then throw an error.
 
-## Repository Map
+| Click reply | Writes | State | Pass |
+| --- | ---: | --- | --- |
+| `rejected` | 0 | `pending` | No |
+| `ok` | 1 | `done` | Yes |
+| `uncertain` | 1 | `done` | No |
 
-| Location | Responsibility |
-| --- | --- |
-| [`crates/`](crates) | The five language crates: syntax, runtime contracts, HIR and VM |
-| [`packages/javascript/`](packages/javascript/README.md) | Framework-independent JavaScript bridge, agent sessions and semantic planning |
-| [`packages/dotnet/`](packages/dotnet/) | .NET operation declarations, live grants and process transport to the same Rust VM |
-| [`packages/python/`](packages/python/) | Python scalar worker binding for application-owned handlers |
-| [`packages/native/`](packages/native/) | C11 wire codec with a C++17-compatible public header |
-| [`hosts/`](hosts/README.md) | Standalone registered-object worker plus AppKit, macOS Accessibility and Tauri adapters |
-| [`consumer/`](consumer/README.md) | Independent Rust, Node, C#, Python, C and C++ applications exercising public APIs |
-| [`fixtures/host-semantics/`](fixtures/host-semantics/README.md) | Shared catalog and generated-program compatibility fixtures |
-| [`fixtures/rust/`](fixtures/rust/README.md) | Shared Rust conformance tests compiled by the language crates and the independent Consumer |
-| [`examples/`](examples) | Small LeseLang programs for the CLI |
-| [`scripts/`](scripts/README.md) | Shared local and CI check groups |
-| [`project/status/`](project/status/catalog.json) and [`tools/leselang-dev/`](tools/leselang-dev/) | Capability inventory, evidence and independent Rust query tool |
-| [`docs/`](docs/README.md) | Guides, contracts, contributor reference and acceptance records |
+**Both writes left the report marked as reviewed.** Only the second run
+passed verification. In the last run, the agent can report the current
+state but cannot confirm its own attempt. Retrying could write twice.
 
-Cargo workspaces remain separate and share only the ignored `target/` build cache.
-The language workspace does not require a GUI toolkit, Node.js or a product
-checkout. Individual reference hosts have their own documented prerequisites.
+<details>
+<summary><strong>Run all three cases with Node.js and the Rust VM</strong></summary>
 
-## Try It
+Follow the [one-time setup](docs/node-agent-host.md#build-and-run) for Node.js 24,
+the JavaScript SDK and the worker. Each command starts with a fresh in-memory
+button. No model account or desktop access is required.
 
-Install Rust through rustup. `rust-toolchain.toml` pins Rust 1.98.0 and its
-formatting and lint tools. From the repository root:
+```sh
+node consumer/javascript/first-gui.mjs
+node consumer/javascript/first-gui.mjs --allow-review
+node consumer/javascript/first-gui.mjs --allow-review --fail-after-commit
+```
+
+Run the commands separately. The first and third exit with status 1 as
+expected. Compare `click.status`, `readback.value`, `application.completions`
+and `verified` in each JSON record. The [full walkthrough](docs/using-lese.md)
+also covers a user reopening the report between the click and the read.
+
+</details>
+
+## Try it
+
+For a first run with just Rust, clone the repository and install
+[rustup](https://rustup.rs/). The checkout pins Rust 1.98.0.
+From the repository root, build the CLI and run two examples.
 
 ```sh
 cargo fetch --locked
-cargo run -p leselang-vm --bin leselang --locked --offline --profile lean -- check examples/arithmetic.lese
-cargo run -p leselang-vm --bin leselang --locked --offline --profile lean -- run examples/arithmetic.lese
-cargo run -p leselang-vm --bin leselang --locked --offline --profile lean -- run examples/two_effects.lese --allow stdio
+cargo build -p leselang-vm --bin leselang --locked --offline --profile lean
+target/lean/leselang run examples/arithmetic.lese
+target/lean/leselang run examples/two_effects.lese --allow stdio
 ```
 
-The arithmetic example returns `42`. The Effect example prints two lines through
-its explicitly granted `std.print` host operation. `check` compiles without
-invoking host callbacks. The [language guide](docs/language.md) covers named
-entries, typed inputs, control flow, Fuel, formatting and structured diagnostics.
-Add `--trace-effects` to the Effect example to see each call's authorization,
-dispatch and reply acceptance on stderr. [Trace host Effects](docs/language.md#trace-host-effects)
+[Arithmetic](examples/arithmetic.lese) returns `42`. The [second program](examples/two_effects.lese)
+prints `first` and `second` on separate lines. Remove `--allow stdio` and
+the CLI refuses the program before either print. Add `--trace-effects` to
+the authorized run to [follow each call](docs/language.md#trace-host-effects).
 
-Use `leselang describe` to inspect the CLI's versioned operation catalog. Hosts
-can additionally declare [task semantics and verification](docs/host-semantics.md).
-The independent [Rust catalog agent](docs/agent-workflow.md) demonstrates
-catalog discovery, program generation, one explicit execution and verification
-without a model call.
+Use `target/lean/leselang describe` to inspect the CLI's catalog. The
+`gui.*` operations above come from the review app's host. Each host defines
+its own [catalog](docs/host-discovery.md) and can describe
+[tasks and verification conditions](docs/host-semantics.md).
 
-## Embed From Rust
+## Choose a starting point
+
+| Build | Start here |
+| --- | --- |
+| A Lese program | [Language and CLI](docs/language.md) · [Examples](examples) |
+| An embedded Rust host | [Embedding guide](docs/embedding.md) · [Two-Effect counter](crates/leselang-vm/examples/embedded_counter.rs) |
+| A JavaScript or TypeScript app | [JS SDK](docs/javascript-sdk.md) · [GUI controls](docs/registered-tasks.md) · [Typed commands](docs/application-operations.md) |
+| A C#, Python, C or C++ host | [.NET](docs/dotnet-host.md) · [Python](packages/python/README.md) · [C11 and C++17](packages/native/README.md) |
+| An agent workflow | [Offline catalog agent](docs/agent-workflow.md) · [In-app entry](docs/agent-entry.md) · [Verified steps](docs/agent-workflows.md) |
+| A new language binding | [Host SDKs](packages/README.md) · [Scalar operations](docs/operations-host-protocol.md) · [GUI objects](docs/host-protocol.md) |
+
+### How a host stays in control
+
+A request to call a host operation is an **Effect**. The VM pauses at each
+Effect. The host drives the session explicitly.
+
+**`poll` → `authorize` → `dispatch` → `accept`**
+
+The host checks live permissions, performs the operation and returns a reply.
+Only a matching, validated reply lets evaluation continue on a later poll.
+The host owns scheduling and recovery. Lese never retries a write automatically.
+Cancellation leaves committed changes in place. Fuel bounds VM work, while
+native callbacks remain trusted code. [Security boundaries](SECURITY.md) ·
+[Session logs](docs/session-logging.md) · [Long-running jobs](docs/guarded-jobs.md)
+
+### Embed from Rust
 
 ```sh
 cargo run --example embedded_counter --locked --offline --profile lean
 ```
 
-The [minimal embedded host](crates/leselang-vm/examples/embedded_counter.rs)
-registers a callback through `leselang_vm::embedding`, explicitly drives two host
-Effects and returns `42`. The [embedding guide](docs/embedding.md) covers host
-registration, compilation, named task inputs, sessions, cancellation and failure
-semantics. Existing low-level `OperationCatalog`, `Vm` and `LocalVm` interfaces
-remain available.
+After the fetch above, this example registers a callback, drives two Effects
+and returns `42`. The lower-level `OperationCatalog`, `Vm` and `LocalVm` APIs
+remain available. [Rust embedding](docs/embedding.md) · [VM benchmarks](benchmarks/README.md#two-effect-vm-sessions)
 
-For custom native objects and catalog adapters, use `leselang_vm::native` and the
-[local host protocol](docs/host-protocol.md). Native object identity, authority
-and revision checks remain host responsibilities.
+### Run a real GUI host
 
-## Run A Real GUI Host
+The [AppKit host](docs/appkit-host.md) controls native buttons and text fields
+on macOS 14+. The [browser examples](consumer/javascript/browser/README.md)
+run the compiler and VM offline in Wasm. [Call a ticket and save its number](consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
+in a second page. A stale display stops the workflow before the draft changes.
+Try [two separately authorized tabs](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs).
 
-The separate [AppKit host](docs/appkit-host.md) controls application-owned macOS
-buttons and text fields. Its guide covers the native build, explicit event pump,
-source-file execution and desktop self-test. It requires macOS 14+, Xcode
-Command Line Tools and a logged-in desktop session.
+### Control TypeScript in a real WebView
 
-## Control TypeScript In A Real WebView
+The [Tauri host](hosts/tauri/README.md) lets you try an offline agent in a
+macOS WebView. The [task board](docs/taskboard-host.md) uses the same
+conversation entry with a different set of controls. You can also connect
+a [model provider](docs/model-provider.md).
 
-The [browser examples](consumer/javascript/browser/README.md) use the same offline
-agent and the public `@leselang/bridge/wasm` transport. Each page declares its
-own controls, tasks and verification conditions. The draft saves a supplied
-title. The ticket queue advances once or reads the displayed number. Each
-builds to a standalone HTML file containing the Rust compiler and VM.
-The [two-page workflow](consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
-uses one submission to call a ticket, verify the displayed number and save it
-in the draft editor. A stale display stops execution before the editor receives
-a command.
-In the independent-tab example, the same agent runs the workflow in two
-separately authorized tabs. Refreshing or
-closing the draft tab retires its grant. A new draft needs its own approval
-and a new submission. [Try the independent tabs](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)
+### Run a scoped external GUI host
 
-The [JavaScript SDK](docs/javascript-sdk.md) registers application-owned objects
-behind the same operation boundary. The application owns its input and Promise
-handlers; Rust retains compilation, VM execution and Fuel. The independent
-[Node consumer](consumer/README.md) exercises this integration without a GUI.
+The [macOS Accessibility host](docs/macos-ax-host.md) scopes access to a
+selected app and window. Observations are snapshots. Another process can change
+the target between observation and action. [Tested layouts](docs/acceptance/README.md) ·
+[Adapter guides](docs/README.md#reference-hosts)
 
-The [Tauri reference host](hosts/tauri/README.md) adds a real macOS WebView and an
-[in-app agent entry](docs/agent-entry.md). Its offline command provider needs no
-model credits. An optional [model provider](docs/model-provider.md) selects
-host-declared tasks from natural language. [Sequential workflows](docs/agent-workflows.md)
-admit the complete plan, verify each step and can bind an earlier verified
-result into a later task's input. Optional result requirements stop a later step
-unless an earlier verified result equals the requested value.
+## Scope and status
 
-The original `--describe-agent` exposes four tasks with fixed v1 results.
-`--describe-agent-observed` exposes the opt-in five-task v2 catalog used by the
-conversation page. Its read task verifies current text against actual observation
-evidence, so the same declaration can return different current values.
+**Project version 0.3.8** · [Source revision `7a2cc85`](https://github.com/Team-silvortex/leselang/commit/7a2cc85c1d9a315cb70fedaaaa4895e37aed6179)
 
-The separate [task board](docs/taskboard-host.md) uses that same conversation,
-provider and execution path for a different TypeScript GUI. It declares task
-status reads and one-time completion, with conditional workflows that stop when
-a task is already done. Launch it with `--agent-board`; inspect its independent
-catalog with `--describe-agent-board`.
+For reproducible builds, use the [registered source pin](project/version.json).
+The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)
+and [upgrading from 0.3.7](docs/versioning.md#upgrade-from-037-to-038).
+The independent Rust Consumer exercises [lost replies](docs/architecture.md#reconciling-an-independently-committed-operation)
+and [interrupted cancellation](docs/architecture.md#interrupted-cancellation-intent).
 
-## Run A Scoped External GUI Host
+Rust provides the reference compiler and VM. Nuis is the only planned native host.
+The language core is independent of application frameworks and products.
+[Host direction](docs/architecture.md#host-direction) · [Project status](STATUS.md) ·
+[Development mainline](docs/development-mainline.md) · [Workbench truss trial](docs/acceptance/agents.md#2026-12-12--workbench-truss-comparison)
 
-The [macOS Accessibility host](docs/macos-ax-host.md) controls an explicitly
-selected external application/window. Start with its TextEdit or Calculator
-profile, then use [application selection](docs/macos-ax-applications.md),
-[control discovery](docs/macos-ax-controls.md) or [widget operations](docs/macos-ax-widgets.md)
-for supported layouts. [Auxiliary-process grants](docs/macos-ax-auxiliary-processes.md)
-and [bounded waits](docs/macos-ax-observation-wait.md) are explicit opt-ins.
+## Repository Map
 
-External state checks are snapshot based. They cannot make a read/action pair
-atomic with another application or detect every intervening A→B→A change.
-Application compatibility requires its own evidence; the
-[acceptance archive](docs/acceptance/README.md) records tested layouts and results.
-
-## Packages
-
-| Crate | Responsibility |
+| Location | Contents |
 | --- | --- |
-| `leselang-syntax` | Lexer, parser, source spans and diagnostics |
-| `leselang-runtime-core` | Host-neutral values, Fuel, lifetime and protocol primitives |
-| `leselang-hir-core` | Typed IR, compilation, evaluation and reply-gated sessions |
-| `leselang-hir` | Public native HIR facade |
-| `leselang-vm` | Scalar CLI, high-level embedding API, native `Vm` and scoped `LocalVm` facade |
+| [`crates/`](crates) · [`examples/`](examples) | Syntax, runtime contracts, HIR, VM, CLI and sample programs |
+| [`packages/`](packages/README.md) · [`hosts/`](hosts/README.md) | Language bindings, standalone worker and GUI adapters |
+| [`consumer/`](consumer/README.md) · [`fixtures/`](fixtures) | Independent applications and shared conformance cases |
+| [`docs/`](docs/README.md) · [`benchmarks/`](benchmarks/README.md) | Guides, protocols, acceptance records and measurements |
+| [`scripts/`](scripts/README.md) · [`project/status/`](project/status/catalog.json) | Local and CI checks, capability inventory and evidence |
 
-The `embedding` and `native` modules are available without feature flags. Default
-and all-features builds use the native implementation; product-only
-`leserpent-profile` and `sqlite-journal` features are not available here.
+### Packages
+
+The five [language crates](crates) build independently of GUI frameworks.
+The SDKs use the public host contracts. See the [package guide](packages/README.md)
+for each language's entry point and the [independent applications](consumer/README.md)
+for the cases each binding exercises.
 
 ## Development
 
-With pinned dependencies already installed:
+With [prerequisites](CONTRIBUTING.md#verification) installed, list the
+available checks and run the language and independent Rust Consumer suites.
 
 ```sh
 sh scripts/check.sh --list all
@@ -199,33 +191,9 @@ sh scripts/check.sh language
 sh scripts/check.sh consumer
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) maps changed layers to checks.
-[Testing requirements](docs/testing.md) retain the complete regression and
-explicit desktop procedures. Local checks and CI share the
-[check groups](scripts/README.md); running them does not install dependencies or
-launch GUI applications. Dated desktop evidence is maintained separately from
-current setup instructions.
-
-## Scope And Status
-
-The [development tensor](STATUS.md) is the authority for current capability
-status, evidence and mainline selection. Architecture guides describe design
-boundaries and dated acceptance records preserve observations from individual runs.
-
-LeseLang is an independent native language foundation, initially extracted from
-Gewyvern. Its language crates have no Gewyvern, Leserpent, SQLite or GUI product
-dependency. A durable runtime, full declared-language parity, broader application
-and platform support, and a stable FFI ABI remain separate milestones.
-Kyuubiki Workbench owns its adapter and [product acceptance](docs/architecture.md#first-formal-product-trial).
-The [paired truss trial](docs/acceptance/agents.md#2026-12-12--workbench-truss-comparison)
-compares PWDT and Lese through a real solver and checks what survives an interrupted save.
-Native callbacks are trusted code: Fuel does not sandbox them, and cancellation
-does not roll back committed external effects. See [security boundaries](SECURITY.md).
-
-The Rust crates, JavaScript bridge, Python and .NET SDKs, and Tauri reference
-application in this checkout use version `0.3.8`. The Rust crates use `publish = false`.
-Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
-[Version history and provenance](docs/migration.md#origin)
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) ·
+[Testing](docs/testing.md) · [CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml) ·
+[Project history](docs/migration.md#origin)
 
 ## License
 
