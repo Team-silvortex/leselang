@@ -4,7 +4,7 @@
 
 The 0.4.0 integration goal is to help an application developer inspect a
 worker, run a first GUI workflow and see what the application changed.
-At the 0.3.7 source release (`14b6ff2`), both goals in the
+At the 0.3.8 source release (`7a2cc85`), both goals in the
 ordered mainline are complete. The tensor records 91 of 104 contracts
 closed across the full inventory. [Mainline manifest](project/status/milestones.json) ·
 [Development snapshots](docs/versioning.md#development-snapshots)
@@ -42,11 +42,11 @@ paths and platforms have been exercised.
 
 ## Host evidence, cross-tab workflows and session logging
 
-The [0.3.7 project revision](README.md#leselang) passed
-[upgrade checks](docs/acceptance/README.md#2026-12-12--leselang-037-downstream-upgrade)
-with Rust, Node, C# and Python Consumers from 0.3.6. The independent Rust
+The [0.3.8 project revision](README.md#leselang) passed
+[upgrade checks](docs/acceptance/README.md#2026-12-12--leselang-038-downstream-upgrade)
+with Rust, Node, C# and Python Consumers from 0.3.7. The independent Rust
 Consumer also tests [concurrent recovery and grant revocation](docs/acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery).
-After that release, the [independent receipt trial](docs/acceptance/README.md#2026-12-12--external-receipts-after-both-processes-exit)
+The [independent receipt trial](docs/acceptance/README.md#2026-12-12--external-receipts-after-both-processes-exit)
 exercised read-only inspection, explicit receipt selection and a separate
 choice to continue or cancel after both local processes exited. The
 [interrupted publication checks](docs/acceptance/README.md#2026-12-12--interrupted-local-receipt-publication)

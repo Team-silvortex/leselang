@@ -11,7 +11,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.3.7 source baseline | `14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` | Current pin in `project/version.json`. Covers cancellation, recovery, logging and JavaScript GUI lifecycle fixes. |
+| Registered 0.3.8 source baseline | `7a2cc85c1d9a315cb70fedaaaa4895e37aed6179` | Current pin in `project/version.json`. Includes shared Rust conformance tests and independent Consumer checks for lost receipts and interrupted cancellation. |
+| Previous 0.3.7 source baseline | `14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` | Covers cancellation, recovery, logging and JavaScript GUI lifecycle fixes. |
 | Previous 0.3.6 source baseline | `b4633c6fbf974dee2449b9e711198c2b0306f020` | Includes scoped compilation, live grants, dynamic binding checks and host verification receipts. |
 | Development snapshot labelled 0.3.5 | `952d66a58d2746824a0902c2362b9d65db96cf0e` | Includes `Host::with_compiler` for repeated compilation, session-local live grants and the two-Effect benchmarks. |
 | Previous 0.3.0 source baseline | `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` | Earlier release with `Host::compile_entry`. Used for the 0.3.6 compatibility checks. |
@@ -22,6 +23,27 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.3.7 to 0.3.8
+
+Update the [Rust source pin](embedding.md#dependency-setup) or the
+packages you consume and refresh the application's lockfiles. For a
+local NuGet feed use `Version="[0.3.8]"`. The assembly identity stays at
+`1.0.0.0`. Existing VM APIs, scalar protocol v4 and registered GUI v3
+require no migration. Verify the worker and SDK artifacts you ship
+against their own [inventory](#identify-the-actual-build).
+
+The independent Rust Consumer now tests lost acknowledgements, overlapping
+panel writes and [interrupted cancellation](architecture.md#interrupted-cancellation-intent).
+The application supplies its own durable records and fresh permission
+checks. Upgrading the VM alone cannot recover an application's missing
+receipt. When an outcome is uncertain, read the application state and
+confirm the original request before deciding how to proceed.
+
+If you copy the repository's test workspaces into a build context, include
+[the shared Rust fixtures](../fixtures/rust/README.md). Normal library
+dependencies need no extra test files.
+[Compatibility checks and artifact inventory](acceptance/README.md#2026-12-12--leselang-038-downstream-upgrade)
 
 ## Upgrade from 0.3.6 to 0.3.7
 
@@ -157,7 +179,7 @@ cargo build --locked --offline --profile lean --target-dir target \
   --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 node scripts/build-manifest.mjs create \
   --worker target/lean/leselang-agent-worker \
-  --bridge "$bundle_dir/leselang-bridge-0.3.7.tgz" \
+  --bridge "$bundle_dir/leselang-bridge-0.3.8.tgz" \
   --output "$bundle_dir/inventory.json"
 ```
 
@@ -173,7 +195,7 @@ sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.7.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.8.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -198,9 +220,11 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For 0.3.6 and 0.3.7, use the 0.3.6 Consumer from `b4633c6` in the two
-directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.6
-artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.7 artifacts.
+For 0.3.7 and 0.3.8, use the 0.3.7 Consumer from `14b6ff2` in the two
+directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.7
+artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.8 artifacts.
+For 0.3.6 and 0.3.7, set
+`consumer_rev=b4633c6fbf974dee2449b9e711198c2b0306f020` and use that pair.
 To repeat the 0.3.0 and 0.3.6 comparison, set
 `consumer_rev=fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` and use those artifacts.
 
@@ -212,7 +236,7 @@ Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScri
 compiler already installed under `packages/javascript`.
 
 ```sh
-consumer_rev=b4633c6fbf974dee2449b9e711198c2b0306f020
+consumer_rev=14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
 git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"

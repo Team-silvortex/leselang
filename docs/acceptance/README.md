@@ -5,11 +5,12 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
-The [0.3.7 upgrade checks](#2026-12-12--leselang-037-downstream-upgrade)
+The [0.3.8 upgrade checks](#2026-12-12--leselang-038-downstream-upgrade)
 cover older Consumers, mixed worker and SDK versions and the
-[tested artifact inventory](0.3.7-macos-arm64.json).
-The [0.3.6 record](#2026-12-12--leselang-036-downstream-upgrade)
-retains the earlier comparison with 0.3.0.
+[tested artifact inventory](0.3.8-macos-arm64.json). The
+[0.3.7](#2026-12-12--leselang-037-downstream-upgrade) and
+[0.3.6](#2026-12-12--leselang-036-downstream-upgrade) records retain
+the previous upgrade results.
 
 | Record | Milestones and evidence |
 | --- | --- |
@@ -69,6 +70,40 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-12 — LeseLang 0.3.8 downstream upgrade
+
+The clean macOS arm64 implementation commit
+[`7a2cc85c1d9a315cb70fedaaaa4895e37aed6179`](https://github.com/Team-silvortex/leselang/commit/7a2cc85c1d9a315cb70fedaaaa4895e37aed6179)
+produced the 0.3.8 Release worker, Release Wasm module and packed
+`@leselang/bridge@0.3.8`. The [inventory](0.3.8-macos-arm64.json)
+verified all three with `--require-baseline`. Rebuilding these components
+requires a new inventory. The [0.3.7 inventory](0.3.7-macos-arm64.json)
+also matched the previous artifacts before the comparison.
+
+The previous application sources came from
+`14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d`. The checks used Rust 1.98.0, Node
+24.6.0, .NET SDK 10.0.201 and Python 3.14.3.
+
+| Application | Pairing and observed result |
+| --- | --- |
+| Rust 0.3.7 | All 68 embedding, diagnostic, receipt, operation evidence and logging tests passed after updating only the five local LeseLang dependencies to 0.3.8. |
+| Node 0.3.7 | Installed-package workflows passed with the old bridge and new worker, then the new bridge and old worker. The 0.3.8 Consumer passed with both new components. |
+| C# compiled against 0.3.7 | Using the 0.3.8 worker, the same application loaded the Operations DLL from each NuGet package. Both returned `9007199254740993` and 9,994 Fuel. Observations agreed across 15 GUI, six operation evidence and four interruption cases. |
+| Python 0.3.7 | All four pairings of the two installed wheels and two workers passed seven scalar probes and five meter cases each, including the unsigned 64-bit maximum and the retained write after an invalid result. |
+
+Node passed 47 Wasm and workflow checks and two SDK copy checks.
+Chrome 158 compared native and offline Wasm execution. Each draft case
+performed one write and 10 Effects. Success left 9,535 Fuel. A missing
+acknowledgement failed verification with 9,525 Fuel and preserved the
+draft. The receipt job preserved the human draft `37 N`, submitted once
+and displayed no previous result when the reopened job failed.
+
+The [independent application recovery checks](#2026-12-12--interrupted-cancellation-intent)
+exercise a local Rust Consumer with cooperating processes. Persistence
+and recovery decisions remain with the host.
+[Upgrade instructions](../versioning.md#upgrade-from-037-to-038) ·
+[Shared Rust tests](#2026-12-12--shared-rust-tests-and-local-storage)
 
 ## 2026-12-12 — Interrupted cancellation intent
 

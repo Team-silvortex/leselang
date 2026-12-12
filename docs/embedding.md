@@ -6,8 +6,8 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
-The registration and two-Effect loop below work on 0.3.0, 0.3.6 and 0.3.7.
-Use [the 0.3.7 Cargo pin](#dependency-setup) for the scoped compiler,
+The registration and two-Effect loop below work on 0.3.0, 0.3.6, 0.3.7 and 0.3.8.
+Use [the 0.3.8 Cargo pin](#dependency-setup) for the scoped compiler,
 operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
@@ -339,7 +339,7 @@ returned handles, actual writes, remaining Fuel and isolation between sessions.
 ### Scoped polling and native cleanup
 
 When driving a lower-level `native::Vm` with a borrowed `LocalExecutionScope`,
-use the same owner for every scoped call. In 0.3.7,
+use the same owner for every scoped call. Since 0.3.7,
 if a successful Effect hook closes that owner during `poll_in_scope`, the
 poll returns `Terminal(Cancelled)` before publishing a request or value.
 Already spent Fuel stays spent. The host still checks its lease before
@@ -359,7 +359,7 @@ values it already consumed. [Cleanup tests](acceptance/README.md#2026-12-12--unp
 
 ### Select verification receipts
 
-In leselang-vm 0.3.7, call
+In leselang-vm 0.3.8, call
 `session.enable_receipts(&["documents.save", "jobs.submit"])` before the
 first poll. Drive the same explicit loop. After `Poll::Value`,
 `session.take_receipts()` transfers the selected results to the verifier
@@ -645,14 +645,14 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.3.7 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.3.8 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "7a2cc85c1d9a315cb70fedaaaa4895e37aed6179" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.3.7` in the consuming application's lockfile.
+manifest version as `0.3.8` in the consuming application's lockfile.
 For earlier pins and compatibility checks, see the
 [source revision table](versioning.md#development-snapshots).
