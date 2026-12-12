@@ -18,9 +18,19 @@ cargo fetch --locked --manifest-path hosts/registered/Cargo.toml
 cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --profile lean --target-dir target --bin leselang-agent-worker
 ```
 
+Inspect the worker before opening a session. The first command prints its
+package version. The next two describe the registered GUI catalog and the
+scalar operation protocol respectively. Discovery grants no permissions.
+
+```sh
+target/lean/leselang-agent-worker --version
+target/lean/leselang-agent-worker --describe
+target/lean/leselang-agent-worker --describe-operations
+```
+
 ## First GUI workflow
 
-This walkthrough uses the one-button Consumer in 0.3.8. If you built
+This walkthrough uses the one-button Consumer available since 0.3.8. If you built
 from the earlier 0.3.0 source pin, run the
 four-step publication agent with the same build instead.
 [Publication agent](#run-the-publication-agent) · [Development snapshots](versioning.md#development-snapshots)

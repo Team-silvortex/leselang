@@ -76,7 +76,7 @@ From the repository root, build the CLI and run two examples.
 
 ```sh
 cargo fetch --locked
-cargo build -p leselang-vm --bin leselang --locked --offline --profile lean
+cargo build -p leselang-vm --bin leselang --locked --offline --profile lean --target-dir target
 target/lean/leselang run examples/arithmetic.lese
 target/lean/leselang run examples/two_effects.lese --allow stdio
 ```
@@ -150,6 +150,8 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
+[0.4.0 Developer Preview](docs/preview-0.4.0.md) · [Registered releases](docs/versioning.md)
+
 **Project version 0.3.8** · [Source revision `7a2cc85`](https://github.com/Team-silvortex/leselang/commit/7a2cc85c1d9a315cb70fedaaaa4895e37aed6179)
 
 For reproducible builds, use the [registered source pin](project/version.json).
@@ -179,6 +181,12 @@ The five [language crates](crates) build independently of GUI frameworks.
 The SDKs use the public host contracts. See the [package guide](packages/README.md)
 for each language's entry point and the [independent applications](consumer/README.md)
 for the cases each binding exercises.
+
+## Feedback
+
+Share questions and bug reports in [GitHub Issues](https://github.com/Team-silvortex/leselang/issues).
+Include the source revision, platform and a minimal example. For security
+concerns, follow [SECURITY.md](SECURITY.md) and keep sensitive details private.
 
 ## Development
 

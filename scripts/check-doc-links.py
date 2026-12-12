@@ -1,8 +1,9 @@
-"""Check repository-local Markdown destinations used by the docs index and acceptance records."""
+"""Check local links and images in the root READMEs, docs index and acceptance records."""
 
 import argparse
 from functools import lru_cache
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 import sys
@@ -54,9 +55,25 @@ def prose(path):
     )
 
 
+class InlineImages(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            src = dict(attrs).get("src")
+            if src:
+                self.sources.append((self.getpos()[0], src))
+
+
 def destinations(text):
     # Hide code in labels and prose without changing offsets in the source.
     visible = CODE.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), text)
+    images = InlineImages()
+    images.feed(visible)
+    images.close()
+    yield from images.sources
     cursor = 0
     while start := LINK_START.search(visible, cursor):
         pos = start.end()
@@ -127,7 +144,8 @@ def check(root):
     index = root / "docs/README.md"
     archive = root / "docs/acceptance"
     archive_index = archive / "README.md"
-    sources = [index, archive_index, *sorted(path for path in archive.rglob("*.md") if path != archive_index)]
+    sources = [root / "README.md", root / "README.zh-CN.md", index, archive_index]
+    sources.extend(sorted(path for path in archive.rglob("*.md") if path != archive_index))
     errors = []
     links = fragments = 0
     for source in sources:

@@ -10,6 +10,9 @@ identify the platforms and revisions tested.
 
 ## Start Here
 
+[0.4.0 Developer Preview](preview-0.4.0.md) covers the source trial,
+upgrade scope and what to check after a missing acknowledgement.
+
 **[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
 Follow one review request from the user's intent to a verified result.
 Try the success, refusal and lost-confirmation cases before choosing an SDK.

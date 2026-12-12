@@ -14,18 +14,26 @@ committed actions.
 
 ## Build And Use
 
-From the repository root, with the pinned Rust dependencies available:
+From the repository root, fetch the worker's own locked dependencies
+before building offline.
 
 ```sh
-cargo build --manifest-path hosts/registered/Cargo.toml --locked --offline --profile lean --bin leselang-agent-worker
+cargo fetch --locked --manifest-path hosts/registered/Cargo.toml
+cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --profile lean --target-dir target --bin leselang-agent-worker
 target/lean/leselang-agent-worker --help
 target/lean/leselang-agent-worker --version
 target/lean/leselang-agent-worker --describe
 target/lean/leselang-agent-worker --describe-operations
+```
+
+To check the host and its independent Rust Consumer as well, run the following.
+
+```sh
+cargo fetch --locked --manifest-path hosts/registered/tests/consumer/Cargo.toml
 sh scripts/check.sh registered
 ```
 
-Worker 0.3.8 accepts `--help` (`-h`)
+The 0.3.8 and 0.4.0 workers accept `--help` (`-h`)
 and `--version` (`-V`). Pass either as the only argument. The version
 identifies the worker's Cargo package. For integration, query the contract
 you intend to use. Both discovery commands also work on the pinned 0.3.0 source.

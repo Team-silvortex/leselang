@@ -109,3 +109,25 @@ test("updating all installation pins cannot reassign an already registered proje
   const [major, minor, patch] = baseline.project_version.split(".");
   checkHistory({ ...candidate, project_version: `${major}.${minor}.${BigInt(patch) + 1n}` }, cwd);
 });
+
+test("coordinated candidate checks include Python, both .NET projects and Tauri without moving the release pin", () => {
+  const version = "8.7.6";
+  // Keep this fixture coordinated even during an independent SDK release.
+  const aligned = path => {
+    const text = read(path);
+    if (path.endsWith("Cargo.toml") || path.endsWith("Cargo.lock"))
+      return text.replace(/^version = "[^"]+"/gm, `version = "${version}"`);
+    if (path.endsWith("package.json") || path.endsWith("package-lock.json") || path.endsWith("tauri.conf.json"))
+      return text.replace(/"version": "[^"]+"/g, `"version": "${version}"`);
+    if (path.endsWith(".csproj")) return text.replace(/<Version>[^<]+/, `<Version>${version}`);
+    if (path.endsWith("setup.cfg")) return text.replace(/^version = .+$/m, `version = ${version}`);
+    return text;
+  };
+  for (const path of ["packages/python/setup.cfg", "packages/dotnet/LeseLang.Operations.csproj",
+    "consumer/dotnet/LeseLang.Consumer.csproj", "hosts/tauri/tauri.conf.json"]) {
+    const stale = file => file === path ? aligned(file).replace(version, "9.9.9") : aligned(file);
+    assert.throws(() => checkVersion(stale, version), error => error.message.includes(path), path);
+  }
+  assert.deepEqual(checkVersion(aligned, version), baseline);
+  assert.throws(() => checkVersion(aligned, "9.9.9"), /Cargo.toml/);
+});

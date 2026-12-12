@@ -91,6 +91,11 @@
         },
         {
           "kind": "unit-test",
+          "path": "scripts/check-version.test.mjs",
+          "anchor": "coordinated candidate checks include Python, both .NET projects and Tauri"
+        },
+        {
+          "kind": "unit-test",
           "path": "scripts/build-manifest.test.mjs",
           "anchor": "standalone verification compares all requested artifact roles and the packed bridge identity"
         },
@@ -298,6 +303,11 @@
           "kind": "integration-test",
           "path": "scripts/tests/test_doc_links.py",
           "anchor": "def test_removed_target_reports_both_index_and_nested_archive_locations(self):"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/tests/test_doc_links.py",
+          "anchor": "def test_root_readmes_check_links_headings_and_inline_brand_images(self):"
         },
         {
           "kind": "native-acceptance",

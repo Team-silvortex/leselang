@@ -13,6 +13,8 @@ class DocumentationLinkTests(unittest.TestCase):
         fixture = tempfile.TemporaryDirectory()
         self.addCleanup(fixture.cleanup)
         self.root = Path(fixture.name)
+        self.write("README.md", "# LeseLang\n")
+        self.write("README.zh-CN.md", "# LeseLang\n")
         self.write("docs/README.md", "# Documentation\n")
         self.write("docs/acceptance/README.md", "# Acceptance\n")
 
@@ -33,6 +35,35 @@ class DocumentationLinkTests(unittest.TestCase):
         else:
             self.assertNotEqual(result.returncode, 0, output)
         return output
+
+    def test_root_readmes_check_links_headings_and_inline_brand_images(self):
+        self.write("docs/brand/pulse.svg", "")
+        logo = self.write("docs/brand/logo.png", "")
+        self.write("README.md", """# LeseLang
+[中文](README.zh-CN.md#快速上手)
+<img src="docs/brand/pulse.svg"><img alt="Lese" src='docs/brand/logo.png'>
+""")
+        guide = self.write("docs/guide.md", "# Guide\n")
+        self.write("README.zh-CN.md", """## 快速上手
+[指南](docs/guide.md)
+<img src="docs/brand/logo.png">
+`<img src="missing-inline">`
+<!-- <img src="missing-comment"> -->
+```html
+<img src="missing-code">
+```
+<img src="https://example.invalid/remote.png">
+""")
+        self.check()
+        logo.unlink()
+        guide.unlink()
+        self.write("README.zh-CN.md", (self.root / "README.zh-CN.md").read_text(
+            encoding="utf-8").replace("快速上手", "安装"))
+        output = self.check(valid=False)
+        self.assertIn("README.md:2: missing heading: README.zh-CN.md#快速上手", output)
+        self.assertIn("README.md:3: missing target: docs/brand/logo.png", output)
+        self.assertIn("README.zh-CN.md:2: missing target: docs/guide.md", output)
+        self.assertIn("README.zh-CN.md:3: missing target: docs/brand/logo.png", output)
 
     def test_removed_target_reports_both_index_and_nested_archive_locations(self):
         program = self.write("examples/draft.lese", "fn main() = true\n")

@@ -60,7 +60,7 @@ node consumer/javascript/first-gui.mjs --allow-review --fail-after-commit
 
 ```sh
 cargo fetch --locked
-cargo build -p leselang-vm --bin leselang --locked --offline --profile lean
+cargo build -p leselang-vm --bin leselang --locked --offline --profile lean --target-dir target
 target/lean/leselang run examples/arithmetic.lese
 target/lean/leselang run examples/two_effects.lese --allow stdio
 ```
@@ -94,6 +94,12 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 - **桌面应用**　通过 [AppKit](docs/appkit-host.md) 操作 macOS 原生控件，或用 [Tauri](hosts/tauri/README.md) 在 WebView 中接入 TypeScript 应用。[任务看板](docs/taskboard-host.md)展示了如何让同一个 Agent 适配另一套控件。
 - **跨进程操作**　[macOS 辅助功能宿主](docs/macos-ax-host.md)只在选定的应用和窗口内操作。观察得到的是快照，外部应用可能在观察与执行之间改变状态。[已验证的场景](docs/acceptance/README.md)
 
+## 反馈
+
+使用问题和缺陷请发到 [GitHub Issues](https://github.com/Team-silvortex/leselang/issues)，附上源码提交号、运行平台和最小复现示例。安全问题请按 [SECURITY.md](SECURITY.md) 处理，避免公开敏感细节。
+
 ## 版本与开发
+
+[0.4.0 开发者预览说明](docs/preview-0.4.0.md) · [已登记的源码版本](docs/versioning.md)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[升级说明](docs/versioning.md)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

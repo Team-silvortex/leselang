@@ -12,9 +12,12 @@ operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
 registers `counter.add(amount: integer)`, compiles a helper/capture program and
-returns **42** after two host Effects:
+returns **42** after two host Effects. From the repository root, fetch
+the locked dependencies for both workspaces before running offline.
 
 ```sh
+cargo fetch --locked
+cargo fetch --locked --manifest-path consumer/Cargo.toml
 cargo run --example embedded_counter --locked --offline --profile lean
 cargo run --manifest-path consumer/Cargo.toml --example embedded_counter --locked --offline --profile lean
 ```

@@ -137,6 +137,15 @@ specific backport and there is an owner and a regression to run. List the
 line, patch scope and evidence when that happens. Historical pins can still
 be reproduced from Git.
 
+## Check a coordinated candidate
+
+For a release that advances all first-party packages together, run
+`node scripts/check-version.mjs --candidate 0.4.0` with the intended
+version. It checks Rust and npm manifests and lockfiles, the Tauri app
+configuration, both .NET project versions and Python package metadata.
+It leaves the published source pin in place. Independent SDK builds can
+still use `sh scripts/check.sh versions` without the coordinated check.
+
 ## Register a source release
 
 1. Freeze the implementation commit. Classify the changes using the table
@@ -179,7 +188,7 @@ cargo build --locked --offline --profile lean --target-dir target \
   --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 node scripts/build-manifest.mjs create \
   --worker target/lean/leselang-agent-worker \
-  --bridge "$bundle_dir/leselang-bridge-0.3.8.tgz" \
+  --bridge "$bundle_dir"/leselang-bridge-*.tgz \
   --output "$bundle_dir/inventory.json"
 ```
 
@@ -190,12 +199,12 @@ containing both runtimes can record all three. Keep an inventory per target
 and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
-inventory and the exact files being installed. Node and system `tar` are
-sufficient for a packed SDK. Worker-only verification uses Node alone.
+inventory and the exact files being installed. The example uses the
+0.4.0 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.3.8.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.0.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and

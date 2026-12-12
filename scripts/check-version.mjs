@@ -44,7 +44,7 @@ function cargoIdentity(section, path) {
   return { name, version };
 }
 
-function checkRust(read) {
+function checkRust(read, candidate) {
   const crates = readdirSync(new URL("crates/", root), { withFileTypes: true })
     .filter(entry => entry.isDirectory()).map(entry => `crates/${entry.name}`);
   const workspaces = ["tools/leselang-dev", ...referenceWorkspaces];
@@ -54,6 +54,7 @@ function checkRust(read) {
     const section = read(path).split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0] ?? "";
     const { name, version } = cargoIdentity(section, path);
     assert.ok(!packages.has(name), `${path}: duplicate Rust package ${name}`);
+    if (candidate !== undefined) assert.equal(version, candidate, `${path}: expected candidate ${candidate}`);
     packages.set(name, version);
     names.set(dir, name);
   }
@@ -81,12 +82,13 @@ function checkRust(read) {
   }
 }
 
-function checkJavascript(read) {
+function checkJavascript(read, candidate) {
   const sdk = JSON.parse(read("packages/javascript/package.json"));
   assert.equal(sdk.name, "@leselang/bridge", "unexpected SDK package name");
   assert.ok(typeof sdk.version === "string" && sdk.version, "missing SDK package version");
   for (const dir of ["packages/javascript", "hosts/tauri", "consumer/javascript", "consumer/javascript/browser/offline"]) {
     const pkg = JSON.parse(read(`${dir}/package.json`));
+    if (candidate !== undefined) assert.equal(pkg.version, candidate, `${dir}/package.json: expected candidate ${candidate}`);
     const path = `${dir}/package-lock.json`;
     const lock = JSON.parse(read(path));
     for (const entry of [lock, lock.packages?.[""]]) {
@@ -103,12 +105,29 @@ function checkJavascript(read) {
   }
 }
 
-export function checkVersion(read = readFile) {
+// An explicitly coordinated build may advance ahead of the published pin.
+// Only inspect the literal version declarations used by these projects.
+function checkOtherPackages(read, candidate) {
+  const config = "hosts/tauri/tauri.conf.json";
+  assert.equal(JSON.parse(read(config)).version, candidate, `${config}: expected candidate ${candidate}`);
+  const dotnet = /^\s*<Version>([^<]+)<\/Version>\s*$/gm;
+  for (const [path, pattern] of [
+    ["packages/dotnet/LeseLang.Operations.csproj", dotnet],
+    ["consumer/dotnet/LeseLang.Consumer.csproj", dotnet],
+    ["packages/python/setup.cfg", /^version\s*=\s*(\S+)\s*$/gm],
+  ]) {
+    const versions = Array.from(read(path).matchAll(pattern), match => match[1]);
+    assert.deepEqual(versions, [candidate], `${path}: expected candidate ${candidate}`);
+  }
+}
+
+export function checkVersion(read = readFile, candidate) {
   const baseline = JSON.parse(read("project/version.json"));
   validateBaseline(baseline);
   checkSource(read, baseline);
-  checkRust(read);
-  checkJavascript(read);
+  checkRust(read, candidate);
+  checkJavascript(read, candidate);
+  if (candidate !== undefined) checkOtherPackages(read, candidate);
   return baseline;
 }
 
@@ -153,11 +172,14 @@ export function checkHistory(baseline, cwd = root) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2);
-    if (args.length > 1 || (args.length === 1 && args[0] !== "--history")) {
-      throw new Error("Usage: node scripts/check-version.mjs [--history]");
+    const candidate = args[0] === "--candidate" && args.length === 2 ? args[1] : undefined;
+    const history = args.length === 1 && args[0] === "--history";
+    if (args.length && !history && candidate === undefined) {
+      throw new Error("Usage: node scripts/check-version.mjs [--history | --candidate VERSION]");
     }
-    const baseline = checkVersion();
-    if (args[0] === "--history") {
+    const baseline = checkVersion(readFile, candidate);
+    if (candidate !== undefined) console.log(`Coordinated package versions match candidate ${candidate}.`);
+    if (history) {
       checkHistory(baseline);
       console.log(`Release commit ${baseline.source_revision} is reachable from HEAD. Historical version pins agree.`);
     }

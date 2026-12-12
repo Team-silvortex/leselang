@@ -32,7 +32,7 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 
 | Group | Coverage / prerequisite |
 | --- | --- |
-| `docs` | Check local Markdown links and heading fragments in the [documentation index](../docs/README.md) and [acceptance archive](../docs/acceptance/README.md), and run the checker tests. Requires Python 3.8+ and its standard library. |
+| `docs` | Check local Markdown links, heading fragments and inline image sources in the [English](../README.md) and [Chinese](../README.zh-CN.md) READMEs, [documentation index](../docs/README.md) and [acceptance archive](../docs/acceptance/README.md). Run the checker tests. Requires Python 3.8+ and its standard library. |
 | `versions` | Check the published source pin, component manifests and locks, and exercise the build inventory CLI. See [release lines and upgrade checks](../docs/versioning.md). |
 | `tensor` | Standalone Rust development tool, checked catalog and evidence identities, hierarchy and task selection |
 | `language` | Main workspace and shared Rust fixture formatting, all-feature tests and strict Clippy |
