@@ -14,6 +14,10 @@ and support for CLI hosts. An application declares its operations and task
 semantics; an agent can discover that contract, generate a typed LeseLang
 program, execute authorized Effects and verify the observed result.
 
+**[How to use Lese](docs/using-lese.md) · [Lese 的正确打开方式](docs/using-lese.zh-CN.md)**
+Start with one GUI action and learn what to report when the application
+changes but the reply goes missing.
+
 The language owns compilation, the VM and Fuel. Hosts own application objects,
 live permissions and event processing. Execution keeps the explicit
 `poll → authorize → dispatch → accept` boundary. There is no implicit scheduler,

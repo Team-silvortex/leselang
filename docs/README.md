@@ -10,6 +10,10 @@ identify the platforms and revisions tested.
 
 ## Start Here
 
+**[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
+Follow one review request from the user's intent to a verified result.
+Try the success, refusal and lost-confirmation cases before choosing an SDK.
+
 Use [project status](../STATUS.md) for current capability state, the
 [tensor protocol](development-tensor.md) for evidence and scoring rules, and the
 [development mainline](development-mainline.md) to check goal completion or find a ready task.
