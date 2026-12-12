@@ -498,6 +498,157 @@ acknowledgement was lost. A second publication is refused. If both receipts
 are missing or the other member is still waiting, this single-member
 operation cannot proceed.
 
+### Reconciling two missing panel receipts
+
+The [two-panel trial](../consumer/tests/support/native_external_write_pair.rs)
+starts with two independent writes and no published reply. The application
+chooses which member to reconcile first. Each request to reconcile can
+publish at most one receipt.
+
+| Published receipts | Evidence required for the next step | Parent state after that step |
+| --- | --- | --- |
+| None | Under the current grant, the application supplies both panel records and both visible replies in declaration order, plus the serial to publish. | `write_interrupted`. Only the selected member has a receipt. |
+| One | A new single-member confirmation must include the complete published receipt, including its ID, and confirm the remaining panel and reply. | `reserved`. Both receipts are available for selection. |
+| Both | The host explicitly selects the two published receipts. The parent records them together in declaration order. | `recorded`. Continuing or cancelling still needs a separate decision. |
+
+Before the first publication the recovery owner checks both members against
+the original requests and the independently stored panels under the commit
+guard. Each panel must show exactly one write. A waiting sibling, a panel
+from another execution or a mismatch in either observation blocks the
+entire step. After publication the two-missing confirmation no longer
+applies, even if the process exited before acknowledging the change.
+Inspection recovers the published ID. Neither step calls the panel again.
+
+### Continuing or cancelling after parent recording
+
+In the [independent Consumer](../consumer/tests/support/native_external_parent_decision.rs),
+an interrupted parent ledger replacement blocks both decisions. Before
+replacement, the host must explicitly rebuild the pair from verified
+application receipts. After replacement it can inspect the recorded rows
+even if the acknowledgement was lost.
+
+Recovery ownership serializes the two requests. A busy owner means the
+contender has no decision to report. After publication, either request
+can read the same terminal outcome under current authority.
+
+The [group adapter](../consumer/tests/support/native_group_checkpoint.rs)
+checks whether the committed history extends beyond the last serial in
+the saved group. This matters when a process exits before publishing
+the terminal outcome.
+
+| Last verified commit | What the saved checkpoint permits |
+| --- | --- |
+| Final group member, no successor | Cancellation preserves the checkpoint Fuel and both panel changes. Continuation may dispatch the successor once. |
+| Successor, no terminal record | Refuse cancellation from the older group checkpoint. Explicit resumption consumes the saved reply and accounts for the remaining computation without dispatching again. |
+| Successor together with an old group cancellation intent or terminal | Refuse both requests. Leave the inconsistent history for application reconciliation. |
+
+These [interruption and competition tests](acceptance/README.md#2026-12-12--parent-decision-after-receipt-recovery)
+exercise a local host policy. A committed successor alone cannot establish
+the final value or remaining Fuel.
+
+### Verifying terminal Fuel against receipts
+
+Two runs can commit exactly the same effects and still finish differently.
+In the [panel trial](acceptance/README.md#2026-12-12--terminal-fuel-after-the-last-write),
+the final expression can run out of Fuel after the last write. Checking
+that the reported balance fits within the checkpoint would accept the
+successful result from a run with one more unit.
+
+The [independent group adapter](../consumer/tests/support/native_group_checkpoint.rs)
+uses the original trusted checkpoint and current authority. After checking
+the execution, ordered history and application records, it verifies a
+saved success or failure by compiling the program and restoring the VM
+with the checkpoint Fuel. Each request must match a recorded input and
+reply. Missing evidence stops verification before dispatch. The reader
+rechecks the grant and compares the outcome, value and exact remaining
+Fuel before replying. It leaves the ledger untouched. A late request to
+cancel a finished run goes through the same checks.
+
+This adds computation on terminal reads. The two reference programs reach
+their tested Fuel limit after the successor, so they require every row.
+Other programs can fail earlier. A confirmed cancellation keeps its own
+path, with the original checkpoint balance and no successor.
+
+### Delivering a verified result under the original grant
+
+Recovery can finish before the caller sees a result. Keep the grant
+generation that authorized the read until the host publishes the reply.
+Taking a fresh grant at that point would let an earlier reader borrow
+permission after a revocation and regrant.
+
+In the [local Consumer trial](acceptance/README.md#2026-12-12--revocation-before-report-delivery),
+the worker releases recovery ownership before handing off a terminal or
+application readback. It then acquires the grant lock and checks the
+execution, active grant and original generation. Only delivery can wait
+for a competing grant check. Recovery admission and grant updates remain
+nonblocking. A failed check returns a refusal without the result, Fuel,
+panel observations or recording status. Any committed write or receipt
+stays in place.
+
+The [worker](../consumer/tests/support/native_group_checkpoint.rs)
+holds the lock while writing and renaming the report. The rename makes
+the result available to the caller. While publication holds the lock,
+the controller cannot confirm revocation. A later successful revocation
+applies to future reads. A worker that exits before rename can leave a
+complete staging file. The caller ignores it and a fresh reader verifies
+the original records under its own grant. This assumes a host-private
+directory and cooperating processes.
+
+### Matching a published report to its request
+
+The [independent Consumer](../consumer/tests/support/native_group_checkpoint.rs)
+can lose a reader after its report becomes visible but before the caller
+collects it. The application receipts still describe the writes. A new
+request to inspect those writes needs its own report, even when the OS
+assigns the same PID and the application expects the same answer.
+
+The caller records the execution, request number and phase before
+launch. The [local store](../consumer/tests/support/native_request_storage.rs)
+reserves a directory for that request with exclusive creation. Each
+request has its own report, staging file and output log. A reopened
+store consults the highest retired request number and skips directories
+that still exist.
+
+The caller waits for the child it launched to exit successfully. It
+checks the selected execution and phase against the original request
+before reading, then matches the report's execution, request number,
+phase and both PIDs. A mismatched report cannot settle the request.
+To inspect the same terminal again, the host explicitly opens a fresh
+reader under the current grant. The [lost acknowledgement trial](acceptance/README.md#2026-12-12--lost-acknowledgement-after-report-publication)
+used process exit and collection as its observation boundary. The host
+can now separately acknowledge receipt for storage cleanup.
+
+### Reclaiming acknowledged reports
+
+The host decides when to release a report. Collection alone leaves
+the files intact. After a successful child exit and an identity match,
+the [caller](../consumer/tests/support/native_group_checkpoint.rs) can
+explicitly acknowledge the collected bytes. The host rechecks the
+execution and compares those bytes to the published file. A changed
+report, a staged replacement or a missing file stops acknowledgement.
+
+The [request store](../consumer/tests/support/native_request_storage.rs)
+serializes allocation and cleanup under a separate file lock. It
+publishes two facts together in `requests.json` before deleting anything
+for the new request.
+
+- The highest retired number sets a lower bound on future allocations.
+  Acknowledging request 4 after request 5 cannot make 5 available again.
+- Only the named request may lose its report, log and empty directory.
+  Other readers keep their files even if their numbers are lower.
+
+An explicit `resume_retirement` or the next acknowledgement can finish
+the last committed cleanup after interruption. Missing files from that
+cleanup are harmless. A staged index supplies no authority to delete
+files. Finishing cleanup does not read a new application result, restore
+a grant or dispatch an Effect.
+
+The [local trial](acceptance/README.md#2026-12-12--reclaiming-acknowledged-reports)
+keeps one index per execution and no individual records for older
+retirements. Unacknowledged requests still consume storage. This assumes
+cooperating processes and a trusted local directory. The crash tests
+cover process exit, with no guarantee for power loss or storage rollback.
+
 ### Cancelling one outstanding All member
 
 The [Rust Consumer](../consumer/tests/support/native_external_cancellation.rs)

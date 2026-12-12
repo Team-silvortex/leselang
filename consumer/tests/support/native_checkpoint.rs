@@ -13,6 +13,8 @@ const MAX_IMAGE_BYTES: usize = 128 * 1024;
 
 #[path = "native_authority.rs"]
 mod authority;
+#[path = "native_request_storage.rs"]
+mod requests;
 pub(super) use authority::LiveGrant;
 
 pub(super) trait DiskProfile: Profile {
@@ -77,6 +79,7 @@ impl DiskProfile for Panel {
 pub(super) struct Store {
     path: PathBuf,
     cleanup: bool,
+    next_request: AtomicU64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) enum PublicationPoint {
@@ -172,8 +175,10 @@ impl Store {
         let store = Self {
             path,
             cleanup: true,
+            next_request: AtomicU64::new(1),
         };
         store.initialize_grant();
+        store.initialize_requests();
         store
     }
     pub(super) fn open_existing(path: &std::path::Path) -> Self {
@@ -182,6 +187,7 @@ impl Store {
         Self {
             path: path.into(),
             cleanup: false,
+            next_request: AtomicU64::new(1),
         }
     }
     pub(super) fn path(&self) -> &std::path::Path {
@@ -194,15 +200,18 @@ impl Store {
         self.claim_file("recovery.lock")
     }
     fn claim_file(&self, name: &str) -> Result<FileGuard, Refusal> {
-        let file = fs::OpenOptions::new()
+        let file = self.open_lock(name)?;
+        file.try_lock().map_err(|_| Refusal)?;
+        Ok(FileGuard(file))
+    }
+    fn open_lock(&self, name: &str) -> Result<fs::File, Refusal> {
+        fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(self.path.join(name))
-            .map_err(|_| Refusal)?;
-        file.try_lock().map_err(|_| Refusal)?;
-        Ok(FileGuard(file))
+            .map_err(|_| Refusal)
     }
     // Test-only barrier. Each paused process publishes its own PID before
     // waiting for the driver to release all participants.
@@ -636,6 +645,15 @@ fn reopen<P: DiskProfile>(
     old: &LocalExecutionLease,
     policy: Policy,
 ) -> Result<Finished, Refusal> {
+    reopen_for_delivery::<P>(store, candidate, old, policy).map(|(done, _)| done)
+}
+
+fn reopen_for_delivery<'a, P: DiskProfile>(
+    store: &'a Store,
+    candidate: &[u8],
+    old: &LocalExecutionLease,
+    policy: Policy,
+) -> Result<(Finished, LiveGrant<'a>), Refusal> {
     let _owner = store.claim_recovery()?;
     let grant = store.live_grant()?;
     // A trusted fixture record supplies correspondence; byte equality is not a signature.
@@ -799,7 +817,7 @@ fn reopen<P: DiskProfile>(
             }
         })();
     });
-    outcome
+    outcome.map(|done| (done, grant))
 }
 
 // The first process creates the same two-Effect checkpoint used by the
@@ -807,7 +825,7 @@ fn reopen<P: DiskProfile>(
 pub(super) fn atomic_worker<P: DiskProfile>(
     store: &Store,
     pause: Option<u64>,
-) -> Result<(ScalarValue, u64), Refusal> {
+) -> Result<(ScalarValue, u64, LiveGrant<'_>), Refusal> {
     let policy = if let Some(serial) = pause {
         assert!(!save::<P>(store, 0, false, 10_000).is_open());
         Policy::PauseBeforeDispatch(serial)
@@ -815,8 +833,9 @@ pub(super) fn atomic_worker<P: DiskProfile>(
         Policy::Allowed
     };
     let old = LocalExecutionScope::new().lease();
-    let done = reopen::<P>(store, &store.read("checkpoint.json"), &old, policy)?;
-    Ok((done.value.ok_or(Refusal)?, done.remaining))
+    let (done, grant) =
+        reopen_for_delivery::<P>(store, &store.read("checkpoint.json"), &old, policy)?;
+    Ok((done.value.ok_or(Refusal)?, done.remaining, grant))
 }
 
 #[test]

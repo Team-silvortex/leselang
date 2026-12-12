@@ -26,7 +26,25 @@ impl LiveGrant<'_> {
     // Keep this short guard through the actual application call. Recording
     // its receipt remains mandatory if authority changes after the call.
     pub(crate) fn enter(&self) -> Result<FileGuard, Refusal> {
-        let guard = self.store.claim_file("grant.lock")?;
+        self.check(self.store.claim_file("grant.lock")?)
+    }
+
+    // Only a completed operation may wait, after dropping all other locks.
+    // Another reader can briefly own this file without changing authority.
+    pub(crate) fn enter_for_delivery(&self, on_busy: impl FnOnce()) -> Result<FileGuard, Refusal> {
+        let file = self.store.open_lock("grant.lock")?;
+        match file.try_lock() {
+            Ok(()) => (),
+            Err(fs::TryLockError::WouldBlock) => {
+                on_busy();
+                file.lock().map_err(|_| Refusal)?;
+            }
+            Err(fs::TryLockError::Error(_)) => return Err(Refusal),
+        }
+        self.check(FileGuard(file))
+    }
+
+    fn check(&self, guard: FileGuard) -> Result<FileGuard, Refusal> {
         let current = self.store.read_grant()?;
         if !current.granted || current.generation != self.generation {
             return Err(Refusal);

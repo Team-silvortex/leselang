@@ -1060,9 +1060,242 @@
           "date": "2026-12-12",
           "version": "Consumer trial based on 51d8e99, Rust 1.98.0",
           "platform": "macOS arm64, repeated interruption of application reconciliation under revocation and regrant"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling two missing panel receipts"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn two_missing_receipts_are_reconciled_one_at_a_time_before_the_parent_can_choose()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn losing_the_first_acknowledgement_preserves_its_id_through_the_second_recovery()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn neither_member_can_be_published_from_a_stale_incomplete_or_mixed_pair()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn only_a_fresh_owner_can_publish_the_newly_confirmed_target()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Two missing panel receipts",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, two interrupted panel writes and separate receipt confirmations across process exits"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Continuing or cancelling after parent recording"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn the_parent_has_one_decision_after_each_recording_interruption()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn simultaneous_opposite_requests_may_only_observe_the_same_terminal()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_late_cancellation_cannot_refund_an_already_committed_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_committed_successor_excludes_old_checkpoint_cancellation_records()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Parent decision after receipt recovery",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, competing parent decisions after pair recording and exit after successor commit"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Verifying terminal Fuel against receipts"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn one_unit_of_fuel_separates_success_and_failure_after_the_last_write()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_terminal_from_the_neighboring_fuel_budget_cannot_replace_the_real_outcome()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn terminal_fuel_must_be_exact_even_when_the_outcome_is_unchanged()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_failed_terminal_cannot_hide_a_missing_successor_receipt()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Terminal Fuel after the last write",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, restart at adjacent Fuel budgets after a committed successor and verification of stored terminals"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Delivering a verified result under the original grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn the_final_cached_reply_still_requires_the_readers_original_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_verified_result_cannot_cross_revocation_before_delivery()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_cancelled_terminal_cannot_be_delivered_under_a_later_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_synced_report_holds_authority_until_publication_or_process_exit()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn delivery_distinguishes_grant_contention_from_a_replacement_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn delivery_requires_the_original_grant_for_two_effects()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn delivery_requires_the_original_grant_for_each_panel_readback()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Revocation before report delivery",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, revocation and regrant before publication of terminal and panel reports across processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Matching a published report to its request"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_reused_pid_cannot_overwrite_an_unacknowledged_report()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_late_inspection_cannot_hide_a_newly_reconciled_receipt()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_matching_local_request_number_cannot_import_another_executions_success()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn reopening_after_lost_acknowledgement_preserves_the_terminal_and_fuel()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_caller_switching_stores_cannot_change_which_request_it_launched()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Lost acknowledgement after report publication",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, child exit after report rename, simulated PID reuse, delayed delivery and execution switching"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reclaiming acknowledged reports"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn acknowledging_one_reader_reclaims_only_its_own_report_and_log()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn retiring_out_of_order_never_reissues_a_number_to_a_reopened_or_stale_driver()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn acknowledgement_requires_the_collected_bytes_in_the_original_execution()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn a_reopened_host_can_finish_cleanup_without_another_request()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn interrupted_retirement_finishes_only_the_confirmed_request()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn a_synced_but_unpublished_acknowledgement_cannot_discard_a_report_or_block_the_next_ack()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn two_callers_reclaim_a_batch_without_per_request_tombstones()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Reclaiming acknowledged reports",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, concurrent caller acknowledgements, driver interruption during cleanup and allocated file blocks for 32 reads"
         }
       ],
-      "next_action": "Test explicit application confirmation of both independently committed panels when neither success receipt was published. Bind both observations and replies to the original pair and current authority. Interrupt after publishing the first receipt, preserve its ID, and refuse a stale or mixed pair without repeating either write or settling the parent early.",
+      "next_action": "Inject a filesystem error after acknowledgement commits but before the last file is removed. Distinguish committed acknowledgement with cleanup pending from rejection before commit. Preserve unrelated files and verify that retrying cleanup needs no new read, dispatch or Fuel.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "A host-driven restart contract with bounded pending identities and independent application receipts across interrupted local publication.",
       "acceptance_criteria": [
@@ -1075,7 +1308,13 @@
         "Once cancellation intent is published, losing the temporary file or interrupting reconciliation again cannot release the delayed writer. Revalidate the grant generation and both original application records before issuing a new cancellation ID.",
         "A hold blocks the selected writer before intent publication, even when temporary bytes disappear. Only a current application confirmation matching the waiting snapshot and sibling receipt may restore an unpublished intent.",
         "An independent panel observation survives interrupted success receipt publication. Until a matching receipt is published, inspection must preserve both panel counts and the sibling receipt without confirming cancellation, recording success or repeating a write.",
-        "Single-member reconciliation requires a current application confirmation of the exact panel change, reply and published sibling receipt. Repeated interruption preserves both writes and at most one published receipt per member. Parent recording stays explicit."
+        "Single-member reconciliation requires a current application confirmation of the exact panel change, reply and published sibling receipt. Repeated interruption preserves both writes and at most one published receipt per member. Parent recording stays explicit.",
+        "If neither receipt was published, the application confirms both original panel records and replies under the current grant and selects just one member. After restart the second confirmation must match the first published ID. Neither step can record the parent or dispatch a successor.",
+        "After parent recording, competing continuation and cancellation preserve one terminal outcome and both original receipt IDs. A successor commit excludes cancellation at the old checkpoint Fuel. Explicit resume reuses that receipt without redispatch.",
+        "Following the last committed write, exact and one-short budgets must match uninterrupted execution. Replaying success or failure verifies the outcome, value and exact Fuel against the trusted checkpoint and recorded replies. Missing evidence never triggers a dispatch.",
+        "A reader must hold its original grant at report publication. Revocation or replacement before delivery withholds the terminal, Fuel, readbacks and publication state. A competing reader alone cannot invalidate a completed result. A fresh read ignores staged reports and leaves committed evidence and dispatch counts unchanged.",
+        "After publication without acknowledgement, a fresh launch cannot overwrite or adopt the old report. Match the execution, request and phase fixed at launch even when a PID is reused or the caller switches stores. Fresh reads preserve the terminal, exact Fuel, ledger and dispatch history.",
+        "Explicit acknowledgement releases only the collected report, its log and its empty directory. Persist the highest retired number and the exact cleanup target before removal. Reopening skips retired numbers, preserves unacknowledged readers and can finish committed cleanup without re-executing the program."
       ]
     },
     {

@@ -9,7 +9,11 @@ mod write_publication {
 }
 
 fn outstanding() -> (Store, ChildGuard) {
-    let store = prepare_job(NativeHost::Panel, CUTS[1], Tamper::None);
+    outstanding_with_budget(10_000)
+}
+
+fn outstanding_with_budget(budget: u64) -> (Store, ChildGuard) {
+    let store = handoff::prepare_with_budget(NativeHost::Panel, CUTS[1], Tamper::None, budget);
     let caller = waiting(&store, FIRST, "overlap");
     assert_eq!(
         writes(&store),

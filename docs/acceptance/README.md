@@ -13,8 +13,19 @@ cover older Consumers, mixed worker and SDK versions and the
 the previous upgrade results.
 
 The [interrupted success receipt](#2026-12-12--interrupted-success-receipt)
-and [application reconciliation](#2026-12-12--panel-receipt-reconciliation)
-trials use a later working tree based on the 0.3.8 registration commit.
+and recovery trials for [one missing receipt](#2026-12-12--panel-receipt-reconciliation)
+and [two missing receipts](#2026-12-12--two-missing-panel-receipts) follow
+the 0.3.8 registration commit. The [parent decision trial](#2026-12-12--parent-decision-after-receipt-recovery)
+checks competing requests to continue or cancel after recording those receipts.
+The [terminal Fuel trial](#2026-12-12--terminal-fuel-after-the-last-write)
+checks the same writes on either side of the completion budget.
+The [report delivery trial](#2026-12-12--revocation-before-report-delivery)
+checks a grant change between verification and the caller's first view
+of the result.
+The [lost acknowledgement trial](#2026-12-12--lost-acknowledgement-after-report-publication)
+checks the next read after a worker exits with a published report.
+The [report cleanup trial](#2026-12-12--reclaiming-acknowledged-reports)
+measures disk use before and after explicit acknowledgement.
 
 | Record | Milestones and evidence |
 | --- | --- |
@@ -108,6 +119,294 @@ exercise a local Rust Consumer with cooperating processes. Persistence
 and recovery decisions remain with the host.
 [Upgrade instructions](../versioning.md#upgrade-from-037-to-038) ·
 [Shared Rust tests](#2026-12-12--shared-rust-tests-and-local-storage)
+
+## 2026-12-12 — Reclaiming acknowledged reports
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_report_retirement.rs)
+ran on a working tree based on `20270bc`. The driver collected 32
+terminal reads of a panel execution. Two callers each acknowledged 16
+in reverse order. The two earlier requests stayed unacknowledged.
+
+| Measurement | Request directories | Regular files | Logical bytes | Allocated file blocks in KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Before the batch | 2 | 6 | 940 | 20 |
+| After collecting 32 replies | 34 | 70 | 15,781 | 276 |
+| After both callers acknowledged | 2 | 6 | 977 | 20 |
+
+The measurement includes request logs, reports, the index and its lock.
+It excludes directory metadata and application records. Allocated bytes
+are the sum of `st_blocks × 512` for those regular files. The batch
+released 64 files, 32 directories and 256 KiB of file blocks. File
+lengths can vary with PID digits and acknowledgement order.
+
+| Focused failure observed during development | Verified behavior |
+| --- | --- |
+| Collection left every report and log on disk. | A separate acknowledgement releases only the selected request. |
+| After retiring 5 then 4, three drivers allocated `[4, 5, 6]`. | The original, previously opened and reopened handles all reserve distinct numbers above 5. |
+| Changing one unit of Fuel after collection allowed deletion of the replacement. | The caller must confirm the original execution and exact report bytes. Duplicate and foreign acknowledgements fail. |
+| A process died after deleting the report, leaving a log and directory behind. | The next acknowledgement finishes the committed cleanup before recording a new one. |
+| An unpublished index blocked later acknowledgements. | A new acknowledgement rebuilds the staging file using the committed index. The earlier unconfirmed report and log survive. |
+| Cleanup could only finish on a subsequent request. | The reopened host can explicitly finish twice with no new request, even while reads remain revoked. |
+
+The [host storage trial](../architecture.md#reclaiming-acknowledged-reports)
+killed a real driver after syncing the temporary index, after publishing
+it, and after each removal of the report, log and directory. With two
+recovered panel receipts, the completed, failed and cancelled cases
+kept 0, 1 and 59 Fuel respectively. Both panels retained one write each.
+Dispatch stopped at 13 for success and failure, and at 12 for cancellation.
+The other reader's files, checkpoint, application records and ledger
+remained unchanged. These checks concern host storage only. The public
+VM, worker protocol and SDKs did not change.
+
+All seven focused tests passed in three consecutive runs. The full
+Rust Consumer group passed 1,055 tests and strict Clippy. A separate
+single-threaded run passed all 149 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::report_handoff::retirement:: -- --nocapture
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Lost acknowledgement after report publication
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_report_handoff.rs)
+ran on a working tree based on `20270bc`. The driver killed a real
+child after the report rename and before a successful exit. The caller
+already waited for the child it launched. Killing that child alone did
+not cause the caller to accept its report.
+
+To reproduce PID reuse deterministically, the driver substituted the
+next real child's PID in the earlier report. Late delivery was injected
+separately by placing an earlier report at the new request's destination.
+The tests did not wait for the OS to recycle a PID.
+
+| Focused failure before each fix | Result after the fix |
+| --- | --- |
+| A new refusal overwrote an unacknowledged success for the same phase and PID. | The new report and log have a separately reserved directory. The old bytes survive. |
+| A delayed inspection reported both receipts missing after the application had restored member 12. | The caller rejects the earlier request number. A fresh inspection finds member 12's receipt and member 11 still outstanding. |
+| With matching local request numbers and PIDs, another execution's success hid a Fuel failure. | The report must match the execution. The two stores independently allocated the same request number in the final test. |
+| The caller switched stores while waiting for a panel report and collected a counter result. | The caller checks the execution and phase it selected at launch, before opening a report. Both ledgers remain unchanged. |
+
+In the [reopen check](../architecture.md#matching-a-published-report-to-its-request),
+the driver revoked the grant, observed a refusal, regranted authority
+and reopened the store with a fresh request counter. The new request
+skipped all reserved directories. The unacknowledged report, checkpoint,
+parent ledger and both application records remained byte-for-byte intact.
+Each panel retained one write.
+
+| Initial Fuel | Fresh result | Remaining Fuel | Dispatch log |
+| --- | --- | --- | --- |
+| 246 | Completed with `seedC!oldCnewColdAnewA` | 0 | `[10, 11, 12, 13]` |
+| 245 | Failed without a value | 1 | `[10, 11, 12, 13]` |
+| 246 | Cancelled before the successor | 59 | `[10, 11, 12]` |
+
+These checks cover cooperating processes in a host-private directory.
+They exercise the Consumer's local report files. The public worker
+protocol, SDKs and VM are unchanged.
+
+All five focused tests passed, including three repeated runs of the
+group. The full Rust Consumer group passed 1,048 tests and strict
+Clippy. The single-threaded run passed all 142 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::report_handoff::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Revocation before report delivery
+
+On macOS arm64 with Rust 1.98.0, the independent Rust Consumer on a
+working tree based on `20270bc` paused real child processes at three
+points. The [panel test](../../consumer/tests/support/native_external_parent_decision.rs)
+reused the two recovered receipts and rebuilt parent recording from the
+[terminal Fuel trial](#2026-12-12--terminal-fuel-after-the-last-write).
+
+| Pause | Observation |
+| --- | --- |
+| After consuming the final cached reply, still inside recovery | Revocation followed by regrant stopped the old verifier. Another opener could proceed once recovery ownership ended. |
+| After verification, before handing off the report | Before the fix, the revoked child returned `seedC!oldCnewColdAnewA` and zero Fuel. With the fix it returned only a refusal, even when a fresh reader had already retrieved the result under a replacement grant. |
+| After syncing the report, before rename | The controller could not confirm revocation until the worker published or exited. Killing the worker left an unpublished file. Fresh reads ignored those bytes. |
+
+The [delivery check](../architecture.md#delivering-a-verified-result-under-the-original-grant)
+preserved each panel's single write, the checkpoint, application records
+and parent ledger. Fresh continue and cancel requests agreed on the
+previously published outcome.
+
+| Initial Fuel | Terminal | Remaining Fuel | Dispatch log after fresh reads |
+| --- | --- | --- | --- |
+| 246 | Completed | 0 | `[10, 11, 12, 13]` |
+| 245 | Failed without a value | 1 | `[10, 11, 12, 13]` |
+| 246 | Cancelled before the successor | 59 | `[10, 11, 12]` |
+
+The same gap initially exposed the [two-Effect counter](../../consumer/tests/support/native_revocation.rs)
+result `19` with 9,903 Fuel left and [both panel observations](../../consumer/tests/support/native_external_write_pair.rs)
+with status `WriteInterrupted`. Both paths now withhold all payload fields.
+If the application has already reconciled one receipt, a new inspection
+sees that receipt and the outstanding sibling.
+
+The first delivery check also refused a legitimate winner while a
+competing reader briefly held the grant lock. The [contention test](../../consumer/tests/support/native_concurrent_reopen.rs)
+now verifies delivery under an unchanged grant and refusal if the grant
+changed during the wait. These are host fixture checks. The public VM,
+worker protocol and SDKs did not change.
+
+All seven added tests passed. The full Rust Consumer group passed
+1,043 tests and strict Clippy. A separate single-threaded run passed
+all 137 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline delivery
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Terminal Fuel after the last write
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_external_parent_decision.rs)
+measured the uninterrupted panel program on a working tree based on
+`20270bc` with the parent recovery changes. The driver recovered both
+missing receipts, rebuilt the interrupted parent recording and killed
+the owner after successor 13 committed but before terminal publication.
+
+| Initial Fuel | Checkpoint Fuel | Uninterrupted, resumed and replayed outcome | Remaining Fuel |
+| --- | --- | --- | --- |
+| 245 | 58 | Failed, no value | 1 |
+| 246 | 59 | Completed with `seedC!oldCnewColdAnewA` | 0 |
+
+The final charge could not fit in the smaller budget. A failed
+[Fuel charge](../../crates/leselang-runtime-core/src/fuel.rs) leaves the
+balance intact. Both runs retained one write per panel and exactly
+`[10, 11, 12, 13]` in the dispatch log. A late cancellation could not
+settle either pending run. Revocation blocked both requests. With fresh
+authority, explicit resume matched the control. Subsequent continue and
+cancel requests returned that same result without changing the files.
+
+Three [focused tests](../../consumer/tests/support/native_group_handoff.rs)
+initially reproduced incorrect reads.
+
+| Changed evidence | Initial observation |
+| --- | --- |
+| Substitute the neighboring budget's terminal | A run with 245 Fuel returned the successful panel result. |
+| Change only the terminal balance within the checkpoint limit | The cancellation reader reported zero Fuel for a failure with one unit left. |
+| Remove successor 13 and restore the matching earlier panel state | A failure was still accepted despite the missing receipt. |
+
+After [read-only verification](../architecture.md#verifying-terminal-fuel-against-receipts)
+all three tests refused the inconsistent histories. The exchange test
+covered both directions on the counter and panel hosts with `Seq` and
+`All`. Restoring the original records allowed both readers to return the
+correct outcome. These checks assume a trusted checkpoint and cooperating
+local processes. They do not authenticate storage or change the public VM.
+
+All four focused tests passed, including the three original failure
+cases. The Consumer group passed 1,036 tests and strict Clippy. A
+single-threaded rerun of all 130 process recovery tests also passed.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::one_unit_of_fuel_separates_success_and_failure_after_the_last_write -- --nocapture
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::handoff::a_terminal_from_the_neighboring_fuel_budget_cannot_replace_the_real_outcome
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::handoff::terminal_fuel_must_be_exact_even_when_the_outcome_is_unchanged
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::handoff::a_failed_terminal_cannot_hide_a_missing_successor_receipt
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Parent decision after receipt recovery
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_external_parent_decision.rs)
+ran on a working tree based on `20270bc` with the two-receipt changes.
+After recovering 12 and then 11, the driver killed the parent recorder
+halfway through the file, after sync or after replacement. At the first
+two stops both decisions were refused until explicit rebuilding. At the
+last stop the published rows survived the lost acknowledgement.
+
+At each stop the driver exercised three controlled process interleavings
+and released two readers of the same checkpoint together in a separate run.
+
+| Owner paused | Competing request | Result after releasing the owner | Dispatch trace |
+| --- | --- | --- | --- |
+| Before cancellation intent | Continue | Cancelled, 9,813 Fuel, no value | `[10, 11, 12]` |
+| Before dispatch of 13 | Cancel | Completed, 9,754 Fuel | `[10, 11, 12, 13]` |
+| After 13 committed, before terminal publication | Cancel | Same value and Fuel as uninterrupted execution | `[10, 11, 12, 13]` |
+
+The competing process could not change the ledger while the owner was
+paused. With simultaneous release a later reader could also observe the
+published decision. Only one terminal outcome was visible. Replaying
+both choices left the ledger unchanged. The checkpoint, both application
+records and both panel files remained byte-identical. Each panel had
+one write, and rows 11 and 12 retained the same receipt IDs.
+
+Two focused tests initially failed. Killing the owner after 13 committed
+let a late cancellation report 9,813 Fuel, 59 more than the uninterrupted
+result. Separately, [replaying a previously stored cancellation](../../consumer/tests/support/native_group_handoff.rs)
+alongside 13 returned a cancelled result with 9,878 Fuel in the first
+counter case. The [checkpoint boundary check](../architecture.md#continuing-or-cancelling-after-parent-recording)
+now refuses the late request and preserves the successor receipt for
+explicit resume. A contradictory stored cancellation, with or without a
+terminal reply, blocks both requests for `Seq` and `All` on the counter and
+panel hosts. Neither case modifies the public VM or SDK contract.
+
+Both regressions passed with their original fixtures. Five additional
+runs of the simultaneous start covered all three interruption points
+each time. The Consumer group passed 1,032 tests and strict Clippy. A
+single-threaded rerun of the 126 process recovery tests also passed.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::a_late_cancellation_cannot_refund_an_already_committed_successor
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::handoff::a_committed_successor_excludes_old_checkpoint_cancellation_records
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::parent::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Two missing panel receipts
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_external_write_pair.rs)
+ran in a working tree based on `20270bc`. The driver stopped the caller,
+then killed writer 12 after file sync and writer 11 halfway through
+receipt publication. It removed both temporary files. Inspection still
+found `seedB` on panel 11 and `seedC` on panel 12, each written once.
+Initially, even after the application confirmed both results,
+`reconcile-write` refused to publish the selected receipt.
+
+With [paired confirmation](../architecture.md#reconciling-two-missing-panel-receipts),
+the same test passed in both orders. At each step the driver compared
+the caller's report with the published application records.
+
+| After recovery step | Published evidence | Parent |
+| --- | --- | --- |
+| Inspect both changes | No receipts | `write_interrupted`. No cancellation, continuation or recording. |
+| Confirm both results and select one member | One fresh ID for the original request | Still `write_interrupted`. Replaying or retargeting the pair confirmation failed. |
+| Confirm the other result against the first receipt | Both IDs, first receipt unchanged | `reserved`. A selection containing just one receipt failed. |
+| Record both receipts | Rows 11 and 12 in declaration order | `recorded`. No terminal value or successor dispatch. |
+
+In a separate run the driver killed the first reconciler after sync,
+then its replacement after publication and before acknowledgement.
+The published ID survived revocation, regrant and a further interruption
+while syncing the other receipt. Neither synced temporary ID could
+substitute for a published one. A competing process could not take
+ownership, and a paused owner could not use a new grant to publish the
+other target. Mixed executions, incomplete confirmations, swapped members,
+invisible replies and a zero-write sibling all failed before publication.
+
+Both panel files remained byte-for-byte unchanged. Dispatches stayed at
+`[10, 11, 12]` through recording. Explicit continuation dispatched only
+13 and matched uninterrupted execution. Cancellation retained checkpoint
+Fuel and suppressed 13. Terminal replay added no dispatch. The trial
+assumes cooperating local processes and trusted storage. The application
+must independently attest to both replies.
+
+All five new cases passed within the 17 write-publication tests. The
+Consumer group passed 1,028 tests and strict Clippy. A single-threaded
+rerun of all 122 process recovery tests also passed.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::pair::two_missing_receipts_are_reconciled_one_at_a_time_before_the_parent_can_choose
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
 
 ## 2026-12-12 — Panel receipt reconciliation
 

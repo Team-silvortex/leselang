@@ -370,17 +370,30 @@ fn verify_commits<P: GroupProfile>(image: &Image, ledger: &Ledger) -> Result<(),
         }
         state = P::state_after(&state, row)?;
     }
-    if state != ledger.state {
+    if state != ledger.state
+        || (ledger.cancellation_requested && successor_committed(image, ledger))
+    {
         return Err(Refusal);
     }
+    // Both fixture programs can exhaust their final projection after
+    // committing the successor. Failure still needs its complete history.
     if let Some(done) = &ledger.terminal
-        && done.end == FinishKind::Completed
-        && (ledger.replies.len() != inputs.len() || done.value != Some(P::output_for(prior)))
+        && done.end != FinishKind::Cancelled
+        && (ledger.replies.len() != inputs.len()
+            || (done.end == FinishKind::Completed && done.value != Some(P::output_for(prior))))
     {
         return Err(Refusal);
     }
     Ok(())
 }
+
+fn successor_committed(image: &Image, ledger: &Ledger) -> bool {
+    ledger
+        .replies
+        .last()
+        .is_some_and(|row| row.serial > image.watermark)
+}
+
 fn recorded_terminal(image: &Image, ledger: &Ledger) -> Result<Option<Finished>, Refusal> {
     let Some(done) = &ledger.terminal else {
         return Ok(None);
@@ -423,6 +436,12 @@ fn persist_cancellation(
     if let Some(done) = recorded_terminal(image, ledger)? {
         let _permit = grant.enter()?;
         return Ok(done);
+    }
+    // This checkpoint can account for cancellation only while the group
+    // is pending. A committed successor proves the parent advanced past
+    // that Fuel balance. Leave its receipt for explicit, metered recovery.
+    if successor_committed(image, ledger) {
+        return Err(Refusal);
     }
     if !ledger.cancellation_requested {
         if fault == Fault::PauseCancellation {
@@ -563,30 +582,36 @@ fn settle<P: GroupProfile>(
 ) -> Result<Reply<P::Value>, Refusal> {
     host.authorize(&dispatch.identity)?;
     let store = grant.store;
-    store
-        .require_published("group-ledger.json")
-        .map_err(|_| Refusal)?;
-    // A parent checkpoint may lag. The adapter must reconcile with the entire
-    // published ledger before dispatch, even when no cancellation was recorded.
-    let current = read_ledger(store)?;
-    if &current != ledger || current.cancellation_requested || current.terminal.is_some() {
-        return Err(Refusal);
+    if fault == Fault::VerifyTerminal {
+        // The recovery owner already checked the entire published
+        // snapshot. Only a cache hit can leave this path successfully.
+        if ledger.terminal.is_none() || ledger.cancellation_requested {
+            return Err(Refusal);
+        }
+    } else {
+        store
+            .require_published("group-ledger.json")
+            .map_err(|_| Refusal)?;
+        // The live adapter must still fence a stale dispatch against the
+        // entire current ledger, including an already published terminal.
+        let current = read_ledger(store)?;
+        if &current != ledger || current.cancellation_requested || current.terminal.is_some() {
+            return Err(Refusal);
+        }
     }
     let serial = dispatch.identity.serial;
-    let input = dispatch
-        .request
-        .arguments()
-        .first()
-        .ok_or(Refusal)?
-        .value
-        .clone();
+    let input = &dispatch.request.arguments().first().ok_or(Refusal)?.value;
     if let Some(row) = ledger.replies.iter().find(|r| r.serial == serial) {
         let _permit = grant.enter()?;
-        if row.input != input {
+        if &row.input != input {
             return Err(Refusal);
         }
         return cached::<P>(ledger, serial);
     }
+    if fault == Fault::VerifyTerminal {
+        return Err(Refusal);
+    }
+    let input = input.clone();
     let mut expected = ledger.replies.last().map_or(1, |r| r.serial + 1);
     while ledger.roots.contains(&expected) {
         expected += 1;
@@ -994,6 +1019,7 @@ fn save_with_groups<P: GroupProfile>(
 #[derive(Clone, Copy, PartialEq)]
 enum Fault {
     None,
+    VerifyTerminal,
     ParentDenied,
     ChildDenied,
     ChildRevoked,
@@ -1524,6 +1550,16 @@ fn reopen<P: GroupProfile>(
     order: [usize; 3],
     fault: Fault,
 ) -> Result<Finished, Refusal> {
+    reopen_for_delivery::<P>(store, candidate, old, order, fault).map(|(done, _)| done)
+}
+
+fn reopen_for_delivery<'a, P: GroupProfile>(
+    store: &'a Store,
+    candidate: &[u8],
+    old: &LocalExecutionLease,
+    order: [usize; 3],
+    fault: Fault,
+) -> Result<(Finished, LiveGrant<'a>), Refusal> {
     // Correspondence against trusted committed fixture bytes, not storage authentication.
     // Hold through cancellation, each dispatch and final publication.
     let _owner = store.claim_recovery()?;
@@ -1553,10 +1589,18 @@ fn reopen<P: GroupProfile>(
             host.authorize(&id)?;
             verify_commits::<P>(&image, &ledger)?;
             process_reopen::verify_published::<P>(grant, &image, &ledger)?;
-            if let Some(done) = recorded_terminal(&image, &ledger)? {
-                let _permit = grant.enter()?;
-                return Ok(done);
-            }
+            // A well-formed terminal from a different budget can have the
+            // same inputs and receipts. Recheck the saved continuation
+            // against the verified ledger under this recovery lease.
+            let pause_finish = fault == Fault::PauseFinish;
+            let fault = match recorded_terminal(&image, &ledger)? {
+                Some(done) if done.end == FinishKind::Cancelled => {
+                    let _permit = grant.enter()?;
+                    return Ok(done);
+                }
+                Some(_) => Fault::VerifyTerminal,
+                None => fault,
+            };
             if ledger.cancellation_requested {
                 scope.close();
                 if fault.persists_cancellation() {
@@ -1972,10 +2016,15 @@ fn reopen<P: GroupProfile>(
                     value,
                     remaining: vm.fuel_remaining(),
                 };
-                if fault == Fault::PauseFinish {
+                if pause_finish {
                     store.pause_recovery("owner-ready.json");
                 }
                 let _permit = grant.enter()?;
+                if fault == Fault::VerifyTerminal {
+                    return (ledger.terminal.as_ref() == Some(&done))
+                        .then_some(done)
+                        .ok_or(Refusal);
+                }
                 ledger.terminal = Some(done.clone());
                 store
                     .replace("group-ledger.json", &ledger, false)
@@ -1985,7 +2034,7 @@ fn reopen<P: GroupProfile>(
         })();
     });
     assert!(!new_lease.unwrap().is_open());
-    result
+    result.map(|done| (done, grant))
 }
 
 #[test]
@@ -3064,6 +3113,7 @@ mod process_reopen {
     const WORKER: &str = "mixed::disk_reopen::process_reopen::disk_process_worker";
     const DIRECTORY: &str = "LESELANG_NATIVE_PROCESS_DIRECTORY";
     const PHASE: &str = "LESELANG_NATIVE_PROCESS_PHASE";
+    const REQUEST: &str = "LESELANG_NATIVE_PROCESS_REQUEST";
 
     #[derive(Clone, Copy, Serialize, Deserialize)]
     enum NativeHost {
@@ -3094,6 +3144,8 @@ mod process_reopen {
     #[derive(Serialize, Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Report {
+        execution: String,
+        request: u64,
         pid: u32,
         parent: u32,
         phase: String,
@@ -3102,10 +3154,70 @@ mod process_reopen {
         publication: Option<external::Recording>,
         refused: bool,
     }
-    struct ChildGuard(Child);
-    // A refused redelivery may finish while the original writer is alive.
-    fn report_name(phase: &str, pid: u32) -> String {
-        format!("{phase}-{pid}.report.json")
+    // Only a caller that waited for the child and matched the report
+    // receives this handle. A deserialized Report cannot acknowledge itself.
+    struct CollectedReport {
+        report: Report,
+        original: Vec<u8>,
+    }
+    impl CollectedReport {
+        fn acknowledge(&self, store: &Store) -> Result<(), Refusal> {
+            self.acknowledge_at(store, |_| {})
+        }
+        fn acknowledge_at(
+            &self,
+            store: &Store,
+            cut: impl FnMut(&'static str),
+        ) -> Result<(), Refusal> {
+            let report = &self.report;
+            if report.execution != store.execution_id() {
+                return Err(Refusal);
+            }
+            store.retire_request(
+                report.request,
+                &report.phase,
+                report.pid,
+                &self.original,
+                cut,
+            )
+        }
+    }
+    // Pin the caller's selection before starting the child. A caller may
+    // have changed the active store by the time it collects the report.
+    struct LaunchedRequest {
+        execution: String,
+        number: u64,
+        phase: String,
+    }
+    struct ChildGuard(Child, LaunchedRequest);
+    fn report_name(request: u64, phase: &str, pid: u32) -> String {
+        format!("request-{request}/{phase}-{pid}.report.json")
+    }
+    impl Report {
+        fn name(&self) -> String {
+            report_name(self.request, &self.phase, self.pid)
+        }
+    }
+    impl ChildGuard {
+        fn report_name(&self) -> String {
+            report_name(self.1.number, &self.1.phase, self.0.id())
+        }
+        fn read_report(&self, store: &Store) -> Result<CollectedReport, Refusal> {
+            let bytes = store.try_read(&self.report_name()).map_err(|_| Refusal)?;
+            let report: Report = serde_json::from_slice(&bytes).map_err(|_| Refusal)?;
+            if report.execution != self.1.execution
+                || report.request != self.1.number
+                || report.pid != self.0.id()
+                || report.parent != std::process::id()
+                || report.phase != self.1.phase
+            {
+                return Err(Refusal);
+            }
+            Ok(CollectedReport {
+                report,
+                original: bytes,
+            })
+        }
     }
     impl Drop for ChildGuard {
         fn drop(&mut self) {
@@ -3114,20 +3226,39 @@ mod process_reopen {
         }
     }
     fn spawn(store: &Store, phase: &str) -> (ChildGuard, std::path::PathBuf) {
-        let output_path = store.path().join(format!("{phase}.log"));
+        let launch = LaunchedRequest {
+            execution: store.execution_id().to_owned(),
+            number: store.reserve_request(),
+            phase: phase.to_owned(),
+        };
+        let output_path = store
+            .path()
+            .join(format!("request-{}/{phase}.log", launch.number));
         let output = fs::File::create(&output_path).unwrap();
         let child = ChildGuard(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", WORKER, "--nocapture", "--test-threads=1"])
                 .env(DIRECTORY, store.path())
                 .env(PHASE, phase)
+                .env(REQUEST, launch.number.to_string())
                 .stdin(Stdio::null())
                 .stdout(output.try_clone().unwrap())
                 .stderr(output)
                 .spawn()
                 .unwrap(),
+            launch,
         );
         (child, output_path)
+    }
+    fn held(store: &Store, phase: &str) -> (ChildGuard, std::path::PathBuf) {
+        held_at(store, phase, "owner-ready.json")
+    }
+    fn held_at(store: &Store, phase: &str, marker: &str) -> (ChildGuard, std::path::PathBuf) {
+        let (mut child, log) = spawn(store, phase);
+        wait_for_marker(store, &mut child, &log, marker);
+        let pid: u32 = serde_json::from_slice(&store.read(marker)).unwrap();
+        assert_eq!(child.0.id(), pid);
+        (child, log)
     }
     fn run(store: &Store, phase: &str, exits_after_intent: bool) -> Option<Report> {
         finish(store, phase, exits_after_intent, spawn(store, phase))
@@ -3136,8 +3267,18 @@ mod process_reopen {
         store: &Store,
         phase: &str,
         exits_after_intent: bool,
-        (mut child, output_path): (ChildGuard, std::path::PathBuf),
+        worker: (ChildGuard, std::path::PathBuf),
     ) -> Option<Report> {
+        try_finish(store, phase, exits_after_intent, worker)
+            .expect("expected this child's report")
+            .map(|collected| collected.report)
+    }
+    fn try_finish(
+        store: &Store,
+        phase: &str,
+        exits_after_intent: bool,
+        (mut child, output_path): (ChildGuard, std::path::PathBuf),
+    ) -> Result<Option<CollectedReport>, Refusal> {
         let pid = child.0.id();
         assert_ne!(pid, std::process::id());
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -3159,24 +3300,23 @@ mod process_reopen {
             status.code(),
             Some(if exits_after_intent { 73 } else { 0 }),
             "{}",
-            String::from_utf8_lossy(&store.read(&format!("{phase}.log")))
+            String::from_utf8_lossy(&fs::read(output_path).unwrap())
         );
+        if store.execution_id() != child.1.execution || phase != child.1.phase {
+            return Err(Refusal);
+        }
         if exits_after_intent {
             assert_eq!(
                 serde_json::from_slice::<u32>(&store.read("intent-exit-pid.json")).unwrap(),
                 pid
             );
             assert!(
-                !store.path().join(report_name(phase, pid)).exists(),
+                !store.path().join(child.report_name()).exists(),
                 "no cancellation acknowledgement before process exit"
             );
-            return None;
+            return Ok(None);
         }
-        let report: Report = serde_json::from_slice(&store.read(&report_name(phase, pid))).unwrap();
-        assert_eq!(report.pid, pid);
-        assert_eq!(report.parent, std::process::id());
-        assert_eq!(report.phase, phase);
-        Some(report)
+        child.read_report(store).map(Some)
     }
     fn run_killed(store: &Store, terminal: bool, point: PublicationPoint) -> u32 {
         kill_paused(store, "kill-publication", terminal, point)
@@ -3227,7 +3367,7 @@ mod process_reopen {
         }
         assert!(child.0.try_wait().unwrap().is_none());
     }
-    fn kill_writer(store: &Store, phase: &str, mut child: ChildGuard) -> u32 {
+    fn kill_paused_child(mut child: ChildGuard) -> u32 {
         let pid = child.0.id();
         child.0.kill().unwrap();
         let status = child.0.wait().unwrap();
@@ -3237,76 +3377,91 @@ mod process_reopen {
             use std::os::unix::process::ExitStatusExt;
             assert_eq!(status.signal(), Some(9));
         }
+        pid
+    }
+    fn kill_writer(store: &Store, phase: &str, child: ChildGuard) -> u32 {
+        assert_eq!(phase, child.1.phase);
+        let path = store.path().join(child.report_name());
+        let pid = kill_paused_child(child);
         assert!(
-            !store.path().join(report_name(phase, pid)).exists(),
+            !path.exists(),
             "killed writer cannot acknowledge completion"
         );
         pid
     }
-    fn execute<P: GroupProfile>(store: &Store, job: &Job, phase: &str) -> Report {
-        let mut report = Report {
-            pid: std::process::id(),
-            parent: job.parent,
-            phase: phase.into(),
-            outcome: None,
-            readbacks: Vec::new(),
-            publication: None,
-            refused: false,
-        };
+    // Only an acknowledgement can travel without its originating grant.
+    // Neither this envelope nor the process-local grant is serialized.
+    enum Payload {
+        Terminal(Finished),
+        Inspection(Vec<external::Readback>, external::Recording),
+    }
+    enum Delivery<'a> {
+        Acknowledgement,
+        Guarded(Payload, LiveGrant<'a>),
+    }
+    fn execute<'a, P: GroupProfile>(
+        store: &'a Store,
+        job: &Job,
+        phase: &str,
+    ) -> Result<Delivery<'a>, Refusal> {
         if matches!(
             phase,
             "application-before" | "application-after" | "application-b" | "application-c"
         ) {
-            report.refused = external::serve::<P>(store, phase).is_err();
+            external::serve::<P>(store, phase)?;
+            return Ok(Delivery::Acknowledgement);
         } else if let Some(action) = external::Action::for_phase(phase) {
-            match external::reconcile::<P>(store, action) {
-                Ok((readbacks, publication)) => {
-                    report.readbacks = readbacks;
-                    report.publication = Some(publication);
-                }
-                Err(_) => report.refused = true,
-            }
-        } else if matches!(phase, "hold-atomic" | "hold-atomic-next" | "probe-atomic") {
+            let (readbacks, state, grant) = external::reconcile::<P>(store, action)?;
+            return Ok(Delivery::Guarded(
+                Payload::Inspection(readbacks, state),
+                grant,
+            ));
+        }
+        let (done, grant) = if matches!(phase, "hold-atomic" | "hold-atomic-next" | "probe-atomic")
+        {
             let pause = match phase {
                 "hold-atomic" => Some(1),
                 "hold-atomic-next" => Some(2),
                 _ => None,
             };
-            let result = crate::checkpoint_acceptance::atomic_worker::<P>(store, pause);
-            report.refused = result.is_err();
-            report.outcome = result.ok().map(|(value, remaining)| Finished {
-                end: FinishKind::Completed,
-                value: Some(value),
-                remaining,
-            });
+            let (value, remaining, grant) =
+                crate::checkpoint_acceptance::atomic_worker::<P>(store, pause)?;
+            (
+                Finished {
+                    end: FinishKind::Completed,
+                    value: Some(value),
+                    remaining,
+                },
+                grant,
+            )
         } else if matches!(
             phase,
             "prepare" | "cancel" | "intent-exit" | "kill-publication"
         ) {
             let old = save_with_groups::<P>(store, job.cut, job.budget, &job.predecessors);
-            if phase != "prepare" {
-                let fault = if phase == "kill-publication" {
-                    let Tamper::KillPublication(terminal, point) = job.tamper else {
-                        panic!("missing publication kill point");
-                    };
-                    Fault::KillPublication(terminal, point)
-                } else if phase == "cancel" {
-                    Fault::PersistCancelled
-                } else {
-                    Fault::ExitAfterCancelIntent
-                };
-                report.outcome = Some(
-                    reopen::<P>(
-                        store,
-                        &store.read("group-checkpoint.json"),
-                        &old,
-                        [0, 1, 2],
-                        fault,
-                    )
-                    .unwrap(),
-                );
-                assert_eq!(phase, "cancel", "intent exit must not return");
+            if phase == "prepare" {
+                return Ok(Delivery::Acknowledgement);
             }
+            let fault = if phase == "kill-publication" {
+                let Tamper::KillPublication(terminal, point) = job.tamper else {
+                    panic!("missing publication kill point");
+                };
+                Fault::KillPublication(terminal, point)
+            } else if phase == "cancel" {
+                Fault::PersistCancelled
+            } else {
+                Fault::ExitAfterCancelIntent
+            };
+            let result = reopen_for_delivery::<P>(
+                store,
+                &store.read("group-checkpoint.json"),
+                &old,
+                [0, 1, 2],
+                fault,
+            )
+            .unwrap();
+            assert_eq!(phase, "cancel", "intent exit must not return");
+            result
         } else {
             let fault = match phase {
                 "external-call" => Fault::ExternalCall(11),
@@ -3320,7 +3475,7 @@ mod process_reopen {
                 "hold-successor" => Fault::PauseDispatch(13),
                 "hold-cancel" => Fault::PauseCancellation,
                 "hold-finish" => Fault::PauseFinish,
-                "probe-cancel" => Fault::PersistCancelled,
+                "probe-cancel" | "race-cancel" => Fault::PersistCancelled,
                 "kill-write" => {
                     let Tamper::KillWrite(serial, point) = job.tamper else {
                         panic!("missing write kill point")
@@ -3346,17 +3501,15 @@ mod process_reopen {
             let old = LocalExecutionScope::new().lease();
             assert!(!old.is_open());
             let candidate = store.read(name);
-            let racing = matches!(phase, "race-left" | "race-right");
+            let racing = matches!(phase, "race-left" | "race-right" | "race-cancel");
             if racing {
                 store.pause_recovery(phase);
             }
-            let outcome = reopen::<P>(store, &candidate, &old, [2, 0, 1], fault);
+            let outcome = reopen_for_delivery::<P>(store, &candidate, &old, [2, 0, 1], fault);
             if racing || phase.starts_with("hold-") || matches!(phase, "probe" | "probe-cancel") {
-                report.refused = outcome.is_err();
-                report.outcome = outcome.ok();
+                outcome?
             } else if matches!(phase, "refuse" | "refuse-cancel") {
                 assert!(outcome.is_err());
-                report.refused = true;
                 if matches!(job.tamper, Tamper::KillPublication(..)) {
                     let image: Image = serde_json::from_slice(&store.read(name)).unwrap();
                     let mut stale = ledger(store);
@@ -3364,11 +3517,12 @@ mod process_reopen {
                     stale.terminal = None;
                     stale_dispatch_is_fenced::<P>(store, &image, stale);
                 }
+                return Err(Refusal);
             } else {
-                report.outcome = Some(outcome.unwrap());
+                outcome.unwrap()
             }
-        }
-        report
+        };
+        Ok(Delivery::Guarded(Payload::Terminal(done), grant))
     }
 
     #[test]
@@ -3378,6 +3532,34 @@ mod process_reopen {
         };
         let store = Store::open_existing(std::path::Path::new(&directory));
         let phase = std::env::var(PHASE).unwrap();
+        let request = std::env::var(REQUEST).unwrap().parse().unwrap();
+        if let Some(stop) = phase.strip_prefix("retire-") {
+            // A second driver collects its own child's real response. Only
+            // the launcher's PID changes in this execution's job description.
+            let mut current: Job = serde_json::from_slice(&store.read("process-job.json")).unwrap();
+            current.parent = std::process::id();
+            store.write("process-job.json", &current);
+            let received = try_finish(&store, "probe", false, spawn(&store, "probe"))
+                .unwrap()
+                .unwrap();
+            store.write(
+                "cleanup-target.json",
+                &(received.report.request, received.report.pid),
+            );
+            received
+                .acknowledge_at(&store, |point| {
+                    if point == stop {
+                        store.pause_recovery("cleanup-ready.json");
+                    }
+                })
+                .unwrap();
+            panic!("cleanup did not stop at {stop}");
+        }
+        let operation = phase
+            .strip_prefix("hold-report-")
+            .or_else(|| phase.strip_prefix("hold-publish-"))
+            .or_else(|| phase.strip_prefix("hold-ack-"))
+            .unwrap_or(&phase);
         assert!(
             [
                 "prepare",
@@ -3406,6 +3588,7 @@ mod process_reopen {
                 "probe-cancel",
                 "race-left",
                 "race-right",
+                "race-cancel",
                 "resume",
                 "probe",
                 "refuse",
@@ -3413,18 +3596,79 @@ mod process_reopen {
                 "replay-cancel",
                 "refuse-cancel"
             ]
-            .contains(&phase.as_str())
-                || external::Action::for_phase(&phase).is_some()
+            .contains(&operation)
+                || external::Action::for_phase(operation).is_some()
         );
         let job: Job = serde_json::from_slice(&store.read("process-job.json")).unwrap();
         assert_eq!(job.format, 1);
         assert_ne!(job.parent, std::process::id());
         assert!((1..=10_000).contains(&job.budget));
-        let report = match job.host {
-            NativeHost::Counter => execute::<Counter>(&store, &job, &phase),
-            NativeHost::Panel => execute::<Panel>(&store, &job, &phase),
+        let delivery = match job.host {
+            NativeHost::Counter => execute::<Counter>(&store, &job, operation),
+            NativeHost::Panel => execute::<Panel>(&store, &job, operation),
         };
-        store.write(&report_name(&phase, report.pid), &report);
+        let hold_ack = phase.starts_with("hold-ack-");
+        if hold_ack {
+            store.pause_until("before-report.json", "publish-report");
+        }
+        publish_report(&store, job.parent, request, phase, delivery);
+        if hold_ack {
+            store.pause_until("after-report.json", "ack-report");
+        }
+    }
+
+    fn publish_report(
+        store: &Store,
+        parent: u32,
+        request: u64,
+        phase: String,
+        delivery: Result<Delivery<'_>, Refusal>,
+    ) {
+        let mut report = Report {
+            execution: store.execution_id().to_owned(),
+            request,
+            pid: std::process::id(),
+            parent,
+            phase,
+            outcome: None,
+            readbacks: Vec::new(),
+            publication: None,
+            refused: delivery.is_err(),
+        };
+        let name = report.name();
+        if let Ok(Delivery::Guarded(payload, grant)) = delivery {
+            if report.phase.starts_with("hold-report-") {
+                store.pause_recovery("owner-ready.json");
+            }
+            // Recheck the original generation after recovery and hold it
+            // until the caller's report has been renamed into place.
+            let permit = grant.enter_for_delivery(|| {
+                if report.phase == "hold-report-resume" {
+                    store.pause_until("delivery-busy.json", "retry-delivery");
+                }
+            });
+            if let Ok(_permit) = permit {
+                match payload {
+                    Payload::Terminal(done) => report.outcome = Some(done),
+                    Payload::Inspection(rows, state) => {
+                        report.readbacks = rows;
+                        report.publication = Some(state);
+                    }
+                }
+                store
+                    .replace_with_hook(&name, &report, false, |point| {
+                        if report.phase.starts_with("hold-publish-")
+                            && point == PublicationPoint::FileSynced
+                        {
+                            store.pause_recovery("owner-ready.json");
+                        }
+                    })
+                    .unwrap();
+                return;
+            }
+            report.refused = true;
+        }
+        store.write(&name, &report);
     }
 
     fn cases() -> Vec<(Cut, [GroupKind; 2])> {

@@ -5,16 +5,37 @@ mod revocation {
     include!("native_revocation.rs");
 }
 
-fn held(store: &Store, phase: &str) -> (ChildGuard, std::path::PathBuf) {
-    held_at(store, phase, "owner-ready.json")
-}
-
-fn held_at(store: &Store, phase: &str, marker: &str) -> (ChildGuard, std::path::PathBuf) {
-    let (mut child, log) = spawn(store, phase);
-    wait_for_marker(store, &mut child, &log, marker);
-    let pid: u32 = serde_json::from_slice(&store.read(marker)).unwrap();
-    assert_eq!(child.0.id(), pid);
-    (child, log)
+#[test]
+fn delivery_distinguishes_grant_contention_from_a_replacement_grant() {
+    let phase = "hold-report-resume";
+    for replace in [false, true] {
+        let store = prepare_job(NativeHost::Counter, CUTS[0], Tamper::None);
+        let (mut owner, log) = held(&store, phase);
+        let saved = store.read("group-ledger.json");
+        let done = live_with_groups::<Counter>(10_000, CUTS[0].kind(), &PRIOR);
+        assert_eq!(ledger(&store).terminal.as_ref(), Some(&done));
+        // A competing opener briefly owns the grant lock after the
+        // winner releases recovery, before the winner can send its report.
+        let reader = store.live_grant().unwrap().enter().unwrap();
+        store.write("release-owner", &true);
+        wait_for_marker(&store, &mut owner, &log, "delivery-busy.json");
+        assert!(!store.path().join(owner.report_name()).exists());
+        drop(reader);
+        if replace {
+            store.set_granted(false).unwrap();
+            store.set_granted(true).unwrap();
+        }
+        store.write("retry-delivery", &true);
+        let reply = finish(&store, phase, false, (owner, log)).unwrap();
+        assert_eq!(
+            reply.refused, replace,
+            "an unchanged grant must still deliver the winner's result"
+        );
+        assert_eq!(reply.outcome.as_ref(), (!replace).then_some(&done));
+        assert_eq!(run(&store, "probe", false).unwrap().outcome, Some(done));
+        assert_eq!(store.read("group-ledger.json"), saved);
+        assert_eq!(writes(&store), [10, 11, 12, 13]);
+    }
 }
 
 #[test]

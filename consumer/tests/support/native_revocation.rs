@@ -9,6 +9,40 @@ fn refused(report: Report) {
     );
 }
 
+#[test]
+fn delivery_requires_the_original_grant_for_two_effects() {
+    for host in [NativeHost::Counter, NativeHost::Panel] {
+        let store = Store::new();
+        job(&store, host, CUTS[0], PRIOR, 10_000, Tamper::None);
+        fs::File::create(store.path().join("dispatch.log")).unwrap();
+        let first = held(&store, "hold-atomic");
+        store.write("release-owner", &true);
+        let expected = finish(&store, "hold-atomic", false, first)
+            .unwrap()
+            .outcome
+            .unwrap();
+        for name in ["owner-ready.json", "release-owner"] {
+            fs::remove_file(store.path().join(name)).unwrap();
+        }
+        let committed = store.read("ledger.json");
+        let checkpoint = store.read("checkpoint.json");
+        let phase = "hold-report-probe-atomic";
+        let reader = held(&store, phase);
+        store.set_granted(false).unwrap();
+        refused(run(&store, "probe-atomic", false).unwrap());
+        store.set_granted(true).unwrap();
+        assert_eq!(
+            run(&store, "probe-atomic", false).unwrap().outcome,
+            Some(expected)
+        );
+        store.write("release-owner", &true);
+        refused(finish(&store, phase, false, reader).unwrap());
+        assert_eq!(store.read("ledger.json"), committed);
+        assert_eq!(store.read("checkpoint.json"), checkpoint);
+        assert_eq!(writes(&store), [1, 2]);
+    }
+}
+
 // The parent controls authority. Neither worker receives a replacement job.
 fn interrupt(store: &Store, phase: &str, expected: &[u64], regrant_early: bool) {
     let (checkpoint, ledger, probe) = if phase.starts_with("hold-atomic") {

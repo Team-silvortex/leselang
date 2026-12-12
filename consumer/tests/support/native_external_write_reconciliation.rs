@@ -1,5 +1,9 @@
 use super::*;
 
+mod pair {
+    include!("native_external_write_pair.rs");
+}
+
 const CONFIRMED: &str = "confirmed-write.json";
 const RECONCILE: &str = "reconcile-write";
 
@@ -290,28 +294,33 @@ fn interrupted_reconciliation_preserves_both_writes_and_only_publishes_once() {
     assert_eq!(panels(&store), before);
 }
 
+fn reject_stale_owner(store: &Store, replacement: impl FnOnce() -> Value) {
+    let originals = snapshots(store);
+    let before = panels(store);
+    let phase = "hold-reconcile-write";
+    let (mut owner, log) = spawn(store, phase);
+    let marker = "write-reconcile-ready.json";
+    wait_for_marker(store, &mut owner, &log, marker);
+    assert_eq!(read::<u32>(store, marker).unwrap(), owner.0.id());
+    denied(store, RECONCILE);
+    store.set_granted(false).unwrap();
+    store.set_granted(true).unwrap();
+    store.write(CONFIRMED, &replacement());
+    denied(store, RECONCILE);
+    store.write("release-owner", &true);
+    let stale = finish(store, phase, false, (owner, log)).unwrap();
+    assert!(stale.refused && stale.outcome.is_none() && stale.readbacks.is_empty());
+    assert_eq!(snapshots(store), originals);
+    assert_eq!(panels(store), before);
+}
+
 #[test]
 fn a_paused_reconciler_cannot_use_a_replacement_grant_or_its_new_confirmation() {
     let (store, sibling) = interrupted_success(FileSynced);
     let pending = store.read(&FIRST.write_stage());
-    let originals = snapshots(&store);
-    let before = panels(&store);
-    store.write(CONFIRMED, &confirmation(&store, FIRST, &sibling, "seedB"));
-    let phase = "hold-reconcile-write";
-    let (mut owner, log) = spawn(&store, phase);
-    let marker = "write-reconcile-ready.json";
-    wait_for_marker(&store, &mut owner, &log, marker);
-    assert_eq!(read::<u32>(&store, marker).unwrap(), owner.0.id());
-    denied(&store, RECONCILE);
-    store.set_granted(false).unwrap();
-    store.set_granted(true).unwrap();
-    store.write(CONFIRMED, &confirmation(&store, FIRST, &sibling, "seedB"));
-    denied(&store, RECONCILE);
-    store.write("release-owner", &true);
-    let stale = finish(&store, phase, false, (owner, log)).unwrap();
-    assert!(stale.refused && stale.outcome.is_none() && stale.readbacks.is_empty());
+    let decision = || confirmation(&store, FIRST, &sibling, "seedB");
+    store.write(CONFIRMED, &decision());
+    reject_stale_owner(&store, decision);
     assert_eq!(store.read(&FIRST.write_stage()), pending);
-    assert_eq!(snapshots(&store), originals);
-    assert_eq!(panels(&store), before);
     reconcile_once(&store, FIRST, &sibling);
 }

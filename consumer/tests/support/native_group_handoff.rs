@@ -30,8 +30,17 @@ fn prepared(host: NativeHost, cut: Cut, serial: u64, point: PublicationPoint) ->
 }
 
 pub(super) fn prepare_job(host: NativeHost, cut: Cut, tamper: Tamper) -> Store {
+    prepare_with_budget(host, cut, tamper, 10_000)
+}
+
+pub(super) fn prepare_with_budget(
+    host: NativeHost,
+    cut: Cut,
+    tamper: Tamper,
+    budget: u64,
+) -> Store {
     let store = Store::new();
-    job(&store, host, cut, PRIOR, 10_000, tamper);
+    job(&store, host, cut, PRIOR, budget, tamper);
     run(&store, "prepare", false).unwrap();
     assert_eq!(ledger(&store).replies.len(), 6);
     fs::File::create(store.path().join("dispatch.log")).unwrap();
@@ -187,6 +196,137 @@ fn cancellation_on_restart_keeps_the_committed_child_and_blocks_the_successor() 
             assert_eq!(writes(&store), [10, 11, 12]);
         }
     }
+}
+
+#[test]
+fn a_committed_successor_excludes_old_checkpoint_cancellation_records() {
+    for host in [NativeHost::Counter, NativeHost::Panel] {
+        for cut in CUTS {
+            let store = prepared(host, cut, 13, PublicationPoint::Renamed);
+            kill_paused(&store, "kill-write", 13, PublicationPoint::Renamed);
+            let checkpoint: Image =
+                serde_json::from_slice(&store.read("group-checkpoint.json")).unwrap();
+            let mut saved = ledger(&store);
+            assert_eq!(saved.replies.last().unwrap().serial, 13);
+            assert!(saved.terminal.is_none());
+            // A previous writer could persist this obsolete cancellation
+            // alongside the successor, with or without a terminal reply.
+            saved.cancellation_requested = true;
+            for terminal in [true, false] {
+                saved.terminal = terminal.then_some(Finished {
+                    end: FinishKind::Cancelled,
+                    value: None,
+                    remaining: checkpoint.remaining,
+                });
+                store.write("group-ledger.json", &saved);
+                for phase in ["probe", "probe-cancel"] {
+                    let report = run(&store, phase, false).unwrap();
+                    assert!(
+                        report.refused && report.outcome.is_none(),
+                        "replayed obsolete cancellation via {phase}: {:?}",
+                        report.outcome
+                    );
+                    assert!(ledger(&store) == saved);
+                    assert_eq!(writes(&store), [10, 11, 12, 13]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_terminal_from_the_neighboring_fuel_budget_cannot_replace_the_real_outcome() {
+    fn check<P: GroupProfile>(host: NativeHost) {
+        for cut in CUTS {
+            let kind = cut.kind();
+            let cost = 10_000 - live_with_groups::<P>(10_000, kind, &PRIOR).remaining;
+            let failed = live_with_groups::<P>(cost - 1, kind, &PRIOR);
+            let completed = live_with_groups::<P>(cost, kind, &PRIOR);
+            assert_eq!(failed.end, FinishKind::Failed);
+            assert_eq!(completed.end, FinishKind::Completed);
+            for (budget, real, other) in
+                [(cost - 1, &failed, &completed), (cost, &completed, &failed)]
+            {
+                let point = PublicationPoint::Renamed;
+                let store = prepare_with_budget(host, cut, Tamper::KillWrite(13, point), budget);
+                let checkpoint = store.read("group-checkpoint.json");
+                kill_paused(&store, "kill-write", 13, point);
+                assert_eq!(writes(&store), [10, 11, 12, 13]);
+                let resumed = run(&store, "resume", false).unwrap();
+                assert_eq!(resumed.outcome.as_ref(), Some(real));
+                let original = store.read("group-ledger.json");
+                let mut changed = ledger(&store);
+                changed.terminal = Some(other.clone());
+                store.write("group-ledger.json", &changed);
+                for phase in ["probe", "probe-cancel"] {
+                    let report = run(&store, phase, false).unwrap();
+                    assert!(
+                        report.refused && report.outcome.is_none(),
+                        "{phase} accepted {:?} with budget {budget}, expected {real:?}",
+                        report.outcome
+                    );
+                    assert!(ledger(&store) == changed);
+                }
+                fs::write(store.path().join("group-ledger.json"), &original).unwrap();
+                for phase in ["probe-cancel", "probe"] {
+                    assert_eq!(
+                        run(&store, phase, false).unwrap().outcome.as_ref(),
+                        Some(real)
+                    );
+                    assert_eq!(store.read("group-ledger.json"), original);
+                }
+                assert_eq!(store.read("group-checkpoint.json"), checkpoint);
+                assert_eq!(writes(&store), [10, 11, 12, 13]);
+            }
+        }
+    }
+    check::<Panel>(NativeHost::Panel);
+    check::<Counter>(NativeHost::Counter);
+}
+
+#[test]
+fn terminal_fuel_must_be_exact_even_when_the_outcome_is_unchanged() {
+    let cut = CUTS[1];
+    let cost = 10_000 - live_with_groups::<Panel>(10_000, cut.kind(), &PRIOR).remaining;
+    for budget in [cost - 1, cost, cost + 1] {
+        let store = prepare_with_budget(NativeHost::Panel, cut, Tamper::None, budget);
+        let outcome = run(&store, "resume", false).unwrap().outcome.unwrap();
+        let image: Image = serde_json::from_slice(&store.read("group-checkpoint.json")).unwrap();
+        let mut changed = ledger(&store);
+        let wrong = if outcome.remaining == 0 { 1 } else { 0 };
+        assert!(wrong <= image.remaining);
+        changed.terminal.as_mut().unwrap().remaining = wrong;
+        store.write("group-ledger.json", &changed);
+        for phase in ["probe-cancel", "probe"] {
+            let report = run(&store, phase, false).unwrap();
+            assert!(
+                report.refused && report.outcome.is_none(),
+                "{phase} accepted {wrong} Fuel instead of {} for {:?}",
+                outcome.remaining,
+                outcome.end
+            );
+            assert!(ledger(&store) == changed);
+            assert_eq!(writes(&store), [10, 11, 12, 13]);
+        }
+    }
+}
+
+#[test]
+fn a_failed_terminal_cannot_hide_a_missing_successor_receipt() {
+    let cut = CUTS[1];
+    let cost = 10_000 - live_with_groups::<Panel>(10_000, cut.kind(), &PRIOR).remaining;
+    let store = prepare_with_budget(NativeHost::Panel, cut, Tamper::None, cost - 1);
+    let done = run(&store, "resume", false).unwrap().outcome.unwrap();
+    assert_eq!(done.end, FinishKind::Failed);
+    let mut saved = ledger(&store);
+    assert_eq!(saved.replies.pop().unwrap().serial, 13);
+    saved.state = "seedC".into();
+    store.write("group-ledger.json", &saved);
+    refused_without_writing(&store);
+    let late = run(&store, "probe-cancel", false).unwrap();
+    assert!(late.refused && late.outcome.is_none());
+    assert!(ledger(&store) == saved);
+    assert_eq!(writes(&store), [10, 11, 12, 13]);
 }
 
 #[test]

@@ -280,7 +280,7 @@ fn publication_state(store: &Store) -> Result<Recording, Refusal> {
 pub(super) fn reconcile<P: GroupProfile>(
     store: &Store,
     action: Action,
-) -> Result<(Vec<Readback>, Recording), Refusal> {
+) -> Result<(Vec<Readback>, Recording, LiveGrant<'_>), Refusal> {
     let _owner = store.claim_recovery()?;
     let grant = store.live_grant()?;
     let (action, stop_at) = match action {
@@ -332,16 +332,10 @@ pub(super) fn reconcile<P: GroupProfile>(
         return Err(Refusal);
     }
     let rebuild = match (&action, state) {
-        (Action::Inspect, _) => return Ok((readbacks, state)),
-        (Action::ReconcileWrite, Recording::WriteInterrupted) => {
-            let index = match pending.as_slice() {
-                [None, Some(_)] => 0,
-                [Some(_), None] => 1,
-                _ => return Err(Refusal),
-            };
-            let slot = Slot(image.members.get(index + 1).ok_or(Refusal)?.serial);
-            reconcile_write(grant, slot, &mut readbacks, index, stop_at)?;
-            return Ok((readbacks, Recording::Reserved));
+        (Action::Inspect, _) => return Ok((readbacks, state, grant)),
+        (Action::ReconcileWrite, Recording::WriteInterrupted) if pending.len() == 2 => {
+            let state = reconcile_write(grant, &image, &mut readbacks, stop_at)?;
+            return Ok((readbacks, state, grant));
         }
         (Action::ConfirmIntent, Recording::IntentInterrupted) if pending.len() == 2 => {
             let (_, intent) = selected_intent(store, &image, &readbacks)?;
@@ -350,14 +344,14 @@ pub(super) fn reconcile<P: GroupProfile>(
                 return Err(Refusal);
             }
             intent.publish(store, true, stop_at)?;
-            return Ok((readbacks, Recording::MemberInterrupted));
+            return Ok((readbacks, Recording::MemberInterrupted, grant));
         }
         (Action::CancelMember | Action::StopIntentAt(_), Recording::Reserved)
         | (Action::ReconcileMember, Recording::MemberInterrupted)
             if pending.len() == 2 =>
         {
             cancel_pending(store, &image, &mut readbacks, action, stop_at)?;
-            return Ok((readbacks, Recording::Reserved));
+            return Ok((readbacks, Recording::Reserved, grant));
         }
         (Action::Rebuild | Action::RebuildCancellation, Recording::Interrupted) => true,
         (Action::Record | Action::RecordCancellation, Recording::Reserved) => false,
@@ -387,7 +381,7 @@ pub(super) fn reconcile<P: GroupProfile>(
             }
         })
         .map_err(|_| Refusal)?;
-    Ok((readbacks, Recording::Recorded))
+    Ok((readbacks, Recording::Recorded, grant))
 }
 
 fn append_selected(

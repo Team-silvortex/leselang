@@ -75,8 +75,32 @@ that panel. The other receipt survived. Neither a second write nor a
 false cancellation followed. The [application reconciliation trial](docs/acceptance/README.md#2026-12-12--panel-receipt-reconciliation)
 then restored one missing receipt under a current grant. It required
 explicit application confirmation, the independent panel record and the
-other member's receipt. Two missing receipts still require a separate
-application decision.
+other member's receipt. When [both receipts are missing](docs/acceptance/README.md#2026-12-12--two-missing-panel-receipts),
+the application confirms both writes and replies, then publishes only
+the selected receipt. A fresh confirmation binds the second step to the
+first published ID. Both panels retain one write each. The parent still
+requires separate recording and an explicit decision to continue or cancel.
+In the [parent recovery trial](docs/acceptance/README.md#2026-12-12--parent-decision-after-receipt-recovery),
+competing requests agreed on one terminal outcome. A committed successor
+prevents cancellation from restoring the older checkpoint Fuel. Explicit
+resume reuses its reply and completes the remaining computation.
+The [Fuel boundary trial](docs/acceptance/README.md#2026-12-12--terminal-fuel-after-the-last-write)
+found identical writes at 245 and 246 Fuel. Only the latter completed.
+The group adapter verifies stored success and failure against the exact
+metered result using recorded replies, without repeating a host operation.
+The [report delivery trial](docs/acceptance/README.md#2026-12-12--revocation-before-report-delivery)
+extends the original grant check through publication. Revoking and
+regranting after verification blocks the old reader. A fresh reader
+recovers the same terminal and Fuel without dispatching or rewriting
+the ledger.
+The [lost acknowledgement trial](docs/acceptance/README.md#2026-12-12--lost-acknowledgement-after-report-publication)
+also covers a reader exiting after publication. Each launch has a
+separate report. The caller checks the original execution and request
+even if a PID is reused or the active application changes.
+In the [report cleanup trial](docs/acceptance/README.md#2026-12-12--reclaiming-acknowledged-reports),
+two callers acknowledged 32 reads. Cleanup released 256 KiB of allocated
+file blocks and preserved both unacknowledged requests. Reopening after
+interruption retained the original Fuel and dispatch history.
 
 LeseLang gives Rust, Node and C#
 hosts a shared contract for explicit interruptions and opt-in receipt

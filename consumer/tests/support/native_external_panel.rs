@@ -19,40 +19,104 @@ struct WriteConfirmation {
     reply: Value,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfirmedPanel {
+    panel: PanelState,
+    reply: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PairConfirmation {
+    generation: u64,
+    target: u64,
+    members: [ConfirmedPanel; 2],
+}
+
+impl ConfirmedPanel {
+    fn verify(
+        &self,
+        store: &Store,
+        member: &Member,
+        seen: &Readback,
+    ) -> Result<Application, Refusal> {
+        let app: Application = read(
+            store,
+            &Slot(member.serial).file("application/operation.json"),
+        )?;
+        let ack = Panel::decode(self.reply.clone())?;
+        if seen.writes != 1
+            || seen.outcome_id().is_some()
+            || self.panel != PanelState::load(store, &app)?
+            || !self.panel.matches(seen)
+            || !ack.visible
+            || self.panel.state != ack.text
+        {
+            return Err(Refusal);
+        }
+        Ok(app)
+    }
+}
+
 // The recovery owner holds the live commit guard. Only the application
 // can confirm the reply, independently of any interrupted publication.
 fn reconcile_write(
     grant: LiveGrant<'_>,
-    slot: Slot,
+    image: &Image,
     readbacks: &mut [Readback],
-    index: usize,
     stop_at: Option<PublicationPoint>,
-) -> Result<(), Refusal> {
+) -> Result<Recording, Refusal> {
     let store = grant.store;
-    let path = slot.file("application/operation.json");
-    let mut app: Application = read(store, &path)?;
-    let confirmation: WriteConfirmation = read(store, "confirmed-write.json")?;
-    let panel = PanelState::load(store, &app)?;
-    if confirmation.generation != grant.generation()
-        || confirmation.panel != panel
-        || !panel.matches(&readbacks[index])
-        || readbacks[1 - index].receipt.as_ref() != Some(&confirmation.sibling)
-    {
+    let [_, first, second] = image.members.as_slice() else {
         return Err(Refusal);
-    }
-    let ack = Panel::decode(confirmation.reply.clone())?;
-    if !ack.visible || panel.state != ack.text {
+    };
+    let [left, right] = readbacks else {
         return Err(Refusal);
-    }
+    };
+    let (index, mut app, reply, state) = match (&left.receipt, &right.receipt) {
+        (None, None) => {
+            // Validate both observations before publishing either. The
+            // first publication invalidates this form of confirmation.
+            let pair: PairConfirmation = read(store, "confirmed-write.json")?;
+            if pair.generation != grant.generation() {
+                return Err(Refusal);
+            }
+            let [a, b] = pair.members;
+            let app_a = a.verify(store, first, left)?;
+            let app_b = b.verify(store, second, right)?;
+            if pair.target == first.serial {
+                (0, app_a, a.reply, Recording::WriteInterrupted)
+            } else if pair.target == second.serial {
+                (1, app_b, b.reply, Recording::WriteInterrupted)
+            } else {
+                return Err(Refusal);
+            }
+        }
+        (None, Some(sibling)) | (Some(sibling), None) => {
+            let single: WriteConfirmation = read(store, "confirmed-write.json")?;
+            if single.generation != grant.generation() || single.sibling != *sibling {
+                return Err(Refusal);
+            }
+            let index = usize::from(left.receipt.is_some());
+            let confirmed = ConfirmedPanel {
+                panel: single.panel,
+                reply: single.reply,
+            };
+            let app = confirmed.verify(store, [first, second][index], &readbacks[index])?;
+            (index, app, confirmed.reply, Recording::Reserved)
+        }
+        _ => return Err(Refusal),
+    };
     app.current = readbacks[index].clone();
     app.current.receipt = Some(Receipt {
         id: receipt_id(),
         request: app.request.clone(),
-        reply: confirmation.reply,
+        reply,
     });
     app.publish_success(store, true, stop_at)?;
     readbacks[index] = app.current;
-    Ok(())
+    Ok(state)
 }
 
 impl Application {
