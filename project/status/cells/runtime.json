@@ -999,9 +999,70 @@
           "date": "2026-12-12",
           "version": "Consumer trial based on eff505f, Rust 1.98.0",
           "platform": "macOS arm64, interrupted local intent publication and confirmation with a delayed panel writer"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted success receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn a_panel_write_survives_partial_and_synced_success_receipts_without_becoming_a_reply()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn replacement_preserves_the_original_success_and_replays_only_the_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn inspection_and_terminal_replay_require_both_original_panel_records()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted success receipt",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 51d8e99, Rust 1.98.0",
+          "platform": "macOS arm64, independent panel counts across interrupted success receipt publication"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling a missing panel receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn application_confirmation_restores_only_the_missing_receipt_under_fresh_authority()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn interrupted_reconciliation_preserves_both_writes_and_only_publishes_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn a_paused_reconciler_cannot_use_a_replacement_grant_or_its_new_confirmation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn neither_a_waiting_sibling_nor_two_missing_receipts_permit_one_sided_confirmation()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Panel receipt reconciliation",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 51d8e99, Rust 1.98.0",
+          "platform": "macOS arm64, repeated interruption of application reconciliation under revocation and regrant"
         }
       ],
-      "next_action": "Interrupt the ordinary application writer after it changes a panel but before publishing its success receipt. Compare an independent write count with recovery readback at partial write, sync and replacement. Preserve the sibling and prevent both redispatch and false cancellation while the outcome is uncertain.",
+      "next_action": "Test explicit application confirmation of both independently committed panels when neither success receipt was published. Bind both observations and replies to the original pair and current authority. Interrupt after publishing the first receipt, preserve its ID, and refuse a stale or mixed pair without repeating either write or settling the parent early.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "A host-driven restart contract with bounded pending identities and independent application receipts across interrupted local publication.",
       "acceptance_criteria": [
@@ -1012,7 +1073,9 @@
         "A host-confirmed cancellation must retain any committed sibling and exclude a later write from the cancelled request. A zero-write snapshot alone cannot confirm cancellation.",
         "An unpublished application cancellation record cannot prove cancellation or authorize a retry. Preserve the committed sibling while the application resolves the interrupted publication.",
         "Once cancellation intent is published, losing the temporary file or interrupting reconciliation again cannot release the delayed writer. Revalidate the grant generation and both original application records before issuing a new cancellation ID.",
-        "A hold blocks the selected writer before intent publication, even when temporary bytes disappear. Only a current application confirmation matching the waiting snapshot and sibling receipt may restore an unpublished intent."
+        "A hold blocks the selected writer before intent publication, even when temporary bytes disappear. Only a current application confirmation matching the waiting snapshot and sibling receipt may restore an unpublished intent.",
+        "An independent panel observation survives interrupted success receipt publication. Until a matching receipt is published, inspection must preserve both panel counts and the sibling receipt without confirming cancellation, recording success or repeating a write.",
+        "Single-member reconciliation requires a current application confirmation of the exact panel change, reply and published sibling receipt. Repeated interruption preserves both writes and at most one published receipt per member. Parent recording stays explicit."
       ]
     },
     {

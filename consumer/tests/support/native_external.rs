@@ -24,6 +24,10 @@ const FIRST: Slot = Slot(11);
 const SECOND: Slot = Slot(12);
 
 impl Slot {
+    fn write_stage(self) -> String {
+        self.file("application/operation.json.write.pending")
+    }
+
     fn directory(self) -> String {
         format!("member-{}", self.0)
     }
@@ -168,6 +172,8 @@ struct Application {
     current: Readback,
 }
 
+include!("native_external_panel.rs");
+
 fn read<T: serde::de::DeserializeOwned>(store: &Store, name: &str) -> Result<T, Refusal> {
     store.require_published(name).map_err(|_| Refusal)?;
     serde_json::from_slice(&store.try_read(name).map_err(|_| Refusal)?).map_err(|_| Refusal)
@@ -176,6 +182,9 @@ fn read<T: serde::de::DeserializeOwned>(store: &Store, name: &str) -> Result<T, 
 #[derive(PartialEq)]
 pub(super) enum Action {
     Inspect,
+    ReconcileWrite,
+    PauseReconcileWrite,
+    StopReconcileWriteAt(PublicationPoint),
     CancelMember,
     StopIntentAt(PublicationPoint),
     ConfirmIntent,
@@ -199,6 +208,8 @@ impl Action {
     pub(super) fn for_phase(phase: &str) -> Option<Self> {
         match phase {
             "inspect-external" => Some(Self::Inspect),
+            "reconcile-write" => Some(Self::ReconcileWrite),
+            "hold-reconcile-write" => Some(Self::PauseReconcileWrite),
             "cancel-member" => Some(Self::CancelMember),
             "race-cancel-member" => Some(Self::RaceCancelMember),
             "confirm-intent" => Some(Self::ConfirmIntent),
@@ -219,6 +230,7 @@ impl Action {
                     _ => return None,
                 };
                 match operation {
+                    "reconcile-write" => Some(Self::StopReconcileWriteAt(point)),
                     "intent" => Some(Self::StopIntentAt(point)),
                     "confirm-intent" => Some(Self::StopConfirmIntentAt(point)),
                     "cancel-member" => Some(Self::StopMemberAt(point)),
@@ -236,6 +248,7 @@ impl Action {
 #[serde(rename_all = "snake_case")]
 pub(super) enum Recording {
     Reserved,
+    WriteInterrupted,
     IntentInterrupted,
     MemberInterrupted,
     Interrupted,
@@ -279,6 +292,11 @@ pub(super) fn reconcile<P: GroupProfile>(
             store.pause_recovery("record-ready.json");
             (Action::Record, None)
         }
+        Action::PauseReconcileWrite => {
+            store.pause_recovery("write-reconcile-ready.json");
+            (Action::ReconcileWrite, None)
+        }
+        Action::StopReconcileWriteAt(point) => (Action::ReconcileWrite, Some(point)),
         Action::PauseReconcileMember => {
             store.pause_recovery("member-reconcile-ready.json");
             (Action::ReconcileMember, None)
@@ -315,6 +333,16 @@ pub(super) fn reconcile<P: GroupProfile>(
     }
     let rebuild = match (&action, state) {
         (Action::Inspect, _) => return Ok((readbacks, state)),
+        (Action::ReconcileWrite, Recording::WriteInterrupted) => {
+            let index = match pending.as_slice() {
+                [None, Some(_)] => 0,
+                [Some(_), None] => 1,
+                _ => return Err(Refusal),
+            };
+            let slot = Slot(image.members.get(index + 1).ok_or(Refusal)?.serial);
+            reconcile_write(grant, slot, &mut readbacks, index, stop_at)?;
+            return Ok((readbacks, Recording::Reserved));
+        }
         (Action::ConfirmIntent, Recording::IntentInterrupted) if pending.len() == 2 => {
             let (_, intent) = selected_intent(store, &image, &readbacks)?;
             let confirmation: IntentConfirmation = read(store, "confirmed-intent.json")?;
@@ -503,8 +531,18 @@ fn check_applications<P: GroupProfile>(
         recorded_terminal(image, ledger)?;
         proof.verify(&readbacks)?;
     }
+    let mut state = member_state(store, image, &readbacks, state)?;
+    if readbacks
+        .iter()
+        .any(|r| r.writes == 1 && r.receipt.is_none())
+    {
+        if state != Recording::Reserved {
+            return Err(Refusal);
+        }
+        state = Recording::WriteInterrupted;
+    }
     Ok(CheckedApplications {
-        state: member_state(store, image, &readbacks, state)?,
+        state,
         readbacks,
         pending: candidates,
     })
@@ -567,6 +605,11 @@ fn check_application<P: GroupProfile>(
         });
     });
     let input = input?;
+    if sent.parallel.is_some()
+        && let Some(observed) = PanelState::interrupted_write(store, &app, &input, awaiting)?
+    {
+        return Ok((observed, None));
+    }
     if let Some(cancellation) = &app.current.cancelled
         && (sent.parallel.is_none()
             || cancellation.id.is_empty()
@@ -629,8 +672,8 @@ fn an_external_request_is_bound_to_the_pending_member_before_any_ack() {
     }
 }
 
-// The application publishes its state and receipt together, independently
-// of the caller's outstanding reservation. No reply crosses back to the VM.
+// No reply crosses back to the VM. Ordered calls publish a single image,
+// while overlapping writers commit to their own panels before publication.
 pub(super) fn serve<P: GroupProfile>(store: &Store, phase: &str) -> Result<(), Refusal> {
     let saved = read_ledger(store)?;
     if saved.cancellation_requested
@@ -676,6 +719,9 @@ pub(super) fn serve<P: GroupProfile>(store: &Store, phase: &str) -> Result<(), R
         },
         before,
     };
+    if grant.is_some() {
+        PanelState::initialize(store, &app)?;
+    }
     store.replace(&path, &app, false).unwrap();
     let ready = slot.file("application-ready.json");
     if let Some(grant) = grant {
@@ -688,15 +734,17 @@ pub(super) fn serve<P: GroupProfile>(store: &Store, phase: &str) -> Result<(), R
             || publication_state(store)? != Recording::Reserved
             || read::<Application>(store, &path)? != app
             || record_present(store, &slot.cancel_hold())?
+            || record_present(store, &slot.write_stage())?
             || has_member_intent(store)?
             || record_present(store, &slot.cancellation_stage())?
         {
             return Err(Refusal);
         }
-        commit_application::<P>(store, &path, &mut app);
+        PanelState::commit::<P>(store, &mut app)?;
     } else if phase == "application-after" {
         // In the ordered fixture the caller still holds the grant.
-        commit_application::<P>(store, &path, &mut app);
+        apply_operation::<P>(&mut app);
+        store.replace(&path, &app, false).map_err(|_| Refusal)?;
     }
     if grant.is_some() {
         store.pause_recovery(&slot.file("committed.json"));
@@ -706,7 +754,7 @@ pub(super) fn serve<P: GroupProfile>(store: &Store, phase: &str) -> Result<(), R
     panic!("driver did not stop the application at the commit boundary");
 }
 
-fn commit_application<P: GroupProfile>(store: &Store, path: &str, app: &mut Application) {
+fn apply_operation<P: GroupProfile>(app: &mut Application) {
     fixture::<P>(|host, _scope| {
         host.profile.load(app.before.clone()).unwrap();
         host.serial.set(app.request.serial);
@@ -725,7 +773,6 @@ fn commit_application<P: GroupProfile>(store: &Store, path: &str, app: &mut Appl
             reply: P::encode(&reply.value),
         });
     });
-    store.replace(path, app, false).unwrap();
 }
 
 fn interrupted(host: NativeHost, cut: Cut, commit: bool) -> (Store, Readback) {

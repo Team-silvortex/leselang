@@ -3187,7 +3187,15 @@ mod process_reopen {
         target: impl Serialize,
         point: PublicationPoint,
     ) -> u32 {
-        let (mut child, path) = spawn(store, phase);
+        kill_at_publication(store, phase, target, point, spawn(store, phase))
+    }
+    fn kill_at_publication(
+        store: &Store,
+        phase: &str,
+        target: impl Serialize,
+        point: PublicationPoint,
+        (mut child, path): (ChildGuard, std::path::PathBuf),
+    ) -> u32 {
         let pid = child.0.id();
         wait_for_marker(store, &mut child, &path, "kill-ready.json");
         let marker: Value = serde_json::from_slice(&store.read("kill-ready.json")).unwrap();

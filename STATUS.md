@@ -68,6 +68,16 @@ then [reconciles the cancellation](docs/acceptance/README.md#2026-12-12--interru
 The parent waits for both outcomes. The host owns scheduling, storage
 and recovery. The VM retains its explicit Effect handoffs.
 
+In a [post-0.3.8 Consumer trial](docs/acceptance/README.md#2026-12-12--interrupted-success-receipt),
+an application exited between a panel change and publication of its
+success receipt. Fresh inspection reported one write and no reply for
+that panel. The other receipt survived. Neither a second write nor a
+false cancellation followed. The [application reconciliation trial](docs/acceptance/README.md#2026-12-12--panel-receipt-reconciliation)
+then restored one missing receipt under a current grant. It required
+explicit application confirmation, the independent panel record and the
+other member's receipt. Two missing receipts still require a separate
+application decision.
+
 LeseLang gives Rust, Node and C#
 hosts a shared contract for explicit interruptions and opt-in receipt
 verification. In [six cross-host cases](docs/acceptance/agents.md#2026-12-12--cross-host-operation-evidence),

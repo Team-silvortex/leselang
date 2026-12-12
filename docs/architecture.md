@@ -447,6 +447,57 @@ the same selection and publication checks apply. Explicit continuation
 consumes the recorded replies and runs the successor. Cancellation
 leaves both panel changes in place.
 
+### Interrupted success receipt
+
+In the [overlapping panel fixture](../consumer/tests/support/native_external_panel.rs),
+each application persists the panel text and write count before publishing
+its reply. The panel record is bound to the writer, original request and
+starting state. Fresh inspection compares it with the operation record
+under the commit guard. The dispatch trace alone cannot count panel changes.
+
+| Panel | Published operation | What the host can do |
+| --- | --- | --- |
+| Original text, zero writes | Waiting | Inspect. The application can still commit or confirm cancellation. |
+| Requested text, one write | Still waiting | Inspect both members as `write_interrupted`. Keep the parent pending. |
+| Requested text, one write | Matching success receipt | Select the published receipt. Recording the pair requires both outcomes. |
+
+The [interruption checks](acceptance/README.md#2026-12-12--interrupted-success-receipt)
+leave the other panel's receipt intact. While the reply is missing, the
+host cannot record success, confirm cancellation or repeat the request.
+Even a fully synced temporary file supplies no reply. Removing it cannot
+erase a panel change. A missing panel record or conflicting evidence
+blocks recovery, including terminal replay. These states belong to the
+independent Rust Consumer. The VM has no new scheduling or storage API.
+
+### Reconciling a missing panel receipt
+
+The [reference application](../consumer/tests/support/native_external_panel.rs)
+can explicitly confirm one interrupted write when the other member has a
+published success receipt. Seeing the requested text on a panel does not
+establish what the application would have returned.
+
+1. Under current authority, the application confirms the exact panel
+   record, the sibling's full receipt and the reply it can attest to. The
+   panel record identifies the original writer and request, including the
+   dispatch generation, previous text, current text and write count.
+2. The recovery owner rechecks its grant under the commit guard. It
+   compares both published observations with the confirmation and verifies
+   that the supplied reply acknowledges the visible text. The confirmation
+   generation must match the current grant. Regranting cannot revive a
+   paused owner or an old confirmation.
+3. The application publishes a fresh receipt for the original request.
+   It leaves the panels, sibling receipt, parent ledger and checkpoint
+   untouched. The host must still select both receipts and separately
+   choose whether to continue or cancel.
+
+If [reconciliation is interrupted](acceptance/README.md#2026-12-12--panel-receipt-reconciliation)
+before replacement, the observation remains `write_interrupted`. Another
+explicit attempt revalidates the evidence before overwriting temporary
+bytes. After replacement, inspection returns the published ID even if the
+acknowledgement was lost. A second publication is refused. If both receipts
+are missing or the other member is still waiting, this single-member
+operation cannot proceed.
+
 ### Cancelling one outstanding All member
 
 The [Rust Consumer](../consumer/tests/support/native_external_cancellation.rs)

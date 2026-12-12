@@ -12,6 +12,10 @@ cover older Consumers, mixed worker and SDK versions and the
 [0.3.6](#2026-12-12--leselang-036-downstream-upgrade) records retain
 the previous upgrade results.
 
+The [interrupted success receipt](#2026-12-12--interrupted-success-receipt)
+and [application reconciliation](#2026-12-12--panel-receipt-reconciliation)
+trials use a later working tree based on the 0.3.8 registration commit.
+
 | Record | Milestones and evidence |
 | --- | --- |
 | [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). |
@@ -104,6 +108,100 @@ exercise a local Rust Consumer with cooperating processes. Persistence
 and recovery decisions remain with the host.
 [Upgrade instructions](../versioning.md#upgrade-from-037-to-038) ·
 [Shared Rust tests](#2026-12-12--shared-rust-tests-and-local-storage)
+
+## 2026-12-12 — Panel receipt reconciliation
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_external_write_reconciliation.rs)
+ran in a working tree based on `51d8e99`. The first test removed the synced
+temporary receipt after writer 11 exited. Even with fresh authority and
+explicit application confirmation, recovery initially refused to restore
+the receipt.
+
+With [explicit reconciliation](../architecture.md#reconciling-a-missing-panel-receipt),
+the application issued a fresh ID for the original request. The parent
+rejected the old staged ID and recorded the published pair in declaration
+order only after explicit selection. Continuation dispatched only successor
+13. With 12 as the interrupted member, a foreign staging file supplied no
+reply. Explicit parent cancellation preserved both writes and checkpoint Fuel.
+
+The driver interrupted the same reconciliation at three successive points.
+It checked the worker PID and target before each kill. The panel files
+remained byte-for-byte unchanged, with `seedB` and `seedC` each written once.
+The parent checkpoint, pending reservation, committed prefix, sibling
+receipt and dispatch trace `[10, 11, 12]` also stayed intact.
+
+| Reconciler stopped | Observation after restart |
+| --- | --- |
+| After half the receipt | Inspection reported `write_interrupted`. The parent refused the incomplete pair. |
+| After file sync | The complete temporary ID could not settle the parent. Regrant invalidated the prior confirmation. |
+| After replacement | The new published ID survived lost acknowledgement and removal of the confirmation. A second publication was refused. |
+
+Another test paused an owner after admission. A competing process could
+not reconcile the write. Revocation and regrant prevented the old owner
+from using a replacement confirmation. A new owner then succeeded.
+Changed request identity, panel data, sibling receipt, invisible or
+mismatched replies and incomplete confirmations were refused. With the
+sibling still waiting or with both receipts missing, inspection remained
+available and single-member reconciliation failed.
+
+The trial covers cooperating local processes and trusted storage. The
+application supplies its own confirmation. The test does not establish
+recovery across power loss or network storage failure.
+
+All six reconciliation tests passed, including the original refusal case
+with the same application confirmation. The Consumer group passed 1,023
+tests and strict Clippy. A separate single-threaded run passed all 117
+process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::reconciliation::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Interrupted success receipt
+
+On macOS arm64 with Rust 1.98.0, the [independent Rust Consumer](../../consumer/tests/support/native_external_write_publication.rs)
+ran in a working tree based on `51d8e99`. A control first reproduced false
+cancellation. Panel 11 had changed to `seedB`, yet restoring the old waiting
+record let the application accept `cancel-member`. The dispatch trace
+`[10, 11, 12]` could not establish which panels had changed.
+
+The application now saves a [separate panel record](../architecture.md#interrupted-success-receipt)
+before publishing its reply. After panel 12 committed and the caller exited,
+the driver released writer 11, checked its PID, member and publication point,
+then killed it before acknowledgement. The driver read each panel directly
+and compared the observations with a freshly authorized inspection.
+
+| Writer 11 stopped | Panel 11 | Panel 12 | Inspection and permitted action |
+| --- | --- | --- | --- |
+| Halfway through the receipt | `seedB`, 1 write | `seedC`, 1 write | `write_interrupted`, only 12 has a receipt. Inspect only. |
+| After sync, before replacement | `seedB`, 1 write | `seedC`, 1 write | Same observation, even when the complete temporary receipt was selected. |
+| After replacement | `seedB`, 1 write | `seedC`, 1 write | `reserved`, both original receipts available for explicit recording. |
+
+Revocation blocked inspection. After regrant, removing the temporary
+file at either earlier stop preserved both counts, the original sibling
+receipt, the checkpoint and the pending parent. Repeated delivery,
+recording, cancellation and continuation were refused. Stopping writer 12
+after sync instead preserved 11's receipt.
+
+After replacement, the parent recorded both receipts once in declaration
+order. Explicit continuation dispatched only successor 13. Explicit
+cancellation retained checkpoint Fuel and both writes. Terminal replay
+added no dispatch. Changed or missing panel records blocked both recording
+and replay. These tests assume cooperating processes and trusted local
+storage. They do not exercise power loss, network storage or recovery of
+an unpublished success reply.
+
+All six focused tests passed. The Consumer group passed 1,017 tests
+and strict Clippy. A separate single-threaded run repeated all 111
+process recovery tests successfully.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::write_publication::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
 
 ## 2026-12-12 — Interrupted cancellation intent
 

@@ -4,6 +4,9 @@ use super::*;
 mod cancellation {
     include!("native_external_cancellation.rs");
 }
+mod write_publication {
+    include!("native_external_write_publication.rs");
+}
 
 fn outstanding() -> (Store, ChildGuard) {
     let store = prepare_job(NativeHost::Panel, CUTS[1], Tamper::None);
