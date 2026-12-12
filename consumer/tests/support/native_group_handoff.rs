@@ -5,7 +5,7 @@ mod concurrent {
     include!("native_concurrent_reopen.rs");
 }
 
-fn writes(store: &Store) -> Vec<u64> {
+pub(super) fn writes(store: &Store) -> Vec<u64> {
     String::from_utf8(store.read("dispatch.log"))
         .unwrap()
         .lines()
@@ -13,7 +13,7 @@ fn writes(store: &Store) -> Vec<u64> {
         .collect()
 }
 
-const CUTS: [Cut; 2] = [
+pub(super) const CUTS: [Cut; 2] = [
     Cut::Seq {
         accepted: 0,
         phase: SeqPhase::Awaiting,
@@ -23,13 +23,13 @@ const CUTS: [Cut; 2] = [
         mask: 0,
     },
 ];
-const PRIOR: [GroupKind; 2] = [GroupKind::Sequence, GroupKind::Parallel];
+pub(super) const PRIOR: [GroupKind; 2] = [GroupKind::Sequence, GroupKind::Parallel];
 
 fn prepared(host: NativeHost, cut: Cut, serial: u64, point: PublicationPoint) -> Store {
     prepare_job(host, cut, Tamper::KillWrite(serial, point))
 }
 
-fn prepare_job(host: NativeHost, cut: Cut, tamper: Tamper) -> Store {
+pub(super) fn prepare_job(host: NativeHost, cut: Cut, tamper: Tamper) -> Store {
     let store = Store::new();
     job(&store, host, cut, PRIOR, 10_000, tamper);
     run(&store, "prepare", false).unwrap();
@@ -38,7 +38,7 @@ fn prepare_job(host: NativeHost, cut: Cut, tamper: Tamper) -> Store {
     store
 }
 
-fn refused_without_writing(store: &Store) {
+pub(super) fn refused_without_writing(store: &Store) {
     let before = store.read("group-ledger.json");
     let seen = writes(store);
     let reader = run(store, "probe", false).unwrap();

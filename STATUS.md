@@ -46,8 +46,27 @@ The [0.3.7 project revision](README.md#leselang) passed
 [upgrade checks](docs/acceptance/README.md#2026-12-12--leselang-037-downstream-upgrade)
 with Rust, Node, C# and Python Consumers from 0.3.6. The independent Rust
 Consumer also tests [concurrent recovery and grant revocation](docs/acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery).
-The host owns the storage and coordinates recovery. The VM retains its
-explicit Effect handoffs.
+After that release, the [independent receipt trial](docs/acceptance/README.md#2026-12-12--external-receipts-after-both-processes-exit)
+exercised read-only inspection, explicit receipt selection and a separate
+choice to continue or cancel after both local processes exited. The
+[interrupted publication checks](docs/acceptance/README.md#2026-12-12--interrupted-local-receipt-publication)
+also distinguish an incomplete local record from a published receipt
+whose confirmation was lost. The [two-member trial](docs/acceptance/README.md#2026-12-12--two-application-receipts-in-one-group)
+then verified both original receipts after the second confirmation was
+lost. The host dispatched the successor only on explicit continuation.
+
+The [overlapping All trial](docs/acceptance/README.md#2026-12-12--overlapping-all-requests)
+kept two independent panel writes in flight. The second completed first.
+The host reported both write counts, waited for the first receipt and
+published both in declaration order. A [partial cancellation trial](docs/acceptance/README.md#2026-12-12--cancelling-one-outstanding-all-member)
+also checked the case where the application cancels the outstanding
+write. Recovery verifies the cancellation and the surviving receipt
+together. If the application exits [while publishing its intent](docs/acceptance/README.md#2026-12-12--interrupted-cancellation-intent),
+the delayed writer stays blocked even if the temporary file disappears.
+The application confirms an unpublished intent under a current grant,
+then [reconciles the cancellation](docs/acceptance/README.md#2026-12-12--interrupted-application-cancellation).
+The parent waits for both outcomes. The host owns scheduling, storage
+and recovery. The VM retains its explicit Effect handoffs.
 
 LeseLang gives Rust, Node and C#
 hosts a shared contract for explicit interruptions and opt-in receipt

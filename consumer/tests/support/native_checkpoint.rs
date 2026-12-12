@@ -207,10 +207,13 @@ impl Store {
     // Test-only barrier. Each paused process publishes its own PID before
     // waiting for the driver to release all participants.
     pub(super) fn pause_recovery(&self, marker: &str) {
+        self.pause_until(marker, "release-owner");
+    }
+    pub(super) fn pause_until(&self, marker: &str, release: &str) {
         use std::time::{Duration, Instant};
         self.replace(marker, &std::process::id(), false).unwrap();
         let deadline = Instant::now() + Duration::from_secs(60);
-        while !self.path.join("release-owner").exists() {
+        while !self.path.join(release).exists() {
             assert!(Instant::now() < deadline, "recovery driver timed out");
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -263,13 +266,52 @@ impl Store {
         result
     }
     pub(super) fn reserve(&self, name: &str) -> std::io::Result<Publication> {
-        let pending = self.path.join(format!("{name}.pending"));
-        let file = fs::File::create_new(&pending)?;
+        self.stage_replacement(name, &format!("{name}.pending"), false)
+    }
+    pub(super) fn stage_replacement(
+        &self,
+        name: &str,
+        staging: &str,
+        rebuild: bool,
+    ) -> std::io::Result<Publication> {
+        let pending = self.path.join(staging);
+        let file = if rebuild {
+            // Only after verifying an independent intent under both guards.
+            // A second interruption must leave that intent in force.
+            fs::File::create(&pending)?
+        } else {
+            fs::File::create_new(&pending)?
+        };
         Ok(Publication {
             pending,
             target: self.path.join(name),
             file,
         })
+    }
+    // The recovery owner has matched an independently committed receipt.
+    // Never unlink the barrier first or promote bytes left by a dead writer.
+    pub(super) fn finish_reservation(
+        &self,
+        name: &str,
+        value: &impl Serialize,
+        rebuild: bool,
+        hook: impl FnMut(PublicationPoint),
+    ) -> std::io::Result<()> {
+        let pending = self.path.join(format!("{name}.pending"));
+        let file = fs::OpenOptions::new().write(true).open(&pending)?;
+        if (file.metadata()?.len() != 0) != rebuild {
+            return Err(std::io::Error::other("unexpected reservation state"));
+        }
+        if rebuild {
+            // Keep the barrier present even if the rebuilding process dies.
+            file.set_len(0)?;
+        }
+        Publication {
+            pending,
+            target: self.path.join(name),
+            file,
+        }
+        .publish(value, false, hook)
     }
     pub(super) fn read(&self, name: &str) -> Vec<u8> {
         self.try_read(name).unwrap()
@@ -309,7 +351,7 @@ struct Frame {
     name: String,
     capture: Vec<(String, Captured)>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Operand {
     parameter: usize,
@@ -317,7 +359,7 @@ struct Operand {
     name: String,
     value: ScalarValue,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Call {
     operation: String,

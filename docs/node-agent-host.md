@@ -20,7 +20,7 @@ cargo build --locked --offline --manifest-path hosts/registered/Cargo.toml --pro
 
 ## First GUI workflow
 
-This walkthrough uses the one-button Consumer in 0.3.7. If you built
+This walkthrough uses the one-button Consumer in 0.3.8. If you built
 from the earlier 0.3.0 source pin, run the
 four-step publication agent with the same build instead.
 [Publication agent](#run-the-publication-agent) · [Development snapshots](versioning.md#development-snapshots)

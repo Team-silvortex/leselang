@@ -19,6 +19,10 @@ pub(crate) struct LiveGrant<'a> {
 }
 
 impl LiveGrant<'_> {
+    pub(crate) fn generation(self) -> u64 {
+        self.generation
+    }
+
     // Keep this short guard through the actual application call. Recording
     // its receipt remains mandatory if authority changes after the call.
     pub(crate) fn enter(&self) -> Result<FileGuard, Refusal> {

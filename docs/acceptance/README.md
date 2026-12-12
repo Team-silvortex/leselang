@@ -70,6 +70,362 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-12 — Interrupted cancellation intent
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [independent Rust Consumer](../../consumer/tests/support/native_external_intent_publication.rs).
+The VM caller had exited, panel 12 had committed and writer 11 was
+waiting. The driver killed the application during publication of its
+intent to cancel 11, before any cancellation ID was staged. It checked
+the process ID, target, publication point and both panel records.
+
+| Process stopped | Inspection after restart | Panel 11 | Panel 12 |
+| --- | --- | --- | --- |
+| Halfway through writing the intent | `intent_interrupted` | `seedA`, 0 writes | `seedC`, 1 write |
+| After sync, before replacement | `intent_interrupted` | `seedA`, 0 writes | `seedC`, 1 write |
+| After replacement, before staging cancellation | `member_interrupted` | `seedA`, 0 writes | `seedC`, 1 write |
+
+The delayed writer initially stopped at all three cuts while the files
+remained present. Removing the synced temporary intent before releasing
+the writer exposed a real write to 11. Inspection refused a partial
+intent and the existing reconciliation action could not rebuild it.
+A later control found that inspection accepted a malformed hold marker.
+
+With a [separate hold and explicit confirmation](../architecture.md#interrupted-cancellation-intent),
+the writer remained blocked even when temporary bytes disappeared.
+Recovery rebuilt the intent from the waiting record and sibling receipt
+after checking the current grant. It rejected a changed writer PID, a
+different receipt ID, mixed publications, an invalid hold and an old
+confirmation. An owner admitted before revocation could not use a fresh
+confirmation supplied after regrant. Another process could not advance
+the same recovery while that owner was paused.
+
+The driver repeated all three cuts during confirmation. A published
+intent survived a lost acknowledgement. Only the next explicit
+application action issued a cancellation ID. Reversing the target left
+11 at `seedB` with one write and 12 at `seedA` with zero writes. Parent
+cancellation and terminal replay retained checkpoint Fuel, no result
+value and the dispatch trace `[10, 11, 12]`.
+
+The trial assumes cooperating processes and trusted local storage that
+retains the hold and published application records. It covers process
+exit. Power loss and network storage remain untested.
+
+All 10 focused tests passed within the 71 external receipt tests. The
+full Consumer group passed 1,011 tests and strict Clippy. A separate
+single-threaded run passed all 105 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::cancellation::intent::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Interrupted application cancellation
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [independent Rust Consumer](../../consumer/tests/support/native_external_cancel_publication.rs)
+with two panel writers. After member 12 committed, the driver stopped
+its process and the VM caller. It left writer 11 alive while killing
+the application process that was publishing the cancellation of 11.
+Each interruption during publication used a marker with the process
+ID, member and publication point. A fresh process inspected the records.
+
+The first focused run with the new interruption points let writer 11
+commit after cancellation stopped. A check for the temporary file
+prevented that write, but a separate test that removed the file before
+releasing writer 11 still observed one write. Inspection also reported
+an ordinary reservation, and the existing cancellation action could
+not settle the interruption.
+
+The [application intent](../architecture.md#interrupted-application-cancellation)
+now survives loss of the temporary file. Inspection reports
+`member_interrupted` without a cancellation ID. Only explicit
+reconciliation can issue a fresh ID. The host refused a selection made
+from the synced temporary record. After reconciliation it also rejected
+a selection made with a substituted temporary ID.
+
+| Interruption | Panel 11 | Panel 12 | Accepted next step |
+| --- | --- | --- | --- |
+| Half of the cancellation written, or synced before replacement | `seedA`, 0 writes | `seedC`, 1 write | Inspect, then explicitly reconcile 11 |
+| Reconciliation stopped at either of those points | `seedA`, 0 writes | `seedC`, 1 write | Recheck the same intent under a current grant |
+| Reconciliation replaced the record but lost its reply | `seedA`, 0 writes | `seedC`, 1 write | Read the published cancellation ID |
+| Member 12 cancelled after 11 committed | `seedB`, 1 write | `seedA`, 0 writes | Reconcile 12 and retain the receipt for 11 |
+
+A competing recovery process, a revoked grant and an owner holding a
+previous grant generation all failed to reconcile. Changing only the
+successful receipt ID or waiting writer PID also blocked reconciliation.
+The application left the parent ledger and checkpoint intact. Explicit
+parent recording and cancellation preserved checkpoint Fuel, returned
+no value and kept dispatches at `[10, 11, 12]` through terminal replay.
+
+This local process trial assumes trusted storage and a published
+application intent. It does not cover power loss or network storage.
+
+All 8 focused tests passed within the 61 external receipt tests.
+The full Consumer group passed 1,001 tests and strict Clippy. The
+separate single-threaded run passed all 95 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::cancellation::publication::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Cancelling one outstanding All member
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [independent Consumer](../../consumer/tests/support/native_external_cancellation.rs)
+with two panel writes in flight. Member 12 committed first. The driver
+stopped its writer and the VM caller, leaving writer 11 alive. It forced
+each possible ordering of cancellation and commit, then released both
+processes from the same signal in six races. Each race had one winner.
+
+| First operation to finish | Panel 11 | Panel 12 | Evidence checked before parent cancellation |
+| --- | --- | --- | --- |
+| Cancel 11 | `seedA`, 0 writes | `seedC`, 1 write | Cancellation of 11 and success of 12 |
+| Commit 11 | `seedB`, 1 write | `seedC`, 1 write | Both success receipts |
+
+The control with 11 committed and 12 cancelled kept `seedB` and `seedA`.
+Every completed cancellation returned the original checkpoint Fuel, no
+value and the dispatch trace `[10, 11, 12]`. Inspection of a zero-write
+snapshot alone could not confirm cancellation.
+
+Early tests observed a waiting writer replace its cancellation with a
+real write. Redelivery also recreated an offline application directory
+and wrote again, even after the parent had terminated. Restoring the
+old zero-write snapshot let the original writer ignore parent cancellation.
+Inspection accepted a cancellation sharing its sibling's receipt ID.
+The fixed paths checked delivery ownership, the current parent ledger
+and both distinct application outcomes. Regrant did not release either
+participant in an old race.
+
+Fresh processes recovered a lost acknowledgement after the application
+published its cancellation. The driver separately killed the parent
+recorder halfway through a write, after sync and after replacement.
+Explicit rebuild checked both original records. A published intent
+survived removal of the transient selection. Ordinary continuation
+stopped there. Only an explicit cancellation retry finished the parent.
+Revocation or missing, substituted or inconsistent evidence blocked
+readback even after terminal publication.
+
+These tests cover local processes and trusted storage. Interruption
+inside the application's own cancellation write before replacement and
+power loss remain outside this trial.
+
+All 17 partial cancellation tests passed within the 53 external receipt
+tests. The full Consumer group passed 993 tests and strict Clippy. A
+separate serial run passed all 87 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::cancellation::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Overlapping All requests
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [independent Rust Consumer](../../consumer/tests/support/native_external_overlap.rs).
+The host restored a native `All` barrier and dispatched members 11 and 12
+before either replied. Two application processes each published a zero-write
+snapshot of a separate panel starting at `seedA`. The driver released 12
+first, waited for its commit, then killed that writer and the VM caller.
+The original writer for 11 was still waiting.
+
+| Observation | Panel 11 | Panel 12 | Caller dispatches |
+| --- | --- | --- | --- |
+| Fresh inspection after exit | `seedA`, 0 writes | `seedC`, 1 write | 10, 11, 12 |
+| Original writer 11 finishes | `seedB`, 1 write | `seedC`, 1 write | 10, 11, 12 |
+| Explicit cancellation after recording both | `seedB`, 1 write | `seedC`, 1 write | 10, 11, 12 |
+| Explicit continuation after recording both | `seedB`, 1 write | `seedC`, 1 write | 10, 11, 12, 13 |
+
+The first run stopped after dispatching 11. The second writer initially
+inferred the same target as the first. The ordered reader then refused
+a valid partial observation, accepted a single receipt when its sibling
+was unavailable and later checked member 12 against the state after 11.
+Separate tests found a delayed request could write after regrant and
+duplicate delivery could terminate the duplicate process with an error.
+An earlier test report from the duplicate was also mistaken for the
+original writer's acknowledgement.
+
+With the fixes, a partial observation could neither advance the parent
+nor confirm cancellation. Regrant allowed fresh inspection while fencing
+old deliveries and waiting writers. A duplicate delivery returned a
+refusal without changing either application record. The host checked
+both selected receipts in completion order `[12, 11]` and published them
+together in declaration order `[11, 12]`.
+
+The six interruption cases paired a partial local write, a synced file
+and a lost acknowledgement after replacement with continuation or
+cancellation. The original checkpoint and both application records
+survived recording. Continuation matched the uninterrupted result and
+remaining Fuel. Cancellation kept checkpoint Fuel. Terminal replay
+dispatched nothing. The `Seq` control waited for the first receipt to be
+recorded. Shared counter updates also remained ordered.
+
+This trial uses trusted local storage and independent targets. A
+zero-write observation cannot establish that an outstanding request
+will never commit. The host has to settle that uncertainty separately.
+
+All 10 overlap tests passed within the 36 external receipt tests. The
+full Consumer group passed 976 tests and strict Clippy. A separate
+serial run passed all 70 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::overlap::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Two application receipts in one group
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [two-member trial](../../consumer/tests/support/native_external_pair.rs).
+The driver kept the original parent checkpoint. After local member 10,
+two separate application processes committed 11 and 12 in order. The
+host recorded 11 before dispatching 12. The driver killed the second
+recorder after ledger replacement and before acknowledgement, then
+removed the transient selection.
+
+Early runs overwrote the first request and the second writer encountered
+an existing directory. After separating the records, the original
+single-member check could not inspect 12. Removing the second reservation
+before publication produced dispatches `[10, 11, 12, 12, 13]`. The two
+application processes each wrote once. A separate run accepted a duplicate
+receipt ID. The host now checks every delegated member and refuses these
+inconsistent histories before dispatching a suffix.
+
+Three further tests initially allowed recording after a member reorder,
+inspection with a duplicate member index, and terminal replay with a
+changed member name. The common checkpoint check now refuses each case.
+
+All eight combinations of host, `Seq` or `All`, and explicit continuation
+or cancellation kept both application records byte-identical. Revocation
+blocked inspection and both choices. Under fresh authority two successive
+inspections returned the same two receipts. Neither repeated recording
+nor rebuilding was allowed.
+
+| Host | After 11 | After 12 and on cancellation | After continuation through 13 |
+| --- | --- | --- | --- |
+| Counter | 17 | 21 | 43 |
+| Panel | `seedB` | `seedC` | `seedC!` |
+
+Continuation matched the uninterrupted program result and remaining
+Fuel. Cancellation kept the checkpoint Fuel. Terminal replay dispatched
+nothing. Separate checks withheld results for swapped receipts, swapped
+IDs, or a missing record. A second application stopped before its write
+reported zero writes and could not reuse the first receipt.
+
+The trial covers cooperating local processes with one outstanding write
+at a time. It does not test simultaneous external commits or power loss.
+
+All 13 two-member tests passed within the 26 external receipt tests.
+The full Consumer group passed 966 tests and strict Clippy. A separate
+serial run passed all 60 process recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::pair::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — Interrupted local receipt publication
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+extended the [independent receipt trial](#2026-12-12--external-receipts-after-both-processes-exit).
+After the caller and application exited, a third process recorded member 11.
+The [driver](../../consumer/tests/support/native_external_publication.rs)
+waited for a marker containing the recorder PID, member and publication
+point, then killed the recorder before it could return a report.
+
+| Recorder stopped | Published ledger | Fresh authorized inspection |
+| --- | --- | --- |
+| After half the bytes | Through 10 | `interrupted`. The original prefix and pending bytes stayed unchanged. |
+| After syncing the whole file | Through 10 | `interrupted`, even though the temporary file decoded as a complete ledger. |
+| After replacing the ledger | Through 11 | `recorded`. Two inspections recovered the same receipt without the original selection file. |
+
+Early runs refused inspection after a partial write and after a lost
+confirmation. A changed application receipt ID still allowed dispatches
+12 and 13 when the returned value was unchanged. Removing the reservation
+before publication produced the dispatch trace `[10, 11, 11, 12, 13]`.
+These were caller dispatches. The independent application recorded one
+write. Both inconsistent histories now stop at `[10, 11]`.
+
+The 24 combinations covered a counter and panel, `Seq` and `All`, three
+interruption points and explicit continuation or cancellation. After
+revocation, inspection was refused. Under a new grant, an explicit rebuild
+used the actual application receipt. A separate case changed the synced
+temporary result to 42 and verified that the host discarded that value.
+An already published receipt required no rebuild.
+
+Continuation and terminal replay left `[10, 11, 12, 13]` and matched the
+uninterrupted result and remaining Fuel. Cancellation preserved checkpoint
+Fuel and left `[10, 11]`. The application record remained byte-identical
+with one write in every combination. This covers cooperating processes
+on a single local filesystem, with one externally committed member.
+
+All seven publication tests passed. The full Consumer group passed 953
+tests and strict Clippy. A separate serial run passed all 47 process
+recovery tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::publication::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
+## 2026-12-12 — External receipts after both processes exit
+
+On macOS arm64 with Rust 1.98.0, the working tree based on `eff505f`
+ran the [independent Consumer](../../consumer/tests/support/native_external.rs)
+with a counter and a panel. Both used a pending `Seq` or `All` after two
+completed groups. The VM caller reserved its local ledger update for
+member 11 and sent the typed request while holding its grant. A separate
+application process published a zero-write snapshot, then, in the commit
+case, invoked the operation and atomically replaced that snapshot with
+the new state, write count and application-issued receipt.
+
+The driver stopped the application on the selected side of commit and
+killed the caller before delivery. Each inspection or recovery used a
+new process. In both cases the caller's dispatch trace was `[10, 11]`
+and its published ledger ended at 10.
+
+| Observation or explicit action | Result |
+| --- | --- |
+| Two authorized inspections before commit | Zero external writes and no receipt. Neither recording nor ordinary resume could proceed. |
+| Two authorized inspections after commit | One external write and the same receipt. No local ledger or checkpoint change. |
+| Record the selected receipt | The local ledger advanced to 11. No new application write, parent outcome or successor. |
+| Explicit continue, then reopen again | The trace ended at `[10, 11, 12, 13]`. Result and remaining Fuel matched uninterrupted execution. |
+| Explicit cancel, then reopen again | The trace remained `[10, 11]`. The external commit survived and the cancellation retained checkpoint Fuel. |
+
+Early checks accepted a receipt from another execution with identical
+arguments and result, and later accepted a matching receipt over a damaged
+prefix. Both now refuse without publishing a row. The checks also covered
+an absent, malformed or pending application record, a changed selection,
+revocation and a competing recorder. Regranting did not revive an owner
+paused under the previous grant generation.
+
+The test uses cooperating processes on one local filesystem. It checks
+the application's actual reply against its state. The existing program
+fixture still supplies the expected order of the preceding calls and the
+uninterrupted comparison. It establishes no network or power-loss guarantee.
+
+During the first full run the test executable was rebuilt while it was
+launching copies of itself. Three receipt checks failed and one child
+could not start. With one fixed build the six focused checks and all 946
+Consumer tests passed, including the catalog agent. Strict Clippy passed.
+A serial rerun passed all 40 process recovery tests. Run these checks
+sequentially when changing the worker fixture.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::external::
+sh scripts/check.sh consumer
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen:: -- --test-threads=1
+```
+
 ## 2026-12-12 — Shared Rust tests and local storage
 
 On macOS arm64, the working tree based on `44935320` moved common test

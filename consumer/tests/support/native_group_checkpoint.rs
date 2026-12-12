@@ -71,6 +71,8 @@ fn source_with_groups<P: GroupProfile>(kind: GroupKind, predecessors: &[GroupKin
 }
 
 trait GroupProfile: DiskProfile {
+    // Only a host with separate targets may opt into overlapping these writes.
+    const INDEPENDENT_TARGETS: bool = false;
     // Read-only application receipt verification. Never call invoke during recovery checks.
     fn state_after(state: &Value, row: &Recorded) -> Result<Value, Refusal>;
     const SOURCE: &'static str;
@@ -162,6 +164,7 @@ fn main() = bind(seed: add(left: 1, right: 1), body: bind(result: run(n: seed), 
     }
 }
 impl GroupProfile for Panel {
+    const INDEPENDENT_TARGETS: bool = true;
     fn state_after(_: &Value, row: &Recorded) -> Result<Value, Refusal> {
         let ScalarValue::String(text) = &row.input else {
             return Err(Refusal);
@@ -295,6 +298,22 @@ struct Image {
     frames: Vec<Frame>,
     members: Vec<Member>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ParallelOrigin {
+    base: u64,
+    generation: u64,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalRequest {
+    execution: String,
+    revision: u64,
+    serial: u64,
+    call: Call,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parallel: Option<ParallelOrigin>,
+}
 #[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recorded {
@@ -302,6 +321,8 @@ struct Recorded {
     serial: u64,
     input: ScalarValue,
     reply: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    receipt_id: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -325,6 +346,9 @@ struct Ledger {
     groups: Vec<GroupOrigin>,
     captures: Vec<CaptureOrigin>,
     replies: Vec<Recorded>,
+    // A cancelled member has no reply to insert in the successful prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    partial_cancellation: Option<process_reopen::PartialCancellation>,
     cancellation_requested: bool,
     terminal: Option<Finished>,
 }
@@ -588,6 +612,18 @@ fn settle<P: GroupProfile>(
             publication.discard_unstarted().map_err(|_| Refusal)?;
             return Err(Refusal);
         };
+        if fault == Fault::ExternalCall(serial) || (fault == Fault::Overlap && serial == 11) {
+            let request = ExternalRequest {
+                execution: ledger.execution.clone(),
+                revision: dispatch.identity.revision,
+                serial,
+                call: Call::save(&dispatch.request),
+                parallel: None,
+            };
+            request.send(store)?;
+            store.pause_recovery(&request.caller_marker());
+            return Err(Refusal);
+        }
         let reply = host.dispatch(dispatch)?;
         if fault == Fault::PauseInCall(serial) {
             store.pause_recovery("owner-ready.json");
@@ -601,6 +637,7 @@ fn settle<P: GroupProfile>(
         serial,
         input,
         reply: P::encode(&reply.value),
+        receipt_id: None,
     });
     ledger.state = host.profile.state();
     publication
@@ -717,6 +754,7 @@ fn save_with_groups<P: GroupProfile>(
             groups: Vec::new(),
             captures: Vec::new(),
             replies: Vec::new(),
+            partial_cancellation: None,
             cancellation_requested: false,
             terminal: None,
         };
@@ -748,6 +786,7 @@ fn save_with_groups<P: GroupProfile>(
                     serial: id.serial,
                     input: input.clone(),
                     reply: P::encode(&reply.value),
+                    receipt_id: None,
                 });
             }
             ledger.state = host.profile.state();
@@ -973,6 +1012,8 @@ enum Fault {
     KillPublication(bool, PublicationPoint),
     KillWrite(u64, PublicationPoint),
     PauseDispatch(u64),
+    ExternalCall(u64),
+    Overlap,
     PauseInCall(u64),
     PauseWrite(u64, PublicationPoint),
     PauseCancellation,
@@ -1066,11 +1107,7 @@ impl<'ir, 's, P: GroupProfile> SequenceRecovery<'_, 'ir, '_, 's, P> {
             .iter()
             .enumerate()
             .map(|(i, row)| {
-                if row.index != i
-                    || row.name != branches[i].name
-                    || row.serial != self.image.root_serial + i as u64 + 1
-                    || (row.accepted.is_some() && !row.published)
-                {
+                if row.accepted.is_some() && !row.published {
                     return Err(Refusal);
                 }
                 let id = self.identity(row.serial);
@@ -1412,24 +1449,7 @@ fn restore_completed<'ir, P: GroupProfile>(
     Ok(groups)
 }
 
-fn reopen<P: GroupProfile>(
-    store: &Store,
-    candidate: &[u8],
-    old: &LocalExecutionLease,
-    order: [usize; 3],
-    fault: Fault,
-) -> Result<Finished, Refusal> {
-    // Correspondence against trusted committed fixture bytes, not storage authentication.
-    // Hold through cancellation, each dispatch and final publication.
-    let _owner = store.claim_recovery()?;
-    let grant = store.live_grant()?;
-    store
-        .require_published("group-ledger.json")
-        .map_err(|_| Refusal)?;
-    if candidate.len() > MAX_BYTES || candidate != store.read("group-checkpoint.json") {
-        return Err(Refusal);
-    }
-    let image: Image = serde_json::from_slice(candidate).map_err(|_| Refusal)?;
+fn validate_image<P: GroupProfile>(store: &Store, image: &Image) -> Result<(), Refusal> {
     if image.format != 6
         || image.execution != store.execution_id()
         || image.predecessors.len() > 2
@@ -1448,30 +1468,80 @@ fn reopen<P: GroupProfile>(
     {
         return Err(Refusal);
     }
+    // Receipt inspection and terminal replay may finish before the VM
+    // restores its queue or barrier. Check member identity on every path.
+    let Node::Group {
+        group_kind,
+        branches,
+        ..
+    } = node_at(&image.ir, &image.site)?
+    else {
+        return Err(Refusal);
+    };
+    if *group_kind != image.kind
+        || branches.len() != image.members.len()
+        || image.members.iter().enumerate().any(|(i, member)| {
+            member.index != i
+                || member.serial != image.root_serial + i as u64 + 1
+                || member.name != branches[i].name
+        })
+    {
+        return Err(Refusal);
+    }
+    Ok(())
+}
+
+fn matching_ledger(store: &Store, image: &Image) -> Result<Ledger, Refusal> {
+    let ledger = read_ledger(store)?;
+    if ledger.execution != image.execution
+        || ledger.roots
+            != (0..=image.predecessors.len())
+                .map(|i| 1 + 4 * i as u64)
+                .collect::<Vec<_>>()
+        || ledger.groups.len() != image.completed.len()
+        || ledger
+            .groups
+            .iter()
+            .zip(&image.completed)
+            .enumerate()
+            .any(|(i, (original, saved))| {
+                original.site != saved.site
+                    || original.serial != saved.serial
+                    || original.kind != saved.kind
+                    || saved.kind != image.predecessors[i]
+            })
+        || ledger.captures != capture_origins(&image.frames, &image.completed)?
+    {
+        return Err(Refusal);
+    }
+    Ok(ledger)
+}
+
+fn reopen<P: GroupProfile>(
+    store: &Store,
+    candidate: &[u8],
+    old: &LocalExecutionLease,
+    order: [usize; 3],
+    fault: Fault,
+) -> Result<Finished, Refusal> {
+    // Correspondence against trusted committed fixture bytes, not storage authentication.
+    // Hold through cancellation, each dispatch and final publication.
+    let _owner = store.claim_recovery()?;
+    let grant = store.live_grant()?;
+    store
+        .require_published("group-ledger.json")
+        .map_err(|_| Refusal)?;
+    if candidate.len() > MAX_BYTES || candidate != store.read("group-checkpoint.json") {
+        return Err(Refusal);
+    }
+    let image: Image = serde_json::from_slice(candidate).map_err(|_| Refusal)?;
+    validate_image::<P>(store, &image)?;
     let mut result = Err(Refusal);
     let mut new_lease = None;
     fixture::<P>(|host, scope| {
         new_lease = Some(scope.lease());
         result = (|| {
-            let mut ledger = read_ledger(store)?;
-            if ledger.execution != image.execution
-                || ledger.roots
-                    != (0..=image.predecessors.len())
-                        .map(|i| 1 + 4 * i as u64)
-                        .collect::<Vec<_>>()
-                || ledger.groups.len() != image.completed.len()
-                || ledger.groups.iter().zip(&image.completed).enumerate().any(
-                    |(i, (original, saved))| {
-                        original.site != saved.site
-                            || original.serial != saved.serial
-                            || original.kind != saved.kind
-                            || saved.kind != image.predecessors[i]
-                    },
-                )
-                || ledger.captures != capture_origins(&image.frames, &image.completed)?
-            {
-                return Err(Refusal);
-            }
+            let mut ledger = matching_ledger(store, &image)?;
             let identity = |serial| Identity {
                 owner: host.lease.clone(),
                 serial,
@@ -1482,6 +1552,7 @@ fn reopen<P: GroupProfile>(
             let id = identity(image.root_serial);
             host.authorize(&id)?;
             verify_commits::<P>(&image, &ledger)?;
+            process_reopen::verify_published::<P>(grant, &image, &ledger)?;
             if let Some(done) = recorded_terminal(&image, &ledger)? {
                 let _permit = grant.enter()?;
                 return Ok(done);
@@ -1640,11 +1711,7 @@ fn reopen<P: GroupProfile>(
                         .iter()
                         .enumerate()
                         .map(|(i, row)| {
-                            if row.index != i
-                                || row.name != branches[i].name
-                                || row.serial != image.root_serial + i as u64 + 1
-                                || !row.published
-                            {
+                            if !row.published {
                                 return Err(Refusal);
                             }
                             let id = identity(row.serial);
@@ -1733,6 +1800,14 @@ fn reopen<P: GroupProfile>(
                     // Unsettled external work is host-owned; restoration itself publishes no requests.
                     let mut replies = Vec::new();
                     for (i, row) in image.members.iter().enumerate() {
+                        if fault == Fault::Overlap && P::INDEPENDENT_TARGETS && i == 1 {
+                            let pair = [1, 2].map(|index| Dispatch {
+                                identity: identity(image.members[index].serial),
+                                request: requests[index].take().unwrap(),
+                            });
+                            ExternalRequest::send_pair(&host, grant, &ledger, pair)?;
+                            return Err(Refusal);
+                        }
                         let reply = if row.accepted.is_some() {
                             None
                         } else {
@@ -2973,6 +3048,10 @@ fn disk_cancel_does_not_relabel_a_failed_collector_restore_as_confirmed_cancella
 
 mod process_reopen {
     use super::*;
+    pub(super) use external::{PartialCancellation, verify_published};
+    mod external {
+        include!("native_external.rs");
+    }
     mod handoff {
         include!("native_group_handoff.rs");
     }
@@ -3019,9 +3098,15 @@ mod process_reopen {
         parent: u32,
         phase: String,
         outcome: Option<Finished>,
+        readbacks: Vec<external::Readback>,
+        publication: Option<external::Recording>,
         refused: bool,
     }
     struct ChildGuard(Child);
+    // A refused redelivery may finish while the original writer is alive.
+    fn report_name(phase: &str, pid: u32) -> String {
+        format!("{phase}-{pid}.report.json")
+    }
     impl Drop for ChildGuard {
         fn drop(&mut self) {
             let _ = self.0.kill();
@@ -3082,13 +3167,12 @@ mod process_reopen {
                 pid
             );
             assert!(
-                !store.path().join(format!("{phase}.report.json")).exists(),
+                !store.path().join(report_name(phase, pid)).exists(),
                 "no cancellation acknowledgement before process exit"
             );
             return None;
         }
-        let report: Report =
-            serde_json::from_slice(&store.read(&format!("{phase}.report.json"))).unwrap();
+        let report: Report = serde_json::from_slice(&store.read(&report_name(phase, pid))).unwrap();
         assert_eq!(report.pid, pid);
         assert_eq!(report.parent, std::process::id());
         assert_eq!(report.phase, phase);
@@ -3108,7 +3192,11 @@ mod process_reopen {
         wait_for_marker(store, &mut child, &path, "kill-ready.json");
         let marker: Value = serde_json::from_slice(&store.read("kill-ready.json")).unwrap();
         assert_eq!(marker, serde_json::json!([pid, target, point]));
-        kill_writer(store, phase, child)
+        let killed = kill_writer(store, phase, child);
+        // A subsequent recovery can stop again in the same execution.
+        // Retire the verified test signal only after reaping this process.
+        fs::remove_file(store.path().join("kill-ready.json")).unwrap();
+        killed
     }
     fn wait_for_marker(
         store: &Store,
@@ -3142,7 +3230,7 @@ mod process_reopen {
             assert_eq!(status.signal(), Some(9));
         }
         assert!(
-            !store.path().join(format!("{phase}.report.json")).exists(),
+            !store.path().join(report_name(phase, pid)).exists(),
             "killed writer cannot acknowledge completion"
         );
         pid
@@ -3153,9 +3241,24 @@ mod process_reopen {
             parent: job.parent,
             phase: phase.into(),
             outcome: None,
+            readbacks: Vec::new(),
+            publication: None,
             refused: false,
         };
-        if matches!(phase, "hold-atomic" | "hold-atomic-next" | "probe-atomic") {
+        if matches!(
+            phase,
+            "application-before" | "application-after" | "application-b" | "application-c"
+        ) {
+            report.refused = external::serve::<P>(store, phase).is_err();
+        } else if let Some(action) = external::Action::for_phase(phase) {
+            match external::reconcile::<P>(store, action) {
+                Ok((readbacks, publication)) => {
+                    report.readbacks = readbacks;
+                    report.publication = Some(publication);
+                }
+                Err(_) => report.refused = true,
+            }
+        } else if matches!(phase, "hold-atomic" | "hold-atomic-next" | "probe-atomic") {
             let pause = match phase {
                 "hold-atomic" => Some(1),
                 "hold-atomic-next" => Some(2),
@@ -3198,6 +3301,9 @@ mod process_reopen {
             }
         } else {
             let fault = match phase {
+                "external-call" => Fault::ExternalCall(11),
+                "overlap" => Fault::Overlap,
+                "external-next" => Fault::ExternalCall(12),
                 "hold-dispatch" => Fault::PauseDispatch(10),
                 "hold-next" => Fault::PauseDispatch(11),
                 "hold-in-call" => Fault::PauseInCall(11),
@@ -3272,6 +3378,13 @@ mod process_reopen {
                 "kill-publication",
                 "kill-write",
                 "hold-dispatch",
+                "external-call",
+                "overlap",
+                "external-next",
+                "application-before",
+                "application-after",
+                "application-b",
+                "application-c",
                 "hold-next",
                 "hold-in-call",
                 "hold-reserved",
@@ -3293,6 +3406,7 @@ mod process_reopen {
                 "refuse-cancel"
             ]
             .contains(&phase.as_str())
+                || external::Action::for_phase(&phase).is_some()
         );
         let job: Job = serde_json::from_slice(&store.read("process-job.json")).unwrap();
         assert_eq!(job.format, 1);
@@ -3302,7 +3416,7 @@ mod process_reopen {
             NativeHost::Counter => execute::<Counter>(&store, &job, &phase),
             NativeHost::Panel => execute::<Panel>(&store, &job, &phase),
         };
-        store.write(&format!("{phase}.report.json"), &report);
+        store.write(&report_name(&phase, report.pid), &report);
     }
 
     fn cases() -> Vec<(Cut, [GroupKind; 2])> {

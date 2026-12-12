@@ -342,6 +342,189 @@ still blocks recovery. Real hosts supply their own coordination, committed
 evidence and settlement rules. Lese provides no automatic retry or
 cross-store transaction.
 
+### Reconciling an independently committed operation
+
+A caller and an application can stop on either side of the application's
+commit. A dispatch trace says the request left the caller. Only the
+application can say which change and receipt it committed together.
+
+The [Rust Consumer](../consumer/tests/support/native_external.rs) separates
+three decisions in its local process test.
+
+1. **Inspect.** With fresh authority, read the application record and compare
+   its execution, revision, member, operation and arguments against the
+   outstanding call. Check the previous state, returned value and current
+   state together. A snapshot showing zero writes leaves the operation
+   pending. A missing or unreadable record gives no answer.
+2. **Record the selected receipt.** Under recovery ownership, recheck the
+   live grant, committed prefix and application record. Only an exact match
+   with the selected receipt permits publishing the missing local row.
+   The original checkpoint stays unchanged. This step executes no successor.
+3. **Continue or cancel.** The host explicitly reopens the execution.
+   Continuing consumes the recorded reply once. Cancelling retains the
+   application change and suppresses the remaining calls.
+
+The [first trial](acceptance/README.md#2026-12-12--external-receipts-after-both-processes-exit)
+started with an empty local reservation. The VM has no background retry loop.
+
+### Interruption while recording a receipt
+
+An application write can be committed while its local receipt is still
+unpublished. The [Consumer](../consumer/tests/support/native_external_publication.rs)
+reports the application's write count separately from local publication.
+The host obtains recovery ownership and fresh authority for each inspection.
+
+| Local observation | What the host may do |
+| --- | --- |
+| `reserved` — empty reservation and matching previous ledger | Inspect the application. Explicitly record a selected, confirmed receipt. |
+| `interrupted` — nonempty reservation and matching previous ledger | Inspect without changing either file. Explicitly rebuild from the published prefix and the freshly verified application receipt. |
+| `recorded` — published row matching the request and application-issued receipt ID | Confirm the row by reading it. A second record or rebuild is refused. Explicitly continue or cancel. |
+
+A synced temporary file can contain complete JSON. The host ignores its
+contents and keeps the reservation in place until the replacement is
+published. A missing reservation alone establishes nothing. If the outbound
+request remains but its published row is missing, the host stops.
+
+The receipt ID is published together with the member's input and reply.
+On ordinary resume, cancellation and terminal readback, the Consumer checks
+the application's record against that row and the state immediately before
+that member. Later members may already have changed the final state. The
+[interruption checks](acceptance/README.md#2026-12-12--interrupted-local-receipt-publication)
+exercise one delegated member on trusted local storage.
+The application owns replication, power-loss durability and settlement policy.
+
+### Two application receipts in one group
+
+The [independent Consumer](../consumer/tests/support/native_external_pair.rs)
+keeps a separate request and application record for each delegated member
+within one execution. In this fixture the host dispatches in member order,
+with at most one outstanding external write. This applies to both `Seq` and
+`All` in the trial. Other hosts can choose their own `All` dispatch order.
+
+Under one fresh grant, the host checks every delegated member in the
+bounded group against its original request, receipt ID, reply and state
+transition. The checkpoint member order, indices, serials and names must
+match the saved group declaration, including on terminal replay.
+Only the next unrecorded member can use an open reservation.
+If that member has zero writes, inspection reports the earlier commit and
+the zero-write snapshot together. The earlier receipt cannot settle the
+outstanding request. The application in this trial issues a distinct ID
+for each commit.
+
+Recording or rebuilding the second row rechecks the first. If either
+record is unavailable or the receipts have been exchanged, the host
+withholds the entire readback and refuses continuation, cancellation and
+terminal replay. After a [lost second confirmation](acceptance/README.md#2026-12-12--two-application-receipts-in-one-group),
+the host can inspect both published rows without the transient selection.
+Continuing runs only the successor. Cancelling retains both writes.
+The host relies on trusted local storage retaining evidence of dispatch.
+If an unrecorded request and its reservation are both lost, this trial
+cannot establish whether the application ran it.
+
+### Overlapping independent All requests
+
+In the [parallel trial](../consumer/tests/support/native_external_overlap.rs)
+the host assigns two `All` members to separate panel instances. Both start
+at the same saved state. The host reserves one local ledger replacement
+and sends both typed requests before either writer runs. Each request
+identifies the common prefix and the grant generation at dispatch.
+The writer checks that generation on delivery and again at commit.
+New authority can inspect a past write but cannot start an old request.
+The `Seq` control and the dependent counter updates stay ordered.
+
+When member 12 finishes first, an authorized inspection reports zero
+writes for 11 and one for 12. The first writer can still finish. The
+host keeps the parent pending and refuses to confirm cancellation,
+record a partial choice or dispatch a successor. A missing member
+record also blocks recovery. This fixture has no automatic retries.
+
+Once both writers finish, the host may select their receipts in either
+order. It verifies both against their original requests and common
+starting state, then publishes both rows in declaration order. The
+ledger's text follows that order. Each application's own record remains
+the evidence of its actual write. After a [recording interruption](acceptance/README.md#2026-12-12--overlapping-all-requests)
+the same selection and publication checks apply. Explicit continuation
+consumes the recorded replies and runs the successor. Cancellation
+leaves both panel changes in place.
+
+### Cancelling one outstanding All member
+
+The [Rust Consumer](../consumer/tests/support/native_external_cancellation.rs)
+tests a second choice when one write has committed and its sibling still
+has zero writes. A zero count describes the observation time. The waiting
+writer can still commit, so the host needs a final decision from the
+application before it can confirm cancellation.
+
+1. The host selects the exact outstanding request. Under the same lock
+   used for commit, the application checks the live grant, blocks the
+   selected writer, records its intent to cancel and replaces the waiting
+   record with a cancellation ID bound to that request. Immediately
+   before writing, the writer checks its hold marker, the parent ledger,
+   the cancellation intent and its original record under that lock.
+   If the write wins, its success receipt stands and cancellation fails.
+2. The host explicitly selects the cancellation and the other member's
+   success receipt. It publishes them together with cancellation intent
+   in one ledger replacement. The consecutive successful replies still end
+   at member 10. The separate evidence accounts for the surviving write
+   without adding a reply for the cancelled member.
+3. Ordinary continuation stops at the intent. An explicit cancellation
+   retry can finish the parent with its checkpoint Fuel. Fresh inspection
+   and terminal replay verify both original application records each time.
+   Missing or changed evidence blocks the readback.
+
+The [interruption and race tests](acceptance/README.md#2026-12-12--cancelling-one-outstanding-all-member)
+use cooperating local processes. Delivery leaves a marker beside the
+outbound request, so a temporarily unavailable application directory
+cannot trigger a second delivery. The marker alone establishes no
+application outcome. These checks assume trusted storage retains the
+request and the independent records.
+
+### Interrupted cancellation intent
+
+The [independent Consumer](../consumer/tests/support/native_external_cancel_intent.rs)
+uses a separate empty file beside the selected request to block its
+delayed writer. Under the commit lock, the application creates this
+file in one step before writing any intent bytes. The file stays in
+place for the execution. Its presence alone proves neither that the
+application cancelled the request nor that the other write succeeded.
+
+| Published evidence | Inspection | Next explicit action |
+| --- | --- | --- |
+| Hold, original waiting record and sibling receipt | `intent_interrupted` | Confirm the intent under the current grant |
+| Matching intent, still no cancellation ID | `member_interrupted` | Reconcile the outstanding request |
+| Cancellation ID and sibling receipt | `reserved` while the parent still has an empty reservation | The host may select both outcomes for parent recording |
+
+During [intent recovery](acceptance/README.md#2026-12-12--interrupted-cancellation-intent),
+the application confirms the waiting snapshot and the other member's
+receipt together with the current grant generation. The recovery owner
+checks its own grant again under the commit lock. It matches the selected
+request and both independently published records before rebuilding the
+intent. The temporary file may be absent, empty, incomplete or fully
+synced. Its contents supply no evidence. Conflicting publications or
+an invalid hold stop recovery. Confirming the intent leaves the panels,
+the parent ledger and the checkpoint untouched.
+
+### Interrupted application cancellation
+
+The [Consumer application](../consumer/tests/support/native_external_cancel_intent.rs)
+keeps one cancellation intent for its overlapping pair. It binds the
+waiting writer's original snapshot to the other member's success
+receipt. The application publishes this intent before staging the
+cancellation. The waiting writer stays blocked even if the temporary
+record disappears. A separate path for ordinary writes keeps a write
+with an unknown outcome out of cancellation recovery.
+
+If the application exits [after publishing its intent but before replacing the waiting record](acceptance/README.md#2026-12-12--interrupted-application-cancellation),
+inspection returns `member_interrupted`, the zero-write observation and
+the committed sibling. The temporary file has no authority, even after
+sync. An explicit application reconciliation takes recovery ownership,
+rechecks the grant generation and compares the selected request and
+both published records with the intent. Only then can it issue a fresh
+cancellation ID. After replacement, a lost acknowledgement calls for
+reading the published ID. The parent still needs its own explicit
+selection and cancellation. These steps belong to the fixture host
+and add no VM scheduling or persistence policy.
+
 ### Revocation during recovery
 
 Recovery ownership answers which process may advance a checkpoint.

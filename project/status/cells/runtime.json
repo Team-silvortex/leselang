@@ -508,16 +508,108 @@
           "kind": "consumer-test",
           "path": "consumer/tests/support/native_revocation.rs",
           "anchor": "fn revocation_after_dispatch_preserves_the_receipt_and_blocks_the_next_write()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn recording_one_selected_receipt_neither_resumes_nor_cancels_the_parent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn an_old_recorder_cannot_borrow_a_regrant_or_race_another_owner()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn interrupted_recording_preserves_each_host_write_and_the_original_fuel()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn reopening_cannot_substitute_a_different_receipt_with_the_same_result()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn losing_the_second_confirmation_preserves_both_commits_and_the_original_fuel()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn swapping_receipts_or_just_their_ids_cannot_advance_or_replay_the_group()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn checkpoint_member_names_are_checked_even_on_terminal_replay()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn interrupted_pair_publication_reopens_in_declaration_order_and_preserves_fuel()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn seq_waits_for_a_published_first_receipt_before_issuing_the_second()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn regrant_cannot_release_an_old_writer_after_its_sibling_committed()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn concurrent_cancel_and_commit_have_one_winner_and_one_durable_history()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn only_explicit_cancellation_may_finish_a_partially_committed_parent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn intent_and_terminal_replay_require_both_original_application_records()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn only_explicit_reconciliation_can_issue_fresh_cancellation_evidence()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn interrupted_cancellation_of_the_second_member_preserves_the_first_receipt()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn only_fresh_application_confirmation_can_rebuild_an_unpublished_intent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn a_hold_for_the_second_member_keeps_the_first_commit_intact()"
         }
       ],
-      "next_action": "Repeat saved capture, partial barrier and process restart checks after re-entry changes. Include concurrent cancellation, revocation before and after dispatch, and regrant while the old owner lives.",
+      "next_action": "Repeat saved capture, partial barrier and process restart checks after re-entry changes. Keep the parent suspended during application reconciliation and verify both original outcomes on terminal replay.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Pending continuation and partial parallel recovery tests across two host data models.",
       "acceptance_criteria": [
         "Re-entry retains the original budget, ordered results and already accepted work without redispatch.",
         "The two fixture hosts reconcile a pending Seq or All with newer committed receipts. Fresh authority is required and cancellation suppresses the successor.",
         "Two cooperating processes reopening one local execution produce at most one dispatch per remaining Effect. Every successful read agrees on the outcome and remaining Fuel.",
-        "An explicit reopen after regrant retains each committed child receipt, completes the remaining work once and matches uninterrupted Fuel. While revoked, a new process cannot continue or read the terminal result."
+        "An explicit reopen after regrant retains each committed child receipt, completes the remaining work once and matches uninterrupted Fuel. While revoked, a new process cannot continue or read the terminal result.",
+        "Once the host records a verified external member receipt, an explicit continuation consumes it without redispatch. Cancellation retains the application write and suppresses the suffix.",
+        "Resume, cancellation and terminal readback stop if the original external receipt no longer matches the recorded row, even when the application returns the same value.",
+        "A lost second confirmation permits readback of both intact receipts under fresh authority. Changed checkpoint member positions, indices or names block recording and readback.",
+        "After overlapping writes finish in reverse order, continuation preserves declaration order and uninterrupted Fuel. Cancellation after recording both receipts suppresses the successor.",
+        "When one member is cancelled before writing, record both final outcomes alongside the successful prefix. Explicit cancellation and terminal replay preserve the sibling's write and checkpoint Fuel.",
+        "An interrupted application cancellation cannot settle the parent. After reconciliation, reject any earlier selection and require a fresh selection of both published outcomes.",
+        "Confirming a cancellation intent leaves the waiting member, committed sibling and parent checkpoint unchanged. A separate application decision must publish the cancellation before the parent can record both outcomes."
       ]
     },
     {
@@ -696,13 +788,231 @@
           "kind": "consumer-test",
           "path": "consumer/tests/support/native_group_handoff.rs",
           "anchor": "fn unresolved_write_publication_blocks_restart_and_redispatch()"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling an independently committed operation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn fresh_authorized_readback_distinguishes_zero_and_one_external_commit_without_retry()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn external_readback_requires_the_exact_request_and_consistent_application_state()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — External receipts after both processes exit",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, separate local application, VM caller and recovery processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interruption while recording a receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn explicit_rebuild_uses_the_live_receipt_and_never_the_interrupted_file()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn a_lost_confirmation_is_read_back_without_replaying_the_record_command()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn losing_the_reservation_does_not_prove_either_commit_or_non_dispatch()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted local receipt publication",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, local processes stopped before and after ledger replacement"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Two application receipts in one group"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn a_missing_second_reservation_cannot_hide_behind_a_recorded_first_member()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn recording_or_rebuilding_the_second_receipt_rechecks_the_first_application()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn a_zero_write_second_snapshot_cannot_reuse_the_first_commit()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Two application receipts in one group",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, separate local writers with one outstanding request at a time"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Overlapping independent All requests"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn a_committed_later_member_cannot_settle_its_unresolved_sibling()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn reverse_completion_requires_both_original_receipts_before_publishing_in_member_order()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn a_delayed_delivery_cannot_start_under_a_replacement_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn duplicate_delivery_cannot_replace_the_waiting_writer_or_its_committed_sibling()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Overlapping All requests",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, two local panel writers in flight with reverse completion"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Cancelling one outstanding All member"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn a_waiting_writer_cannot_overwrite_its_confirmed_cancellation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn interrupted_cancellation_evidence_is_rebuilt_only_from_both_original_records()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn an_offline_application_cannot_rearm_a_terminal_parent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn an_old_zero_write_snapshot_cannot_override_published_parent_cancellation()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Cancelling one outstanding All member",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, competing local cancellation and panel writer processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted application cancellation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn removing_temporary_bytes_does_not_rearm_the_original_writer()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn reconciliation_requires_both_original_records_and_an_explicit_target()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn another_interruption_during_reconciliation_keeps_the_original_intent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn a_recovery_owner_cannot_reconcile_under_a_later_grant()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted application cancellation",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, interrupted application cancellation and explicit local reconciliation"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted cancellation intent"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn losing_unpublished_intent_bytes_cannot_release_the_waiting_writer()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn intent_confirmation_binds_the_live_generation_and_both_published_outcomes()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn interruption_during_intent_confirmation_preserves_the_same_hold()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn an_old_owner_cannot_borrow_a_new_intent_confirmation_after_regrant()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted cancellation intent",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, interrupted local intent publication and confirmation with a delayed panel writer"
         }
       ],
-      "next_action": "Extend the single-writer Consumer trial to an independently committed external operation. Reconcile a lost acknowledgement by authorized readback without relying on the fixture's known outputs.",
+      "next_action": "Interrupt the ordinary application writer after it changes a panel but before publishing its success receipt. Compare an independent write count with recovery readback at partial write, sync and replacement. Preserve the sibling and prevent both redispatch and false cancellation while the outcome is uncertain.",
       "validation_command": "sh scripts/check.sh consumer",
-      "expected_artifact": "A reviewed crash-boundary contract and a restart fixture with an external effect counter.",
+      "expected_artifact": "A host-driven restart contract with bounded pending identities and independent application receipts across interrupted local publication.",
       "acceptance_criteria": [
-        "Restart the application on either side of a commit, restore the known pending identity, and require fresh authority to inspect its receipt. Readback preserves zero or one durable write across restart without an implicit retry."
+        "Restart the application on either side of a commit, restore the known pending identity, and require fresh authority to inspect its receipt. Readback preserves zero or one durable write across restart without an implicit retry.",
+        "After interruption during local receipt publication, no partial bytes are accepted as proof. A published row is consumed at most once without issuing the application operation again.",
+        "When two members commit independently, either receipt belongs only to its original member. Loss of the second confirmation cannot repeat the first write.",
+        "For overlapping All requests, an observed commit cannot settle an unresolved sibling. Completion order cannot reorder the parent result or trigger an automatic retry.",
+        "A host-confirmed cancellation must retain any committed sibling and exclude a later write from the cancelled request. A zero-write snapshot alone cannot confirm cancellation.",
+        "An unpublished application cancellation record cannot prove cancellation or authorize a retry. Preserve the committed sibling while the application resolves the interrupted publication.",
+        "Once cancellation intent is published, losing the temporary file or interrupting reconciliation again cannot release the delayed writer. Revalidate the grant generation and both original application records before issuing a new cancellation ID.",
+        "A hold blocks the selected writer before intent publication, even when temporary bytes disappear. Only a current application confirmation matching the waiting snapshot and sibling receipt may restore an unpublished intent."
       ]
     },
     {
