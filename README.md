@@ -57,6 +57,7 @@ contributor requirements and dated acceptance evidence.
 | [`hosts/`](hosts/README.md) | Standalone registered-object worker plus AppKit, macOS Accessibility and Tauri adapters |
 | [`consumer/`](consumer/README.md) | Independent Rust, Node, C#, Python, C and C++ applications exercising public APIs |
 | [`fixtures/host-semantics/`](fixtures/host-semantics/README.md) | Shared catalog and generated-program compatibility fixtures |
+| [`fixtures/rust/`](fixtures/rust/README.md) | Shared Rust conformance tests compiled by the language crates and the independent Consumer |
 | [`examples/`](examples) | Small LeseLang programs for the CLI |
 | [`scripts/`](scripts/README.md) | Shared local and CI check groups |
 | [`project/status/`](project/status/catalog.json) and [`tools/leselang-dev/`](tools/leselang-dev/) | Capability inventory, evidence and independent Rust query tool |

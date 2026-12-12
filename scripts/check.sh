@@ -121,6 +121,7 @@ check_group() {
             ;;
         language)
             format
+            run rustfmt --edition 2024 --check fixtures/rust/*/*.rs fixtures/rust/*/*/mod.rs
             cargo_checked test --workspace --all-features
             cargo_checked clippy --workspace --all-features --all-targets -- -D warnings
             ;;
@@ -192,7 +193,7 @@ check_group() {
             run node benchmarks/registered-gui.mjs "$@"
             ;;
         node-consumer)
-            run node --test scripts/operation-evidence.test.mjs benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs
+            run node --test scripts/operation-evidence.test.mjs benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs benchmarks/poll-tail-archive.test.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host

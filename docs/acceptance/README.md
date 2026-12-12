@@ -70,6 +70,34 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-12 — Shared Rust tests and local storage
+
+On macOS arm64, the working tree based on `44935320` moved common test
+bodies to [shared Rust fixtures](../../fixtures/rust/README.md). The
+offline lean `cargo test --tests -- --list --format terse` output matched
+byte for byte before and after in each workspace (2,240 all-feature language
+tests, 881 independent Consumer tests). Both `protocol_hosts` examples
+reported two observations, one submission and 937 remaining Fuel for each
+adapter. Rust, Node and C# matched all six operation cases and 15 GUI cases.
+Losing the save reply left one write and zero submitted jobs.
+
+The five [per-call archives](../../benchmarks/second-poll/tails.md#restore-the-archived-samples)
+fell from 11,508,930 to 4,215,944 bytes. Decoding reproduced all 54,103,159
+bytes from the previous gzip files, their SHA-256 values and the recorded
+tail statistics. With the shared tests, the checkout's source and data
+went from 27.78 to 19.44 MiB (file lengths, including new paths, excluding
+ignored outputs and Git history). The [cleanup tools](../../CONTRIBUTING.md#build-output-and-cleanup)
+were tested on temporary directories before local cache removal.
+
+The local checkout fell from 7.54 GiB to 753 MiB by `du -sk`. This included
+the dev profile, three isolated build roots, compiler caches and a one-time
+removal of 76 hashed example builds matched to Cargo fingerprints and
+dependency files. All 40 named artifacts matched their pre-cleanup digests.
+Compared with the start of the refactor, only the rebuilt `protocol_hosts`
+example changed. Reusing the compiled Rust test executable, registered
+worker and standalone Consumers gave the same 21 cross-language outcomes
+after cleanup. Subsequent builds will recreate compiler caches.
+
 ## 2026-12-12 — LeseLang 0.3.7 downstream upgrade
 
 The clean macOS arm64 source commit

@@ -16,6 +16,10 @@ declarations remain in `hosts/`, and single-application test data remains beside
 its tests. Preserve golden bytes during a structural move. Update all Rust
 `include_str!` paths, JavaScript fixture URLs and documentation links together.
 
+For Rust conformance tests shared by the language crates and the independent
+Consumer, keep one [test body](fixtures/rust/README.md) and compile it through
+both workspaces. Keep workspace-specific adapters beside the local test entry.
+
 Keep public package and module entry points stable when moving private code.
 For the JavaScript SDK, verify the actual packed artifact and an external
 Consumer, including declarations and private relative imports. The Tauri build
@@ -162,6 +166,24 @@ desktop build recompiles those dependencies. Keep named workers, `.app`
 bundles, offline Wasm pages and unique evidence. A quick downstream check
 is to run `node scripts/compare-registered-gui.mjs` against the existing
 binaries before issuing another Cargo build.
+
+For a larger cleanup on macOS or Linux with Python 3.11+, preview the complete
+compiler caches under this checkout's `target/`. Run only while builds and
+other cache maintenance are idle. By default the preview covers `lean`,
+`release` and `wasm32-unknown-unknown/release`. Use `--profile lean`,
+`--profile release` or `--profile wasm` on both commands to narrow it.
+
+```sh
+python3 -B scripts/clean-build-cache.py
+python3 -B scripts/clean-build-cache.py --apply
+```
+
+The tool checks Cargo tags, locks every selected profile and inspects the
+trees before removing whole `deps/`, `build/`, `.fingerprint/` and
+`incremental/` directories. Named outputs, `examples/`, bundles, offline
+pages and `target/verification/` stay in place. The estimate counts file
+blocks and may include hard links. The next build recompiles dependencies.
+If the tool refuses a layout or lock, inspect the preview error first.
 
 After a paired benchmark, verify the committed sample archive against the
 uncompressed samples by SHA-256 before discarding duplicate NDJSON. Keep

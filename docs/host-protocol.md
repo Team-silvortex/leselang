@@ -196,8 +196,10 @@ not provide that contract. The
 [conformance tests](../crates/leselang-vm/tests/host_protocol.rs) cover dynamic
 routing, aliases, cold type errors and wrong-object replies.
 
-Run the [reference hosts](../crates/leselang-vm/examples/protocol_hosts.rs) from
-either workspace:
+Both workspaces compile the [reference hosts](../crates/leselang-vm/examples/protocol_hosts.rs)
+with the [same Rust adapters](../fixtures/rust/vm/protocol_host.rs). Include
+[`fixtures/rust/`](../fixtures/rust/README.md) when copying these examples.
+Run either command from the repository root.
 
 ```sh
 cargo run --example protocol_hosts --locked --offline --profile lean

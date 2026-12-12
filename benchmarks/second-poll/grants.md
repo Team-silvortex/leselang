@@ -78,7 +78,10 @@ call durations when evaluating that tail.
 [Public phases](../baselines/2026-12-07-macos-arm64/short-grant-phases/summary.json) ·
 [Repeat phases](../baselines/2026-12-07-macos-arm64/short-grant-phases/repeat-summary.json) ·
 [Individual calls](../baselines/2026-12-07-macos-arm64/short-grant-tails/summary.json) ·
-[Repeat calls](../baselines/2026-12-07-macos-arm64/short-grant-tails/repeat-summary.json)
+[Repeat calls](../baselines/2026-12-07-macos-arm64/short-grant-tails/repeat-summary.json) ·
+[Run 1 samples](../baselines/2026-12-07-macos-arm64/short-grant-tails/samples.delta-v1.ndjson.br) ·
+[Repeat samples](../baselines/2026-12-07-macos-arm64/short-grant-tails/repeat-samples.delta-v1.ndjson.br) ·
+[Restore the archived samples](tails.md#restore-the-archived-samples)
 
 ### First start on a fresh host
 

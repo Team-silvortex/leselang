@@ -1,7 +1,10 @@
 # Development Checks
 
-Use `python3 scripts/clean-desktop-cache.py` to preview the disk space used
-by removable Tauri desktop dependencies in the shared Cargo cache.
+Use `python3 scripts/clean-desktop-cache.py` to preview Tauri-only dependencies.
+For whole compiler caches, `python3 -B scripts/clean-build-cache.py` previews
+the local lean, release and Wasm profiles while preserving named outputs
+(macOS or Linux, Python 3.11+). Test both tools on temporary directories
+with `python3 -B -m unittest discover -s scripts/tests -p 'test_clean_*.py'`.
 [Build output and cleanup](../CONTRIBUTING.md#build-output-and-cleanup)
 
 `check.sh` is the shared local and CI entry point. It runs from the repository
@@ -32,7 +35,7 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 | `docs` | Check local Markdown links and heading fragments in the [documentation index](../docs/README.md) and [acceptance archive](../docs/acceptance/README.md), and run the checker tests. Requires Python 3.8+ and its standard library. |
 | `versions` | Check the published source pin, component manifests and locks, and exercise the build inventory CLI. See [release lines and upgrade checks](../docs/versioning.md). |
 | `tensor` | Standalone Rust development tool, checked catalog and evidence identities, hierarchy and task selection |
-| `language` | Main workspace formatting, all-feature tests and strict Clippy |
+| `language` | Main workspace and shared Rust fixture formatting, all-feature tests and strict Clippy |
 | `consumer` | Independent Rust suite, catalog-agent example tests and Clippy |
 | `scalar-consumers` | Check the Python scalar SDK from a separate application and compile the public wire codec for C11 and C++17. Run all three meter hosts against the real worker, including grant refusal, failure after a write and the `u64` balance boundary. Requires Python 3.8+, C and C++ compilers, pkg-config and cJSON development files. [Setup and scope](../docs/operations-host-protocol.md#python-c-and-c-consumers) |
 | `dotnet-consumer` | Worker challenge and reply checks, native .NET 10 Consumer, shared two-Effect fixture and failure paths. Windows uses Git Bash, MSVC and native `.exe` files. Restore uses the installed .NET reference packs and a local source. |
@@ -44,7 +47,7 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 | `browser-consumer` | Opt-in headless Chrome/Chromium test of the independent web application and loopback relay with a real worker. Requires the SDK and Node Consumer npm dependencies. [Run the browser Consumer](../consumer/javascript/browser/README.md) |
 | `browser-wasm-build` | Build the Rust Wasm module, the draft and queue pages, and both the embedded and independent-tab launchers under `target/browser-wasm/`. Requires the Wasm Rust target and optional bundler. [Build the offline pages](../consumer/javascript/browser/README.md#open-the-standalone-file-offline) |
 | `browser-wasm` | Check the Wasm transport, page ports and task grants, compare native and offline drafts, and exercise both workflow launchers in offline headless Chrome. Includes a stalled display, draft refresh, close and lost save reply. Requires Node and Chrome with JSPI. |
-| `node-consumer` | Both portable Rust carriers, checked application declarations, real Node application, packed external Consumer with real VM, and an offline Tauri agent plan; requires SDK build/development tools and Node Consumer npm dependencies |
+| `node-consumer` | Benchmark archive integrity, both portable Rust carriers, checked application declarations, real Node application, packed external Consumer with real VM, and an offline Tauri agent plan. Requires SDK build/development tools and Node Consumer npm dependencies. |
 | `appkit` | Formatting, non-interactive package tests, Clippy and host executable |
 | `macos-ax` | Formatting, fake-backend tests, Clippy and host executable; native bridge boundaries also run on macOS |
 | `tauri-portable` | Formatting, tests and Clippy without desktop features |

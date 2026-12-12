@@ -103,10 +103,10 @@ lengths, chronological bounds and sum of all second-poll durations.
 The summary includes pooled p95/p99/p99.9, the distribution of batch means,
 the median within-batch p95 and the first-poll, accept and clock timings from
 the session containing the worst second poll in each selected batch. Raw
-arrays retain the original order.
-[Run 1 samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/samples.ndjson.gz) ·
-[Run 2 samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/repeat-samples.ndjson.gz) ·
-[A/A samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/aa-samples.ndjson.gz)
+arrays retain the original order. [Restore and verify the samples offline](#restore-the-archived-samples).
+[Run 1 samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/samples.delta-v1.ndjson.br) ·
+[Run 2 samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/repeat-samples.delta-v1.ndjson.br) ·
+[A/A samples](../baselines/2026-12-07-macos-arm64/poll-tail-calls/aa-samples.delta-v1.ndjson.br)
 
 Use two private source trees at `7b1bd91`. In the before tree, reverse the
 [operand ownership change](../baselines/2026-12-07-macos-arm64/operand-storage-sessions/runtime-change.patch).
@@ -126,3 +126,26 @@ node benchmarks/compare-poll-tails.mjs SAMPLED_BEFORE_BINARY SAMPLED_AFTER_BINAR
 node benchmarks/compare-poll-tails.mjs SAMPLED_AFTER_BINARY SAMPLED_AFTER_BINARY
 node --test benchmarks/poll-tail-stats.test.mjs
 ```
+
+## Restore the archived samples
+
+From the repository root, use Node to extract a run or verify all five
+archives. The [decoder](../poll-tail-archive.mjs) checks the restored
+NDJSON against `samples_sha256` in the adjacent summary before writing
+to stdout. The tests also recompute each summary's `sample_analysis`.
+
+```sh
+mkdir -p target
+run=benchmarks/baselines/2026-12-07-macos-arm64/poll-tail-calls
+node benchmarks/poll-tail-archive.mjs "$run/samples.delta-v1.ndjson.br" > target/poll-tail-samples.ndjson
+node --test benchmarks/poll-tail-archive.test.mjs
+```
+
+The three runs here and the [two live-grant runs](grants.md#timing-the-retained-implementation)
+use the `delta-v1` archive format. Each row replaces `poll_2_offset_ns`
+in place with `poll_2_delta_ns`. The first entry of each batch keeps its
+original offset. Each later interval is the difference between consecutive
+start times. All other fields, row order and the final newline stay
+intact. Brotli quality 10 compresses the resulting NDJSON. The five
+archives occupy 4,215,944 bytes and reconstruct all 54,103,159 original
+bytes. The measurement driver still emits absolute offsets.

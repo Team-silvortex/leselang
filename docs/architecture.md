@@ -79,6 +79,7 @@ follows the dependency boundaries:
 | `hosts/` | Independent reference adapters, application contracts and native transports |
 | `consumer/` | Independent applications and public API acceptance suites |
 | `fixtures/host-semantics/` | Shared, versioned catalog bytes and generated source; test data rather than runtime dependencies |
+| [`fixtures/rust/`](../fixtures/rust/README.md) | Common public API tests and example host support compiled separately in each Rust workspace |
 | `examples/` | Small user-facing language examples |
 | `scripts/` | Shared local and CI check groups; no dependency installation or GUI launch |
 | `docs/acceptance/` | Dated verification evidence, separate from current guides |

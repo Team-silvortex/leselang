@@ -28,6 +28,7 @@ several ordinary host sessions inside an application.
 | --- | --- |
 | `Cargo.toml`, `Cargo.lock` | Separate Rust workspace consuming the five language crates |
 | `tests/` | Public API, ownership, Fuel and repository-boundary acceptance |
+| [`../fixtures/rust/`](../fixtures/rust/README.md) | Common test bodies and protocol host support compiled against this Consumer's own dependencies |
 | `examples/` | Rust embedding examples and the catalog agent |
 | `examples/catalog_agent/plan.rs`, `plan/` | Internal plan facade, JSON/catalog admission, legacy strategies and tests |
 | `examples/catalog_agent/semantic/` | Semantic admission, canonical source, report verification and versioned tests |

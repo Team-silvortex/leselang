@@ -14,6 +14,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Check documentation links and acceptance records
         run: sh scripts/check.sh docs
+      - name: Exercise cleanup tools on temporary directories
+        if: runner.os == 'Linux'
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_clean_*.py'
       - run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
       - run: cargo +1.98.0 fetch --locked
       - run: cargo +1.98.0 fetch --manifest-path tools/leselang-dev/Cargo.toml --locked
