@@ -12,7 +12,7 @@ In the **0.3.6 release**, a registered application and its host must load
 one shared SDK instance. With two installations, the application can report
 `registered_application_detached` even when the package versions match.
 
-In **0.3.7 and 0.3.8**, the registered GUI connection
+In **0.3.7, 0.3.8 and 0.4.0**, the registered GUI connection
 also works when a shell and an application load separate copies of the
 same updated SDK in one JavaScript realm. The shell can pass an application
 created by `createRegisteredApplication` or `createDynamicRegisteredApplication`
@@ -95,8 +95,8 @@ npm pack ./packages/javascript --ignore-scripts --pack-destination target
 Install the tarball from `target/` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.3.8 until
-the next registration. Verify the installed package version separately.
+application's dependency lock. The project baseline is 0.4.0 for this release.
+Verify the installed package version separately.
 The 0.4.0 preview uses `@leselang/bridge@0.4.0`.
 
 Use `build-manifest.mjs create --wasm … --bridge …` to inventory the

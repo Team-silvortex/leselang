@@ -152,11 +152,11 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 [0.4.0 Developer Preview](docs/preview-0.4.0.md) · [Registered releases](docs/versioning.md)
 
-**Project version 0.3.8** · [Source revision `7a2cc85`](https://github.com/Team-silvortex/leselang/commit/7a2cc85c1d9a315cb70fedaaaa4895e37aed6179)
+**Project version 0.4.0** · [Source revision `ec68397`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)
-and [upgrading from 0.3.7](docs/versioning.md#upgrade-from-037-to-038).
+and [upgrading from 0.3.8](docs/versioning.md#upgrade-from-038-to-040).
 The independent Rust Consumer exercises [lost replies](docs/architecture.md#reconciling-an-independently-committed-operation)
 and [interrupted cancellation](docs/architecture.md#interrupted-cancellation-intent).
 

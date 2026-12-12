@@ -5,7 +5,9 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
-The [0.4.0 candidate](#2026-12-13--leselang-040-source-candidate)
+The [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
+records the public source pin, artifact hashes and cross-platform observations.
+The [candidate trial](#2026-12-13--leselang-040-source-candidate)
 records first use with empty caches and mixed-version Consumers. The
 [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
 identifies the earlier commit it exercised.
@@ -90,6 +92,42 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.0 Developer Preview
+
+The [release record](../../project/version.json) for this source preview
+pins [`ec683971b77043b3c7cce6278f6706634a27108d`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d).
+The `v0.4.0` tag also includes the registration and guides. The
+[registered inventory](0.4.0-macos-arm64.json) verified the same macOS
+worker, bridge and Wasm bytes as the [candidate inventory](0.4.0-candidate-macos-arm64.json)
+with `--require-baseline`. These hashes identify the local acceptance
+build, and a downstream build needs its own inventory.
+
+An independent Rust application on macOS arm64 fetched the public Git
+dependency using an empty Cargo home. Its lockfile recorded all five
+LeseLang crates at 0.4.0 and the pinned SHA. With Rust 1.98.0,
+`cargo run --locked --offline` returned 42, two calls and 977 Fuel.
+
+[GitHub Actions #46](https://github.com/Team-silvortex/leselang/actions/runs/49033805317)
+passed all seven jobs on that implementation commit. The native
+[Ubuntu](https://github.com/Team-silvortex/leselang/actions/runs/49033805317/job/150823770621)
+and [macOS](https://github.com/Team-silvortex/leselang/actions/runs/49033805317/job/150823770616)
+jobs each confirmed identical Python, C11 and C++17 observations across
+all five scalar cases. Both TypeScript host jobs passed. The following
+.NET 10.0.201 Consumer jobs matched across all 25 cases by fixture ID.
+
+| Platform | GUI | Operation evidence | Interruptions | Two-Effect result | Fuel left |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Windows Server 2022](https://github.com/Team-silvortex/leselang/actions/runs/49033805317/job/150823770633) | 15 | 6 | 4 | 9007199254740993 | 9994 |
+| [Ubuntu 26.04.1](https://github.com/Team-silvortex/leselang/actions/runs/49033805317/job/150823770617) | 15 | 6 | 4 | 9007199254740993 | 9994 |
+| [macOS 26.7.3](https://github.com/Team-silvortex/leselang/actions/runs/49033805317/job/150823770615) | 15 | 6 | 4 | 9007199254740993 | 9994 |
+
+Worker exit and caller cancellation each left zero commits before the
+write and one after it. No interruption produced a successful report
+or a tail read. Fresh lookups found a receipt only for a committed write.
+
+[Upgrade from 0.3.8](../versioning.md#upgrade-from-038-to-040) ·
+[Local first run, old Consumers and browser checks](#2026-12-13--leselang-040-source-candidate)
 
 ## 2026-12-13 — LeseLang 0.4.0 source candidate
 

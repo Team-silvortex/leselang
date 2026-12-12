@@ -1,6 +1,6 @@
 # Lese 的正确打开方式
 
-[English](using-lese.md) · 适用于 [LeseLang 0.3.8](versioning.md#upgrade-from-037-to-038)
+[English](using-lese.md) · 适用于 [LeseLang 0.4.0](versioning.md#upgrade-from-038-to-040)
 
 > 这份报告我已经核对过了。帮我标成「已核对」。如果已经标过，就别再操作。告诉我你改了什么、现在是什么状态。
 

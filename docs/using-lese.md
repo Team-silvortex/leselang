@@ -1,6 +1,6 @@
 # How to use Lese
 
-[简体中文](using-lese.zh-CN.md) · [LeseLang 0.3.8](versioning.md#upgrade-from-037-to-038)
+[简体中文](using-lese.zh-CN.md) · [LeseLang 0.4.0](versioning.md#upgrade-from-038-to-040)
 
 > I've reviewed this report. Mark it as reviewed. If it's already marked, leave it alone. Tell me what you changed and what the status is now.
 

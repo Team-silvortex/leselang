@@ -13,11 +13,10 @@ when required. Do not execute untrusted scripts against an unrestricted host.
 ## Reporting a concern
 
 Use [GitHub Issues](https://github.com/Team-silvortex/leselang/issues) for
-ordinary integration problems. For sensitive reports, use **Report a
-vulnerability** on the [Security tab](https://github.com/Team-silvortex/leselang/security)
-if available. If no private channel is listed, open an issue asking only for
-a private contact, without describing the issue or attaching any files.
-Wait for a private channel before sharing details.
+ordinary integration problems. For sensitive reports, use GitHub's
+[private reporting form](https://github.com/Team-silvortex/leselang/security/advisories/new).
+If you cannot access it, ask for a private contact in an issue. Keep the
+description and any attachments private until a channel is available.
 
 Include the revision, host assumptions, a minimal example and the expected
 and actual outcome. Remove credentials and private application data.

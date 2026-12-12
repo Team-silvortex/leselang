@@ -1,6 +1,6 @@
 # Release lines and downstream upgrades
 
-**`0.3.x` is the current integration line.** Its registered source
+**`0.4.x` is the current integration line.** Its registered source
 baseline is [recorded in JSON](../project/version.json). An application can
 keep a previous pin until its own workflow passes against an upgrade.
 The scope of each compatibility claim is the interface and the Consumer
@@ -11,7 +11,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.3.8 source baseline | `7a2cc85c1d9a315cb70fedaaaa4895e37aed6179` | Current pin in `project/version.json`. Includes shared Rust conformance tests and independent Consumer checks for lost receipts and interrupted cancellation. |
+| Registered 0.4.0 source baseline | `ec683971b77043b3c7cce6278f6706634a27108d` | [Developer Preview](acceptance/README.md#2026-12-13--leselang-040-developer-preview). Includes the host integration walkthrough, first-run checks and application recovery tests. |
+| Previous 0.3.8 source baseline | `7a2cc85c1d9a315cb70fedaaaa4895e37aed6179` | Includes shared Rust conformance tests and independent Consumer checks for lost receipts and interrupted cancellation. |
 | Previous 0.3.7 source baseline | `14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` | Covers cancellation, recovery, logging and JavaScript GUI lifecycle fixes. |
 | Previous 0.3.6 source baseline | `b4633c6fbf974dee2449b9e711198c2b0306f020` | Includes scoped compilation, live grants, dynamic binding checks and host verification receipts. |
 | Development snapshot labelled 0.3.5 | `952d66a58d2746824a0902c2362b9d65db96cf0e` | Includes `Host::with_compiler` for repeated compilation, session-local live grants and the two-Effect benchmarks. |
@@ -23,6 +24,21 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.3.8 to 0.4.0
+
+The [Developer Preview](preview-0.4.0.md) ships as source. Update the
+[Rust source pin](embedding.md#dependency-setup) or the local SDK and
+worker together and refresh your application's dependency lock. For a
+local NuGet feed use `Version="[0.4.0]"`. The assembly identity stays at
+`1.0.0.0`. The VM interfaces, registered GUI protocol v3 and scalar
+worker v4 need no migration.
+
+Inspect the installed worker and run one granted workflow, one refusal
+and a failure after a write. Verify the retained changes through the
+application. The independent Consumer demonstrates how to reconcile
+missing replies. The host still owns permissions, persistence and retry
+decisions. [Upgrade evidence](acceptance/README.md#2026-12-13--leselang-040-source-candidate)
 
 ## Upgrade from 0.3.7 to 0.3.8
 
@@ -176,6 +192,10 @@ the full commit in a downstream lock.
 
 ## Identify the actual build
 
+Creating an inventory requires a Git checkout so the tool can read the
+commit and detect local changes. A source archive works for the quick
+start and for verifying an existing inventory.
+
 For a local Node integration, build and pack the SDK using the pinned
 development dependencies. Run from the Lese repository root.
 
@@ -232,7 +252,7 @@ node --test consumer/javascript/agent/package.test.mjs
 
 For the 0.4.0 preview, use the 0.3.8 application with both pairings
 below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.8 artifacts and
-`NEW_BRIDGE` and `NEW_WORKER` to the candidate artifacts.
+`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.0 artifacts.
 For 0.3.7 and 0.3.8, set
 `consumer_rev=14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` and use that pair.
 For 0.3.6 and 0.3.7, set

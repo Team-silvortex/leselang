@@ -15,9 +15,11 @@ a model account or desktop access.
    for package version `0.4.0` and the operations your host needs. Reading
    the catalog grants no permission to use the operations.
 3. Run the [review example](node-agent-host.md#first-gui-workflow) three
-   times. Compare actual writes, current state and verification. The last
-   run exits with status 1 after a single committed write. Inspect the
-   result before deciding whether another action is appropriate.
+   times, one command at a time. Expect exit codes **1, 0, 1**.
+   Read-only access leaves the review pending. A granted click marks it
+   done once. When the handler fails after saving, the review still reads
+   `done` but verification fails. Inspect the state before deciding what
+   to do next.
 
 ## Coming from 0.3.8
 
@@ -32,11 +34,12 @@ The language, VM interfaces, GUI worker v3 and scalar worker v4 are
 unchanged from 0.3.8. Keep your current dependency lock while you test
 a separate checkout. Build the SDK and worker you plan to use, inspect
 their versions and rerun a real application workflow before switching.
-The candidate implementation is `ec683971b77043b3c7cce6278f6706634a27108d`.
-Its own `project/version.json` still points to 0.3.8. The
-[registration process](versioning.md#register-a-source-release) records
-a release in a later commit. Check the [release record](../project/version.json)
-at that later revision before pinning an application to 0.4.0.
+
+The [v0.4.0 release record](../project/version.json) pins implementation
+[`ec683971b77043b3c7cce6278f6706634a27108d`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d).
+Use that full SHA in a source dependency. Its own `project/version.json`
+still names 0.3.8 because [registration](versioning.md#register-a-source-release)
+happens in a later commit. The `v0.4.0` tag includes the registration.
 
 ## Scope and feedback
 

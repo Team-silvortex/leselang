@@ -6,7 +6,7 @@ The 0.4.0 integration goal is to help an application developer inspect a
 worker, run a first GUI workflow and see what the application changed.
 Both goals were complete at the 0.3.8 source release (`7a2cc85`), when
 91 of 104 registered contracts had met their criteria. The
-[0.4.0 candidate](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
+[0.4.0 Developer Preview](docs/acceptance/README.md#2026-12-13--leselang-040-developer-preview)
 adds an installed wheel trial on CPython 3.8.20. Together with the
 [Linux scalar evidence](docs/acceptance/README.md#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
 this closes the two remaining Python and C/C++ checks. The inventory
@@ -48,9 +48,9 @@ paths and platforms have been exercised.
 
 ## Host evidence, cross-tab workflows and session logging
 
-The [0.3.8 project revision](README.md#leselang) passed
-[upgrade checks](docs/acceptance/README.md#2026-12-12--leselang-038-downstream-upgrade)
-with Rust, Node, C# and Python Consumers from 0.3.7. The independent Rust
+The [0.4.0 project revision](README.md#leselang) passed
+[upgrade checks](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
+with Rust, Node, C# and Python Consumers from 0.3.8. The independent Rust
 Consumer also tests [concurrent recovery and grant revocation](docs/acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery).
 The [independent receipt trial](docs/acceptance/README.md#2026-12-12--external-receipts-after-both-processes-exit)
 exercised read-only inspection, explicit receipt selection and a separate

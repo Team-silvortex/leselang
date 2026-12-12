@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.3.8 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-037-to-038) to move an
-existing application from 0.3.7. Earlier instructions cover
+These guides cover the [LeseLang 0.4.0 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-038-to-040) to move an
+existing application from 0.3.8. Earlier instructions cover
+[0.3.7](versioning.md#upgrade-from-037-to-038),
 [0.3.6](versioning.md#upgrade-from-036-to-037) and
 [0.3.0](versioning.md#upgrade-from-030-to-036). Acceptance records
 identify the platforms and revisions tested.

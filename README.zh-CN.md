@@ -102,4 +102,6 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 [0.4.0 开发者预览说明](docs/preview-0.4.0.md) · [已登记的源码版本](docs/versioning.md)
 
-接入时请按[登记的源码版本](project/version.json)固定提交，并核对[升级说明](docs/versioning.md)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
+**项目版本 0.4.0** · [源码提交 `ec68397`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d)
+
+接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
