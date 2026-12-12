@@ -6,9 +6,9 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
-The registration and two-Effect loop below work on the registered 0.3.0
-source baseline. This guide also covers additions available at development
-commit `952d66a` (0.3.5). [Cargo pins for both revisions](#dependency-setup)
+The registration and two-Effect loop below work on 0.3.0 and 0.3.6.
+Use [the 0.3.6 Cargo pin](#dependency-setup) for the scoped compiler,
+operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
 registers `counter.add(amount: integer)`, compiles a helper/capture program and
@@ -57,7 +57,7 @@ by name through `Arguments::get`.
 Registration checks each new signature before adding it. A rejected
 declaration leaves its slot available for a corrected retry. For native hosts
 with their own schemas, `OperationCatalog::new` checks the whole set on both
-revisions. The development snapshot also provides
+revisions. Version 0.3.6 also provides
 `OperationCatalogLimits::validate_append` for extending a prefix already
 checked under the same limits. [Registration benchmark](../benchmarks/README.md#rust-host-registration)
 
@@ -143,8 +143,8 @@ the exact JSON contract and the corresponding offline GUI catalog profiles.
 
 `host.compile(source, grants)` keeps `main` as the default entry.
 `host.compile_entry(source, entry, grants)` selects a named parameterless
-function. On the registered 0.3.0 baseline, call `host.compile_entry` for
-each program. The development snapshot also offers `Host::with_compiler`,
+function. On 0.3.0, call `host.compile_entry` for
+each program. Version 0.3.6 also offers `Host::with_compiler`,
 which constructs the catalog view once for several compilations. Its scoped
 `compile`, `compile_entry` and `compile_task` take the same arguments as
 the host methods.
@@ -383,7 +383,7 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
-- The development snapshot adds `operation_call(&host, original_source, &error)`.
+- Version 0.3.6 adds `operation_call(&host, original_source, &error)`.
   It locates an unknown operation's
   name or a named literal argument with the wrong scalar type. Pass the same
   host and source used for compilation. An argument diagnostic carries the
@@ -624,21 +624,14 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.3.0 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.3.6 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "b4633c6fbf974dee2449b9e711198c2b0306f020" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.3.0` in the consuming application's lockfile.
-
-For the 0.3.5 development snapshot with the scoped compiler and
-`diagnostics::operation_call`, use this dependency.
-Its crate manifest also reports `0.3.0`.
-
-```toml
-[dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "952d66a58d2746824a0902c2362b9d65db96cf0e" }
-```
+manifest version as `0.3.6` in the consuming application's lockfile.
+For earlier pins and compatibility checks, see the
+[source revision table](versioning.md#development-snapshots).

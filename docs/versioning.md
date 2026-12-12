@@ -11,15 +11,33 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.3.0 source baseline | `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` | The pin in `project/version.json`. Rust callers can compile a named entry with `Host::compile_entry`. |
+| Registered 0.3.6 source baseline | `b4633c6fbf974dee2449b9e711198c2b0306f020` | Current pin in `project/version.json`. Includes scoped compilation, live grants, dynamic binding checks and host verification receipts. |
 | Development snapshot labelled 0.3.5 | `952d66a58d2746824a0902c2362b9d65db96cf0e` | Includes `Host::with_compiler` for repeated compilation, session-local live grants and the two-Effect benchmarks. |
+| Previous 0.3.0 source baseline | `fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9` | Earlier release with `Host::compile_entry`. Used for the 0.3.6 compatibility checks. |
 
-The 0.3.5 label is the Git commit subject. Both revisions declare `0.3.0`
-for the Rust VM and the JavaScript bridge. To reproduce the newer behavior,
-use the snapshot's full SHA in the source dependency or record the digest of
-the worker or Wasm artifact you actually run. The 0.4.0 integration goals are
-tracked separately. [Rust dependency setup](embedding.md#dependency-setup) ·
+The 0.3.5 label is the Git commit subject. That snapshot and the 0.3.0
+release both declare package version `0.3.0`. The 0.3.6 release carries
+matching first-party package versions. Pin a full revision for source
+dependencies and keep the digests of the artifacts you run.
+[Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.3.0 to 0.3.6
+
+Update the source dependency or local package to 0.3.6, refresh its lockfile
+and run the application's own workflow. For a local NuGet feed, set
+`Version="[0.3.6]"`. The .NET assembly identity remains `1.0.0.0`.
+The scalar worker continues to use v4. Check `--describe-operations` on each
+installed worker for optional diagnostics and execution measurements.
+
+Rust, Node and C# applications can opt in to [selected receipts and explicit
+interruptions](operations-host-protocol.md#host-interruptions-and-verification-receipts)
+in the host SDK. Collection defaults to off. Existing callbacks and the
+worker wire format are unchanged. For dynamic GUIs, switching application
+bindings after a write is admitted now stops stale invocation or commit.
+Observe the current target again before deciding whether to attempt another
+action. [Binding checks](dynamic-controls.md) ·
+[Upgrade evidence](acceptance/README.md#2026-12-12--leselang-036-downstream-upgrade)
 
 ## Upgrade from 0.2.x to 0.3.0
 
@@ -155,18 +173,22 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For the 0.2.5 and 0.3.0 source baselines, the 0.3.0 example catalog imports
+For 0.3.0 and 0.3.6, use the 0.3.0 Consumer from `fb5e28c` in the two
+directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.0
+artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.6 artifacts.
+
+For the earlier 0.2.5 and 0.3.0 source baselines, the 0.3.0 example catalog imports
 `createSemanticCatalogBuilder`, which the older SDK does not export.
-Use the Consumer from `0269dd8` to exercise the shared API in both directions.
-From the 0.3.0 repository root, set `OLD_BRIDGE` and `NEW_BRIDGE` to the
-two packed SDK paths and `OLD_WORKER` and `NEW_WORKER` to their respective
-executables. Use absolute paths. The Consumer uses the pinned TypeScript
+For that pairing set `consumer_rev=0269dd8cfe6684ad14d538182376c19cab5be989`
+in place of the first line below and use the corresponding artifacts.
+Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScript
 compiler already installed under `packages/javascript`.
 
 ```sh
+consumer_rev=fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
-git archive 0269dd8cfe6684ad14d538182376c19cab5be989 consumer/javascript | tar -xf - -C "$compat_dir"
+git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"
 mkdir -p "$compat_dir/packages/javascript"
 ln -s "$PWD/packages/javascript/node_modules" "$compat_dir/packages/javascript/node_modules"
 test_file="$compat_dir/consumer/javascript/agent/package.test.mjs"

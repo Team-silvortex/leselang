@@ -5,6 +5,10 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.3.6 upgrade checks](#2026-12-12--leselang-036-downstream-upgrade)
+cover older Consumers, mixed worker and SDK versions and the
+[tested artifact inventory](0.3.6-macos-arm64.json).
+
 | Record | Milestones and evidence |
 | --- | --- |
 | [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). |
@@ -802,3 +806,38 @@ measured lower in-process exchange times with both short and escaped text.
 The independent Node article workflow retained one publication and two
 application reads on each submission. Repeat submission latency was within
 run-to-run variation. [Measurements and workload](../../benchmarks/worker-phases.md#moving-request-arguments-into-the-frame-2026-12-07)
+
+## 2026-12-12 — LeseLang 0.3.6 downstream upgrade
+
+On macOS arm64, the clean source revision
+[`b4633c6fbf974dee2449b9e711198c2b0306f020`](https://github.com/Team-silvortex/leselang/commit/b4633c6fbf974dee2449b9e711198c2b0306f020)
+produced a Release worker reporting `leselang-agent-worker 0.3.6`, a Release
+Wasm module and a packed `@leselang/bridge@0.3.6`. The
+[acceptance inventory](0.3.6-macos-arm64.json) verified all three with
+`--require-baseline`. Its digests identify the files tested here. A separate
+build needs its own inventory. The Python wheel and NuGet package each
+declared 0.3.6. This is a source release.
+
+The previous Consumer came from
+`fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9`. The following checks used
+the earlier application's existing APIs.
+
+| Consumer | Pairing | Result |
+| --- | --- | --- |
+| Rust 0.3.0 | 0.3.6 crates | All 54 embedding, diagnostic, job receipt and session log tests passed. |
+| Node 0.3.0 | 0.3.0 bridge with 0.3.6 worker, then 0.3.6 bridge with 0.3.0 worker | Both installed-package runs passed GUI readback, scalar execution, partial failure and cancellation. |
+| C# built against 0.3.0 | 0.3.6 worker with the original DLL, then the DLL from the 0.3.6 package | Both runs passed without recompiling the application. Two Effects returned `9007199254740993` with 9,994 Fuel remaining. |
+
+The 0.3.6 Node application also passed with the new worker and packed SDK.
+The 0.3.6 Node and C# Consumers each ran the [six receipt and interruption
+cases](../../fixtures/application-operations/operation-evidence.json) with
+both workers. All 24 observed records matched the fixture, including
+committed writes and fresh read-only lookups.
+
+Chrome 158 verified native and offline draft behavior, queue and cross-page
+workflows, including independent-tab cancellation. In the initial Node
+Wasm setup the application and host loaded separate copies of the same
+SDK, and the article test failed with `registered_application_detached`.
+With both resolving to the packed SDK, all 47 checks passed.
+[SDK setup](../javascript-sdk.md) · [Mixed-version checks](../versioning.md#check-a-mixed-version-deployment) ·
+[Cross-host operation evidence](agents.md#2026-12-12--cross-host-operation-evidence)

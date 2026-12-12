@@ -1,11 +1,11 @@
 # LeseLang
 
-**Project version 0.3.0** · [Source revision `fb5e28c`](https://github.com/Team-silvortex/leselang/commit/fb5e28cb3f29b3f9d8b5a685ce8966dcffe835f9)
+**Project version 0.3.6** · [Source revision `b4633c6`](https://github.com/Team-silvortex/leselang/commit/b4633c6fbf974dee2449b9e711198c2b0306f020)
 
-The registered pin above is for downstream installs. The development snapshot
-labelled **0.3.5** (`952d66a`) includes session-local grant lookup and the
-two-Effect VM benchmarks. Both revisions use package version `0.3.0`.
-[Registered source pin](project/version.json) · [Choosing a development revision](docs/versioning.md#development-snapshots)
+Rust, Node and C# hosts can now [verify selected identifiers and report interruptions](docs/operations-host-protocol.md#host-interruptions-and-verification-receipts).
+Dynamic GUI hosts recheck application bindings before invoking a write and
+at each commit. The first-party packages in this source release use `0.3.6`.
+[Registered source pin](project/version.json) · [Upgrade from 0.3.0](docs/versioning.md#upgrade-from-030-to-036)
 
 An embeddable agent control language with GUI control as its first host target
 and support for CLI hosts. An application declares its operations and task

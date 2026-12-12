@@ -4,7 +4,7 @@
 
 The 0.4.0 integration goal is to help an application developer inspect a
 worker, run a first GUI workflow and see what the application changed.
-At the 0.3.5 development snapshot (`952d66a`), both goals in the
+At the 0.3.6 source release (`b4633c6`), both goals in the
 ordered mainline are complete. The tensor records 91 of 104 contracts
 closed across the full inventory. [Mainline manifest](project/status/milestones.json) ·
 [Development snapshots](docs/versioning.md#development-snapshots)
@@ -40,9 +40,15 @@ cover authority, cancellation, input limits and the effects a host retains after
 a failure. The [acceptance archive](docs/acceptance/README.md) records which
 paths and platforms have been exercised.
 
-## Cross-tab workflows and session logging
+## Host evidence, cross-tab workflows and session logging
 
-The [0.3.0 project revision](README.md#leselang) runs a catalog-driven
+The [0.3.6 project revision](README.md#leselang) gives Rust, Node and C#
+hosts a shared contract for explicit interruptions and opt-in receipt
+verification. In [six cross-host cases](docs/acceptance/agents.md#2026-12-12--cross-host-operation-evidence),
+the Consumers rejected a previous job's result and reconciled an interrupted
+save under fresh read authority.
+
+The browser Consumer runs a catalog-driven
 workflow across two explicitly authorized browser tabs. Its session logs
 correlate agent verification with VM Effect boundaries across hosts.
 The host selects the severity and storage. [Browser acceptance](docs/acceptance/javascript.md#2026-12-02--explicit-grants-across-independent-tabs) ·

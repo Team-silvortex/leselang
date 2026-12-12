@@ -6,6 +6,12 @@ LeseLang may observe and operate. It exports browser-compatible ESM and TypeScri
 declarations, with no runtime package dependencies. The package is currently a
 private, repository-local integration; it has not been published to npm.
 
+Use a single copy of `@leselang/bridge` for a registered application and
+its host in the same JavaScript runtime. Two copies create distinct
+`Bridge` classes, even at the same package version. If the host reports
+`registered_application_detached`, check whether the application and host
+resolve the SDK to the same module and whether the bridge is still open.
+
 The same bridge serves the [real Tauri form](typescript-host.md) and the
 [standalone JavaScript consumer](../consumer/javascript/package.json). The
 consumer uses a Node.js process with its own application model, without a
@@ -72,8 +78,8 @@ cargo build --locked --release --target wasm32-unknown-unknown --target-dir targ
 Install the resulting `leselang-bridge-0.3.6.tgz` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.3.0 and the
-package in this checkout is `@leselang/bridge@0.3.6`.
+application's dependency lock. The project baseline is 0.3.6 and the
+package is `@leselang/bridge@0.3.6`.
 
 Use `build-manifest.mjs create --wasm … --bridge …` to inventory the
 deployed pair and `verify` at installation. [Artifact verification](versioning.md#identify-the-actual-build)

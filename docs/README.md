@@ -1,9 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.3.0 source baseline](../README.md#leselang)
-and features added on the development branch. For the APIs and examples in
-the 0.3.5 development snapshot, use its full source commit when pinning a
-build. Acceptance records identify the platforms and revisions tested.
+These guides cover the [LeseLang 0.3.6 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-030-to-036) to move an
+existing application from 0.3.0. Acceptance records identify the platforms
+and revisions tested.
 [Source revisions and artifact verification](versioning.md#development-snapshots) · [Acceptance records](acceptance/README.md)
 
 ## Start Here
