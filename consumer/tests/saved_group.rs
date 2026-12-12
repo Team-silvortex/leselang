@@ -22,6 +22,9 @@ use leselang_runtime_core::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+#[path = "saved_group/nested.rs"]
+mod nested;
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Operation {
@@ -196,14 +199,22 @@ fn complete<'a, T: Data + 'static>(
     drops: &Rc<Cell<usize>>,
     budget: u64,
 ) -> (Vec<Row<'a, T>>, Fuel) {
+    complete_on_meter(node, host, Fuel::new(budget), |index| input(index, drops))
+}
+
+fn complete_on_meter<'a, T: Data + 'static>(
+    node: &'a Node,
+    host: &'a Host,
+    fuel: Fuel,
+    mut dispatch: impl FnMut(usize) -> Input<T>,
+) -> (Vec<Row<'a, T>>, Fuel) {
     let env = Environment::<T>(host, std::marker::PhantomData);
     let Node::Group { group_kind, .. } = node else {
         panic!()
     };
     match group_kind {
         GroupKind::Sequence => {
-            let mut session =
-                SequenceEvaluation::start(node, &env, Fuel::new(budget), LIMITS).unwrap();
+            let mut session = SequenceEvaluation::start(node, &env, fuel, LIMITS).unwrap();
             let mut rows = Vec::new();
             loop {
                 match session.poll(&env).unwrap() {
@@ -211,7 +222,7 @@ fn complete<'a, T: Data + 'static>(
                         host.dispatches.set(host.dispatches.get() + 1);
                         rows.push(
                             session
-                                .try_accept::<_, T, _>(&host.key(index), input(index, drops), host)
+                                .try_accept::<_, T, _>(&host.key(index), dispatch(index), host)
                                 .unwrap(),
                         );
                     }
@@ -222,8 +233,7 @@ fn complete<'a, T: Data + 'static>(
             (rows, session.into_completed_fuel().unwrap())
         }
         GroupKind::Parallel => {
-            let mut session =
-                ParallelEvaluation::start(node, &env, Fuel::new(budget), LIMITS).unwrap();
+            let mut session = ParallelEvaluation::start(node, &env, fuel, LIMITS).unwrap();
             let ParallelPoll::Requests(requests) = session.poll(&env).unwrap() else {
                 panic!()
             };
@@ -233,7 +243,7 @@ fn complete<'a, T: Data + 'static>(
                     .try_accept::<T, _>(
                         request.index,
                         &host.key(request.index),
-                        input(request.index, drops),
+                        dispatch(request.index),
                         host,
                     )
                     .unwrap();

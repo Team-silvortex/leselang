@@ -1,4 +1,4 @@
-import { Bridge, guardBindings, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
+import { applicationBinder, type Bridge, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import type { RegisteredApplicationConnection } from "./registered-host.js";
 import { applicationObservationRows } from "./registered-evidence.js";
@@ -48,6 +48,7 @@ interface Declaration {
 
 interface Attachment {
   readonly bridge: Bridge;
+  readonly bind: (adapter: Adapter, revision: () => number) => void;
   attaching: boolean;
   detached: boolean;
 }
@@ -105,6 +106,7 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
   }));
   let active: Attachment | null = null;
   let revision = 0;
+  const bindingRevision = () => revision;
   let busy = false;
   let readers = 0;
 
@@ -173,6 +175,7 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
       declared.setText!(text, actionContext(attachment, context, declared));
     if (declared.click) value.click = (context) =>
       declared.click!(actionContext(attachment, context, declared));
+    if (dynamic) attachment.bind(value, bindingRevision);
     return value;
   }
 
@@ -217,9 +220,10 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
     attach(bridge: Bridge): void {
       if (active) throw new Error("registered_application_already_attached");
       available();
-      if (!(bridge instanceof Bridge) || bridge.closed) throw new Error("registered_application_detached");
+      const bind = applicationBinder(bridge);
+      if (!bind) throw new Error("registered_application_detached");
       // Keep this slot through all reader callbacks, even a reentrant detach.
-      const attachment: Attachment = { bridge, attaching: true, detached: false };
+      const attachment: Attachment = { bridge, bind, attaching: true, detached: false };
       active = attachment;
       if (dynamic) busy = true;
       try {
@@ -228,7 +232,6 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
           requireAttached(attachment);
         }
         requireAttached(attachment);
-        if (dynamic) guardBindings(bridge, { revision: () => revision });
       } catch (error) {
         bridge.close();
         if (active === attachment) active = null;
@@ -284,5 +287,5 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
     mount: (name: string, control: RegisteredControl) => change("mount", name, control),
     replace: (name: string, control: RegisteredControl) => change("replace", name, control),
     unmount: (name: string) => change("unmount", name),
-    bindingRevision: () => revision };
+    bindingRevision };
 }

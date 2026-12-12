@@ -320,6 +320,116 @@ fn unwinding_sink_is_detached_without_interrupting_or_repeating_effects() {
     assert_eq!((calls.get(), observations.get()), (1, 4));
 }
 
+fn check_sink_payload_cleanup(host_panics: bool, cleanup_panics: bool) {
+    use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    struct SinkPayload(Arc<AtomicUsize>, bool);
+    impl Drop for SinkPayload {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            assert!(!self.1, "sink payload cleanup failed");
+        }
+    }
+
+    let writes = RefCell::new(Vec::new());
+    let mut builder = HostBuilder::new();
+    builder
+        .register(
+            "app.write",
+            vec![],
+            ScalarType::Integer,
+            "edit",
+            |_, fuel| {
+                fuel.charge(7).unwrap();
+                writes.borrow_mut().push(73);
+                if host_panics {
+                    panic_any(73_u64);
+                }
+                Ok(ScalarValue::Integer(73))
+            },
+        )
+        .unwrap();
+    let host = builder.build();
+    let program = host.compile("fn main() = app.write()", &["edit"]).unwrap();
+    let drops = Arc::new(AtomicUsize::new(0));
+    let observations = Cell::new(0);
+    let sink = |record: LogRecord<'_>| {
+        observations.set(observations.get() + 1);
+        if matches!(record.event, "effect_dispatched" | "session_failed") {
+            panic_any(SinkPayload(drops.clone(), cleanup_panics));
+        }
+    };
+    let mut session = host
+        .start_logged(
+            &program,
+            &["edit"],
+            Fuel::new(100),
+            SessionLog::new("cleanup", LogLevel::Debug, &sink).unwrap(),
+        )
+        .unwrap();
+    let work = request(session.poll().unwrap());
+    let authorized = session.authorize(work).unwrap();
+    let before = session.fuel_remaining();
+    let result = catch_unwind(AssertUnwindSafe(|| session.dispatch(authorized)));
+    assert_eq!(*writes.borrow(), [73]);
+    assert_eq!(session.fuel_remaining(), before - 7);
+    assert_eq!(drops.load(Ordering::Relaxed), 1);
+    if host_panics {
+        assert_eq!(result.unwrap_err().downcast_ref::<u64>(), Some(&73));
+        assert!(matches!(
+            session.poll().unwrap(),
+            Poll::Terminal(EffectSessionEnd::HostUncertain)
+        ));
+    } else {
+        let receipt = result
+            .expect("sink cleanup lost a committed receipt")
+            .unwrap();
+        session.accept(receipt).unwrap();
+        assert!(matches!(
+            session.poll().unwrap(),
+            Poll::Value(ScalarValue::Integer(73))
+        ));
+    }
+    assert!(!session.lease().is_open());
+    assert_eq!(*writes.borrow(), [73]);
+    assert_eq!(observations.get(), 4);
+}
+
+#[test]
+fn sink_payload_cleanup_preserves_the_committed_receipt() {
+    check_sink_payload_cleanup(false, false);
+    check_sink_payload_cleanup(false, true);
+}
+
+#[test]
+fn sink_payload_cleanup_preserves_the_original_host_panic() {
+    check_sink_payload_cleanup(true, true);
+}
+
+#[test]
+fn sink_payload_cleanup_stops_before_recursive_custom_payload_destruction() {
+    struct RepeatingPanic;
+    impl Drop for RepeatingPanic {
+        fn drop(&mut self) {
+            std::panic::panic_any(RepeatingPanic);
+        }
+    }
+
+    let sink = |_: LogRecord<'_>| -> () { std::panic::panic_any(RepeatingPanic) };
+    let log = SessionLog::new("recursive", LogLevel::Debug, &sink).unwrap();
+    log.emit(
+        leselang_vm::logging::LogEvent::SessionStarted,
+        100,
+        None,
+        None,
+    );
+    assert!(!log.enabled(LogLevel::Error));
+}
+
 #[test]
 fn interleaved_sessions_do_not_attribute_a_foreign_request_to_the_receiver() {
     let mut builder = HostBuilder::new();

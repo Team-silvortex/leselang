@@ -85,6 +85,81 @@ fn successful_detailed_execution_retains_exact_report_and_fuel() {
     assert!(detailed.get("execution_failure").is_none());
 }
 
+// The outer bind and loop consume 6 + 10 * iterations Fuel. At 999 updates
+// the body has exactly four units of the original 10,000 left.
+fn metered_source(iterations: u32, body: &str) -> String {
+    format!(
+        "fn main() = bind(a: loop(n: 0, while: lt(left: n, right: {iterations}),
+            next: add(left: add(left: add(left: n, right: 1), right: 0), right: 0),
+            limit: 1000), body: {body})"
+    )
+}
+
+fn check_poll_failure(source: &str, code: ExecutionFailureCode, requests: usize) {
+    let task = || prepare_task(source, vec![]).unwrap();
+    let mut app = empty();
+    let failure = run_prepared_registered_task_detailed(&mut app, scope(), task()).unwrap_err();
+    assert_eq!(app.requests, requests);
+    assert_eq!(failure.to_string(), "language execution failed: External");
+    let mut legacy = empty();
+    let text = run_prepared_registered_task(&mut legacy, scope(), task()).unwrap_err();
+    assert_eq!(text, failure.to_string());
+    assert_eq!(legacy.requests, requests);
+    assert_eq!(failure.code(), code);
+}
+
+#[test]
+fn poll_fuel_exhaustion_during_capture_never_dispatches_the_prepared_call() {
+    let body = "bind(b: 0, body: bind(items: gui.list(), body: true))";
+    let mut app = empty();
+    let task = prepare_task(&metered_source(998, body), vec![]).unwrap();
+    let report = run_prepared_registered_task_detailed(&mut app, scope(), task).unwrap();
+    assert_eq!(report["effects"], 1);
+    assert_eq!(report["fuel_remaining"], 4);
+    assert_eq!(app.requests, 2);
+    check_poll_failure(
+        &metered_source(999, body),
+        ExecutionFailureCode::FuelExhausted,
+        1,
+    );
+}
+
+#[test]
+fn poll_fuel_exhaustion_on_resume_preserves_one_completed_call_without_retry() {
+    let source = metered_source(999, "bind(items: gui.list(), body: true)");
+    check_poll_failure(&source, ExecutionFailureCode::FuelExhausted, 2);
+}
+
+#[test]
+fn poll_fuel_exhaustion_in_pure_code_is_distinct_from_reaching_a_loop_limit() {
+    // The same opaque legacy error covers both causes.
+    check_poll_failure(
+        "fn main() = loop(n: 0, while: true, next: n, limit: 1)",
+        ExecutionFailureCode::Failed,
+        1,
+    );
+    check_poll_failure(
+        &metered_source(1000, "true"),
+        ExecutionFailureCode::FuelExhausted,
+        1,
+    );
+}
+
+#[test]
+fn poll_fuel_exhaustion_during_argument_copy_stops_before_dispatch() {
+    let source = metered_source(999, r#"bind(obj: gui.find(name: "x"), body: true)"#);
+    check_poll_failure(&source, ExecutionFailureCode::FuelExhausted, 1);
+}
+
+#[test]
+fn poll_fuel_exhaustion_inside_an_argument_stops_before_dispatch() {
+    let source = metered_source(
+        999,
+        r#"bind(obj: gui.find(name: bind(x: "x", body: x)), body: true)"#,
+    );
+    check_poll_failure(&source, ExecutionFailureCode::FuelExhausted, 1);
+}
+
 #[test]
 fn transport_text_cannot_impersonate_a_native_failure_code() {
     for text in [

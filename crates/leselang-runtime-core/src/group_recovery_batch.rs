@@ -95,7 +95,8 @@ pub fn inspect_group_recovery_batch<Stored, Host: GroupRecoveryBatchHost<Stored>
     let count = groups.len();
     let mut reservations = SequenceReservations::new(limits.max_reservations, limits.max_sequence);
     let mut highest_sequence = 0;
-    for stored in groups {
+    let mut groups = groups.into_iter();
+    let inspected = groups.try_for_each(|stored| {
         let group = host
             .admit_group(stored)
             .map_err(GroupRecoveryBatchError::Admission)?;
@@ -105,11 +106,17 @@ pub fn inspect_group_recovery_batch<Stored, Host: GroupRecoveryBatchHost<Stored>
                 .insert(sequence)
                 .map_err(GroupRecoveryBatchError::Reservation)?;
         }
-        host.validate_order(&group)
-            .map_err(GroupRecoveryBatchError::Order)?;
+        if let Err(error) = host.validate_order(&group) {
+            // Release the admitted group while its native refusal is local.
+            drop(group);
+            return Err(GroupRecoveryBatchError::Order(error));
+        }
         host.inspect_group(group)
-            .map_err(GroupRecoveryBatchError::Group)?;
-    }
+            .map_err(GroupRecoveryBatchError::Group)
+    });
+    // A destructor in the uninspected suffix may unwind before handoff.
+    drop(groups);
+    inspected?;
     let reservations = reservations
         .finish()
         .map_err(GroupRecoveryBatchError::Reservation)?;

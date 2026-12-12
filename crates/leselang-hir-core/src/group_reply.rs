@@ -78,6 +78,18 @@ pub struct GroupReply<'expression, Node, IrResult, Identity, Declaration: ?Sized
 impl<'expression, Node, IrResult, Identity, Declaration: ?Sized, Reply>
     GroupReply<'expression, Node, IrResult, Identity, Declaration, Reply>
 {
+    fn finish_admission<Error>(
+        self,
+        admission: Result<(), Error>,
+    ) -> Result<Self, GroupReplyError<Error>> {
+        if let Err(error) = admission {
+            // Keep the native refusal local in case an accepted row's Drop unwinds.
+            drop(self);
+            return Err(GroupReplyError::Native(error));
+        }
+        Ok(self)
+    }
+
     pub fn group(&self) -> &'expression Node {
         self.group
     }
@@ -205,8 +217,8 @@ pub fn assemble_group_reply<
         kind,
         members: accepted,
     };
-    admit(&reply, fuel).map_err(GroupReplyError::Native)?;
-    Ok(reply)
+    let admission = admit(&reply, fuel);
+    reply.finish_admission(admission)
 }
 
 /// Rebind an already-assembled saved group through the same complete cold checks
@@ -278,8 +290,8 @@ pub fn restore_group_reply<
         kind,
         members: accepted,
     };
-    admit(&reply).map_err(GroupReplyError::Native)?;
-    Ok(reply)
+    let admission = admit(&reply);
+    reply.finish_admission(admission)
 }
 
 #[expect(

@@ -564,6 +564,15 @@ mod transfer {
         domains: &'a [Domain],
         control: &Rc<Control>,
     ) -> (Session<'a, T>, Fuel) {
+        live_with_dispatch(node, domains, control, |_| {})
+    }
+
+    fn live_with_dispatch<'a, T: Data>(
+        node: &'a Node,
+        domains: &'a [Domain],
+        control: &Rc<Control>,
+        mut dispatch: impl FnMut(usize),
+    ) -> (Session<'a, T>, Fuel) {
         let mut fuel = Fuel::new(1000);
         let prepared = prepare_native_group_members(
             GroupKind::Parallel,
@@ -597,12 +606,164 @@ mod transfer {
         for request in requests {
             assert_eq!(request.index, request.request);
             control.dispatches.set(control.dispatches.get() + 1);
+            dispatch(request.request);
         }
         (session, fuel)
     }
 
     mod scoped {
         use super::*;
+
+        #[derive(Clone, Copy, PartialEq)]
+        enum Cut {
+            BeforeLastWrite,
+            DuringAcceptance,
+            BeforeResults,
+            Complete,
+        }
+
+        #[test]
+        fn restored_all_late_receipts_do_not_republish_or_repeat_committed_members() {
+            for cut in [
+                Cut::BeforeLastWrite,
+                Cut::DuringAcceptance,
+                Cut::BeforeResults,
+                Cut::Complete,
+            ] {
+                let c = Rc::new(Control::default());
+                let node = group(3);
+                let domains = domains(&c, 3);
+                let mut queue = Vec::new();
+                let (mut session, fuel) =
+                    live_with_dispatch::<u64>(&node, &domains, &c, |i| queue.push(i));
+                let remaining = fuel.remaining();
+                assert_eq!(remaining, 989);
+                let mut balances = [0; 3];
+                let mut commit = |i: usize| {
+                    balances[i] += u64::sample(i);
+                    Value {
+                        data: Box::new(balances[i]),
+                        control: c.clone(),
+                    }
+                };
+                // All three were dispatched. Member 2 is confirmed, member 0
+                // committed without a delivered receipt, and 1 is queued.
+                let first = queue.pop().unwrap();
+                session
+                    .try_accept::<u64, _>(first, &identity(&c, first), commit(first), &*c)
+                    .unwrap();
+                let delayed = commit(queue.remove(0));
+                let original = &*delayed.data as *const u64;
+                let saved = session.try_into_saved().unwrap();
+                let owner = watch(&c);
+                let mut restored =
+                    Session::restore_in_scope(&node, saved, LIMITS, |rows| admit(&c, rows), &owner)
+                        .unwrap();
+                assert!(matches!(
+                    restored.poll_in_scope(&owner).unwrap(),
+                    ParallelPoll::Awaiting { remaining: 2 }
+                ));
+                let duplicate = restored
+                    .try_accept_in_scope::<u64, _>(
+                        2,
+                        &identity(&c, 2),
+                        value::<u64>(&c, 2),
+                        &*c,
+                        &owner,
+                    )
+                    .unwrap_err();
+                assert!(matches!(
+                    duplicate.error,
+                    ParallelReplyError::MemberNotAwaiting { index: 2 }
+                ));
+                if cut == Cut::BeforeLastWrite {
+                    owner.close();
+                }
+                let last = owner.is_open().then(|| commit(queue.pop().unwrap()));
+                assert_eq!(queue.len(), usize::from(cut == Cut::BeforeLastWrite));
+                c.equality_closes.set(cut == Cut::DuringAcceptance);
+                let accepted = restored.try_accept_in_scope::<u64, _>(
+                    0,
+                    &identity(&c, 0),
+                    delayed,
+                    &*c,
+                    &owner,
+                );
+                if matches!(cut, Cut::BeforeLastWrite | Cut::DuringAcceptance) {
+                    let rejected = accepted.unwrap_err();
+                    assert_eq!(&*rejected.reply.data as *const u64, original);
+                    assert!(!owner.is_open());
+                    assert_eq!(
+                        restored.status(),
+                        ParallelStatus::Terminal(ParallelEnd::Cancelled)
+                    );
+                    if let Some(last) = last {
+                        let pointer = &*last.data as *const u64;
+                        let comparisons = c.equalities.get();
+                        let late = restored
+                            .try_accept_in_scope::<u64, _>(1, &identity(&c, 1), last, &*c, &owner)
+                            .unwrap_err();
+                        assert_eq!(&*late.reply.data as *const u64, pointer);
+                        assert!(matches!(
+                            late.error,
+                            ParallelReplyError::NotAwaiting(ParallelStatus::Terminal(
+                                ParallelEnd::Cancelled
+                            ))
+                        ));
+                        assert_eq!(c.equalities.get(), comparisons);
+                    }
+                } else {
+                    accepted.unwrap();
+                    restored
+                        .try_accept_in_scope::<u64, _>(
+                            1,
+                            &identity(&c, 1),
+                            last.unwrap(),
+                            &*c,
+                            &owner,
+                        )
+                        .unwrap();
+                    assert_eq!(restored.status(), ParallelStatus::ReadyResults);
+                    if cut == Cut::BeforeResults {
+                        owner.close();
+                    }
+                }
+                let poll = restored.poll_in_scope(&owner).unwrap();
+                let end = if cut == Cut::Complete {
+                    let ParallelPoll::Results(rows) = poll else {
+                        panic!("missing results")
+                    };
+                    assert_eq!(
+                        rows.iter()
+                            .map(|r| *r.as_parts().4.data)
+                            .collect::<Vec<_>>(),
+                        [40, 41, 42]
+                    );
+                    assert_eq!(&*rows[0].as_parts().4.data as *const u64, original);
+                    ParallelEnd::Completed
+                } else {
+                    assert!(matches!(
+                        poll,
+                        ParallelPoll::Terminal(ParallelEnd::Cancelled)
+                    ));
+                    ParallelEnd::Cancelled
+                };
+                assert!(!restored.cancel());
+                let mut stopped = restored.try_into_saved().unwrap_err();
+                assert!(
+                    matches!(stopped.poll_in_scope(&owner).unwrap(), ParallelPoll::Terminal(e) if e == end)
+                );
+                assert_eq!(
+                    balances,
+                    [40, if cut == Cut::BeforeLastWrite { 0 } else { 41 }, 42]
+                );
+                assert_eq!(
+                    (c.preparations.get(), c.dispatches.get(), c.admissions.get()),
+                    (3, 3, 1)
+                );
+                assert_eq!(fuel.remaining(), remaining);
+            }
+        }
 
         struct Probe(Rc<Control>, Rc<Cell<usize>>);
         impl Drop for Probe {

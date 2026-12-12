@@ -336,6 +336,27 @@ returned handles, actual writes, remaining Fuel and isolation between sessions.
 [Consumer tests](../consumer/tests/embedding.rs) ·
 [Live-grant measurements and allocation checks](../benchmarks/second-poll/grants.md)
 
+### Scoped polling and native cleanup
+
+When driving a lower-level `native::Vm` with a borrowed `LocalExecutionScope`,
+use the same owner for every scoped call. In 0.3.7,
+if a successful Effect hook closes that owner during `poll_in_scope`, the
+poll returns `Terminal(Cancelled)` before publishing a request or value.
+Already spent Fuel stays spent. The host still checks its lease before
+external work. A separate host-work callback returning `HostWorkOutcome::Pending`
+continues to return its output and leave the VM awaiting until the next scoped
+call observes closure. [Scoped polling checks](acceptance/README.md#2026-12-12--scoped-polling-and-fuel-diagnostics)
+
+During initial execution and re-entry, a failed binding or capture closes
+the local owner before the VM discards a prepared request and its saved
+frames. A normal refusal ends in `Failed`. If the callback or a destructor
+panics during evaluation, the panic propagates and a caller that catches it
+observes `HostUncertain`. The VM withholds the next request, retains spent
+Fuel and leaves any previous host write in place. A destructor that starts
+the unwind can still observe an open lease. The VM closes the lease before
+disposing of the unpublished output. Native code remains responsible for
+values it already consumed. [Cleanup tests](acceptance/README.md#2026-12-12--unpublished-effects-and-log-sink-cleanup)
+
 ### Select verification receipts
 
 In leselang-vm 0.3.6, call

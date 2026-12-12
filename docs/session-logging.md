@@ -112,6 +112,15 @@ describes VM completion. Consult the agent's verification outcome or the
 application's readback to establish the business result. Source admission
 occurs before VM events. A killed worker may leave a prefix of the stream.
 
+In Rust SDK 0.3.7, if a subscriber panics, the session
+detaches it before dropping the panic payload. If that destructor also
+panics, the caller still receives the committed receipt or the host's
+original panic. Cleanup releases a second `String` or `&'static str` payload.
+It deliberately leaves an arbitrary second payload allocated because its
+destructor could keep panicking recursively. Use simple error values for
+subscribers. A process abort cannot be caught.
+[Cleanup tests](acceptance/README.md#2026-12-12--unpublished-effects-and-log-sink-cleanup)
+
 Delivery is best effort. Keep callbacks short and choose a bounded queue if
 storage is slow. Lese does not open a log file or await a JavaScript sink.
 The registered worker and Wasm module cap ordinary records at 96 KiB per run,

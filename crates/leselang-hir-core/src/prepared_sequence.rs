@@ -52,7 +52,10 @@ impl<Error> std::error::Error for PreparedSequenceError<Error> {}
 /// current schema/grants/provenance, not mutate operands or dispatch. Native policy
 /// work/aggregate memory/ingress limits and actual dispatch remain host-owned;
 /// an admission success is not a future grant or authentic external receipt.
-/// Waiting/terminal polls do no native work. This wrapper owns no fuel; bounded
+/// Waiting and terminal polls never call admission. While waiting, dropping
+/// the unused admission can still close the supplied scope or unwind. Closure
+/// cancels the queue. Unwind seals HostUncertain before retained cleanup.
+/// This wrapper owns no fuel; bounded
 /// publication checks do not debit the core's meter or run argument calculations.
 /// Hosts reserve/limit that native work explicitly, not via an implicit refill.
 ///

@@ -163,10 +163,7 @@ fn drive(
     };
     emit(LogEvent::SessionStarted, vm.fuel_remaining(), None, None);
     let outcome: Result<_, ExecutionFailure> = (|| loop {
-        match vm
-            .poll(host)
-            .map_err(|e| ExecutionFailure::from(format!("language execution failed: {e:?}")))?
-        {
+        match vm.poll(host).map_err(ExecutionFailure::from_poll)? {
             EffectSessionPoll::Request(work) => {
                 effects += 1;
                 active = Some((effects, work.operation()));

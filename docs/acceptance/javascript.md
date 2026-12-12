@@ -7,6 +7,110 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-12 — DOM events and action completion
+
+On macOS arm64, Chrome 158.0.8127.108 loaded two independently bundled
+copies of each development build in one page. Each pair had distinct
+`Bridge` constructors. The earlier build was the
+[two-copy installation check](#2026-12-12--registered-applications-with-two-sdk-copies)
+below. The updated SDK tarball had SHA-256
+`35fe5de867e50b8bad177d2ebd77aac0acd259cc78a70f54ec1bfd2c50be7900`.
+Both were local builds after `7632b96` with the 0.3.6 package version.
+
+The page bound Save in one bundle and a second button in the other. An
+earlier Save listener retained the agent event and synchronously clicked
+the second button. After detaching and disposing Save, the other bundle
+bound the same element. The test dispatched the retained event to it and
+then sent a fresh mouse click through Chrome.
+
+| Observation | Earlier build | Updated build |
+| --- | --- | --- |
+| Attempt to bind the live Save button again | Accepted | `dom_control_already_bound` |
+| Agent click reply | `ok` | `uncertain` |
+| Original Save writes | 1 | 0 |
+| Second button writes | 1 | 0 |
+| Writes on the new binding after redispatch | 1 | 0 |
+| Counter on that binding after the fresh mouse click | 2 | 1 |
+
+The reply was uncertain because the DOM adapter had started. The independent
+counters established the absence of a write. This browser comparison used
+the JavaScript Bridge directly. The Node 24.6.0 EventTarget tests also
+covered disposal before the first handler ran and synchronous validation
+errors. The packed Consumer checked duplicate text and button bindings
+in both installation directions.
+
+Two separately controlled Node tests checked the ordering of application
+callbacks and transport delivery.
+
+- A synchronous handler committed once and queued another commit before
+  returning or throwing. Originally the model and fresh observation showed
+  two writes. They now show only the first. A returned Promise still allows
+  commits while pending and loses that ability when settlement is observed.
+- A transport handed the host a click and threw during the previous reply,
+  or queued the click behind a rejection. Both cases originally wrote twice.
+  Now the earlier text edit remains, the click is rejected without a handler
+  call and the host waits for execution to settle. When failure arrives
+  after the click committed, both writes remain. None of these failed
+  deliveries produces a verifiable completion.
+
+After building the SDK and worker with `sh scripts/check.sh javascript`
+and `sh scripts/check.sh node-consumer`, rerun the focused tests with
+
+```sh
+node --test packages/javascript/test/{bridge,dom,registered-host}.test.mjs consumer/javascript/agent/sdk-copies.test.mjs
+```
+
+## 2026-12-12 — Registered applications with two SDK copies
+
+On macOS arm64 with Node 24.6.0, the development checkout after
+`7632b96` ran the [publication Consumer](../../consumer/javascript/agent/sdk-copies.test.mjs)
+with the host and application in separate installation directories.
+Both directories used the same packed SDK. The test confirmed that their
+`Bridge` constructors differed and compiled the connection types with
+TypeScript 5.9.3 in strict mode.
+
+With the 0.3.6 release the first real worker run stopped at
+`registered_application_detached`. After the change, the two installations
+exchanged roles. In each direction the host published once in nine Effects
+and read the published text through a fresh worker in two Effects. The
+application model retained one publication and zero unrelated clicks.
+
+The initial change that admitted the second constructor still delivered
+one stale save after a same-value project switch. A second dynamic
+attachment could also displace the original application's revision check.
+With a revision reader bound to each adapter in the Bridge owner's SDK,
+both cases rejected the old click with `stale_revision` and retained zero
+writes. A new observation allowed a fresh click. Tests for cancellation,
+revocation and detach waited for a blocked handler to finish after the
+next connection opened. Its late commit and notification left the next
+session unchanged.
+
+For the [Wasm article test](../../packages/javascript/test/wasm/registered.mjs),
+each SDK tarball was unpacked twice, under `packages/javascript` and
+`consumer/javascript/node_modules/@leselang/bridge`. The same
+[0.3.6 Wasm module](0.3.6-macos-arm64.json) ran in both checks. The original
+tarball reproduced the attachment failure. The updated tarball passed
+all five tests, including the twelve-Effect publication and independent
+readback of both title and content. The regular browser suite also passed
+47 checks and the Chrome 158 acceptance run. The two-copy check used
+one Node realm. Chrome exercised the regular bundled pages.
+
+```sh
+npm run build --prefix packages/javascript
+node --test packages/javascript/test/registered-application.test.mjs packages/javascript/test/dynamic-application.test.mjs
+node --test consumer/javascript/agent/sdk-copies.test.mjs
+node --experimental-wasm-jspi --test packages/javascript/test/wasm/registered.mjs
+```
+
+Run the Consumer with the worker built by `sh scripts/check.sh node-consumer`.
+For the two-copy Wasm check, run the last command in the unpacked layout
+described above. Both SDK packages carry the 0.3.6 manifest version.
+The [release receipt](0.3.6-macos-arm64.json) identifies the original
+package. The development tarball used for the final check had SHA-256
+`80a1712e4a243bbd59e12544031d7e73977f9ce98ab6bd1450ba7bc346f44e1c`.
+
+[Installation guidance](../javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately)
+
 ## 2026-12-07 — Repeated article catalog discovery
 
 On macOS 27.0.1 arm64 with Node 24.6.0, 24 pairs compared the article

@@ -8,10 +8,19 @@ use std::{
 use leselang_hir::ir::{Computation, ComputedBranch, GroupKind};
 use leselang_hir::parallel_evaluation::*;
 use leselang_runtime_core::{
-    Fuel, HostResultDomain, HostResultError, ReplyAcceptanceError, ReplyAuthority, ScalarValue,
+    Fuel, HostResultDomain, HostResultError, LocalExecutionScope, ReplyAcceptanceError,
+    ReplyAuthority, ScalarValue,
 };
 
 struct Private(&'static str);
+thread_local! {
+    static ERROR_DROPS: Cell<usize> = const { Cell::new(0) };
+}
+impl Drop for Private {
+    fn drop(&mut self) {
+        ERROR_DROPS.with(|drops| drops.set(drops.get() + 1));
+    }
+}
 #[derive(Default)]
 struct Control {
     events: RefCell<Vec<(&'static str, usize)>>,
@@ -700,6 +709,37 @@ fn preparation_identity_and_prefix_cleanup_unwind_close_without_rearming() {
         assert!(!session.cancel());
         assert_eq!(*c.events.borrow(), events);
     }
+}
+
+#[test]
+fn prefix_cleanup_unwind_releases_the_native_preparation_error_once() {
+    let (c, env, authority) = fixture();
+    let owner = LocalExecutionScope::new();
+    let node = group(3, &c);
+    let mut session = Session::start(&node, &env, Fuel::new(100), LIMITS).unwrap();
+    c.fail.set(Some(("prepare", 2)));
+    c.panic_key_drop.set(true);
+    let before = ERROR_DROPS.with(Cell::get);
+    assert!(catch_unwind(AssertUnwindSafe(|| session.poll_in_scope(&env, &owner))).is_err());
+    assert!(!owner.is_open());
+    let status = ParallelStatus::Terminal(ParallelEnd::HostUncertain);
+    assert_eq!(session.status(), status);
+    assert_eq!((c.keys.get(), c.requests.get()), (2, 2));
+    let events = c.events.borrow().clone();
+    let late = reply(0, ScalarValue::Integer(73), &c);
+    let pointer = late.buffer.as_ptr();
+    let rejected = session
+        .try_accept_in_scope::<ScalarValue, _>(0, &key(0, &c), late, &authority, &owner)
+        .unwrap_err();
+    assert!(matches!(rejected.error, ParallelReplyError::NotAwaiting(s) if s == status));
+    assert_eq!(rejected.reply.buffer.as_ptr(), pointer);
+    assert!(matches!(
+        session.poll_in_scope(&env, &owner).unwrap(),
+        ParallelPoll::Terminal(ParallelEnd::HostUncertain)
+    ));
+    assert_eq!(session.fuel_remaining(), 90);
+    assert_eq!(*c.events.borrow(), events);
+    assert_eq!(ERROR_DROPS.with(Cell::get), before + 1);
 }
 
 #[test]

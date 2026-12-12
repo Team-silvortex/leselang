@@ -4,7 +4,6 @@ use std::{borrow::Borrow, convert::Infallible, fmt};
 
 use leselang_runtime_core::{Fuel, HostResultDomain, LocalExecutionScope, ReplyAuthority};
 
-use crate::effect_evaluation::ControlOutcome;
 use crate::effect_reentry::RestoredEffectBindings;
 use crate::effect_session::{
     EffectSessionAcceptance, EffectSessionEnvironment, EffectSessionPoll, EffectSessionStatus,
@@ -12,9 +11,8 @@ use crate::effect_session::{
 };
 use crate::effect_stack::{
     EffectReturnStack, EffectStackFailure, EffectStackLimits, SavedEffectReturnFrame,
-    evaluate_stacked_effects_in_scope, preflight_final_return_limits,
-    preflight_saved_return_frames, resume_accepted_stacked_effects_with_scope,
-    return_stack_from_admitted_frames, stack_failure,
+    evaluate_stacked_with_scope, preflight_final_return_limits, preflight_saved_return_frames,
+    resume_accepted_stacked_effects_with_scope, return_stack_from_admitted_frames, stack_failure,
 };
 use crate::ir::Computation;
 use crate::local_scope::CallFence;
@@ -715,8 +713,11 @@ impl<
     }
 
     /// Execute one slice under the coordinator's original local scope.
-    /// A closed scope cancels before native callbacks. Completion, failure or
-    /// unwind revokes the shared owner, using the same lifecycle as `LocalVm`.
+    /// A closed scope cancels before native callbacks. A successful Effect
+    /// hook that closes the scope stops the slice before the next Effect hook
+    /// or request/value handoff. Spent fuel and external writes remain.
+    /// Completion, failure or unwind revokes the shared owner, using the same
+    /// lifecycle as `LocalVm`.
     /// No scope is retained: callers must keep using this same owner for all
     /// scoped operations and check its lease at external dispatch boundaries.
     pub fn poll_in_scope<Environment>(
@@ -768,8 +769,14 @@ impl<
         self.core.poll_with(
             environment,
             |expression, scope, fuel| {
-                evaluate_stacked_effects_in_scope(expression, scope, environment, fuel, limits)
-                    .map(ControlOutcome::from)
+                evaluate_stacked_with_scope(
+                    expression,
+                    scope,
+                    environment,
+                    fuel,
+                    limits,
+                    execution_scope,
+                )
             },
             |accepted, fuel| {
                 resume_accepted_stacked_effects_with_scope(
@@ -779,7 +786,6 @@ impl<
                     limits,
                     execution_scope,
                 )
-                .map(ControlOutcome::from)
             },
             stack_failure,
             execution_scope,

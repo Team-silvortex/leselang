@@ -175,6 +175,8 @@ impl std::error::Error for InvalidSessionId {}
 
 /// A session-local subscription. Filtered events do not construct records.
 /// Delivery runs on the caller's stack. An unwinding observer is detached.
+/// If dropping its panic payload panics again, a non-string secondary payload
+/// is intentionally leaked to bound cleanup. Process aborts cannot be caught.
 /// Hosts control sink cost, failure handling and storage.
 #[derive(Clone)]
 pub struct SessionLog<'a> {
@@ -226,8 +228,23 @@ impl<'a> SessionLog<'a> {
             operation: effect.map(|(_, name)| name),
             stage,
         };
-        if catch_unwind(AssertUnwindSafe(|| (self.sink)(record))).is_err() {
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| (self.sink)(record))) {
             self.detached.set(true);
+            dispose_sink_panic(payload);
         }
+    }
+}
+
+#[cold]
+fn dispose_sink_panic(payload: Box<dyn std::any::Any + Send>) {
+    // A sink's panic payload can itself panic in Drop. Protect the receipt
+    // or original host panic while still running that destructor once.
+    if let Err(secondary) = catch_unwind(AssertUnwindSafe(|| drop(payload)))
+        && !secondary.is::<String>()
+        && !secondary.is::<&'static str>()
+    {
+        // Dropping an unknown secondary payload could repeat indefinitely.
+        // Leave only that payload allocated.
+        std::mem::forget(secondary);
     }
 }

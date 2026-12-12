@@ -14,7 +14,7 @@ use crate::effect_evaluation::{
     native_failure, preflight,
 };
 use crate::ir::Computation;
-use crate::local_scope::CallFence;
+use crate::local_scope::{CallFence, closed};
 use crate::pure_evaluation::{
     PureEvaluationEnvironment, PureEvaluationFault, PureValue, preflight_value_scope,
 };
@@ -464,7 +464,8 @@ pub(crate) fn restore_effect_scope<'expression, Value, Native>(
     fuel: &mut Fuel,
     limits: EffectEvaluationLimits,
 ) -> Result<RestoredEffectBindings<'expression, Value>, EffectEvaluationFailure<Native>> {
-    restore_effect_scope_with_liveness(name, restore, fuel, limits, None)
+    restore_effect_scope_with_liveness(name, restore, fuel, limits, None)?
+        .ok_or_else(|| EffectEvaluationFault::Pure(PureEvaluationFault::InvalidContract).into())
 }
 
 pub(crate) fn restore_effect_scope_with_liveness<'expression, Value, Native>(
@@ -478,11 +479,14 @@ pub(crate) fn restore_effect_scope_with_liveness<'expression, Value, Native>(
     fuel: &mut Fuel,
     limits: EffectEvaluationLimits,
     execution_scope: Option<&LocalExecutionScope>,
-) -> Result<RestoredEffectBindings<'expression, Value>, EffectEvaluationFailure<Native>> {
+) -> Result<Option<RestoredEffectBindings<'expression, Value>>, EffectEvaluationFailure<Native>> {
     if limits.pure.max_bindings == 0 {
         return Err(EffectEvaluationFault::Pure(PureEvaluationFault::BindingLimit).into());
     }
     let mut bindings = restore(fuel).map_err(native_failure)?;
+    if closed(execution_scope) {
+        return Ok(None);
+    }
     let checked = CallFence::run(execution_scope, || {
         let scope = ScopeFrame::new(&mut bindings);
         if scope.len() >= limits.pure.max_bindings {
@@ -497,7 +501,7 @@ pub(crate) fn restore_effect_scope_with_liveness<'expression, Value, Native>(
         Ok(())
     });
     match checked {
-        Ok(()) => Ok(bindings),
+        Ok(()) => Ok(Some(bindings)),
         Err(error) => {
             let output = Err(error);
             drop(bindings);

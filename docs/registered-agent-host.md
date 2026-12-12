@@ -341,6 +341,13 @@ still deliver the worker's typed failure report. If it returns a success
 report, verification fails even when an earlier write left the controls in
 the requested state. A fresh read-only run can inspect those controls.
 
+The transport can issue its next request from inside `reply()`. If delivery
+throws, the host stops the run in that same call. For a returned Promise it
+stops at the first rejection callback. Pending delivery can overlap the next
+action. Once delivery failure is observed, queued handlers cannot start and
+later commits are refused. Writes already committed remain observable. The
+execution slot stays occupied until the transport's execution settles.
+
 The application can close its Bridge during attachment to stop the carrier
 from starting. If it cancels the Bridge after the last successful reply and
 before the transport returns the report, the host keeps the raw report and

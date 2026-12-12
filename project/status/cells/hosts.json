@@ -110,7 +110,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge. A host with bindingRevision checks application identity before invoking a write handler and at every commit. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
+      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge, including when the host and application load separate copies of the same updated SDK in one JavaScript realm. A host with bindingRevision checks application identity before invoking a write handler and at every commit. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
       "dependencies": [
         "embedding/objects/observe-act-verify"
       ],
@@ -128,6 +128,21 @@
         },
         {
           "kind": "unit-test",
+          "path": "packages/javascript/test/bridge.test.mjs",
+          "anchor": "a synchronous action cannot commit from a queued microtask"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "a throwing reply stops a reentrant click before its handler runs"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "a late delivery failure preserves a click already committed"
+        },
+        {
+          "kind": "unit-test",
           "path": "packages/javascript/test/registered-host.test.mjs",
           "anchor": "abort listener failures release the slot and preserve the first error and committed edits"
         },
@@ -140,6 +155,24 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/package.test.mjs",
           "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/sdk-copies.test.mjs",
+          "anchor": "separate packed SDK copies publish once"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "fences a late action crossing SDK copies after reattachment"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "Registered applications with two SDK copies",
+          "date": "2026-12-12",
+          "version": "Development changes after 7632b96, Node 24.6.0, 0.3.6 Wasm and worker v4",
+          "platform": "macOS arm64, independent Node Consumer and Node JSPI"
         },
         {
           "kind": "consumer-test",
@@ -172,11 +205,13 @@
           "anchor": "rediscovery applies a changed publication predicate and fences a withdrawn operation"
         }
       ],
-      "next_action": "Rerun the custom connection checks and installed Consumer when changing action admission, commit or reply delivery.",
+      "next_action": "Run the separate installation and custom connection checks after any change to attachment, action admission, commit or reply delivery.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/package.test.mjs",
       "acceptance_criteria": [
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
+        "Two copies with distinct Bridge constructors publish once in both directions. A fresh worker reads the published text, and an interrupted callback cannot mutate the next connection.",
+        "Queued callbacks cannot commit after synchronous handler exit or observed Promise settlement. Once reply delivery failure is observed, queued actions stop and earlier writes remain visible.",
         "A binding change after request admission prevents invocation. A change during a wait or commit-time read prevents that write. A change after a write preserves it and suppresses stale success.",
         "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window.",
         "A native Promise returned during the pre-click read blocks invocation even when it carries cached control fields. A later rejection preserves earlier writes and the next read succeeds.",
@@ -569,7 +604,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Optional text and button helpers route manual and agent events to the same handlers. Per-invocation identity, commit checks and view disposal fence pending work in application-owned DOM controls.",
+      "contract": "Optional text and button helpers route manual and agent events to the same handlers. Copies of the updated DOM entry in one realm enforce one binding per element and prevent nested or retained agent events from triggering new manual writes. Commit checks and view disposal fence pending work.",
       "dependencies": [
         "hosts/javascript/registered-sdk"
       ],
@@ -586,6 +621,29 @@
           "anchor": "public DOM helpers route EventTarget handlers through a real seventeen-Effect bound workflow"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/sdk-copies.test.mjs",
+          "anchor": "separate packed SDK copies cannot bind the same live DOM controls twice"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dom.test.mjs",
+          "anchor": "a synchronous event in another SDK copy cannot turn an agent click into a manual write"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dom.test.mjs",
+          "anchor": "agent event cannot write through a rebound button"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "DOM events and action completion",
+          "date": "2026-12-12",
+          "version": "Development builds after 7632b96, Chrome 158.0.8127.108",
+          "platform": "macOS arm64, two independent bundles in one Chrome page"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "with `[2, 12, 2, 1]` Effects. The publication report showed 9016 remaining Fuel.",
@@ -594,10 +652,11 @@
           "platform": "macOS desktop, Tauri WebView"
         }
       ],
-      "next_action": "Check late-event fencing with the EventTarget fixture and retain the separately dated native Article WebView result.",
-      "validation_command": "sh scripts/check.sh node-consumer",
+      "next_action": "Repeat the two-bundle click and remount checks when changing DOM dispatch or disposal.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/dom.test.mjs",
       "acceptance_criteria": [
+        "Reject duplicate bindings, suppress synchronous cross-bundle clicks and ignore retained agent events after rebinding. A new manual click must still commit once.",
         "Check late-event fencing with the EventTarget fixture and retain the separately dated native Article WebView result."
       ]
     },
@@ -611,7 +670,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Fixed logical slots can mount, replace and retire registered controls. A write admitted before any slot changes cannot invoke its handler or commit against the replacement, even if the target itself stayed mounted.",
+      "contract": "Fixed logical slots can mount, replace and retire registered controls. Each adapter retains its own application's revision reader. A write admitted before a slot change in that application cannot invoke its handler or commit against the replacement, even if the target itself stayed mounted.",
       "dependencies": [
         "hosts/dom/control-bindings"
       ],
@@ -633,6 +692,16 @@
           "anchor": "a project switch after click admission cannot invoke save against the replacement"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dynamic-application.test.mjs",
+          "anchor": "an independent Bridge copy rechecks the application revision before invocation"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dynamic-application.test.mjs",
+          "anchor": "a second dynamic attachment cannot replace"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/dynamic-dom.test.mjs",
           "anchor": "a same-value remount after text admission preserves only the earlier worker write"
@@ -651,6 +720,7 @@
       "expected_artifact": "consumer/javascript/agent/dynamic-dom.test.mjs",
       "acceptance_criteria": [
         "A replacement produces a distinct identity and a retained late handler leaves the replacement unchanged.",
+        "Attaching another application leaves the first application's revision checks in force on a shared Bridge.",
         "Remounting the publish button after the worker requests the second edit preserves just the first edit, dispatches no second input event and leaves publication count at zero."
       ]
     },

@@ -5,7 +5,9 @@ import { Bridge, createRegisteredApplication } from "../dist/index.js";
 const state = (value = "", options = {}) => ({ role: "button", title: "Control", value,
   enabled: true, editable: false, clicks: 0, ...options });
 let serial = 0;
-function bridge() { return new Bridge({ window: "application", epoch: "page", session: `run_${++serial}` }); }
+function bridge(BridgeType = Bridge) {
+  return new BridgeType({ window: "application", epoch: "page", session: `run_${++serial}` });
+}
 function carrier(current) {
   let request = 0;
   return (operation, args = {}) => current.handle({ transport_version: 1, ...current.scope,
@@ -158,6 +160,43 @@ test("a Promise from a control reader cannot escape an independent observation",
   assert.equal(app.observe()[0].value, "current");
 });
 
+test("another SDK copy can attach a live Bridge but never its prototype, a clone or a closed instance", async () => {
+  const { Bridge: OtherBridge } = await import("../dist/bridge.js?other-sdk");
+  const other = new OtherBridge({ window: "second", epoch: "page", session: "first" });
+  assert.equal(other instanceof Bridge, false);
+  let reads = 0, writes = 0;
+  const app = createRegisteredApplication({
+    save: { read() { reads++; return state(); }, click(ctx) { ctx.commit(() => writes++); } },
+  });
+  const clone = Object.create(OtherBridge.prototype, Object.getOwnPropertyDescriptors(other));
+  const closed = new OtherBridge(other.scope);
+  closed.close();
+  for (const invalid of [null, { register() {}, closed: false }, OtherBridge.prototype, clone, closed]) {
+    assert.throws(() => app.attach(invalid), /registered_application_detached/);
+    assert.equal(reads, 0);
+  }
+  app.attach(other);
+  const call = carrier(other);
+  assert.equal((await call("gui.click", await target(call, "save"))).status, "ok");
+  app.detach(other);
+  assert.equal(writes, 1);
+  assert.equal(other.closed, true);
+  assert.throws(() => app.attach(other), /registered_application_detached/);
+});
+
+test("Bridge subclasses preserve attach and close semantics across SDK copies", async () => {
+  const other = await import("../dist/bridge.js?other-sdk");
+  const app = createRegisteredApplication({});
+  for (const Parent of [Bridge, other.Bridge]) {
+    class AppBridge extends Parent {}
+    const current = new AppBridge({ window: "custom", epoch: "page", session: "run" });
+    app.attach(current);
+    app.detach(current);
+    assert.equal(current.closed, true);
+    assert.throws(() => app.attach(current), /registered_application_detached/);
+  }
+});
+
 test("an empty application can attach but a closed bridge cannot attach", () => {
   const app = createRegisteredApplication({});
   const closed = bridge(); closed.close();
@@ -286,17 +325,18 @@ test("dependency notification requires the explicit synchronous commit and valid
 });
 
 for (const stop of ["cancel", "revoke", "detach"]) {
-  test(`${stop} fences a late action commit and cannot notify the next session`, async () => {
-    const waiting = deferred(), entered = deferred();
+  async function checkLateCommit(BridgeType) {
+    const waiting = deferred(), entered = deferred(), settled = deferred();
     let model = "before", captured;
     const app = createRegisteredApplication({
       action: { read: () => state(model), async click(context) {
         captured = context; entered.resolve(); await waiting.promise;
-        context.commit(() => { model = "late"; context.changed("dependency"); });
+        try { context.commit(() => { model = "late"; context.changed("dependency"); }); }
+        finally { settled.resolve(); }
       } },
       dependency: { read: () => state() },
     });
-    const current = bridge(); app.attach(current); const call = carrier(current);
+    const current = bridge(BridgeType); app.attach(current); const call = carrier(current);
     const pending = call("gui.click", await target(call, "action")); await entered.promise;
     if (stop === "cancel") current.cancel(current.scope.session);
     if (stop === "revoke") current.revoke();
@@ -306,12 +346,17 @@ for (const stop of ["cancel", "revoke", "detach"]) {
     app.detach(current);
     const next = bridge(); app.attach(next); const nextCall = carrier(next);
     const dep = await target(nextCall, "dependency");
-    waiting.resolve(); await Promise.resolve(); await Promise.resolve();
+    waiting.resolve(); await settled.promise;
     assert.equal(model, "before");
     assert.throws(() => captured.commit(() => { model = "late"; }), /detached/);
     assert.throws(() => captured.changed("dependency"), /outside_commit/);
     assert.equal((await nextCall("gui.observe", { target: dep.target })).value.revision, dep.expected_revision);
     app.detach(next);
+  }
+  test(`${stop} fences a late action commit and cannot notify the next session`, () => checkLateCommit(Bridge));
+  test(`${stop} fences a late action crossing SDK copies after reattachment`, async () => {
+    const other = await import("../dist/bridge.js?other-sdk");
+    await checkLateCommit(other.Bridge);
   });
 }
 

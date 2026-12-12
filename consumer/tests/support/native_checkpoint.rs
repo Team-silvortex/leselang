@@ -11,6 +11,10 @@ use std::{
 
 const MAX_IMAGE_BYTES: usize = 128 * 1024;
 
+#[path = "native_authority.rs"]
+mod authority;
+pub(super) use authority::LiveGrant;
+
 pub(super) trait DiskProfile: Profile {
     fn state(&self) -> Value;
     fn load(&self, state: Value) -> Result<(), Refusal>;
@@ -76,10 +80,82 @@ pub(super) struct Store {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) enum PublicationPoint {
+    BeforeDispatch,
+    AfterDispatch,
     PartialWrite,
     FileSynced,
     Renamed,
 }
+// An interrupted host call may already have changed the application. Dropping
+// this writer closes its file but deliberately retains the pending marker.
+pub(super) struct Publication {
+    pending: PathBuf,
+    target: PathBuf,
+    file: fs::File,
+}
+impl Publication {
+    // Only the worker that reserved this slot can prove it never called
+    // the application. A later reader must leave any pending file alone.
+    pub(super) fn discard_unstarted(self) -> std::io::Result<()> {
+        drop(self.file);
+        fs::remove_file(self.pending)
+    }
+
+    pub(super) fn publish(
+        mut self,
+        value: &impl Serialize,
+        fail_before_publish: bool,
+        mut hook: impl FnMut(PublicationPoint),
+    ) -> std::io::Result<()> {
+        use std::io::Write;
+        let bytes = serde_json::to_vec(value).map_err(std::io::Error::other)?;
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(std::io::Error::other("fixture image limit"));
+        }
+        let split = bytes.len() / 2;
+        self.file.write_all(&bytes[..split])?;
+        hook(PublicationPoint::PartialWrite);
+        self.file.write_all(&bytes[split..])?;
+        self.file.sync_all()?;
+        hook(PublicationPoint::FileSynced);
+        drop(self.file);
+        if fail_before_publish {
+            return Err(std::io::Error::other(
+                "injected fixture publication refusal",
+            ));
+        }
+        fs::rename(self.pending, self.target)?;
+        hook(PublicationPoint::Renamed);
+        Ok(())
+    }
+}
+pub(super) struct FileGuard(fs::File);
+
+impl Drop for FileGuard {
+    fn drop(&mut self) {
+        // End ownership at scope exit even if a duplicate descriptor is
+        // still open. The OS also releases the lock on final close.
+        let _ = self.0.unlock();
+    }
+}
+
+// Model a second reference to the open file description, as can exist
+// transiently while another thread is starting a process on Unix.
+#[cfg(unix)]
+#[test]
+fn recovery_scope_releases_lock_even_when_a_descriptor_survives() {
+    let store = Store::new();
+    let owner = store.claim_recovery().unwrap();
+    let duplicate = owner.0.try_clone().unwrap();
+    assert!(store.claim_recovery().is_err());
+    drop(owner);
+    let next = store.claim_recovery().expect("reopen after scope exit");
+    drop(duplicate);
+    assert!(store.claim_recovery().is_err());
+    drop(next);
+    assert!(store.claim_recovery().is_ok());
+}
+
 impl Store {
     pub(super) fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -93,10 +169,12 @@ impl Store {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&path).unwrap();
-        Self {
+        let store = Self {
             path,
             cleanup: true,
-        }
+        };
+        store.initialize_grant();
+        store
     }
     pub(super) fn open_existing(path: &std::path::Path) -> Self {
         assert!(path.is_absolute());
@@ -108,6 +186,44 @@ impl Store {
     }
     pub(super) fn path(&self) -> &std::path::Path {
         &self.path
+    }
+    // One directory per execution. Keep this file in place across ledger
+    // replacements. An uncertain dispatch still leaves its pending marker
+    // when recovery ownership ends.
+    pub(super) fn claim_recovery(&self) -> Result<FileGuard, Refusal> {
+        self.claim_file("recovery.lock")
+    }
+    fn claim_file(&self, name: &str) -> Result<FileGuard, Refusal> {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.join(name))
+            .map_err(|_| Refusal)?;
+        file.try_lock().map_err(|_| Refusal)?;
+        Ok(FileGuard(file))
+    }
+    // Test-only barrier. Each paused process publishes its own PID before
+    // waiting for the driver to release all participants.
+    pub(super) fn pause_recovery(&self, marker: &str) {
+        use std::time::{Duration, Instant};
+        self.replace(marker, &std::process::id(), false).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !self.path.join("release-owner").exists() {
+            assert!(Instant::now() < deadline, "recovery driver timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    // Optional append-only trace independent of the replay ledger.
+    pub(super) fn observe_dispatch(&self, serial: u64) {
+        use std::io::Write;
+        let path = self.path.join("dispatch.log");
+        if path.exists() {
+            let mut log = fs::OpenOptions::new().append(true).open(path).unwrap();
+            writeln!(log, "{serial}").unwrap();
+            log.sync_all().unwrap();
+        }
     }
     pub(super) fn require_published(&self, name: &str) -> std::io::Result<()> {
         match fs::symlink_metadata(self.path.join(format!("{name}.pending"))) {
@@ -135,49 +251,38 @@ impl Store {
         name: &str,
         value: &T,
         fail_before_publish: bool,
-        mut hook: impl FnMut(PublicationPoint),
+        hook: impl FnMut(PublicationPoint),
     ) -> std::io::Result<()> {
-        use std::io::Write;
-        let bytes = serde_json::to_vec(value).map_err(std::io::Error::other)?;
-        if bytes.len() > MAX_IMAGE_BYTES {
-            return Err(std::io::Error::other("fixture image limit"));
-        }
-        let pending = self.path.join(format!("{name}.pending"));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&pending)?;
-        let result = (|| {
-            let split = bytes.len() / 2;
-            file.write_all(&bytes[..split])?;
-            hook(PublicationPoint::PartialWrite);
-            file.write_all(&bytes[split..])?;
-            file.sync_all()?;
-            hook(PublicationPoint::FileSynced);
-            drop(file);
-            if fail_before_publish {
-                return Err(std::io::Error::other(
-                    "injected fixture publication refusal",
-                ));
-            }
-            fs::rename(&pending, self.path.join(name))?;
-            hook(PublicationPoint::Renamed);
-            Ok(())
-        })();
+        // Only plain record replacements can discard their own failed attempt.
+        let writer = self.reserve(name)?;
+        let pending = writer.pending.clone();
+        let result = writer.publish(value, fail_before_publish, hook);
         if result.is_err() {
             let _ = fs::remove_file(pending);
         }
         result
     }
+    pub(super) fn reserve(&self, name: &str) -> std::io::Result<Publication> {
+        let pending = self.path.join(format!("{name}.pending"));
+        let file = fs::File::create_new(&pending)?;
+        Ok(Publication {
+            pending,
+            target: self.path.join(name),
+            file,
+        })
+    }
     pub(super) fn read(&self, name: &str) -> Vec<u8> {
+        self.try_read(name).unwrap()
+    }
+    pub(super) fn try_read(&self, name: &str) -> std::io::Result<Vec<u8>> {
         let mut bytes = Vec::new();
-        fs::File::open(self.path.join(name))
-            .unwrap()
+        fs::File::open(self.path.join(name))?
             .take(MAX_IMAGE_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)
-            .unwrap();
-        assert!(bytes.len() <= MAX_IMAGE_BYTES);
-        bytes
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(std::io::Error::other("fixture image limit"));
+        }
+        Ok(bytes)
     }
     fn ledger(&self) -> Ledger {
         serde_json::from_slice(&self.read("ledger.json")).unwrap()
@@ -339,10 +444,12 @@ pub(super) fn node_at<'a>(root: &'a Node, path: &[usize]) -> Result<&'a Node, Re
 fn settle<P: DiskProfile>(
     host: &Host<'_, '_, P>,
     dispatch: Dispatch<'_, P>,
-    store: &Store,
+    grant: LiveGrant<'_>,
     ledger: &mut Ledger,
+    policy: Policy,
 ) -> Result<Reply<P::Value>, Refusal> {
     host.authorize(&dispatch.identity)?;
+    let store = grant.store;
     let serial = dispatch.identity.serial;
     let input = dispatch
         .request
@@ -352,6 +459,7 @@ fn settle<P: DiskProfile>(
         .value
         .clone();
     if let Some(row) = ledger.settled.iter().find(|row| row.serial == serial) {
+        let _permit = grant.enter()?;
         if row.input != input {
             return Err(Refusal);
         }
@@ -363,7 +471,14 @@ fn settle<P: DiskProfile>(
     if serial != ledger.settled.len() as u64 + 1 {
         return Err(Refusal);
     }
-    let reply = host.dispatch(dispatch)?;
+    if matches!(policy, Policy::PauseBeforeDispatch(at) if at == serial) {
+        store.pause_recovery("owner-ready.json");
+    }
+    let reply = {
+        let _permit = grant.enter()?;
+        host.dispatch(dispatch)?
+    };
+    store.observe_dispatch(serial);
     ledger.settled.push(Settled {
         serial,
         input,
@@ -371,6 +486,7 @@ fn settle<P: DiskProfile>(
     });
     ledger.state = host.profile.state();
     store.write("ledger.json", ledger);
+    let _permit = grant.enter()?;
     Ok(reply)
 }
 
@@ -381,6 +497,7 @@ fn save<P: DiskProfile>(
     budget: u64,
 ) -> LocalExecutionLease {
     let mut lease = None;
+    let grant = store.live_grant().unwrap();
     fixture::<P>(|host, scope| {
         lease = Some(scope.lease());
         let root = compile(P::PROGRAM, &host).unwrap();
@@ -405,14 +522,14 @@ fn save<P: DiskProfile>(
             };
             if index < cut {
                 let identity = dispatch.identity.clone();
-                let reply = settle(&host, dispatch, store, &mut ledger).unwrap();
+                let reply = settle(&host, dispatch, grant, &mut ledger, Policy::Allowed).unwrap();
                 vm.try_accept_in_scope(&identity, reply, &host, scope)
                     .unwrap();
                 continue;
             }
             let call = Call::save(&dispatch.request);
             if dispatched {
-                drop(settle(&host, dispatch, store, &mut ledger).unwrap());
+                drop(settle(&host, dispatch, grant, &mut ledger, Policy::Allowed).unwrap());
             }
             let saved = slot.take().unwrap().try_into_pending_binding().unwrap();
             let frames = saved
@@ -466,6 +583,7 @@ fn save<P: DiskProfile>(
 #[derive(Clone, Copy)]
 enum Policy {
     Allowed,
+    PauseBeforeDispatch(u64),
     DeniedAtRestore,
     DeniedAtDispatch,
 }
@@ -476,6 +594,8 @@ fn reopen<P: DiskProfile>(
     old: &LocalExecutionLease,
     policy: Policy,
 ) -> Result<Finished, Refusal> {
+    let _owner = store.claim_recovery()?;
+    let grant = store.live_grant()?;
     // A trusted fixture record supplies correspondence; byte equality is not a signature.
     if candidate.len() > MAX_IMAGE_BYTES || candidate != store.read("checkpoint.json") {
         return Err(Refusal);
@@ -508,6 +628,7 @@ fn reopen<P: DiskProfile>(
             };
             host.authorize(&identity)?;
             if let Some(terminal) = ledger.terminal {
+                let _permit = grant.enter()?;
                 return Ok(terminal);
             }
             let root = compile(&image.source, &host).map_err(|_| Refusal)?;
@@ -582,8 +703,9 @@ fn reopen<P: DiskProfile>(
                     identity: identity.clone(),
                     request,
                 },
-                store,
+                grant,
                 &mut ledger,
+                policy,
             )?;
             // The old local capability cannot be relabelled as the new owner, even at the same serial.
             let stale = Identity {
@@ -600,10 +722,11 @@ fn reopen<P: DiskProfile>(
                 match vm.poll(&host) {
                     Ok(EffectSessionPoll::Request(dispatch)) => {
                         let identity = dispatch.identity.clone();
-                        let reply = settle(&host, dispatch, store, &mut ledger)?;
+                        let reply = settle(&host, dispatch, grant, &mut ledger, policy)?;
                         vm.try_accept(&identity, reply, &host).unwrap();
                     }
                     Ok(EffectSessionPoll::Value(PureValue::Scalar(value))) => {
+                        let _permit = grant.enter()?;
                         assert_eq!(value, P::expected());
                         let finished = Finished {
                             value: Some(value),
@@ -615,6 +738,7 @@ fn reopen<P: DiskProfile>(
                         return Ok(finished);
                     }
                     Err(_) => {
+                        let _permit = grant.enter()?;
                         assert!(!vm.lease().is_open());
                         assert_eq!(
                             vm.status(),
@@ -634,6 +758,23 @@ fn reopen<P: DiskProfile>(
         })();
     });
     outcome
+}
+
+// The first process creates the same two-Effect checkpoint used by the
+// single-process tests. A competing reader starts only after its pause.
+pub(super) fn atomic_worker<P: DiskProfile>(
+    store: &Store,
+    pause: Option<u64>,
+) -> Result<(ScalarValue, u64), Refusal> {
+    let policy = if let Some(serial) = pause {
+        assert!(!save::<P>(store, 0, false, 10_000).is_open());
+        Policy::PauseBeforeDispatch(serial)
+    } else {
+        Policy::Allowed
+    };
+    let old = LocalExecutionScope::new().lease();
+    let done = reopen::<P>(store, &store.read("checkpoint.json"), &old, policy)?;
+    Ok((done.value.ok_or(Refusal)?, done.remaining))
 }
 
 #[test]

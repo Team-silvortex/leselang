@@ -72,22 +72,36 @@ interface Pending {
   revision: number;
   invoked: boolean;
   committing: boolean;
-  bindings?: BindingChecks;
+  checkRun?: () => void;
+  readBindingRevision?: () => number;
   bindingRevision?: number;
 }
 
-interface BindingChecks {
-  revision?: () => number;
-  checkRun?: () => void;
+// Each adapter belongs to its own application, even when several applications
+// share a Bridge. A registered host can additionally pin the entire run.
+const adapterRevisions = new WeakMap<Adapter, () => number>();
+const runChecks = new WeakMap<Bridge, () => void>();
+
+function bindAdapter(adapter: Adapter, revision: () => number): void {
+  if (!adapterRevisions.has(adapter)) adapterRevisions.set(adapter, revision);
 }
 
-// A dynamic application guards one action. A registered host additionally
-// pins the whole run, including for custom application connections.
-const bindingChecks = new WeakMap<Bridge, BindingChecks>();
+// Copies of the SDK have different constructors. Let the owning copy
+// check its private fields without sharing instances or a global registry.
+const attachment = Symbol.for("@leselang/bridge/registered-attachment/v1");
 
-/** @internal Install the two checks independently, without changing the wire scope. */
-export function guardBindings(bridge: Bridge, checks: BindingChecks): void {
-  bindingChecks.set(bridge, { ...bindingChecks.get(bridge), ...checks });
+/** @internal The owning copy records the revision reader before registration. */
+export function applicationBinder(bridge: Bridge): typeof bindAdapter | undefined {
+  if (!bridge || typeof bridge !== "object") return;
+  const check = Object.getOwnPropertyDescriptor(bridge, attachment)?.value;
+  if (typeof check !== "function") return;
+  const bind = Reflect.apply(check, bridge, []);
+  return typeof bind === "function" ? bind as typeof bindAdapter : undefined;
+}
+
+/** @internal Install the host's run check independently of application adapters. */
+export function guardBindings(bridge: Bridge, check: () => void): void {
+  runChecks.set(bridge, check);
 }
 
 const U32_MAX = 0xffff_ffff;
@@ -190,8 +204,13 @@ export class Bridge {
   #live = true;
   #granted = true;
 
+  static #applicationBinder(this: Bridge) {
+    return #live in this && this.#live ? bindAdapter : undefined;
+  }
+
   constructor(scope: Scope) {
     this.scope = Object.freeze({ window: key(scope.window), epoch: key(scope.epoch), session: key(scope.session) });
+    Object.defineProperty(this, attachment, { value: Bridge.#applicationBinder });
   }
 
   /** Whether this execution has been permanently closed or cancelled. */
@@ -350,11 +369,17 @@ export class Bridge {
     pending.entry = entry;
     pending.generation = entry.generation;
     pending.revision = entry.revision;
-    pending.bindings = bindingChecks.get(this);
-    pending.bindingRevision = pending.bindings?.revision?.();
+    pending.checkRun = runChecks.get(this);
+    pending.readBindingRevision = adapterRevisions.get(entry.adapter!);
+    pending.bindingRevision = pending.readBindingRevision?.();
+    let actionFinished = false;
     const context: ActionContext = Object.freeze({
       signal: pending.controller.signal,
       commit: <T>(mutation: () => T): T => {
+        if (actionFinished) {
+          this.#authority(pending); // Preserve closed, revoked and deadline causes without rereading the control.
+          reject("cancelled");
+        }
         this.#fence(pending);
         if (pending.committing) reject("reentrant_commit");
         this.#advance(entry);
@@ -392,12 +417,23 @@ export class Bridge {
         };
         pending.controller.signal.addEventListener("abort", abort, { once: true });
       });
-      const completion = Promise.resolve().then(() => {
-        this.#fence(pending);
-        pending.invoked = true;
-        return operation === "gui.set_text"
-          ? entry.adapter!.setText!(args.text as string, context)
-          : entry.adapter!.click!(context);
+      // Keep the admission-to-invocation microtask. Retire commits when the
+      // handler exits, before the race and reply continuations run.
+      const completion = new Promise<void>((resolve, rejectAction) => {
+        const finish = () => { actionFinished = true; resolve(); };
+        const fail = (error: unknown) => { actionFinished = true; rejectAction(error); };
+        queueMicrotask(() => {
+          try {
+            this.#fence(pending);
+            pending.invoked = true;
+            const result = operation === "gui.set_text"
+              ? entry.adapter!.setText!(args.text as string, context)
+              : entry.adapter!.click!(context);
+            const then = result?.then;
+            if (typeof then === "function") then.call(result, finish, fail);
+            else finish();
+          } catch (error) { fail(error); }
+        });
       });
       await Promise.race([completion, interrupted]);
       this.#fence(pending, false);
@@ -427,14 +463,14 @@ export class Bridge {
         reject("stale_object");
       }
       this.#refresh(entry);
-      pending.bindings?.checkRun?.();
+      pending.checkRun?.();
       // A reader is application code: it can revoke, close or replace the
       // object while returning an otherwise identical state. Recheck after it.
       this.#authority(pending);
       if (this.#entries.get(entry.name) !== entry || !entry.adapter || entry.generation !== pending.generation) {
         reject("stale_object");
       }
-      if (entry.revision !== pending.revision || pending.bindings?.revision?.() !== pending.bindingRevision) {
+      if (entry.revision !== pending.revision || pending.readBindingRevision?.() !== pending.bindingRevision) {
         reject("stale_revision");
       }
       // Invocation and every mutation require current actionability. Settlement

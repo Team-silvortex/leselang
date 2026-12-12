@@ -6,11 +6,28 @@ LeseLang may observe and operate. It exports browser-compatible ESM and TypeScri
 declarations, with no runtime package dependencies. The package is currently a
 private, repository-local integration; it has not been published to npm.
 
-Use a single copy of `@leselang/bridge` for a registered application and
-its host in the same JavaScript runtime. Two copies create distinct
-`Bridge` classes, even at the same package version. If the host reports
-`registered_application_detached`, check whether the application and host
-resolve the SDK to the same module and whether the bridge is still open.
+## When the application and host install the SDK separately
+
+In the **0.3.6 release**, a registered application and its host must load
+one shared SDK instance. With two installations, the application can report
+`registered_application_detached` even when the package versions match.
+
+In **0.3.7**, the registered GUI connection
+also works when a shell and an application load separate copies of the
+same updated SDK in one JavaScript realm. The shell can pass an application
+created by `createRegisteredApplication` or `createDynamicRegisteredApplication`
+directly to `createRegisteredAgentHost`. Each connection still uses the
+host's own Bridge, scope and authority. No application changes are required.
+
+If attachment fails, check that the Bridge is still open and that both
+packages contain the updated connection code. For a mixed deployment
+with the 0.3.6 release, resolve both imports to one module. The
+[two-copy checks](acceptance/javascript.md#2026-12-12--registered-applications-with-two-sdk-copies)
+cover this GUI connection within one realm. They do not establish
+interoperability for log subscriptions, scalar interruption records,
+different windows or isolated workers.
+
+## Application hosts
 
 The same bridge serves the [real Tauri form](typescript-host.md) and the
 [standalone JavaScript consumer](../consumer/javascript/package.json). The
@@ -169,6 +186,12 @@ mutation made through an asynchronous adapter must enter the synchronous
 `context.commit` gate after its last await. This rechecks the current lifetime,
 grant, object generation, observation revision and deadline. A Promise returned
 from the commit callback is invalid; place asynchronous preparation outside it.
+
+Return the Promise for the whole action from `click` or `setText`. A synchronous
+return or throw ends the handler's ability to commit immediately. For a returned
+Promise, that ability ends when the Bridge observes fulfillment or rejection.
+A detached microtask cannot keep a synchronous handler open. Work committed
+before a later error remains visible to independent readback.
 
 An action may disable its own control, make it read-only, or change its role
 inside a successful commit. The Bridge checks the current role and flags before

@@ -6,8 +6,8 @@ const state = (value = "same", extra = {}) => ({ role: "button", title: "Control
   enabled: true, editable: false, clicks: 0, ...extra });
 const control = (value = "same") => ({ read: () => state(value) });
 let serial = 0;
-function connection() {
-  const bridge = new Bridge({ window: "dynamic", epoch: "page", session: `run_${++serial}` });
+function connection(BridgeType = Bridge) {
+  const bridge = new BridgeType({ window: "dynamic", epoch: "page", session: `run_${++serial}` });
   let request = 0;
   return { bridge, call: (operation, arguments_ = {}) => bridge.handle({ transport_version: 1,
     ...bridge.scope, request_id: ++request, budget_ms: 1000, operation, arguments: arguments_ }) };
@@ -108,7 +108,7 @@ test("declared empty dependencies are skipped and unknown notifications remain a
   app.detach(bridge);
 });
 
-test("a project switch after click admission cannot invoke save against the replacement", async () => {
+async function checkProjectSwitch(BridgeType) {
   let project = "first";
   const calls = [], writes = [];
   const app = createDynamicRegisteredApplication({
@@ -118,7 +118,7 @@ test("a project switch after click admission cannot invoke save against the repl
       context.commit(() => writes.push(project));
     } },
   });
-  const { bridge, call } = connection(); app.attach(bridge);
+  const { bridge, call } = connection(BridgeType); app.attach(bridge);
   const save = await target(call, "save");
   const pending = call("gui.click", save);
   // The button survives navigation. Only the same-looking project slot changes.
@@ -130,6 +130,34 @@ test("a project switch after click admission cannot invoke save against the repl
   assert.equal((await call("gui.click", await target(call, "save"))).status, "ok");
   assert.deepEqual(calls, ["second"]);
   assert.deepEqual(writes, ["second"]);
+  app.detach(bridge);
+}
+
+test("a project switch after click admission cannot invoke save against the replacement", () => checkProjectSwitch(Bridge));
+
+test("an independent Bridge copy rechecks the application revision before invocation", async () => {
+  const other = await import("../dist/bridge.js?other-sdk");
+  assert.notEqual(other.Bridge, Bridge);
+  await checkProjectSwitch(other.Bridge);
+});
+
+test("a second dynamic attachment cannot replace the first application's revision check", async () => {
+  const { Bridge: OtherBridge } = await import("../dist/bridge.js?other-sdk");
+  const { bridge, call } = connection(OtherBridge);
+  const writes = [];
+  const app = createDynamicRegisteredApplication({
+    save: { read: () => state(), click(ctx) { ctx.commit(() => writes.push("save")); } },
+    project: control(),
+  });
+  const sidebar = createDynamicRegisteredApplication({ item: control() });
+  app.attach(bridge);
+  sidebar.attach(bridge);
+  const pending = call("gui.click", await target(call, "save"));
+  app.replace("project", control());
+  const reply = await pending;
+  assert.deepEqual({ writes, status: reply.status, error: reply.error },
+    { writes: [], status: "rejected", error: "stale_revision" });
+  sidebar.detach(bridge);
   app.detach(bridge);
 });
 

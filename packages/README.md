@@ -42,8 +42,8 @@ Each compares the VM outcome with the actual balance in the application.
 | `missing-grant` | Refused before a callback | 0 | 9007199254740992 |
 | `post-write-invalid-result` | Failed after the write callback returned the wrong type | 1 | 9007199254740993 |
 
-Workers 0.3.0 and 0.3.6 support both `--describe-operations` and the GUI
-catalog query `--describe`. Worker 0.3.6 also supports `--help` and `--version`.
+Workers 0.3.0, 0.3.6 and 0.3.7 support both `--describe-operations` and the GUI
+catalog query `--describe`. Workers 0.3.6 and 0.3.7 also support `--help` and `--version`.
 The one-button Node Consumer exercises an explicit grant, denial and
 failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow) ·
 [Development snapshots](../docs/versioning.md#development-snapshots)

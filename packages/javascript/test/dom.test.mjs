@@ -184,6 +184,44 @@ test("synchronous events on another binding cannot turn an agent dispatch into m
   } finally { release.resolve(); otherBinding.dispose(); f.close(); }
 });
 
+test("a synchronous event in another SDK copy cannot turn an agent click into a manual write", async () => {
+  const otherSdk = await import("../dist/dom/controls.js?other-sdk");
+  assert.notEqual(otherSdk.createDomButtonControl, createDomButtonControl);
+  let other, otherWrites = 0;
+  const f = setup({ beforeBinding({ button }) {
+    button.addEventListener("click", () => other.dispatchEvent(new Event("click")));
+  } });
+  other = new Element("other", "BUTTON", f.document);
+  f.nodes.set("other", other);
+  const binding = otherSdk.createDomButtonControl({ element: other, changed() {},
+    read() { throw new Error("not registered"); },
+    onClick(context) { context.commit(() => { otherWrites++; }); },
+  });
+  try {
+    f.application.attach(f.bridge);
+    const reply = await f.call("gui.click", await f.target("save"));
+    assert.deepEqual([reply.status, f.counts().clicks, f.state.clicks, otherWrites],
+      ["uncertain", 0, 0, 0]);
+    assert.equal(f.errors[0].origin, "agent");
+    assert.match(f.errors[0].error.message, /dom_event_reentry/);
+    other.dispatchEvent(new Event("click"));
+    assert.equal(otherWrites, 1, "the next manual event is independent of the failed dispatch");
+  } finally { binding.dispose(); f.close(); }
+});
+
+test("a validation error displayed during agent dispatch cannot synchronously trigger a manual save", async () => {
+  const f = setup({ onError() { f.clickManually(); } });
+  try {
+    f.inputManually("unchanged");
+    f.application.attach(f.bridge);
+    const reply = await f.call("gui.set_text", { ...await f.target("input"), text: "invalid" });
+    assert.equal(reply.status, "uncertain");
+    assert.deepEqual(f.errors.map(({ error, origin }) => [error.message, origin]), [["bad text", "agent"]]);
+    assert.equal(f.counts().clicks, 0);
+    assert.deepEqual(f.state, { draft: "unchanged", saved: "", clicks: 0 });
+  } finally { f.close(); }
+});
+
 test("prevented handler dispatch, disabled controls and read-only fields do not claim success", async () => {
   for (const mode of ["stopped", "disabled", "readonly"]) {
     const f = setup(mode === "stopped" ? { beforeBinding({ button }) { button.addEventListener("click", (event) => event.stopImmediatePropagation()); } } : {});
@@ -258,6 +296,36 @@ test("duplicate element bindings are refused and disposal permits a new independ
     next.dispose();
   } finally { f.close(); }
 });
+
+for (const stopped of [false, true]) {
+  test(`a retained ${stopped ? "interrupted" : "completed"} agent event cannot write through a rebound button`, async () => {
+    const otherSdk = await import("../dist/dom/controls.js?other-sdk");
+    let retained, writes = 0;
+    const f = setup({ beforeBinding({ button }) {
+      button.addEventListener("click", (event) => {
+        retained = event;
+        if (stopped) f.save.dispose();
+      }, { once: true });
+    } });
+    let next;
+    try {
+      f.application.attach(f.bridge);
+      const result = await f.call("gui.click", await f.target("save"));
+      assert.equal(result.status, stopped ? "uncertain" : "ok");
+      assert.equal(f.state.clicks, stopped ? 0 : 1);
+      f.application.detach(f.bridge);
+      f.save.dispose();
+      next = otherSdk.createDomButtonControl({ element: f.button, changed() {},
+        read() { throw new Error("not registered"); },
+        onClick(ctx) { ctx.commit(() => { writes++; }); },
+      });
+      f.button.dispatchEvent(retained);
+      assert.equal(writes, 0);
+      f.clickManually();
+      assert.equal(writes, 1);
+    } finally { next?.dispose(); f.close(); }
+  });
+}
 
 test("cancellation in an earlier event listener prevents input and button domain handlers", async () => {
   for (const kind of ["input", "button"]) {

@@ -61,6 +61,15 @@ Use the returned application's `changed(...names)` for manual updates to the
 currently attached execution. The helper owns registration and cleanup, while
 the application owns its model, DOM checks and actual actions.
 
+In 0.3.7, a registered GUI host and its application
+can load separate copies of this updated SDK in one JavaScript realm.
+The Bridge that receives an action checks the owning application's binding
+revision, including when that application lives in the other SDK copy.
+The optional DOM helpers also reject a second binding to the same live
+element across these copies. They ignore old agent events after rebinding.
+Applications using the original 0.3.6 release should keep a single SDK
+instance. [Installation guidance](../../docs/javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately)
+
 For conditional or remounted views, `createDynamicRegisteredApplication` accepts
 fixed logical names whose initial controls may be `null`. Its
 `DynamicRegisteredApplication` adds explicit `mount`, `replace`, `unmount` and
@@ -395,6 +404,9 @@ Every asynchronous adapter must put each application mutation inside a
 synchronous `context.commit` callback, including after an await. The gate
 rechecks the current scope lifetime, grant, object generation, observed revision
 and request deadline. `context.signal` also supports cooperative cancellation.
+Return the Promise covering all asynchronous work from the handler. A
+synchronous return or throw closes the commit gate immediately. With a
+Promise the gate closes when the Bridge observes its settlement.
 `cancel(session)`, `revoke()` and `close()` refuse later commits and requests.
 An already completed mutation is never rolled back or retried automatically.
 An adapter failure after callback entry returns an uncertain outcome.

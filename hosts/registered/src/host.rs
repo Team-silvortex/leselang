@@ -28,7 +28,8 @@ use flow_typing::CallFlowEnvironment;
 use host_protocol::{LocalObjectOwner, ObjectError, ObjectRef, Observation};
 use leselang_vm::native::{HostWorkOutcome, core::*, hir::*, syntax::parse};
 use pure_evaluation::{
-    PureEvaluationEnvironment, PureEvaluationLimits, PureValue, scalar_copy_cost,
+    PureEvaluationEnvironment, PureEvaluationFault, PureEvaluationLimits, PureValue,
+    scalar_copy_cost,
 };
 use pure_typing::{PureType, PureTypeEnvironment};
 use source_call::{SourceCallHost, SourceCallLimits};
@@ -853,9 +854,13 @@ impl<'ir, 's> EffectEvaluationEnvironment<'ir, Field, &'static str, (), ()> for 
                 failure: CalculationFailure::Scalar(error),
                 ..
             }) => CalculationFailure::Scalar(error),
-            ValueCallEvaluationError::Preparation(CallEvaluationError::FuelExhausted) => {
-                Error::Fuel.into()
-            }
+            ValueCallEvaluationError::Preparation(
+                CallEvaluationError::FuelExhausted
+                | CallEvaluationError::Evaluation {
+                    failure: CalculationFailure::External(PureEvaluationFault::FuelExhausted),
+                    ..
+                },
+            ) => Error::Fuel.into(),
             ValueCallEvaluationError::Argument { error, .. } => error.into(),
             _ => Error::Native("call preparation failed").into(),
         })

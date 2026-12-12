@@ -289,7 +289,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Compose ordered sequential members under checked width and distinct labels. Publish subsequent members after their predecessors settle.",
+      "contract": "Compose ordered sequential members under checked width and distinct labels. Publish subsequent members after their predecessors settle. Idle polling must preserve the pending member and its suffix or close the collector before a delayed receipt can advance it.",
       "dependencies": [
         "semantics/leselang-hir-core/host-effect-typing"
       ],
@@ -309,13 +309,40 @@
           "kind": "integration-test",
           "path": "crates/leselang-hir/tests/sequence_source.rs",
           "anchor": "fn inclusive_expanded_width_accepts_sixty_four_and_refuses_sixty_five()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_sequence.rs",
+          "anchor": "fn restored_wait_stops_when_unused_admission_closes_the_owner()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_sequence.rs",
+          "anchor": "fn restored_wait_seals_before_unused_admission_unwind()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_sequence.rs",
+          "anchor": "fn restored_wait_without_scope_never_accepts_after_losing_its_suffix()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_sequence.rs",
+          "anchor": "fn restored_wait_keeps_the_suffix_after_normal_admission_cleanup()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_group/nested.rs",
+          "anchor": "fn seq_waiting_for_completed_all_never_repeats_writes_or_releases_a_cancelled_tail()"
         }
       ],
-      "next_action": "Run sequential row order and width checks when changing group composition.",
-      "validation_command": "sh scripts/check.sh language",
-      "expected_artifact": "Sequence source tests with 64 and 65 expanded members.",
+      "next_action": "Recheck pending and unpublished members, including a completed host-run All waiting for delivery to Seq, when changing sequential publication.",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
+      "expected_artifact": "Sequence source tests at the width limit and pending collector tests in consumer/tests/saved_sequence.rs.",
       "acceptance_criteria": [
-        "Rows retain declaration order and the first over-width group is refused."
+        "Rows retain declaration order and the first over-width group is refused.",
+        "Normal idle polling retains the next request. Closure cancels and unwind leaves HostUncertain. Both return the delayed input unchanged without new writes or Fuel charges.",
+        "Cancelling before a completed All reaches the parent Seq suppresses the next operation. A restored live parent rejects stale child results and accepts the current result once."
       ]
     },
     {
@@ -348,13 +375,40 @@
           "kind": "consumer-test",
           "path": "consumer/tests/saved_parallel.rs",
           "anchor": "fn every_partial_mask_restores_the_original_barrier_and_order_without_a_new_meter()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_parallel.rs",
+          "anchor": "fn restored_all_late_receipts_do_not_republish_or_repeat_committed_members()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-hir/tests/parallel_evaluation.rs",
+          "anchor": "fn prefix_cleanup_unwind_releases_the_native_preparation_error_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/saved_group/nested.rs",
+          "anchor": "fn all_waiting_for_completed_seq_never_repeats_writes_or_releases_a_cancelled_result()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-hir/tests/group_reply.rs",
+          "anchor": "fn assembly_refusal_releases_native_error_on_child_cleanup_unwind()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-hir/tests/group_reply.rs",
+          "anchor": "fn restore_refusal_releases_native_error_on_child_cleanup_unwind()"
         }
       ],
-      "next_action": "Exercise every saved-member mask and the original correlation barrier after parallel group changes.",
+      "next_action": "Exercise every saved-member mask, interrupted preparation, cancellation before child delivery and refusal during group assembly or restoration.",
       "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Partial-barrier and out-of-order receipt cases.",
       "acceptance_criteria": [
-        "Partial replies never expose completed results until all admitted members settle."
+        "Partial replies never expose completed results until all admitted members settle.",
+        "Cancellation before handoff withholds even fully collected results and preserves committed writes. Preparation failure with cleanup unwind releases the original error exactly once.",
+        "A parent All retains a committed peer write without publishing a result after cancellation. Refusing a completed group releases the native error once even if an accepted row panics on drop."
       ]
     },
     {

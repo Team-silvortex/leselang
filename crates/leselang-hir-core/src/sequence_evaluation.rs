@@ -15,7 +15,7 @@ use crate::group_exports::{
     GroupExportError, GroupExportLimits, MAX_GROUP_EXPORT_MEMBERS, atomic_candidate, physical,
 };
 use crate::ir::{Computation, ComputedBranch, GroupKind};
-use crate::local_scope::CallFence;
+use crate::local_scope::{CallFence, closed};
 use crate::pure_typing::{MAX_TYPE_INFERENCE_DEPTH, MAX_TYPE_INFERENCE_NODES};
 
 type Node<Field, Operation, HostEffect, IrResult> =
@@ -846,29 +846,49 @@ impl<'expression, Node, IrResult, Identity, Declaration: ?Sized>
             State::Terminal(end) => SequenceStatus::Terminal(*end),
         }
     }
-    pub(crate) fn publish_with<Request, Error>(
+    pub(crate) fn publish_with<Request, Error, Prepare>(
         &mut self,
-        prepare: impl FnOnce(
+        prepare: Prepare,
+        scope: Option<&LocalExecutionScope>,
+    ) -> Result<SequencePoll<Request>, Error>
+    where
+        Prepare: FnOnce(
             usize,
             &'expression ComputedBranch<Node, IrResult>,
-        ) -> Result<
-            PreparedSequenceMember<'expression, Identity, Declaration, Request>,
-            Error,
-        >,
-        scope: Option<&LocalExecutionScope>,
-    ) -> Result<SequencePoll<Request>, Error> {
-        if scope.is_some_and(|scope| !scope.is_open()) {
+        )
+            -> SequencePreparation<'expression, Identity, Declaration, Request, Error>,
+    {
+        if closed(scope) {
             self.cancel();
         }
         match self.status() {
-            SequenceStatus::Awaiting { index } => return Ok(SequencePoll::Awaiting { index }),
+            SequenceStatus::Awaiting { index } => {
+                // Leave the pending member in place for ordinary borrowed hooks.
+                if !std::mem::needs_drop::<Prepare>() {
+                    return Ok(SequencePoll::Awaiting { index });
+                }
+                // An unused admission can own native values. If their Drop
+                // unwinds, the caller loses its queued suffix, so the pending
+                // receipt must no longer be admissible either.
+                let waiting =
+                    std::mem::replace(&mut self.state, State::Terminal(SequenceEnd::HostUncertain));
+                let fence = CallFence::new(scope);
+                drop(prepare);
+                if closed(scope) {
+                    self.state = State::Terminal(SequenceEnd::Cancelled);
+                    return Ok(SequencePoll::Terminal(SequenceEnd::Cancelled));
+                }
+                self.state = waiting;
+                fence.finish();
+                return Ok(SequencePoll::Awaiting { index });
+            }
             SequenceStatus::Terminal(end) => return Ok(SequencePoll::Terminal(end)),
             SequenceStatus::Ready { .. } => {}
         }
         self.state = State::Terminal(SequenceEnd::HostUncertain);
         let fence = CallFence::new(scope);
         let outcome = prepare(self.next, &self.branches[self.next]);
-        if scope.is_some_and(|scope| !scope.is_open()) {
+        if closed(scope) {
             self.state = State::Terminal(SequenceEnd::Cancelled);
             drop(outcome);
             fence.finish();

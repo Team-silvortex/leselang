@@ -63,7 +63,7 @@ provider 不选择报告契约，目录里的业务字段也不能打开它。
 | --- | --- |
 | `execution_failed` | 执行失败，当前分类没有更具体的原因 |
 | `execution_object_unavailable` | 当前注册清单中没有请求的对象 |
-| `execution_fuel_exhausted` | 已识别的宿主 Fuel 错误 |
+| `execution_fuel_exhausted` | 宿主或 VM 明确报告 Fuel 耗尽 |
 | `execution_deadline_exceeded` | 宿主执行期限已到 |
 | `execution_scope_closed` | 当前页面或执行连接已失效 |
 | `execution_cancelled` | 宿主已终止这次执行 |
@@ -93,6 +93,13 @@ Tauri 的取消、期限与页面失效来自已有生命周期标记。其他�
 Tauri 生成报告时对异常文本施加上述字节边界：空文本使用固定说明，超长文本在字符
 边界截断并带截断提示。Rust 详细错误和旧字符串入口仍保留原始文本，返回的原始
 JSON 报告则由 session 原样保存。语言 VM 中尚未归入具体类别的错误仍使用一般失败。
+
+0.3.7 版会在转换为旧错误文本之前，识别纯求值、实参求值与复制、
+保存局部变量和恢复执行时的 Fuel 耗尽。达到程序声明的循环次数上限仍是
+`execution_failed`。两种情况的旧错误文本都可能是
+`language execution failed: External`，应以详细报告中的错误码为准。
+恢复时预算耗尽也可能已有 Effect 完成，SDK 不会重发它。
+[测试记录](acceptance/README.md#2026-12-12--scoped-polling-and-fuel-diagnostics)
 
 Node 应用可在 `createNodeAgentTransport` 上另行显式设置 `executionReports: "v1"`，
 选择 worker 协议 v3，同时在 registered host 上启用上述报告契约。v3 在任务成功

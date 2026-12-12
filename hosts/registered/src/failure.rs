@@ -1,5 +1,13 @@
 //! Optional execution diagnostics, separate from successful reports and wire authority.
 use crate::Error;
+use leselang_vm::native::{
+    core::CalculationFailure,
+    hir::{
+        effect_evaluation::EffectEvaluationFault,
+        effect_stack::{EffectStackFailure, EffectStackFault},
+        pure_evaluation::PureEvaluationFault,
+    },
+};
 
 /// Closed, host-selected failure categories. These never grant execution authority.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +51,19 @@ impl ExecutionFailure {
 
     pub fn code(&self) -> ExecutionFailureCode {
         self.code
+    }
+
+    pub(super) fn from_poll(error: EffectStackFailure<Error>) -> Self {
+        // The legacy display deliberately hides native payloads. Classify
+        // the typed cause before projecting it to that same opaque message.
+        let code = match &error {
+            CalculationFailure::External(EffectStackFault::Control(
+                EffectEvaluationFault::Native(Error::Fuel)
+                | EffectEvaluationFault::Pure(PureEvaluationFault::FuelExhausted),
+            )) => ExecutionFailureCode::FuelExhausted,
+            _ => ExecutionFailureCode::Failed,
+        };
+        Self::new(code, format!("language execution failed: {error:?}"))
     }
 }
 

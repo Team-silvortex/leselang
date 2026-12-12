@@ -485,9 +485,24 @@
           "anchor": "fn transport_text_cannot_impersonate_a_native_failure_code()"
         },
         {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/execution_failures.rs",
+          "anchor": "fn poll_fuel_exhaustion_on_resume_preserves_one_completed_call_without_retry()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/execution_failures.rs",
+          "anchor": "fn poll_fuel_exhaustion_in_pure_code_is_distinct_from_reaching_a_loop_limit()"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/node-execution-reports.test.mjs",
           "anchor": "a worker3 failure completion remains bound to its exact report and is consumed once"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/node-execution-reports.test.mjs",
+          "anchor": "worker3 Fuel exhaustion retains one publication and a fresh worker reads it without replay"
         },
         {
           "kind": "native-acceptance",
@@ -498,11 +513,12 @@
           "platform": "macOS desktop, Tauri WebView"
         }
       ],
-      "next_action": "A reported runtime failure stops success verification; the typed cause cannot be forged by a callback error string.",
-      "validation_command": "sh scripts/check.sh node-consumer",
+      "next_action": "Recheck typed Fuel failures on both sides of a completed Effect when the registered driver or metering changes.",
+      "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/node-execution-reports.test.mjs",
       "acceptance_criteria": [
-        "A reported runtime failure stops success verification; the typed cause cannot be forged by a callback error string."
+        "A reported runtime failure stops success verification. Callback error strings cannot select the typed cause.",
+        "Typed Fuel exhaustion in a poll retains the previous error text, remains distinct from a loop limit and never replays a completed Effect."
       ]
     },
     {

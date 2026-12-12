@@ -38,7 +38,7 @@ impl Drop for PrivateError {
         PRIVATE_ERROR_DROPS.with(|drops| drops.set(drops.get() + 1));
     }
 }
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stage {
     Preflight,
     Prepare,
@@ -62,6 +62,7 @@ enum Mode {
 }
 struct Hooks {
     fault: Cell<(Stage, Mode)>,
+    close_at: RefCell<Option<(Stage, Rc<LocalExecutionScope>)>>,
     events: RefCell<Vec<Stage>>,
     request_drops: Cell<usize>,
     capture_drops: Cell<usize>,
@@ -77,6 +78,7 @@ impl Hooks {
     fn new() -> Rc<Self> {
         Rc::new(Self {
             fault: Cell::new((Stage::Prepare, Mode::Normal)),
+            close_at: RefCell::new(None),
             events: RefCell::new(Vec::new()),
             request_drops: Cell::new(0),
             capture_drops: Cell::new(0),
@@ -91,6 +93,11 @@ impl Hooks {
     }
     fn hit(&self, stage: Stage) -> Result<(), PrivateError> {
         self.events.borrow_mut().push(stage);
+        if let Some((at, scope)) = self.close_at.borrow().as_ref()
+            && *at == stage
+        {
+            scope.close();
+        }
         if self.fault.get().0 == stage {
             match self.fault.get().1 {
                 Mode::Reject => return Err(PrivateError("private native rejection")),
@@ -275,8 +282,15 @@ impl PureEvaluationEnvironment<Field, Operation> for Host<'_> {
     fn field(&self, _: &Rc<View>, _: &Field) -> Result<ScalarValue, PrivateError> {
         Ok(ScalarValue::Integer(7))
     }
-    fn member(&self, _: &Rc<View>, _: &str, _: &Operation) -> Result<Rc<View>, PrivateError> {
-        Err(PrivateError("not a group"))
+    fn member(&self, _: &Rc<View>, name: &str, _: &Operation) -> Result<Rc<View>, PrivateError> {
+        if name != "temporary" && name != "panicking" {
+            return Err(PrivateError("not a group"));
+        }
+        Ok(Rc::new(View {
+            panic: Rc::new(Cell::new(name == "panicking")),
+            drops: Rc::new(Cell::new(0)),
+            hooks: Some(self.hooks.clone()),
+        }))
     }
 }
 impl<'expression> EffectEvaluationEnvironment<'expression, Field, Operation, Opaque, Tag>
@@ -2269,6 +2283,9 @@ fn nested_identity_program() -> Node {
     )
 }
 
+#[path = "control_session/cleanup.rs"]
+mod cleanup;
+
 mod borrowed_lifecycle {
     use super::*;
 
@@ -2331,6 +2348,188 @@ mod borrowed_lifecycle {
         } else {
             nested_identity_program()
         }
+    }
+
+    #[test]
+    fn scoped_poll_stops_initial_effect_hooks_when_a_callback_closes_the_owner() {
+        for (stage, remaining) in [
+            (Stage::Preflight, 100),
+            (Stage::Prepare, 96),
+            (Stage::Capture, 96),
+        ] {
+            host!(hooks, domains, host);
+            let scope = Rc::new(LocalExecutionScope::new());
+            hooks.close_at.replace(Some((stage, scope.clone())));
+            let expression = bind(
+                "outer",
+                bind("inner", call(1, integer(0)), local("inner")),
+                call(2, local("outer")),
+            );
+            let mut vm =
+                RestoredSession::new(&expression, Vec::new(), Fuel::new(100), STACK_LIMITS);
+            let result = vm.poll_in_scope(&host, &scope).unwrap();
+            assert!(matches!(
+                result,
+                EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+            ));
+            let events = hooks.events.borrow();
+            assert_eq!(
+                events.iter().position(|s| *s == stage),
+                Some(events.len() - 1)
+            );
+            assert_eq!(vm.fuel_remaining(), remaining);
+            assert_eq!(host.serial.get(), 0);
+            assert_eq!(host.invocations.get(), 0);
+        }
+    }
+
+    #[test]
+    fn scoped_poll_stops_reentry_hooks_without_charging_the_successor() {
+        for stage in [Stage::Preflight, Stage::Restore, Stage::Project] {
+            host!(hooks, domains, host);
+            let scope = Rc::new(LocalExecutionScope::new());
+            let expression = bind("saved", call(2, integer(73)), call(2, integer(99)));
+            let mut vm =
+                RestoredSession::new(&expression, Vec::new(), Fuel::new(100), STACK_LIMITS);
+            let work = request(vm.poll_in_scope(&host, &scope).unwrap());
+            let receipt = host.invoke(work);
+            vm.try_accept_in_scope(&host.identity(1, 2), receipt, &host, &scope)
+                .unwrap();
+            let remaining = vm.fuel_remaining();
+            hooks.events.borrow_mut().clear();
+            hooks.close_at.replace(Some((stage, scope.clone())));
+            let result = vm.poll_in_scope(&host, &scope).unwrap();
+            assert!(matches!(
+                result,
+                EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+            ));
+            assert_eq!(hooks.events.borrow().last(), Some(&stage));
+            let late = host.reply(ScalarValue::Integer(99));
+            let original = &*late.buffer as *const u8;
+            let refused = vm
+                .try_accept_in_scope(&host.identity(2, 2), late, &host, &scope)
+                .unwrap_err();
+            assert!(matches!(
+                refused.error,
+                EffectSessionReplyError::NotAwaiting(EffectSessionStatus::Terminal(
+                    EffectSessionEnd::Cancelled
+                ))
+            ));
+            assert_eq!(&*refused.reply.buffer as *const u8, original);
+            assert!(matches!(
+                vm.poll_in_scope(&host, &scope).unwrap(),
+                EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+            ));
+            assert_eq!(hooks.events.borrow().last(), Some(&stage));
+            assert_eq!(vm.fuel_remaining(), remaining);
+            assert_eq!(host.serial.get(), 1);
+            assert_eq!((host.invocations.get(), host.actual.get()), (1, 73));
+        }
+    }
+
+    #[test]
+    fn scoped_poll_never_hands_out_a_request_after_correlation_closes_the_owner() {
+        for final_request in [true, false] {
+            host!(hooks, domains, host);
+            let scope = Rc::new(LocalExecutionScope::new());
+            hooks.lease.replace(Some(scope.lease()));
+            hooks
+                .close_at
+                .replace(Some((Stage::Correlate, scope.clone())));
+            let expression = program(final_request);
+            let mut vm =
+                RestoredSession::new(&expression, Vec::new(), Fuel::new(100), STACK_LIMITS);
+            let outcome = vm.poll_in_scope(&host, &scope).unwrap();
+            assert!(
+                matches!(
+                    outcome,
+                    EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+                ),
+                "{outcome:?}"
+            );
+            assert_eq!(
+                vm.status(),
+                EffectSessionStatus::Terminal(EffectSessionEnd::Cancelled)
+            );
+            assert!(!scope.is_open());
+            assert_eq!(host.invocations.get(), 0);
+            assert_eq!(host.serial.get(), 1);
+            assert_eq!(hooks.key_drops.get(), 1);
+            assert_eq!(hooks.request_drops.get(), 1);
+            assert_eq!(hooks.capture_drops.get(), if final_request { 0 } else { 2 });
+            assert!(
+                hooks
+                    .cleanup_liveness
+                    .borrow()
+                    .iter()
+                    .all(|(_, closed)| *closed)
+            );
+            assert_eq!(vm.fuel_remaining(), if final_request { 98 } else { 96 });
+            assert!(!vm.cancel());
+        }
+    }
+
+    #[test]
+    fn scoped_poll_cancellation_survives_unpublished_request_cleanup_unwind() {
+        for final_request in [true, false] {
+            host!(hooks, domains, host);
+            let scope = Rc::new(LocalExecutionScope::new());
+            hooks
+                .close_at
+                .replace(Some((Stage::Correlate, scope.clone())));
+            hooks.key_drop_panic.set(final_request);
+            hooks.capture_drop_panic.set(!final_request);
+            let expression = if final_request {
+                call(1, integer(0))
+            } else {
+                bind("first", call(1, integer(0)), local("first"))
+            };
+            let mut vm =
+                RestoredSession::new(&expression, Vec::new(), Fuel::new(100), STACK_LIMITS);
+            assert!(catch_unwind(AssertUnwindSafe(|| vm.poll_in_scope(&host, &scope))).is_err());
+            assert!(!scope.is_open());
+            assert_eq!(
+                vm.status(),
+                EffectSessionStatus::Terminal(EffectSessionEnd::Cancelled)
+            );
+            assert_eq!(hooks.request_drops.get(), 1);
+            assert_eq!(hooks.key_drops.get(), 1);
+            assert_eq!(host.invocations.get(), 0);
+            assert_eq!(vm.fuel_remaining(), if final_request { 98 } else { 97 });
+        }
+    }
+
+    #[test]
+    fn scoped_poll_never_completes_after_final_projection_closes_the_owner() {
+        host!(hooks, domains, host);
+        let scope = Rc::new(LocalExecutionScope::new());
+        let expression = call(2, integer(73));
+        let mut vm = RestoredSession::new(&expression, Vec::new(), Fuel::new(100), STACK_LIMITS);
+        let work = request(vm.poll_in_scope(&host, &scope).unwrap());
+        let receipt = host.invoke(work);
+        vm.try_accept_in_scope(&host.identity(1, 2), receipt, &host, &scope)
+            .unwrap();
+        hooks
+            .close_at
+            .replace(Some((Stage::Project, scope.clone())));
+        let outcome = vm.poll_in_scope(&host, &scope).unwrap();
+        assert!(
+            matches!(
+                outcome,
+                EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+            ),
+            "{outcome:?}"
+        );
+        assert!(!scope.is_open());
+        assert!(!vm.cancel());
+        assert!(matches!(
+            vm.poll_in_scope(&host, &scope).unwrap(),
+            EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+        ));
+        assert_eq!((host.invocations.get(), host.actual.get()), (1, 73));
+        assert_eq!(vm.fuel_remaining(), 98);
+        assert_eq!(hooks.key_drops.get(), 1);
+        assert_eq!(hooks.reply_drops.get(), 1);
     }
 
     #[test]

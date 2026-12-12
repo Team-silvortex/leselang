@@ -870,11 +870,8 @@ impl<'expression, Node, IrResult, Identity, Declaration: ?Sized, Reply>
                     fence.finish();
                     return Ok(None);
                 }
-                Err(error) => {
-                    fence.close();
-                    fence.finish();
-                    return Err(error);
-                }
+                // Keep the native error local until every prepared row is disposed.
+                Err(error) => return fence.finish_after(Err(error), prepared),
             }
             let mut members = Vec::with_capacity(prepared.len());
             let mut requests = Vec::with_capacity(prepared.len());

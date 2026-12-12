@@ -2,12 +2,15 @@
 
 use std::fmt;
 
-use leselang_runtime_core::{CalculationFailure, Fuel, ScalarValue, ScopeFrame, StructureBudget};
+use leselang_runtime_core::{
+    CalculationFailure, Fuel, LocalExecutionScope, ScalarValue, ScopeFrame, StructureBudget,
+};
 
 use crate::call_typing::{CallTypeError, MAX_CALL_ARGUMENTS, preflight_arguments_with_budget};
 use crate::effect_reentry::{EffectContinuation, ResumableEffectOutcome};
 use crate::flow_typing::MAX_TYPED_GROUP_BRANCHES;
 use crate::ir::Computation;
+use crate::local_scope::{CallFence, closed};
 use crate::native_group::preflight_native_group_members;
 use crate::preflight_stack::PreflightStack;
 use crate::pure_evaluation::{
@@ -50,6 +53,8 @@ impl<'ir, N> EffectSites<'ir, N> {
 }
 
 pub(crate) enum ControlOutcome<Value, Request, Frame> {
+    /// A scoped poll stopped between native hooks. Never a language fault.
+    Cancelled,
     Value(PureValue<Value>),
     Request(Request),
     Suspended {
@@ -427,17 +432,21 @@ where
         fuel,
         max_bindings,
         1,
+        None,
     )
-    .map(|outcome| match outcome {
-        ControlOutcome::Value(value) => ResumableEffectOutcome::Value(value),
-        ControlOutcome::Request(request) => ResumableEffectOutcome::Request(request),
-        ControlOutcome::Suspended {
-            request,
-            continuation,
-        } => ResumableEffectOutcome::Suspended {
-            request,
-            continuation,
-        },
+    .and_then(|outcome| {
+        Ok(match outcome {
+            ControlOutcome::Cancelled => return Err(invalid()),
+            ControlOutcome::Value(value) => ResumableEffectOutcome::Value(value),
+            ControlOutcome::Request(request) => ResumableEffectOutcome::Request(request),
+            ControlOutcome::Suspended {
+                request,
+                continuation,
+            } => ResumableEffectOutcome::Suspended {
+                request,
+                continuation,
+            },
+        })
     })
 }
 
@@ -456,6 +465,7 @@ pub(crate) fn evaluate_with_profile<
     fuel: &mut Fuel,
     max_bindings: usize,
     max_frames: usize,
+    execution_scope: Option<&LocalExecutionScope>,
 ) -> ControlResult<Environment::Result, Environment::Request, Profile::Frame, Environment::Error>
 where
     Environment: EffectEvaluationEnvironment<'expression, Field, Operation, HostEffect, IrResult>,
@@ -465,6 +475,9 @@ where
             Environment::Capture,
         >,
 {
+    if closed(execution_scope) {
+        return Ok(ControlOutcome::Cancelled);
+    }
     match expression {
         Computation::Bind { .. }
         | Computation::Choose { .. }
@@ -494,62 +507,68 @@ where
                 fuel,
                 max_bindings,
                 max_frames,
+                execution_scope,
             )?;
+            // An inner preparation or capture may have retired the owner.
+            // Do not capture another frame or charge the body in that case.
+            if closed(execution_scope) {
+                return Ok(ControlOutcome::Cancelled);
+            }
+            // Keep the prepared value alive until a binding refusal has
+            // revoked its owner. The outer poll fence runs after this frame.
+            let fence = CallFence::new(execution_scope);
             if scope.len() >= max_bindings {
                 return Err(EffectEvaluationFault::Pure(PureEvaluationFault::BindingLimit).into());
             }
             if scope.get(name).is_some() {
                 return Err(invalid());
             }
-            match value {
+            let (request, continuation) = match value {
+                ControlOutcome::Cancelled => return Ok(ControlOutcome::Cancelled),
                 ControlOutcome::Value(value) => {
                     let mut local = scope.nested();
+                    let body_fence = fence;
                     local.push(name, value).map_err(|_| invalid())?;
-                    evaluate_with_profile::<_, _, _, _, _, Profile>(
+                    let output = evaluate_with_profile::<_, _, _, _, _, Profile>(
                         body,
                         &mut local,
                         environment,
                         fuel,
                         max_bindings,
                         max_frames,
-                    )
+                        execution_scope,
+                    );
+                    return body_fence.finish_after(output, local);
                 }
-                ControlOutcome::Request(request) => {
-                    if !Profile::admits(None, max_frames) {
-                        return Err(EffectEvaluationFault::NestedSuspension.into());
-                    }
-                    let capture = environment
-                        .capture(name, body, scope, fuel)
-                        .map_err(EffectEvaluationFault::Native)?;
-                    Ok(ControlOutcome::Suspended {
-                        request,
-                        continuation: Profile::append(
-                            None,
-                            EffectContinuation::new(name, body, capture),
-                        )
-                        .map_err(|_| EffectEvaluationFault::NestedSuspension)?,
-                    })
-                }
+                ControlOutcome::Request(request) => (request, None),
                 ControlOutcome::Suspended {
                     request,
                     continuation,
-                } => {
-                    if !Profile::admits(Some(&continuation), max_frames) {
-                        return Err(EffectEvaluationFault::NestedSuspension.into());
-                    }
-                    let capture = environment
-                        .capture(name, body, scope, fuel)
-                        .map_err(EffectEvaluationFault::Native)?;
-                    Ok(ControlOutcome::Suspended {
-                        request,
-                        continuation: Profile::append(
-                            Some(continuation),
-                            EffectContinuation::new(name, body, capture),
-                        )
-                        .map_err(|_| EffectEvaluationFault::NestedSuspension)?,
-                    })
-                }
+                } => (request, Some(continuation)),
+            };
+            // Move the fence past both owners so it drops first on a
+            // capacity error, capture refusal or escaping native panic.
+            let capture_fence = fence;
+            if !Profile::admits(continuation.as_ref(), max_frames) {
+                return Err(EffectEvaluationFault::NestedSuspension.into());
             }
+            let capture = match environment.capture(name, body, scope, fuel) {
+                Ok(capture) => capture,
+                Err(error) => {
+                    return capture_fence.finish_after(
+                        Err(EffectEvaluationFault::Native(error).into()),
+                        (continuation, request),
+                    );
+                }
+            };
+            let continuation =
+                Profile::append(continuation, EffectContinuation::new(name, body, capture))
+                    .map_err(|_| EffectEvaluationFault::NestedSuspension)?;
+            capture_fence.finish();
+            Ok(ControlOutcome::Suspended {
+                request,
+                continuation,
+            })
         }
         Computation::Choose {
             when,
@@ -569,6 +588,7 @@ where
                 fuel,
                 max_bindings,
                 max_frames,
+                execution_scope,
             )
         }
         Computation::Host { .. } | Computation::Call { .. } | Computation::Group { .. } => {

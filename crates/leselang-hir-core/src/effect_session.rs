@@ -15,7 +15,7 @@ use crate::effect_reentry::{
     EffectContinuation, EffectReentryEnvironment, RestoredEffectBindings, resume_accepted_effects,
 };
 use crate::ir::Computation;
-use crate::local_scope::CallFence;
+use crate::local_scope::{CallFence, closed};
 use crate::pure_evaluation::{PureEvaluationFault, PureValue};
 
 /// Exact native correlation and original result domain, not receipt authority.
@@ -693,6 +693,11 @@ impl<
         Reply,
     >
 {
+    fn cancel_poll<Dispatch>(&mut self) -> EffectSessionPoll<Value, Dispatch> {
+        self.state = State::Terminal(EffectSessionEnd::Cancelled);
+        EffectSessionPoll::Terminal(EffectSessionEnd::Cancelled)
+    }
+
     pub(crate) fn poll_with<Environment, Failure, Begin, Resume, MapFailure>(
         &mut self,
         environment: &Environment,
@@ -742,12 +747,11 @@ impl<
                 State::Initial {
                     expression,
                     bindings,
-                } => leselang_runtime_core::with_owned_scope_state(
+                } => CallFence::with_bindings(
+                    execution_scope,
                     bindings,
                     &mut self.fuel,
-                    |scope, fuel| {
-                        CallFence::run(execution_scope, || begin(expression, scope, fuel))
-                    },
+                    |scope, fuel| begin(expression, scope, fuel),
                 )?,
                 State::AcceptedBinding(accepted) => resume(accepted, &mut self.fuel)?,
                 State::AcceptedFinal(accepted) => {
@@ -769,54 +773,58 @@ impl<
                     ));
                 }
             };
-            match outcome {
+            // Validate before checking liveness. An invalid final projection
+            // closes the scope itself and must keep its original failure.
+            if matches!(&outcome, ControlOutcome::Value(PureValue::Scalar(value)) if !value.is_bounded())
+            {
+                return Err(map_failure(
+                    EffectEvaluationFault::Pure(PureEvaluationFault::InvalidScope).into(),
+                ));
+            }
+            let (request, continuation) = match outcome {
+                ControlOutcome::Cancelled => return Ok(self.cancel_poll()),
+                _ if closed(execution_scope) => return Ok(self.cancel_poll()),
                 ControlOutcome::Value(value) => {
-                    if matches!(&value, PureValue::Scalar(value) if !value.is_bounded()) {
-                        return Err(map_failure(
-                            EffectEvaluationFault::Pure(PureEvaluationFault::InvalidScope).into(),
-                        ));
-                    }
                     self.state = State::Terminal(EffectSessionEnd::Completed);
-                    Ok(EffectSessionPoll::Value(value))
+                    return Ok(EffectSessionPoll::Value(value));
                 }
-                ControlOutcome::Request(request) => {
-                    let correlated = CallFence::run(execution_scope, || {
-                        environment.correlate_request(request, &mut self.fuel)
-                    })
-                    .map_err(native_failure)
-                    .map_err(&map_failure)?;
-                    self.state = State::AwaitingFinal(PendingReply::new(
-                        correlated.identity,
-                        (),
-                        correlated.declaration,
-                    ));
-                    Ok(EffectSessionPoll::Request(correlated.dispatch))
-                }
+                ControlOutcome::Request(request) => (request, None),
                 ControlOutcome::Suspended {
                     request,
                     continuation,
-                } => {
-                    let correlated = CallFence::run(execution_scope, || {
-                        environment.correlate_request(request, &mut self.fuel)
-                    })
-                    .map_err(native_failure)
-                    .map_err(&map_failure);
-                    let correlated = match correlated {
-                        Ok(correlated) => correlated,
-                        Err(error) => {
-                            let output = Err(error);
-                            drop(continuation);
-                            return output;
-                        }
-                    };
-                    self.state = State::AwaitingBinding(PendingReply::new(
-                        correlated.identity,
-                        continuation,
-                        correlated.declaration,
-                    ));
-                    Ok(EffectSessionPoll::Request(correlated.dispatch))
+                } => (request, Some(continuation)),
+            };
+            let correlated = CallFence::run(execution_scope, || {
+                environment.correlate_request(request, &mut self.fuel)
+            })
+            .map_err(native_failure)
+            .map_err(&map_failure);
+            let correlated = match correlated {
+                Ok(correlated) => correlated,
+                Err(error) => {
+                    let output = Err(error);
+                    drop(continuation);
+                    return output;
                 }
+            };
+            // Correlation can close the owner even when it returns success.
+            // Seal before disposing of the unpublished request and its frame.
+            if closed(execution_scope) {
+                return Ok(self.cancel_poll());
             }
+            self.state = match continuation {
+                Some(frame) => State::AwaitingBinding(PendingReply::new(
+                    correlated.identity,
+                    frame,
+                    correlated.declaration,
+                )),
+                None => State::AwaitingFinal(PendingReply::new(
+                    correlated.identity,
+                    (),
+                    correlated.declaration,
+                )),
+            };
+            Ok(EffectSessionPoll::Request(correlated.dispatch))
         })();
         if result.is_err() {
             self.state = State::Terminal(EffectSessionEnd::Failed);

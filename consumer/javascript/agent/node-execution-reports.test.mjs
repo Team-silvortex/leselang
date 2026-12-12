@@ -8,6 +8,7 @@ import { createDynamicDomArticleApplication } from "./dom-application.mjs";
 import { createArticleCatalog } from "./multi-input-catalog.mjs";
 import { createPublicationApplication } from "./application.mjs";
 import { createPublicationAgent, defaultWorker } from "./assistant.mjs";
+import { runGuardedProgram } from "./guarded-submit-worker.mjs";
 
 const signal = () => new AbortController().signal;
 const command = (args) => `task publish_article:${JSON.stringify(args)}`;
@@ -188,6 +189,36 @@ for (const stop of ["cancel", "revoke"]) {
     } finally { release.resolve(); app.close(); }
   });
 }
+
+test("worker3 Fuel exhaustion retains one publication and a fresh worker reads it without replay", async () => {
+  const app = createPublicationApplication({ initialDraft: "Retained" });
+  const requests = [];
+  // The loop alone needs more than the worker's 10,000 Fuel. The second
+  // observation and click must never start, even though the first committed.
+  const failure = await runGuardedProgram(app, `fn main() =
+    bind(button: gui.find(name: "publish"), body:
+    bind(before: gui.observe(target: button), body:
+    bind(saved: gui.click(target: button, expected_revision: field(value: before, name: "revision")), body:
+    bind(work: loop(n: 0, while: lt(left: n, right: 1000),
+        next: add(left: add(left: add(left: n, right: 1), right: 0), right: 0), limit: 1000), body:
+    bind(after: gui.observe(target: button), body:
+      gui.click(target: button, expected_revision: field(value: after, name: "revision")))))))`,
+    { beforeRequest(request) { requests.push(request.operation); } });
+  // Initial inventory reads depend on how many controls the app exposes.
+  assert.deepEqual(requests.slice(requests.indexOf("gui.click")), ["gui.click"]);
+  assert.deepEqual(failure, {
+    schema_version: 1, kind: "javascript_task_run", profile: "javascript.registered", status: "failed",
+    error: "language execution failed: External", possible_partial_effects: true,
+    execution_failure: { code: "execution_fuel_exhausted" },
+  });
+  assert.equal(app.snapshot().publishes, 1);
+  const read = await runGuardedProgram(app, `fn main() =
+    bind(button: gui.find(name: "publish"), body:
+    bind(view: gui.observe(target: button), body: field(value: view, name: "value")))`);
+  assert.equal(read.effects, 2);
+  assert.deepEqual(read.result, { type: "string", value: "Retained" });
+  assert.equal(app.snapshot().publishes, 1);
+});
 
 test("worker3 admission failure remains an exception and a later admitted run uses a fresh process", async () => {
   const carrier = createNodeAgentTransport({ executable: defaultWorker, catalog: (raw) => raw, executionReports: "v1" });

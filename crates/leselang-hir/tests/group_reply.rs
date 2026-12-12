@@ -5,7 +5,7 @@ use std::{
 };
 
 use leselang_hir::{
-    group_reply::{GroupReply, GroupReplyError, assemble_group_reply},
+    group_reply::{GroupReply, GroupReplyError, assemble_group_reply, restore_group_reply},
     ir::{Computation, ComputedBranch, GroupKind},
     parallel_evaluation::*,
     sequence_evaluation::{SequenceEvaluation, SequencePoll},
@@ -19,6 +19,7 @@ struct Input {
     observed: Cell<u64>,
     buffer: Box<[u8]>,
     drops: Rc<Cell<usize>>,
+    panic_on_drop: Cell<bool>,
 }
 impl std::borrow::Borrow<u64> for Input {
     fn borrow(&self) -> &u64 {
@@ -28,6 +29,7 @@ impl std::borrow::Borrow<u64> for Input {
 impl Drop for Input {
     fn drop(&mut self) {
         self.drops.set(self.drops.get() + 1);
+        assert!(!self.panic_on_drop.get(), "child row cleanup");
     }
 }
 impl HostResultDomain<u64> for Domain {
@@ -117,6 +119,7 @@ fn input(index: usize, drops: &Rc<Cell<usize>>) -> Input {
         observed: Cell::new(40 + index as u64),
         buffer: vec![index as u8; 19].into_boxed_slice(),
         drops: drops.clone(),
+        panic_on_drop: Cell::new(false),
     }
 }
 fn complete<'a>(node: &'a Node, host: &Host, drops: &Rc<Cell<usize>>) -> (Vec<Accepted<'a>>, Fuel) {
@@ -365,6 +368,48 @@ fn native_failure_and_unwind_consume_inputs_once_without_refund_or_partial_outpu
         assert_eq!(fuel.remaining(), 92);
         assert_eq!(drops.get(), 2);
     }
+}
+
+#[test]
+fn assembly_refusal_releases_native_error_on_child_cleanup_unwind() {
+    refused_child_cleanup(false);
+}
+
+#[test]
+fn restore_refusal_releases_native_error_on_child_cleanup_unwind() {
+    refused_child_cleanup(true);
+}
+
+fn refused_child_cleanup(restore: bool) {
+    let node = group(GroupKind::Parallel);
+    let host = host();
+    let drops = Rc::new(Cell::new(0));
+    let (rows, mut fuel) = complete(&node, &host, &drops);
+    let rows = if restore {
+        let authority = Authority(Cell::new(true));
+        assemble_group_reply(&node, rows, LIMITS, &mut fuel, |reply, _| {
+            admit(reply, &host, &authority)
+        })
+        .unwrap()
+        .into_members()
+    } else {
+        rows
+    };
+    rows[0].as_parts().4.panic_on_drop.set(true);
+    let refusal = Rc::new(());
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        if restore {
+            restore_group_reply(&node, rows, LIMITS, |_| Err(refusal.clone()))
+        } else {
+            assemble_group_reply(&node, rows, LIMITS, &mut fuel, |_, _| Err(refusal.clone()))
+        }
+    }));
+    let panic = outcome.unwrap_err();
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"child row cleanup"));
+    assert_eq!(drops.get(), 2);
+    assert_eq!(&*host.prepared.borrow(), &[0, 1]);
+    assert_eq!(fuel.remaining(), 94);
+    assert_eq!(Rc::strong_count(&refusal), 1);
 }
 
 #[test]

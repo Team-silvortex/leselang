@@ -196,6 +196,69 @@ test("roles, disabled state and editability are checked before action invocation
   }
 });
 
+for (const exit of ["return", "number", "throw"]) {
+  test(`a synchronous action cannot commit from a queued microtask after ${exit}`, async () => {
+    const f = fixture(), late = deferred();
+    const setText = exit === "number";
+    const model = setText ? f.input : f.save;
+    function act(context) {
+      const count = context.commit(() => { model.value = "kept"; return ++model.clicks; });
+      queueMicrotask(() => {
+        try {
+          context.commit(() => { model.value = "late"; model.clicks++; });
+          late.resolve("committed");
+        } catch (error) { late.resolve(error.message); }
+      });
+      if (exit === "throw") throw new Error("handler failed");
+      if (setText) return count;
+    }
+    const name = setText ? "input" : "save";
+    f.bridge.replace(name, { read: () => model, click: act, setText: (_text, context) => act(context) });
+    const target = await f.find(name);
+    const args = { target, expected_revision: (await f.observe(target)).revision };
+    const reply = setText ? await f.send("gui.set_text", { ...args, text: "kept" }) : await f.send("gui.click", args);
+    assert.deepEqual([reply.status, reply.error], exit === "throw" ? ["uncertain", "adapter_failed"] : ["ok", null]);
+    const after = await f.observe(target);
+    assert.deepEqual([await late.promise, model.value, model.clicks, after.value, after.clicks],
+      ["cancelled", "kept", 1, "kept", 1]);
+  });
+}
+
+test("a returned Promise keeps the action open until its completion is observed", async () => {
+  const f = fixture(), started = deferred();
+  const finished = runInNewContext("Promise.withResolvers()");
+  let captured;
+  f.bridge.replace("save", { read: () => f.save, click(context) {
+    captured = context;
+    started.resolve();
+    return finished.promise;
+  } });
+  const target = await f.find("save"), before = await f.observe(target);
+  const pending = f.send("gui.click", { target, expected_revision: before.revision });
+  await started.promise;
+  captured.commit(() => { f.save.clicks++; });
+  finished.resolve();
+  await finished.promise;
+  assert.throws(() => captured.commit(() => { f.save.clicks++; }), /cancelled/);
+  assert.equal((await pending).status, "ok");
+  assert.equal((await f.observe(target)).clicks, 1);
+  assert.equal(f.save.clicks, 1);
+});
+
+test("a retired action still reports revocation and closure without another write", async () => {
+  const f = fixture();
+  let captured;
+  f.bridge.replace("save", { read: () => f.save, click(context) { captured = context; } });
+  const target = await f.find("save"), before = await f.observe(target);
+  assert.equal((await f.send("gui.click", { target, expected_revision: before.revision })).status, "ok");
+  const late = () => captured.commit(() => { f.save.clicks++; });
+  f.bridge.revoke();
+  assert.throws(late, /revoked/);
+  f.bridge.close();
+  assert.throws(late, /closed/);
+  assert.equal(f.save.clicks, 0);
+});
+
 test("async callback must cross the commit gate after every await", async () => {
   const f = fixture();
   const wait = deferred();

@@ -339,7 +339,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       try { synchronous(application.attach(bridge)); } finally { attaching = false; }
       checkRun();
       checkBindings();
-      if (bindingRevision) guardBindings(bridge, { checkRun: checkBindings });
+      if (bindingRevision) guardBindings(bridge, checkBindings);
       if (onSource) consumePromiseRejection(onSource(prepared.plan.source));
       checkRun();
       checkBindings();
@@ -368,9 +368,13 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
             if (bindingRevision && live() && active === current) checkBindings();
             // The carrier may synchronously present its next request from reply().
             handlingRequest = false;
-            const delivery = transport.reply(reply);
-            if (delivery !== undefined) return Promise.resolve(delivery).then(() => { pendingReplies--; });
-            pendingReplies--;
+            // Stop at the throw or first rejection callback. Propagating to the
+            // outer catch would let a queued action run after delivery failed.
+            try {
+              const delivery = transport.reply(reply);
+              if (delivery !== undefined) return Promise.resolve(delivery).then(() => { pendingReplies--; }, current.stop);
+              pendingReplies--;
+            } catch { current.stop(); }
           }).catch(current.stop);
         },
       });

@@ -1073,6 +1073,65 @@ test("the carrier can issue the next GUI request while receiving a successful re
   f.host.close();
 });
 
+async function failedDelivery(mode) {
+  const f = fixture(); await f.ready();
+  const save = f.visible.find(row => row.identifier === "save");
+  let calls = 0;
+  f.hooks.attach = bridge => bridge.replace("save", {
+    read() { const { identifier, ...state } = save; return state; },
+    click(context) {
+      calls++;
+      context.commit(() => { save.clicks++; f.writes++; });
+    },
+  });
+  const execution = f.host.execute(plan, signal()), start = f.starts[0];
+  const input = (await f.call(start, "gui.find", { name: "input" })).value;
+  const observed = (await f.call(start, "gui.observe", { target: input })).value;
+  assert.equal((await f.call(start, "gui.set_text", { target: input, expected_revision: observed.revision,
+    text: plan.arguments.text })).status, "ok");
+  const target = (await f.call(start, "gui.find", { name: "save" })).value;
+  const click = reply => start.run.onRequest(f.request(start, "gui.click", {
+    target, expected_revision: reply.value.revision,
+  }));
+  if (mode === "throw") {
+    f.hooks.reply = reply => {
+      f.hooks.reply = undefined;
+      click(reply);
+      throw new Error("delivery failed");
+    };
+    await f.call(start, "gui.observe", { target });
+  } else {
+    f.deferReplies = true;
+    const reply = await f.call(start, "gui.observe", { target });
+    f.deferReplies = false;
+    if (mode === "late") {
+      click(reply);
+      await tick();
+      assert.equal(save.clicks, 1, "a pending delivery does not block the next action");
+    }
+    f.deferredReplies[0].reject(new Error("delivery failed"));
+    if (mode === "reject") click(reply);
+  }
+  await tick();
+  assert.equal(f.active, null);
+  assert.deepEqual(f.cancellations, [start.run.scope]);
+  await assert.rejects(f.host.execute(plan, signal()), /registered_host_busy/);
+  start.resolve("{}"); await execution;
+  assert.equal(f.host.verifyDetailed("{}", plan, signal()).diagnostic.code, "completion_unavailable");
+  assert.equal(f.visible.find(row => row.identifier === "input").value, plan.arguments.text);
+  assert.deepEqual({ calls, clicks: save.clicks, writes: f.writes, reply: f.replies.at(-1).status }, mode === "late"
+    ? { calls: 1, clicks: 1, writes: 2, reply: "ok" }
+    : { calls: 0, clicks: 0, writes: 1, reply: "rejected" });
+  f.host.close();
+}
+
+test("a throwing reply stops a reentrant click before its handler runs and preserves the prior edit",
+  () => failedDelivery("throw"));
+test("a rejected delivery stops a click queued behind its rejection and preserves the prior edit",
+  () => failedDelivery("reject"));
+test("a late delivery failure preserves a click already committed while delivery was pending",
+  () => failedDelivery("late"));
+
 for (const receipt of ["rejected", "uncertain", "handler pending", "delivery pending", "typed failure"]) {
   test(`registered verification preserves the GUI receipt when ${receipt}`, async () => {
     const f = fixture({ executionReports: "v1" }); await f.ready();

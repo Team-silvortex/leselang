@@ -266,6 +266,105 @@ controls adapters explicitly map `object` and `snapshot`; scalar task entry
 inputs remain separate from those execution-local values. Neither this type
 mapping nor helper passing authorizes native work or serializes an object.
 
+### Recovering prepared groups
+
+For a native `Seq`, save the accepted prefix, the one outstanding member
+if present, and the remaining prepared requests. Restore the whole group
+under current host policy. Only the next unpublished request may pass
+fresh admission. An idle poll skips admission but drops the unused Rust
+closure. In 0.3.7, if that cleanup closes the
+supplied scope the collector returns `Cancelled`. If it unwinds, the
+collector stays `HostUncertain` and rejects the outstanding receipt.
+
+An `All` checkpoint records which of the already published requests have
+accepted replies. A restored collector waits for the others. It releases
+one complete result in declaration order on an explicit poll. Closing the
+scope before that poll also suppresses a fully collected result.
+
+The host must authenticate the saved data and preserve the original Fuel.
+Use the same owner for scoped calls, check its lease before each external
+write and reconcile committed work before deciding how to proceed.
+Cancellation cannot undo a write or stop an external queue on its own.
+[Recovery and interruption checks](acceptance/README.md#2026-12-12--restored-seq-and-all-interruptions)
+
+### Delivering a completed child group
+
+The flat collectors require atomic members. If a host operation runs its
+own `Seq` or `All`, keep the parent waiting on that operation while the
+host drives the child. Carry the original Fuel through both groups.
+Record whether the child result was already assembled. Use
+`assemble_group_reply` for completed rows and `restore_group_reply` only
+for a previously assembled result whose provenance and charge the host
+has verified. Neither operation delivers the result to the parent.
+
+Check the original execution's cancellation record when admitting a saved
+parent, even if the caller supplies a new scope. On delivery, check both
+the pending identity and the child identities inside the result. Matching
+the outer key alone cannot establish which execution produced the data.
+The [independent Consumer checks](acceptance/README.md#2026-12-12--child-results-waiting-for-parent-delivery)
+exercise both directions of host composition.
+
+### Restarting after a child write
+
+A saved parent describes what the VM was waiting for. The application
+may already have committed more work. Before resuming, obtain fresh
+authority and reconcile the original execution and pending member with
+the application's current records. Keep the execution identity distinct
+from the member number. Two runs of the same program can have identical
+numbers, arguments and results.
+
+| Host observation | Recovery action |
+| --- | --- |
+| Matching committed receipt | Revalidate the input, result and application state. Feed the original result to the waiting collector without repeating the write. |
+| Dispatch may have started, settlement unknown | Stop and let the application reconcile. Missing acknowledgement alone cannot justify another write. |
+| Wrong execution, inconsistent history, unreadable record or denied authority | Refuse restoration before invoking any successor. |
+| Valid terminal record | Recheck authority and the supporting commits before returning the saved outcome. |
+
+Two processes can read the same checkpoint and both pass a ledger check
+before either writes. The host must serialize recovery for that execution
+from the first check of current records through dispatch and publication
+of the outcome, including cancellation. A caller that cannot acquire
+ownership has no confirmation that a cancellation or a write succeeded.
+
+The [independent Consumer](acceptance/README.md#2026-12-12--concurrent-checkpoint-recovery)
+uses a nonblocking OS file lock on `recovery.lock` in each execution
+directory. The lock file stays in place while the ledger is replaced.
+Both the two-Effect and group adapters refuse a competing recovery.
+The host can explicitly reopen later and recheck authority and receipts.
+Other executions can proceed independently.
+
+Process exit releases the lock. It says nothing about a write already
+in flight. The [group adapter](acceptance/README.md#2026-12-12--process-exit-between-a-child-write-and-parent-delivery)
+reserves a pending file before calling the application and replaces the
+ledger after syncing the new state and receipt. An unresolved reservation
+still blocks recovery. Real hosts supply their own coordination, committed
+evidence and settlement rules. Lese provides no automatic retry or
+cross-store transaction.
+
+### Revocation during recovery
+
+Recovery ownership answers which process may advance a checkpoint.
+The application also has to decide whether that process still has
+permission to act. Keep the live grant outside the saved checkpoint.
+Order the last permission check and the write together with changes
+to that grant, so that a confirmed revocation before the call stops it.
+
+In the [local Consumer](acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery),
+each opener binds the current grant generation for its execution. A
+second, short file lock protects grant changes and each check through
+the application call. The controller can revoke permission while a
+worker owns recovery. If the call already holds the grant lock, the
+controller reports a failed update. Only a successful update confirms
+revocation. Regranting advances the generation again. The application
+must explicitly reopen to use that new authority.
+
+Before dispatch, the owner may discard its own unused reservation when
+permission is denied. After dispatch, preserve the receipt even if the
+grant changes before publication. The next action, cancellation, result
+publication and terminal read each require current authority. A refusal
+does not confirm cancellation or undo a write. Hosts with a separate
+service must enforce the ordering at the service's write boundary.
+
 ## Ownership
 
 | Language foundation | Host or product |

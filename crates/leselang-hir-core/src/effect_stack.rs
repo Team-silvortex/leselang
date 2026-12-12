@@ -4,7 +4,6 @@ use std::{convert::Infallible, fmt};
 
 use leselang_runtime_core::{
     AcceptedReply, CalculationFailure, Fuel, LocalExecutionScope, ScopeFrame, StructureBudget,
-    with_owned_scope_state,
 };
 
 use crate::effect_evaluation::{
@@ -17,7 +16,7 @@ use crate::effect_reentry::{
     restore_effect_scope_with_liveness,
 };
 use crate::ir::Computation;
-use crate::local_scope::CallFence;
+use crate::local_scope::{CallFence, closed};
 use crate::pure_evaluation::{PureEvaluationEnvironment, PureEvaluationFault, PureValue};
 use crate::pure_typing::{MAX_TYPE_INFERENCE_DEPTH, valid_local_name};
 
@@ -257,6 +256,16 @@ pub type StackedControlResult<'expression, Field, Operation, HostEffect, IrResul
     >;
 type Outcome<'e, Node, Value, Request, Capture> =
     ControlOutcome<Value, Request, EffectReturnStack<'e, Node, Capture>>;
+type SliceResult<'e, F, O, H, R, Env> = Result<
+    Outcome<
+        'e,
+        Node<F, O, H, R>,
+        <Env as PureEvaluationEnvironment<F, O>>::Result,
+        <Env as EffectEvaluationEnvironment<'e, F, O, H, R>>::Request,
+        <Env as EffectEvaluationEnvironment<'e, F, O, H, R>>::Capture,
+    >,
+    EffectStackFailure<<Env as PureEvaluationEnvironment<F, O>>::Error>,
+>;
 
 struct ReturnFrames;
 impl<'expression, Node: ?Sized + 'expression, Capture> SuspensionProfile<'expression, Node, Capture>
@@ -288,28 +297,16 @@ pub(crate) fn stack_failure<Native>(
     }
 }
 
-impl<'expression, Node: ?Sized, Value, Request, Capture>
-    From<StackedEffectOutcome<'expression, Node, Value, Request, Capture>>
-    for ControlOutcome<Value, Request, EffectReturnStack<'expression, Node, Capture>>
-{
-    fn from(outcome: StackedEffectOutcome<'expression, Node, Value, Request, Capture>) -> Self {
-        match outcome {
-            StackedEffectOutcome::Value(value) => Self::Value(value),
-            StackedEffectOutcome::Request(request) => Self::Request(request),
-            StackedEffectOutcome::Suspended {
-                request,
-                continuation,
-            } => Self::Suspended {
-                request,
-                continuation,
-            },
-        }
-    }
-}
-fn output<'e, Node, Value, Request, Capture>(
+fn unscoped_output<'e, Node, Value, Request, Capture, Native>(
     outcome: Outcome<'e, Node, Value, Request, Capture>,
-) -> StackedEffectOutcome<'e, Node, Value, Request, Capture> {
-    match outcome {
+) -> Result<StackedEffectOutcome<'e, Node, Value, Request, Capture>, EffectStackFailure<Native>> {
+    Ok(match outcome {
+        ControlOutcome::Cancelled => {
+            return Err(EffectStackFault::Control(EffectEvaluationFault::Pure(
+                PureEvaluationFault::InvalidContract,
+            ))
+            .into());
+        }
         ControlOutcome::Value(value) => StackedEffectOutcome::Value(value),
         ControlOutcome::Request(request) => StackedEffectOutcome::Request(request),
         ControlOutcome::Suspended {
@@ -319,7 +316,7 @@ fn output<'e, Node, Value, Request, Capture>(
             request,
             continuation,
         },
-    }
+    })
 }
 fn limits<Native>(limits: EffectStackLimits) -> Result<(), EffectStackFailure<Native>> {
     if limits.max_frames > MAX_EFFECT_RETURN_FRAMES {
@@ -361,12 +358,37 @@ pub fn evaluate_stacked_effects_in_scope<
 where
     Environment: EffectEvaluationEnvironment<'expression, Field, Operation, HostEffect, IrResult>,
 {
+    evaluate_stacked_with_scope(expression, scope, environment, fuel, policy, None)
+        .and_then(unscoped_output)
+}
+
+pub(crate) fn evaluate_stacked_with_scope<
+    'expression,
+    Field,
+    Operation,
+    HostEffect,
+    IrResult,
+    Environment,
+>(
+    expression: &'expression Node<Field, Operation, HostEffect, IrResult>,
+    scope: &mut ScopeFrame<'_, 'expression, PureValue<Environment::Result>>,
+    environment: &Environment,
+    fuel: &mut Fuel,
+    policy: EffectStackLimits,
+    execution_scope: Option<&LocalExecutionScope>,
+) -> SliceResult<'expression, Field, Operation, HostEffect, IrResult, Environment>
+where
+    Environment: EffectEvaluationEnvironment<'expression, Field, Operation, HostEffect, IrResult>,
+{
     limits(policy)?;
     let effects = preflight(expression, scope, policy.effects).map_err(stack_failure)?;
     for effect in effects.in_order() {
         environment
             .preflight_effect(effect)
             .map_err(|error| EffectStackFault::Control(EffectEvaluationFault::Native(error)))?;
+        if closed(execution_scope) {
+            return Ok(ControlOutcome::Cancelled);
+        }
     }
     evaluate_with_profile::<_, _, _, _, _, ReturnFrames>(
         expression,
@@ -375,8 +397,8 @@ where
         fuel,
         policy.effects.pure.max_bindings,
         policy.max_frames,
+        execution_scope,
     )
-    .map(output)
     .map_err(stack_failure)
 }
 
@@ -436,6 +458,7 @@ where
         >,
 {
     resume_accepted_stacked_effects_with_scope(accepted, environment, fuel, policy, None)
+        .and_then(unscoped_output)
 }
 
 pub(crate) fn resume_accepted_stacked_effects_with_scope<
@@ -466,7 +489,7 @@ pub(crate) fn resume_accepted_stacked_effects_with_scope<
     fuel: &mut Fuel,
     policy: EffectStackLimits,
     execution_scope: Option<&LocalExecutionScope>,
-) -> StackedControlResult<'expression, Field, Operation, HostEffect, IrResult, Environment>
+) -> SliceResult<'expression, Field, Operation, HostEffect, IrResult, Environment>
 where
     Environment: EffectReentryEnvironment<
             'expression,
@@ -509,6 +532,9 @@ where
             environment
                 .preflight_effect(effect)
                 .map_err(|error| EffectStackFault::Control(EffectEvaluationFault::Native(error)))?;
+            if closed(execution_scope) {
+                return Ok(ControlOutcome::Cancelled);
+            }
         }
         current = frames.next();
         loop {
@@ -516,7 +542,7 @@ where
                 return Err(EffectStackFault::ReturnLimit.into());
             };
             let (name, body, capture) = frame.into_parts();
-            let bindings = restore_effect_scope_with_liveness(
+            let Some(bindings) = restore_effect_scope_with_liveness(
                 name,
                 |fuel| {
                     environment.restore_capture(
@@ -531,9 +557,12 @@ where
                 policy.effects,
                 execution_scope,
             )
-            .map_err(stack_failure)?;
-            let outcome = with_owned_scope_state(bindings, fuel, |scope, fuel| {
-                CallFence::run(execution_scope, || {
+            .map_err(stack_failure)?
+            else {
+                return Ok(ControlOutcome::Cancelled);
+            };
+            let outcome =
+                CallFence::with_bindings(execution_scope, bindings, fuel, |scope, fuel| {
                     let value = if let Some(reply) = reply.take() {
                         environment
                             .bind_reply(&identity, declaration, reply, fuel)
@@ -544,6 +573,9 @@ where
                     } else {
                         return Err(EffectStackFault::ReturnLimit.into());
                     };
+                    if closed(execution_scope) {
+                        return Ok(ControlOutcome::Cancelled);
+                    }
                     bind_effect_value(name, value, scope, policy.effects).map_err(stack_failure)?;
                     evaluate_with_profile::<_, _, _, _, _, ReturnFrames>(
                         body,
@@ -555,24 +587,28 @@ where
                             .max_frames
                             .checked_sub(frames.len())
                             .ok_or(EffectStackFault::ReturnLimit)?,
+                        execution_scope,
                     )
                     .map_err(stack_failure)
-                })
-            })?;
+                })?;
+            if closed(execution_scope) {
+                return Ok(ControlOutcome::Cancelled);
+            }
             match outcome {
+                ControlOutcome::Cancelled => return Ok(ControlOutcome::Cancelled),
                 ControlOutcome::Value(value) => {
                     if let Some(next) = frames.next() {
                         current = Some(next);
                         returned = Some(value);
                     } else {
-                        return Ok(StackedEffectOutcome::Value(value));
+                        return Ok(ControlOutcome::Value(value));
                     }
                 }
                 ControlOutcome::Request(request) => {
                     if frames.len() == 0 {
-                        return Ok(StackedEffectOutcome::Request(request));
+                        return Ok(ControlOutcome::Request(request));
                     }
-                    return Ok(StackedEffectOutcome::Suspended {
+                    return Ok(ControlOutcome::Suspended {
                         request,
                         continuation: EffectReturnStack {
                             frames: frames.by_ref().collect(),
@@ -584,7 +620,7 @@ where
                     mut continuation,
                 } => {
                     continuation.frames.extend(frames.by_ref());
-                    return Ok(StackedEffectOutcome::Suspended {
+                    return Ok(ControlOutcome::Suspended {
                         request,
                         continuation,
                     });
@@ -592,13 +628,6 @@ where
             }
         }
     })();
-    // Place the fence after output so cleanup unwind revokes before output disposal.
-    let cleanup_fence = fence;
-    if output.is_err() {
-        cleanup_fence.close();
-    }
     // Original native owners stay outside the fallible closure's return place.
-    drop((current, frames, reply, returned, identity));
-    cleanup_fence.finish();
-    output
+    fence.finish_after(output, (current, frames, reply, returned, identity))
 }

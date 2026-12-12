@@ -93,6 +93,12 @@ function unmountEditor() {
 `createRegisteredAgentHost` 提供。普通模型变化仍需用 `changed` 通知依赖控件。
 每次异步等待后的修改都要放入同步的 `context.commit` 回调。
 
+0.3.7 版支持宿主和应用在同一个 JavaScript 运行环境中分别加载
+同一更新版 SDK。每个控件保留所属应用的结构版本读取方法。即使另一个动态应用
+随后在同一个 `Bridge` 上注册不同的控件，原有控件仍会复核自己的应用版本。
+断开连接会关闭整个 `Bridge`。需要独立取消或关闭的应用应各自创建连接。
+[分开安装 SDK 的适用范围](javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately)
+
 若完整原始报告已返回，宿主先核对本次计划和报告的精确关联，再检查结构版本，并在
 独立重新观察后再次检查。即使新控件和旧控件的每个可见字段都相同，结构变化也会使
 本次验证失败：

@@ -25,7 +25,7 @@ target/lean/leselang-agent-worker --describe-operations
 sh scripts/check.sh registered
 ```
 
-Worker 0.3.6 accepts `--help` (`-h`)
+Worker 0.3.7 accepts `--help` (`-h`)
 and `--version` (`-V`). Pass either as the only argument. The version
 identifies the worker's Cargo package. For integration, query the contract
 you intend to use. Both discovery commands also work on the pinned 0.3.0 source.

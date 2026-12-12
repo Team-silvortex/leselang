@@ -100,24 +100,32 @@ pub fn inspect_group_recovery<
     encoded: Option<Host::Encoded>,
     host: &mut Host,
 ) -> Result<Option<Host::Receipt>, GroupRecoveryError<Host::Error>> {
-    validate_group_graph(owner, declared, rows, policy.max_members, |index, row| {
-        host.member(index, row)
-    })
-    .map_err(GroupRecoveryError::Graph)?;
-    let all_completed = rows.iter().all(|row| host.is_completed(row));
-    if policy.require_chain {
-        host.validate_chain().map_err(GroupRecoveryError::Chain)?;
-    }
-    if policy.require_pending_sequence {
-        host.validate_pending_sequence(rows)
-            .map_err(GroupRecoveryError::Sequence)?;
-    }
-    let state = host.stored_state().map_err(GroupRecoveryError::State)?;
-    let receipt = validate_group_receipt(state, all_completed, encoded, |input| {
-        host.admit_receipt(input)
-    })
-    .map_err(GroupRecoveryError::Receipt)?;
-    host.validate_records(receipt.as_ref())
-        .map_err(GroupRecoveryError::Records)?;
-    Ok(receipt)
+    // Keep the refusal local while releasing either the unused input or the
+    // admitted receipt. A native destructor can unwind during either drop.
+    let mut encoded = encoded;
+    let mut receipt = None;
+    let outcome = (|| {
+        validate_group_graph(owner, declared, rows, policy.max_members, |index, row| {
+            host.member(index, row)
+        })
+        .map_err(GroupRecoveryError::Graph)?;
+        let all_completed = rows.iter().all(|row| host.is_completed(row));
+        if policy.require_chain {
+            host.validate_chain().map_err(GroupRecoveryError::Chain)?;
+        }
+        if policy.require_pending_sequence {
+            host.validate_pending_sequence(rows)
+                .map_err(GroupRecoveryError::Sequence)?;
+        }
+        let state = host.stored_state().map_err(GroupRecoveryError::State)?;
+        receipt = validate_group_receipt(state, all_completed, encoded.take(), |input| {
+            host.admit_receipt(input)
+        })
+        .map_err(GroupRecoveryError::Receipt)?;
+        host.validate_records(receipt.as_ref())
+            .map_err(GroupRecoveryError::Records)?;
+        Ok(receipt.take())
+    })();
+    drop((receipt, encoded));
+    outcome
 }

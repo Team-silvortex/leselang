@@ -83,6 +83,14 @@ search, URL, telephone, email or password); button controls require
 `RegisteredControl` handlers. Binding the same element twice is rejected;
 dispose the old binding before binding that instance again.
 
+In 0.3.7, separate copies of the updated DOM entry
+in one JavaScript realm enforce the same single-binding rule. The first
+binding installs a non-enumerable, symbol-keyed coordinator on `globalThis`.
+It tracks elements and agent events weakly and clears the active dispatch
+when synchronous event delivery ends. Importing the module alone installs
+nothing. Each application keeps its own handlers, Bridge and permissions.
+See [SDK installation](javascript-sdk.md#when-the-application-and-host-install-the-sdk-separately).
+
 The binding checks the browser's effective disabled state before dispatch
 and before each commit. This includes controls disabled by an enclosing
 `fieldset` and follows the browser's exception for its first `legend`.
@@ -128,6 +136,13 @@ event does not carry a context or authority token in `detail` or public fields.
 Extra synchronous events cannot reuse the agent context. Independent manual
 events use application-owned authority and cannot overwrite the completion of
 an outstanding agent operation.
+
+If an agent dispatch synchronously triggers another bound control, the
+second handler is skipped and the originating action fails. Any earlier
+mutation remains in place. Redispatching the original agent event after
+delivery has ended is ignored, even when a different SDK copy has rebound
+the element or the first listener never ran. Fresh manual events still work
+while an asynchronous handler waits.
 
 These events are synthetic: they are not trusted keyboard or pointer gestures,
 do not focus elements, and do not promise the default behavior of a native

@@ -141,7 +141,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Opt in to a local owner that revokes leases on close, drop or unwind before cleanup of pending native data.",
+      "contract": "Opt in to a local owner that revokes leases on close, drop or unwind before cleanup of pending native data. A scoped poll also revokes before discarding an unpublished Effect after binding or capture failure.",
       "dependencies": [
         "runtime/leselang-vm/execution-session",
         "runtime/leselang-runtime-core/scope-revocation"
@@ -162,13 +162,34 @@
           "kind": "consumer-test",
           "path": "consumer/tests/native_vm_embedding.rs",
           "anchor": "fn opt_in_local_vm_does_not_remove_send_from_the_original_generic_vm()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session/cleanup.rs",
+          "anchor": "fn scoped_capture_limit_revokes_before_nested_frame_cleanup()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session/cleanup.rs",
+          "anchor": "fn scoped_capture_cleanup_unwind_releases_the_outer_error_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session/cleanup.rs",
+          "anchor": "fn scoped_local_unwind_releases_the_unpublished_request_after_revocation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session/cleanup.rs",
+          "anchor": "fn scoped_prefix_unwind_revokes_before_the_successor_is_dropped()"
         }
       ],
-      "next_action": "Run drop-order and unwind cases on local lifecycle edits and check the unwrapped VM auto traits.",
-      "validation_command": "sh scripts/check.sh consumer",
-      "expected_artifact": "LocalVm owner-drop, cancellation and independent generic VM tests.",
+      "next_action": "Recheck lease state at disposal on initial and resumed polls, including nested capture errors and unwinding destructors. Check the unwrapped VM auto traits.",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
+      "expected_artifact": "consumer/tests/control_session/cleanup.rs",
       "acceptance_criteria": [
-        "Local cleanup sees a revoked lease and unwrapped generic VM configurations retain their existing Send behavior."
+        "Retained pending data observes a revoked lease and unwrapped generic VM configurations retain their existing Send behavior.",
+        "If local cleanup unwinds, the unpublished request or error drops once. No later dispatch, late reply or repeated poll changes the terminal reason, remaining Fuel or committed write."
       ]
     },
     {
@@ -281,13 +302,29 @@
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn revocation_after_authorization_is_rechecked_immediately_before_dispatch()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn revoked_atomic_owner_and_old_checkpoint_cannot_write_until_reauthorized()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn revoked_owner_cannot_dispatch_or_repeat_a_committed_prefix()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn conflicting_update_cannot_acknowledge_revocation_inside_the_call()"
         }
       ],
-      "next_action": "Revoke grants separately before dispatch, acceptance and re-entry when editing policy checks.",
+      "next_action": "Revoke grants before dispatch, acceptance and re-entry. Check revocation both while another process owns recovery and after it exits.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Live-authority denial cases at the original Effect boundaries.",
       "acceptance_criteria": [
-        "Revoking authority stops the next affected boundary and does not replay previously committed work."
+        "Revoking authority stops the next affected boundary and does not replay previously committed work.",
+        "In the independent host a confirmed grant change fences the old recovery generation. A busy controller cannot acknowledge an update it did not commit."
       ]
     },
     {
@@ -300,7 +337,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Terminate an explicitly cancelled session, reject its late receipts and preserve external mutations the host already committed.",
+      "contract": "Terminate an explicitly cancelled session, reject its late receipts and preserve external mutations the host already committed. A scoped poll stops between Effect hooks and withholds requests and values when a successful callback closes its owner.",
       "dependencies": [
         "runtime/leselang-vm/execution-session",
         "runtime/leselang-runtime-core/scope-revocation"
@@ -311,6 +348,31 @@
           "kind": "source",
           "path": "crates/leselang-vm/src/embedding.rs",
           "anchor": "pub fn cancel(&mut self) -> bool"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session.rs",
+          "anchor": "fn scoped_poll_stops_initial_effect_hooks_when_a_callback_closes_the_owner()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session.rs",
+          "anchor": "fn scoped_poll_stops_reentry_hooks_without_charging_the_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session.rs",
+          "anchor": "fn scoped_poll_never_hands_out_a_request_after_correlation_closes_the_owner()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session.rs",
+          "anchor": "fn scoped_poll_never_completes_after_final_projection_closes_the_owner()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/control_session.rs",
+          "anchor": "fn scoped_poll_cancellation_survives_unpublished_request_cleanup_unwind()"
         },
         {
           "kind": "consumer-test",
@@ -328,11 +390,12 @@
           "anchor": "fn session_exit_and_cancellation_fence_queued_writes_and_late_replies()"
         }
       ],
-      "next_action": "Cancel before dispatch, while pending and after acceptance whenever session state changes.",
-      "validation_command": "sh scripts/check.sh consumer",
+      "next_action": "Retest closure inside Effect hooks as well as cancellation before dispatch, while pending and after acceptance.",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
       "expected_artifact": "Consumer cancellation cases with retained committed values and fenced late replies.",
       "acceptance_criteria": [
         "Cancelled work never runs its tail and a late reply never rolls back a completed mutation.",
+        "Successful Effect hooks that close a borrowed owner stop the current poll without publishing a request, projecting a final value to the caller or charging a successor.",
         "Once the embedded session retires, its queued commit requires a live lease. A subsequent session at the same request number rejects the old receipt and retains its Fuel."
       ]
     },
@@ -405,13 +468,56 @@
           "kind": "consumer-test",
           "path": "consumer/tests/saved_parallel.rs",
           "anchor": "fn two_serialized_host_models_restore_every_partial_mask_without_repreparing_or_redispatching()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn old_parent_checkpoint_reconciles_commits_after_process_death()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn cancellation_on_restart_keeps_the_committed_child_and_blocks_the_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn competing_atomic_recovery_keeps_both_effects_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn simultaneous_readers_of_one_checkpoint_dispatch_each_member_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn competing_cancellation_and_completion_cannot_report_conflicting_outcomes()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn revocation_outlives_the_process_holding_recovery()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn regrant_requires_a_new_recovery_even_when_the_owner_is_still_alive()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn revocation_after_dispatch_preserves_the_receipt_and_blocks_the_next_write()"
         }
       ],
-      "next_action": "Run saved capture and parallel-barrier recovery across every accepted-member mask on re-entry changes.",
+      "next_action": "Repeat saved capture, partial barrier and process restart checks after re-entry changes. Include concurrent cancellation, revocation before and after dispatch, and regrant while the old owner lives.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Pending continuation and partial parallel recovery tests across two host data models.",
       "acceptance_criteria": [
-        "Re-entry retains the original budget, ordered results and already accepted work without redispatch."
+        "Re-entry retains the original budget, ordered results and already accepted work without redispatch.",
+        "The two fixture hosts reconcile a pending Seq or All with newer committed receipts. Fresh authority is required and cancellation suppresses the successor.",
+        "Two cooperating processes reopening one local execution produce at most one dispatch per remaining Effect. Every successful read agrees on the outcome and remaining Fuel.",
+        "An explicit reopen after regrant retains each committed child receipt, completes the remaining work once and matches uninterrupted Fuel. While revoked, a new process cannot continue or read the terminal result."
       ]
     },
     {
@@ -445,13 +551,66 @@
           "kind": "consumer-test",
           "path": "consumer/tests/checkpoint_recovery.rs",
           "anchor": "fn consumer_decode_version_duplicate_and_commit_failures_publish_no_partial_snapshot()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/recovery_fences.rs",
+          "anchor": "fn group_recovery_refusal_survives_unused_input_cleanup_unwind()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/recovery_fences.rs",
+          "anchor": "fn group_recovery_refusal_survives_admitted_receipt_cleanup_unwind()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/recovery_fences.rs",
+          "anchor": "fn group_batch_refusal_survives_current_group_cleanup_unwind()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/recovery_fences.rs",
+          "anchor": "fn group_batch_refusal_survives_uninspected_row_cleanup_unwind()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn stale_adapter_cannot_dispatch_over_a_new_member_receipt()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn foreign_receipt_cannot_satisfy_the_same_serial_and_input()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn terminal_replay_requires_a_complete_ordered_ledger_and_matching_state()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn competing_resume_cannot_lose_its_receipts_to_a_stale_cancellation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn ownership_survives_ledger_rename_and_is_released_on_process_death()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_checkpoint.rs",
+          "anchor": "fn recovery_scope_releases_lock_even_when_a_descriptor_survives()"
         }
       ],
-      "next_action": "Inject bad versions, duplicate rows and commit failures before changing checkpoint finalization.",
+      "next_action": "Inject bad versions, duplicate rows, foreign receipts, stale ledger snapshots, cleanup panics and commit failures. Check ownership across ledger replacement, process exit and immediate reopen.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "Consumer recovery tests for two host-owned record schemes and atomic finalization failures.",
       "acceptance_criteria": [
-        "A rejected or failed finalization publishes no partial recovered snapshot."
+        "A rejected or failed finalization publishes no partial recovered snapshot.",
+        "On group refusal a cleanup unwind releases the native error once. No later group is inspected or checkpoint committed.",
+        "A stale adapter cannot replace newer commits. The host refuses a mismatched execution or inconsistent committed history before any successor or terminal readback.",
+        "The independent host serializes local recovery per execution through receipt and terminal publication. Releasing ownership never clears an unresolved group dispatch."
       ]
     },
     {
@@ -522,9 +681,24 @@
           "kind": "documentation-contract",
           "path": "docs/provenance/extraction-baseline.md",
           "anchor": "or a complete durable owning VM,"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Restarting after a child write"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_crash_at_dispatch_requires_reconciliation_even_before_the_first_receipt_byte()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn unresolved_write_publication_blocks_restart_and_redispatch()"
         }
       ],
-      "next_action": "Specify what the host can observe on restart when a crash occurs between dispatch and acknowledgement. Exercise recovery with independently persisted application state and an external commit counter.",
+      "next_action": "Extend the single-writer Consumer trial to an independently committed external operation. Reconcile a lost acknowledgement by authorized readback without relying on the fixture's known outputs.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "A reviewed crash-boundary contract and a restart fixture with an external effect counter.",
       "acceptance_criteria": [
@@ -577,7 +751,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Emit opt-in versioned metadata at actual VM boundaries and correlate it with agent phases under a host-selected label. The subscriber controls minimum severity and retention.",
+      "contract": "Emit opt-in versioned metadata at actual VM boundaries and correlate it with agent phases under a host-selected label. The subscriber controls minimum severity and retention. A Rust sink unwind and its payload cleanup leave the dispatch result intact.",
       "dependencies": [
         "runtime/leselang-vm/execution-session"
       ],
@@ -587,6 +761,21 @@
           "kind": "source",
           "path": "crates/leselang-vm/src/logging.rs",
           "anchor": "pub struct SessionLog<'a>"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/session_logging.rs",
+          "anchor": "fn sink_payload_cleanup_preserves_the_committed_receipt()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/session_logging.rs",
+          "anchor": "fn sink_payload_cleanup_preserves_the_original_host_panic()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/session_logging.rs",
+          "anchor": "fn sink_payload_cleanup_stops_before_recursive_custom_payload_destruction()"
         },
         {
           "kind": "consumer-test",
@@ -621,9 +810,10 @@
         }
       ],
       "next_action": "Rerun the C# log checks on Windows when changing subscription, filtering or worker stderr handling. Compare the throwing subscriber's balance, commit count and Fuel with the ordinary run.",
-      "validation_command": "sh scripts/check.sh dotnet-consumer",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh dotnet-consumer",
       "expected_artifact": "A dated Windows receipt for the two-Effect log thresholds and the throwing subscriber.",
       "acceptance_criteria": [
+        "Rust detaches a panicking sink before disposing of its panic payload. A second unwind preserves the receipt or original host panic, Fuel and write count.",
         "The C# Consumer on Windows receives ten, two and zero records at debug, info and error.",
         "Fuel, final balance and commit count agree with the ordinary execution after a subscriber exception."
       ]

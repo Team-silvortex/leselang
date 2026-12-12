@@ -797,6 +797,182 @@ mod transfer {
             live.session.try_into_saved(live.prefix).unwrap()
         }
 
+        enum UnusedAdmission<'a> {
+            Close(&'a LocalExecutionScope),
+            Unwind,
+        }
+        impl Drop for UnusedAdmission<'_> {
+            fn drop(&mut self) {
+                match self {
+                    Self::Close(owner) => {
+                        owner.close();
+                    }
+                    Self::Unwind => panic!("unused admission cleanup"),
+                }
+            }
+        }
+
+        fn interrupted_wait(scoped: bool, unwind: bool) {
+            let c = Rc::new(Control::default());
+            let node = group(3);
+            let domains = domains(&c, 3);
+            let Live {
+                mut session, fuel, ..
+            } = live::<u64>(&node, &domains, &c, 0);
+            let remaining = fuel.remaining();
+            assert_eq!(remaining, 989);
+            let mut writes = Vec::new();
+            let mut dispatch = |request: Request| {
+                let reply = value::<u64>(&c, *request.index);
+                writes.push(*reply.data);
+                reply
+            };
+            let first = dispatch(publish(&c, &mut session));
+            let accepted = session
+                .try_accept::<_, u64, _>(&key(&c, 0), first, &*c)
+                .unwrap();
+            // Member 1 committed, but its receipt is still outside the collector.
+            let late = dispatch(publish(&c, &mut session));
+            let original = &*late.data as *const u64;
+            let rows = session.try_into_saved(vec![accepted]).unwrap();
+            let owner = if scoped {
+                watch(&c)
+            } else {
+                Rc::new(LocalExecutionScope::new())
+            };
+            let (mut restored, prefix) = if scoped {
+                Session::restore_in_scope(&node, rows, LIMITS, |rows| admit(&c, rows), &owner)
+            } else {
+                Session::restore(&node, rows, LIMITS, |rows| admit(&c, rows))
+            }
+            .unwrap();
+            let unused = if unwind {
+                UnusedAdmission::Unwind
+            } else {
+                UnusedAdmission::Close(&owner)
+            };
+            let called = Cell::new(false);
+            let entered = &called;
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                let admit = move |_: usize,
+                                  _: &ComputedBranch<Node, ()>,
+                                  _: &Identity,
+                                  _: &Domain,
+                                  _: &Request| {
+                    entered.set(true);
+                    drop(unused);
+                    Ok::<_, ()>(())
+                };
+                if scoped {
+                    restored.poll_in_scope(admit, &owner)
+                } else {
+                    restored.poll(admit)
+                }
+            }));
+            assert!(!called.get());
+            let end = if unwind {
+                assert!(result.is_err());
+                SequenceEnd::HostUncertain
+            } else {
+                let poll = result.unwrap().unwrap();
+                assert!(
+                    matches!(poll, SequencePoll::Terminal(SequenceEnd::Cancelled)),
+                    "{poll:?}"
+                );
+                SequenceEnd::Cancelled
+            };
+            let terminal = SequenceStatus::Terminal(end);
+            let before_late = restored.status();
+            let comparisons = c.comparisons.get();
+            let id = key(&c, 1);
+            let refused = if scoped {
+                restored.try_accept_in_scope::<_, u64, _>(&id, late, &*c, &owner)
+            } else {
+                restored.try_accept::<_, u64, _>(&id, late, &*c)
+            }
+            .expect_err("a lost suffix cannot accept its late receipt");
+            assert_eq!(before_late, terminal);
+            assert_eq!(c.comparisons.get(), comparisons);
+            if scoped {
+                assert!(!owner.is_open());
+                assert_eq!(c.cleanup_observed.get(), 3);
+                assert_eq!(c.cleanup_open.get(), 0);
+            }
+            assert!(matches!(refused.error, SequenceReplyError::NotAwaiting(s) if s == terminal));
+            assert_eq!(&*refused.reply.data as *const u64, original);
+            assert!(!restored.cancel());
+            let (restored, prefix) = restored.try_into_saved(prefix).unwrap_err();
+            assert_eq!(restored.status(), terminal);
+            assert_eq!(prefix.len(), 1);
+            assert_eq!(*prefix[0].as_parts().4.data, 40);
+            assert_eq!(c.requests_dropped.get(), 3);
+            assert_eq!(&*c.publications.borrow(), &[0, 1]);
+            assert_eq!(writes, [40, 41]);
+            assert_eq!(fuel.remaining(), remaining);
+        }
+
+        #[test]
+        fn restored_wait_stops_when_unused_admission_closes_the_owner() {
+            interrupted_wait(true, false);
+        }
+
+        #[test]
+        fn restored_wait_seals_before_unused_admission_unwind() {
+            interrupted_wait(true, true);
+        }
+
+        #[test]
+        fn restored_wait_without_scope_never_accepts_after_losing_its_suffix() {
+            interrupted_wait(false, true);
+        }
+
+        #[test]
+        fn restored_wait_keeps_the_suffix_after_normal_admission_cleanup() {
+            let c = Rc::new(Control::default());
+            let node = group(3);
+            let domains = domains(&c, 3);
+            let live = live::<u64>(&node, &domains, &c, 3);
+            let remaining = live.fuel.remaining();
+            let rows = live.session.try_into_saved(live.prefix).unwrap();
+            let owner = watch(&c);
+            let (mut restored, mut prefix) =
+                Session::restore_in_scope(&node, rows, LIMITS, |rows| admit(&c, rows), &owner)
+                    .unwrap();
+            let drops = Rc::new(Cell::new(0));
+            let unused = Probe(c.clone(), drops.clone());
+            let waiting = restored
+                .poll_in_scope(
+                    move |_, _, _, _, _| -> Result<(), ()> {
+                        drop(unused);
+                        panic!("waiting must not readmit a pending request")
+                    },
+                    &owner,
+                )
+                .unwrap();
+            assert!(matches!(waiting, SequencePoll::Awaiting { index: 1 }));
+            assert_eq!(drops.get(), 1);
+            assert!(owner.is_open());
+            drop(live.flying.unwrap());
+            prefix.push(
+                restored
+                    .try_accept_in_scope::<_, u64, _>(&key(&c, 1), value(&c, 1), &*c, &owner)
+                    .unwrap(),
+            );
+            let next = restored
+                .poll_in_scope(
+                    |i, _, id, domain, req| admit_request(&c, i, id, domain, req),
+                    &owner,
+                )
+                .unwrap();
+            let SequencePoll::Request { index: 2, request } = next else {
+                panic!()
+            };
+            assert_eq!(&*request.index as *const usize, live.request_pointers[2]);
+            assert_eq!(prefix.len(), 2);
+            assert_eq!(c.preparations.get(), 3);
+            assert_eq!(live.fuel.remaining(), remaining);
+        }
+
         #[test]
         fn scoped_seq_preflight_closes_before_rows_and_unused_hook_cleanup() {
             for fault in 0..6 {

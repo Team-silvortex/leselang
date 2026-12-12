@@ -46,6 +46,12 @@ project, version and job IDs seen by the application verifier.
 The [cross-host comparison](agents.md#2026-12-12--cross-host-operation-evidence)
 checks the same six scenarios in Rust, Node and C#, including fresh read-only
 lookups after each attempted write.
+The [two-copy SDK check](javascript.md#2026-12-12--registered-applications-with-two-sdk-copies)
+reproduces the 0.3.6 attachment failure and checks the updated connection
+with the native worker and the original Wasm module.
+The [DOM and action lifetime checks](javascript.md#2026-12-12--dom-events-and-action-completion)
+compare two bundles in Chrome and check queued writes after handler exit
+and reply delivery failures in Node.
 
 Each record distinguishes real GUI execution, an independent application
 observation, deterministic test coverage and local model-protocol fixtures.
@@ -61,6 +67,357 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-12 — Revocation during checkpoint recovery
+
+On macOS arm64 the [Rust Consumer](../../consumer/tests/support/native_revocation.rs)
+ran the 0.3.6 development tree based on `7632b96`. The driver paused
+process A after local authorization, revoked the execution's grant
+and started B with the same parent checkpoint. It checked the ledger
+and independent dispatch log, then tried another process after A exited
+to separate lock contention from permission denial. Neither the job
+arguments nor the saved checkpoint changed.
+
+Before the fix A still ran `[1, 2]` or `[10, 11, 12, 13]` after
+revocation before the first write. When A was killed after member 10,
+a fresh process ran 11 through 13 despite the revocation. A stale
+cancellation also changed the ledger. The recovery lock prevented
+simultaneous writers but the workers only knew their local grants.
+
+The [host grant record](../../consumer/tests/support/native_authority.rs)
+now ties each successful update to an execution and generation. The
+counter and panel exercised two ordinary Effects, a three-member
+`Seq` or `All` after two earlier groups, and successor 13.
+
+| Timing or state | Observed result |
+| --- | --- |
+| Revoked before either ordinary Effect, group member 10 or 11, or successor 13 | A stopped with the exact committed prefix. B could not advance it. After A exited a fresh process still refused the checkpoint. |
+| Revoked after reserving member 11, before dispatch | Only this worker's unstarted reservation was discarded. The published ledger still ended at 10. |
+| Revoked and regranted while A remained paused | A's original generation could not continue. An explicit reopen completed the suffix. |
+| Revoked after 11 ran and before recording its reply | Both group kinds on the counter retained 11's receipt and stopped before 12. Reopening after regrant dispatched 12 and 13 once each. |
+| Update attempted while the application call still held the grant lock | The nonblocking update failed and the grant stayed unchanged. A later explicit revocation succeeded and prevented terminal readback. |
+| Revoked before cancellation intent or final result publication | The ledger stayed unchanged. Neither cancellation nor success was acknowledged. |
+| Missing, malformed, foreign or pending grant record | Recovery refused without invoking the host or changing the ledger. |
+
+With fresh authority the two-Effect log ended at `[1, 2]` and the group
+log at `[10, 11, 12, 13]`. Result and remaining Fuel matched uninterrupted
+execution. These checks cover cooperating processes using local fixture
+storage. The VM does not issue grants or coordinate external services.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline handoff::concurrent::revocation::
+cargo test --locked --offline --release --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Concurrent checkpoint recovery
+
+On macOS arm64 the [independent Rust Consumer](../../consumer/tests/support/native_concurrent_reopen.rs)
+ran two processes against one saved execution in the 0.3.6 development
+tree based on `7632b96`. The driver checked each child's PID and used
+barriers to control when it could proceed. An append-only log counted
+actual dispatches separately from the replaceable receipt ledger.
+
+| Overlap | Before the fix | With exclusive recovery |
+| --- | --- | --- |
+| Two ordinary Effects | The host ran `[1, 2, 1, 2]`. | The log contained `[1, 2]`. A fresh read preserved the value and remaining Fuel. |
+| A second resume after the first process checked its ledger | The host ran `[10, 11, 12, 13]` twice. The ledger showed one set of receipts. | Each member and the successor ran once. |
+| Cancellation paused before publishing intent | A stale cancellation erased four committed receipts. | The competing resume was refused. The owner recorded cancellation without dispatching. |
+| Cancellation during completion | The same execution reported both `Cancelled` and `Completed(69)`. | The second process could not publish a cancellation. The completed value and Fuel matched uninterrupted execution. |
+| After member 10 replaced the ledger, with its writer still alive | The other process ran members 11 through 13. | The second process was refused. After SIGKILL a fresh process finished 11 through 13 without repeating 10. |
+
+The counter and panel hosts both exercised pending `Seq` and `All` groups
+after two previous groups. In a separate run both processes read the
+same checkpoint before a common release. A contender could be refused
+or read the completed outcome, depending on scheduling. The ledger
+retained all six previous receipts and four new ones. A further read
+caused no dispatch. An unrelated execution finished while the first
+remained paused.
+
+The [host store](../../consumer/tests/support/native_checkpoint.rs)
+locks a stable file per execution for the duration of each reopen.
+Lock contention returns a refusal without an automatic retry.
+The first full regression with this lock refused two immediate rereads.
+A focused Unix test reproduced the refusal by keeping a duplicate file
+descriptor open after the recovery scope ended. The guard now explicitly
+unlocks at scope exit. A new owner can enter immediately, and dropping
+the old duplicate leaves that owner's lock intact.
+
+The [interrupted group publication checks](#2026-12-12--process-exit-between-a-child-write-and-parent-delivery)
+still require reconciliation when a pending file survives. These tests
+cover cooperating processes in one local directory per execution.
+They do not establish distributed coordination or atomicity with an
+external service.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline handoff::concurrent::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline recovery_scope_releases_lock_even_when_a_descriptor_survives
+cargo test --locked --offline --release --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline -- process_reopen:: recovery_scope_releases_lock_even_when_a_descriptor_survives disk_mixed_two_predecessors_keep_distinct_owners_and_every_pending_frontier disk_cancel_never_overwrites_an_already_committed_success_or_failure
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Process exit between a child write and parent delivery
+
+On macOS arm64 the [Rust Consumer](../../consumer/tests/support/native_group_handoff.rs)
+used the 0.3.6 development tree based on `7632b96`. A native VM checkpoint
+retained two predecessor groups and a pending three-member `Seq` or `All`.
+The test driver killed its own writer with SIGKILL at an observed boundary
+and waited for it to exit. Fresh processes reopened the old parent.
+An append-only test log counted actual dispatches after the checkpoint,
+independently of the application's receipt ledger.
+
+Before the fix an adapter holding a stale ledger invoked an already
+committed member once more. Killing a writer immediately after dispatch
+but before the first receipt byte also yielded `[10, 10, 11, 12, 13]`.
+The previous in-place writes changed a reader's already open image.
+Replacing a member's result or substituting another execution's receipt
+allowed three successor writes. A stale terminal value returned 38
+instead of 69. A truncated ledger panicked during decode.
+
+The [fixture host](../../consumer/tests/support/native_group_checkpoint.rs)
+now checks the current ledger and reserves publication before dispatch.
+It validates each ordered commit against its execution, inputs, reply and
+application state. The two fixed test programs supply the expected input
+sequence and successful output. Private fixture format 6 binds the parent
+and receipts to one execution directory. No public wire format changed.
+
+| Interruption or mismatch | Observed result after the fix |
+| --- | --- |
+| After publication of any of members 10, 11, 12 or successor 13 | Across two hosts and both group kinds, all 16 restarts preserved the original checkpoint. Denied authority caused no writes. Authorized completion and a second read matched uninterrupted value and Fuel. Each log contained `[10, 11, 12, 13]` exactly once. |
+| Before dispatch, immediately afterwards, during a partial write or after file sync before rename | All 16 restarts refused to advance. The original ledger and pending file stayed intact, with zero calls before dispatch or one afterwards. |
+| Cancellation on restart after member 12 | All four cases retained the three child calls, skipped 13 and returned the same cancellation and Fuel on a second read. |
+| Cross-run or wrong-member reply, duplicate or missing serial, reordered history, changed input or state, stale success, missing or truncated ledger | Recovery refused without further dispatch. |
+
+The counter ended at 43 with program result 69. The panel stored
+`seedC!` with result `seedC!oldCnewColdAnewA`. These are controlled
+application models with one serialized writer. The run covers process
+death. Power loss, concurrent writers, authenticated storage and atomic
+settlement with an independent external service remain open.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::handoff::
+cargo test --locked --offline --release --target-dir target --manifest-path consumer/Cargo.toml --test native_host_pipeline process_reopen::
+sh scripts/check.sh consumer
+```
+
+## 2026-12-12 — Child results waiting for parent delivery
+
+On macOS arm64, the independent Rust Consumer used the 0.3.6 development
+tree based on `7632b96`. The [source check](../../consumer/tests/prepared_counter_host.rs)
+rejects direct mixed nesting before operation mapping. In the
+[handoff tests](../../consumer/tests/saved_group/nested.rs) the host
+explicitly ran a second flat group for the parent's first operation.
+The two groups shared one Fuel meter and the host checked the original
+scope's lease at each write. The first two balances below belong to the
+child and the third belongs to the parent's other operation.
+
+| Parent waiting on child | Balances after cancellation | Successful control |
+| --- | --- | --- |
+| Seq waiting on All | `[40, 41, 0]` with no subsequent request | `[40, 41, 42]` after one subsequent request |
+| All waiting on Seq | `[40, 41, 42]` with the peer already accepted and no group result | `[40, 41, 42]` and one ordered result |
+
+Each direction covered cancellation on the live parent, while saved,
+while saved with a replacement scope, inside restore admission, after
+restoration before delivery and inside result validation. The seventh
+case completed normally. A closed scope stopped restore before admission.
+A new scope reached host admission, where the original revoked lease
+blocked recovery. After cancellation, parents still in memory returned
+the same late child result and refused further transfer.
+
+In both successful controls a prior execution used the same child IR and
+values. Its stale key failed correlation before result validation. With
+the current key, the host rejected the stale member identities. The
+current reply then succeeded once. Each current run prepared and
+dispatched two child requests total. Fuel went from 100 to 94 after
+parent preparation and correlation, then to 88 after child execution
+and assembly. Recovery and delivery left 88. These are in-memory tests.
+
+Two [group reply checks](../../crates/leselang-hir/tests/group_reply.rs)
+also reproduced a cleanup fault. After admission refused initial assembly
+or restoration, a panic dropping the first accepted row left two owners
+of the native error instead of one. With the fix, the refusal is released
+once, both rows are dropped, the original panic propagates and 94 of
+100 Fuel remain in that separate fixture. Both focused tests passed.
+Release runs of `saved_group`, `group_reply` and `group_reply_reentry`
+passed all 79 tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target -p leselang-hir --test group_reply refusal_releases_native_error_on_child_cleanup_unwind
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test saved_group nested::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test prepared_counter_host composed_sequence_refuses_parallel_hidden_groups_and_unused_cold_policy_before_mapping
+```
+
+## 2026-12-12 — Restored Seq and All interruptions
+
+The independent Rust Consumer on macOS arm64 used the 0.3.6 development
+tree based on `7632b96`. These tests transferred in-memory group members
+and kept the application model alive. Both three-member fixtures started
+with 1,000 Fuel and retained 989 after preparation and correlation.
+Transferring, restoring, polling and receiving late replies left it at 989.
+
+In [Seq](../../consumer/tests/saved_sequence.rs), the application wrote
+40 and 41. The first reply was accepted, the second was in flight and
+the third request remained queued. Before the fix, releasing an unused
+admission closure could close the owner but return `Awaiting`. A panic
+could discard the queued request yet leave the collector waiting, and the
+unscoped collector still accepted the delayed reply.
+
+After the fix, closing the scope returned `Cancelled`. A panic left the
+collector `HostUncertain` with or without a borrowed scope. Both stopped paths
+returned the exact late buffer without invoking equality. Neither could
+be saved again. The accepted prefix still contained 40 and the committed
+writes remained `[40, 41]`. Ordinary idle cleanup kept the original third
+request available after acceptance.
+
+In [All](../../consumer/tests/saved_parallel.rs), three requests were
+dispatched once. Member 2 was accepted, member 0 had committed and member
+1 was queued. The host checked the lease before executing the queued write.
+A duplicate reply for member 2 was rejected after restoration.
+
+| Interruption | Application balances by member | Collector output |
+| --- | --- | --- |
+| Before the last write | `[40, 0, 42]` | Cancelled, delayed input returned |
+| During identity comparison after the last write | `[40, 41, 42]` | Cancelled, both outstanding buffers returned |
+| After all replies, before result handoff | `[40, 41, 42]` | Cancelled, no group result |
+| None, receipts accepted in order 2, 0, 1 | `[40, 41, 42]` | `[40, 41, 42]` once in declaration order |
+
+The [parallel preparation test](../../crates/leselang-hir/tests/parallel_evaluation.rs)
+also rejected member 2 before batch publication. A destructor panic in
+the prefix previously leaked the native error. The error now drops once
+alongside both unpublished requests. The collector remains
+`HostUncertain` with 90 of 100 Fuel.
+
+The [checkpoint tests](../../consumer/tests/recovery_fences.rs) observed
+the same lost error during cleanup of unused input, an admitted receipt,
+the current group or an uninspected row. All four paths now release the
+error once, stop further inspection and skip checkpoint commit. These
+observations cover a single escaping unwind. Native callback internals,
+process aborts and crash settlement remain outside the checks.
+
+The four commands below passed all ten focused tests. Running the same
+four test binaries without filters under `--release` passed all 81 tests.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test saved_sequence restored_wait_
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test saved_parallel restored_all_late
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test recovery_fences refusal_survives_
+cargo test --locked --offline --profile lean --target-dir target -p leselang-hir --test parallel_evaluation prefix_cleanup_unwind_releases_the_native_preparation_error_once
+```
+
+## 2026-12-12 — Unpublished Effects and log sink cleanup
+
+On macOS arm64, the independent Rust Consumer used the development tree
+based on 0.3.6 (`7632b96`). Its [cleanup tests](../../consumer/tests/control_session/cleanup.rs)
+recorded lease state inside native destructors, the number of drops and
+writes, and the original buffer of a refused late reply. The host started
+at 41. Re-entry cases committed 73 before the next poll. No case dispatched
+the prepared write of 99.
+
+| Interruption | Before the change | Verified outcome |
+| --- | --- | --- |
+| Capture refusal, callback panic, duplicate binding, binding or frame limit | Unpublished request dropped while the lease was open | Lease closed before disposal. Refusal ended in `Failed`, callback panic in `HostUncertain`. |
+| Initial or restored binding destructor panicked after request preparation | Unpublished request still saw an open lease during disposal | Request dropped once with lease closed. The two cases retained 98 and 93 of 100 Fuel respectively. |
+| A nested local destructor panicked after preparation or rejection | The prepared request or opaque native error had zero drops | Each case released its output once. No request escaped. |
+| Outer capture ran out of Fuel and the inner frame destructor panicked | The outer native error had zero drops | Request, frame and error each dropped once. The original five Fuel were spent. |
+
+The [session logging tests](../../consumer/tests/session_logging.rs) used
+an in-memory Rust host that wrote 73 and charged seven Fuel. A subscriber
+panicked, and its panic payload panicked during disposal. Previously the
+caller lost the receipt or caught the subscriber's panic in place of the
+host's. The successful run now accepts the receipt and returns 73. The
+panicking host still unwinds with its original `73_u64` payload and ends
+in `HostUncertain`. Both runs recorded exactly one write. A separate test
+used a recursively panicking payload to check the
+[limit on secondary cleanup](../session-logging.md).
+
+The optimized two-Effect allocation check matched the preceding scoped
+polling run in all three rounds. Each request allocated once with no
+arguments, twice with one argument, and neither final poll allocated.
+The Rust logging benchmark checked 128,000 measured sessions per mode.
+Off and filtered modes delivered zero records. Counting and JSONL each
+delivered 1,280,000. Every session returned 3 with the same Fuel and
+exactly two calls. These checks ran alongside regression tests, so no
+latency comparison is reported.
+
+The ten cleanup cases and three logging cases passed within the 841-test
+Rust Consumer suite. The language workspace passed 2,434 tests. Rust,
+Node and C# agreed on all 15 GUI and six operation cases. Python, C and C++
+agreed on all five scalar cases. Chrome 158 repeated the native and Wasm
+draft checks and the tab interruptions. The optional Tauri two-WebView
+test and the outgoing worker frame benchmark were outside this run.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test control_session cleanup::
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test session_logging sink_payload_cleanup
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-grants --check-polls
+cargo bench --locked --offline -p leselang-vm --bench session-log
+```
+
+## 2026-12-12 — Scoped polling and Fuel diagnostics
+
+On macOS arm64, the independent [Rust Consumer](../../consumer/tests/control_session.rs)
+used a borrowed local execution scope with 100 Fuel. Before the fix, closing
+the scope during successful request correlation still returned `Request`.
+Closing it in final reply projection returned `Value`. Blocking only the
+handoff still allowed later hooks to run. The updated poll checks liveness
+between Effect hooks and again before handing off any result.
+
+| Owner closed during | Observed result |
+| --- | --- |
+| Initial preflight | Cancelled with all 100 Fuel, no preparation or dispatch |
+| Nested preparation or first capture | Cancelled with 96 Fuel, no correlation or dispatch |
+| Correlation | No request handed out, 98 Fuel for the final call and 96 for the nested call |
+| Resume preflight, restore or projection | The host retained 73 from one write. The planned write of 99 never ran. A late receipt was returned intact. |
+| Final projection | No result was published. One write of 73 remained and repeated polls stayed cancelled with 98 Fuel. |
+
+Cleanup unwind after cancelled correlation preserved cancellation. The
+separate host-work test still allows an explicit pending outcome to return
+its input, with cancellation taking effect on the next scoped call.
+
+The [registered-host cases](../../hosts/registered/tests/execution_failures.rs)
+used a 10,000 Fuel budget and an empty GUI inventory. With 998 loop updates
+followed by two bindings and `gui.list()`, the worker completed one Effect
+with 4 Fuel. At 999 updates the same program exhausted Fuel during capture
+before dispatch. Omitting the extra binding at 999 updates exhausted Fuel
+on resume after one list call. The initial inventory request is separate
+from program Effects. The local v3 worker reported
+`execution_fuel_exhausted` in both failures, preserving the previous
+error text and partial-effect warning. A loop limit still gave
+`execution_failed`. This boundary check used only reads.
+
+The independent [Node Consumer](../../consumer/javascript/agent/node-execution-reports.test.mjs)
+then used a publication model initialized with the draft `Retained`.
+The first click published it once. An intervening loop exhausted Fuel,
+so the second observation and click never reached the application.
+The worker returned `execution_fuel_exhausted` with
+`possible_partial_effects: true`. A fresh worker found and observed the
+publish control in two Effects, read back `Retained` and left the
+publication count at one.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test control_session scoped_poll_
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test execution_failures
+cargo build --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+npm run build --prefix packages/javascript
+node --test --test-name-pattern='worker3 Fuel' consumer/javascript/agent/node-execution-reports.test.mjs
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-grants --check-polls
+```
+
+The allocation check measured one allocation on each request poll for
+zero arguments and two for one argument. Neither case reallocated. Both
+final polls allocated nothing.
+
+The `all` run passed through the cross-host comparisons. Rust, Node and C#
+agreed on 15 GUI and six operation cases. Python, C and C++ agreed on five
+scalar cases. Five Tauri tests initially could not bind their local HTTP
+listener. With loopback available, `tauri-desktop` passed, followed by
+`smoke`. The optional two-WebView test remained outside this run.
+
+The separate `browser-wasm` check passed 47 tests and ran Chrome 158.
+Native and Wasm draft runs each saved once, both on success and on missing
+acknowledgement. Refreshing or closing the tab before saving left the old
+draft unsaved. Closing it after saving retained the write. All three
+replacement pages recorded zero input and click events.
 
 ## 2026-12-07 — Session-local grant lookup
 

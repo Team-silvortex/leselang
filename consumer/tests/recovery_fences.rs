@@ -23,10 +23,12 @@ mod group_batch {
         maximum: u64,
         slots: Vec<u64>,
         drops: Rc<Cell<usize>>,
+        panic_on_drop: bool,
     }
     impl Drop for Row {
         fn drop(&mut self) {
             self.drops.set(self.drops.get() + 1);
+            assert!(!self.panic_on_drop, "group row cleanup");
         }
     }
     struct Native(Rc<()>);
@@ -97,18 +99,21 @@ mod group_batch {
                 maximum: 30,
                 slots: vec![2, 4],
                 drops: drops.clone(),
+                panic_on_drop: false,
             },
             Row {
                 id: 1,
                 maximum: 0,
                 slots: vec![],
                 drops: drops.clone(),
+                panic_on_drop: false,
             },
             Row {
                 id: 2,
                 maximum: 10,
                 slots: vec![8, 40],
                 drops: drops.clone(),
+                panic_on_drop: false,
             },
         ]
     }
@@ -247,6 +252,43 @@ mod group_batch {
         }
     }
     #[test]
+    fn group_batch_refusal_survives_current_group_cleanup_unwind() {
+        check_refusal_cleanup("order", 1);
+    }
+
+    #[test]
+    fn group_batch_refusal_survives_uninspected_row_cleanup_unwind() {
+        for stage in ["admit", "order", "group"] {
+            check_refusal_cleanup(stage, 2);
+        }
+    }
+
+    fn check_refusal_cleanup(stage: &'static str, panicking_row: usize) {
+        let drops = Rc::new(Cell::new(0));
+        let mut rows = rows(&drops);
+        rows[panicking_row].panic_on_drop = true;
+        let mut host = host();
+        host.failure = Some((1, stage));
+        let committed = Cell::new(false);
+        let recovery = CheckpointRecovery::<u32, (), ()>::new(0, 0);
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            recovery.finish(&mut host, |host, _| {
+                let summary = inspect_group_recovery_batch(rows, limits(), *host)?;
+                committed.set(true);
+                Ok::<_, Error<Native>>(summary)
+            })
+        }));
+        assert!(result.is_err());
+        assert!(!committed.get());
+        let expected = events();
+        let last = expected.iter().position(|e| *e == (1, stage)).unwrap();
+        assert_eq!(host.events, expected[..=last]);
+        assert_eq!(drops.get(), 3);
+        // Only the host's original marker remains after the native error drops.
+        assert_eq!(Rc::strong_count(&host.marker), 1, "{stage}");
+    }
+
+    #[test]
     fn group_batch_late_failure_blocks_checkpoint_publication_and_commit() {
         for failure in [None, Some((2, "group"))] {
             for fail_commit in [false, true] {
@@ -310,10 +352,12 @@ mod group_pipeline {
     struct Owner {
         marker: Rc<()>,
         drops: Rc<Cell<usize>>,
+        panic_on_drop: bool,
     }
     impl Drop for Owner {
         fn drop(&mut self) {
             self.drops.set(self.drops.get() + 1);
+            assert!(!self.panic_on_drop, "input or receipt cleanup");
         }
     }
     struct Native(Owner);
@@ -346,6 +390,7 @@ mod group_pipeline {
             Native(Owner {
                 marker: self.receipt_marker.clone(),
                 drops: self.error_drops.clone(),
+                panic_on_drop: false,
             })
         }
         fn check(&mut self, event: &'static str) -> Result<(), Native> {
@@ -435,7 +480,52 @@ mod group_pipeline {
         Owner {
             marker: marker.clone(),
             drops: drops.clone(),
+            panic_on_drop: false,
         }
+    }
+
+    fn check_refusal_cleanup(stage: &'static str) {
+        let marker = Rc::new(());
+        let owner = Key(0, marker.clone());
+        let rows = rows(true, true, &marker);
+        let drops = Rc::new(Cell::new(0));
+        let mut encoded = input(&marker, &drops);
+        encoded.panic_on_drop = true;
+        let mut host = Host::new(1, &marker);
+        host.fail = Some(stage);
+        let committed = Cell::new(false);
+        let recovery = CheckpointRecovery::<u32, (), ()>::new(0, 0);
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            recovery.finish(&mut host, |host, _| {
+                let receipt = inspect_group_recovery(
+                    &owner,
+                    &["left", "right"],
+                    &rows,
+                    policy(),
+                    Some(encoded),
+                    *host,
+                )?;
+                committed.set(true);
+                Ok::<_, Error<Native>>(receipt)
+            })
+        }));
+        assert!(result.is_err());
+        assert!(!committed.get());
+        assert_eq!(host.events.last().unwrap(), stage);
+        assert_eq!(drops.get(), 1);
+        assert_eq!(host.error_drops.get(), 1, "{stage}");
+    }
+
+    #[test]
+    fn group_recovery_refusal_survives_unused_input_cleanup_unwind() {
+        for stage in ["member0", "member1", "chain", "sequence", "state"] {
+            check_refusal_cleanup(stage);
+        }
+    }
+
+    #[test]
+    fn group_recovery_refusal_survives_admitted_receipt_cleanup_unwind() {
+        check_refusal_cleanup("records");
     }
 
     #[test]
