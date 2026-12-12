@@ -32,9 +32,11 @@ The language, VM interfaces, GUI worker v3 and scalar worker v4 are
 unchanged from 0.3.8. Keep your current dependency lock while you test
 a separate checkout. Build the SDK and worker you plan to use, inspect
 their versions and rerun a real application workflow before switching.
-For source consumers, use the full implementation commit from the
-[release record](../project/version.json) once it names 0.4.0. During
-candidate testing this record still identifies the previous release.
+The candidate implementation is `ec683971b77043b3c7cce6278f6706634a27108d`.
+Its own `project/version.json` still points to 0.3.8. The
+[registration process](versioning.md#register-a-source-release) records
+a release in a later commit. Check the [release record](../project/version.json)
+at that later revision before pinning an application to 0.4.0.
 
 ## Scope and feedback
 
@@ -42,7 +44,7 @@ The preview ships as source. Build the [packages](../packages/README.md)
 locally. Registry publication, a stable native ABI and host-independent
 durable execution remain outside this preview. Fuel limits VM work.
 The host must bound native handlers and check current permissions.
-[Security boundaries](../SECURITY.md) · [Platform evidence](acceptance/README.md)
+[Security boundaries](../SECURITY.md) · [First run and upgrade evidence](acceptance/README.md#2026-12-13--leselang-040-source-candidate)
 
 For [integration feedback](https://github.com/Team-silvortex/leselang/issues),
 include the exact commit, host, granted operation, expected outcome and

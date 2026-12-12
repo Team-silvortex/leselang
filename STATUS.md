@@ -4,9 +4,15 @@
 
 The 0.4.0 integration goal is to help an application developer inspect a
 worker, run a first GUI workflow and see what the application changed.
-At the 0.3.8 source release (`7a2cc85`), both goals in the
-ordered mainline are complete. The tensor records 91 of 104 contracts
-closed across the full inventory. [Mainline manifest](project/status/milestones.json) ·
+Both goals were complete at the 0.3.8 source release (`7a2cc85`), when
+91 of 104 registered contracts had met their criteria. The
+[0.4.0 candidate](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
+adds an installed wheel trial on CPython 3.8.20. Together with the
+[Linux scalar evidence](docs/acceptance/README.md#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
+this closes the two remaining Python and C/C++ checks. The inventory
+now records 93 closed contracts and 11 future targets. Those counts
+describe the scope of testing. They do not measure release readiness.
+[Mainline manifest](project/status/milestones.json) ·
 [Development snapshots](docs/versioning.md#development-snapshots)
 
 - **Inspect the worker.** A shell or application can query the executable's

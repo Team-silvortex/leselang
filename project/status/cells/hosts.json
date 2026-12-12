@@ -1115,8 +1115,8 @@
       "module": "python",
       "function": "scalar-operations",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 80,
+      "status": "stable",
+      "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
       "contract": "An application uses the standalone Python module to serve synchronous handlers through worker v4, with six bounded scalar types, live grants and independent readback.",
@@ -1145,9 +1145,25 @@
           "date": "2026-12-07",
           "version": "local leselang-operations 0.1.0, worker v4",
           "platform": "macOS arm64, Python 3.9.6 and 3.14.3"
+        },
+        {
+          "kind": "ci-receipt",
+          "path": "docs/acceptance/README.md",
+          "anchor": "49030276857/job/150812366336",
+          "date": "2026-12-13",
+          "version": "f973e310f4f430e028145995a1aba9222c449500",
+          "platform": "Ubuntu 26.04.1 x86-64, worker v4, C11, C++17, cJSON 1.7.19 and Python source Consumer"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-13 — LeseLang 0.4.0 source candidate",
+          "date": "2026-12-13",
+          "version": "ec683971b77043b3c7cce6278f6706634a27108d",
+          "platform": "macOS arm64, installed 0.4.0 wheel on CPython 3.8.20 and 3.14.3, worker v4"
         }
       ],
-      "next_action": "Run the installed wheel probe on the declared minimum Python version and repeat the shared fixture on Linux.",
+      "next_action": "Repeat the installed wheel trial at the declared minimum Python version when packaging changes. Compare the five worker observations on macOS and Linux.",
       "validation_command": "sh scripts/check.sh scalar-consumers",
       "expected_artifact": "A two-operation application using the installed module and the shared meter observations.",
       "acceptance_criteria": [
@@ -1162,8 +1178,8 @@
       "module": "native",
       "function": "operations-wire-codec",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 80,
+      "status": "stable",
+      "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
       "contract": "A C11 source package provides bounded cJSON metadata decoding and exact decimal u64 conversion to C11 and C++17 callers. The application owns worker sessions and dispatch.",
@@ -1192,9 +1208,17 @@
           "date": "2026-12-07",
           "version": "worker v4 and cJSON 1.7.18",
           "platform": "macOS arm64, Apple Clang"
+        },
+        {
+          "kind": "ci-receipt",
+          "path": "docs/acceptance/README.md",
+          "anchor": "49030276857/job/150812366336",
+          "date": "2026-12-13",
+          "version": "f973e310f4f430e028145995a1aba9222c449500",
+          "platform": "Ubuntu 26.04.1 x86-64, worker v4, C11, C++17, cJSON 1.7.19 and Python source Consumer"
         }
       ],
-      "next_action": "Record the same independent C11 and C++17 build and five real-worker cases using the Linux toolchain.",
+      "next_action": "Repeat the public header probes and all five worker cases on macOS and Linux when the codec, scalar contract or cJSON dependency changes.",
       "validation_command": "sh scripts/check.sh scalar-consumers",
       "expected_artifact": "Two external codec executables and the C and C++ meter observations.",
       "acceptance_criteria": [

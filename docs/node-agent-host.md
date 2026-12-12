@@ -30,9 +30,9 @@ target/lean/leselang-agent-worker --describe-operations
 
 ## First GUI workflow
 
-This walkthrough uses the one-button Consumer available since 0.3.8. If you built
-from the earlier 0.3.0 source pin, run the
-four-step publication agent with the same build instead.
+This walkthrough uses the one-button Consumer included in 0.3.6 and later.
+If you built from the earlier 0.3.0 source pin, run the four-step
+publication agent with the same build instead.
 [Publication agent](#run-the-publication-agent) · [Development snapshots](versioning.md#development-snapshots)
 
 The independent Consumer starts each invocation with one in-memory `review`

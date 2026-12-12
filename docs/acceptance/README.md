@@ -5,6 +5,11 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.0 candidate](#2026-12-13--leselang-040-source-candidate)
+records first use with empty caches and mixed-version Consumers. The
+[Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
+identifies the earlier commit it exercised.
+
 The [0.3.8 upgrade checks](#2026-12-12--leselang-038-downstream-upgrade)
 cover older Consumers, mixed worker and SDK versions and the
 [tested artifact inventory](0.3.8-macos-arm64.json). The
@@ -85,6 +90,113 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.0 source candidate
+
+The frozen implementation is `ec683971b77043b3c7cce6278f6706634a27108d`.
+This [candidate inventory](0.4.0-candidate-macos-arm64.json) records its
+clean checkout and the digests of the Release worker, Release Wasm module
+and packed `@leselang/bridge@0.4.0`. The registered baseline at build time
+was [0.3.8](0.3.8-macos-arm64.json). Both artifact sets verified against
+their inventories. A separate registration rehearsal checked the proposed
+0.4.0 pin against Git history and the same three candidate artifacts with
+`--require-baseline`. The rehearsal left the published pin unchanged.
+
+### First run from a source archive
+
+On macOS 27.0.1 arm64, a fresh home directory, Cargo home and npm cache
+exercised the [quick start](../../README.md#try-it) with Rust 1.98.0,
+Node 24.6.0 and npm 11.5.1. A separate fetch for the worker completed
+its locked dependencies. With `CARGO_TARGET_DIR` set elsewhere, the
+documented commands still ran the local binaries from `target/lean`.
+The CLI returned `42`. Two authorized prints produced `first` and
+`second`. With no grant it produced no application output and reported
+`LSC0001`. The worker reported 0.4.0, the registered GUI catalog and
+scalar protocol v4 before opening a session.
+
+Each [review button run](../node-agent-host.md#first-gui-workflow) began
+with a pending review. A fresh read matched the application's own state
+in all three cases.
+
+| Grant and handler | Exit | Writes | Readback | Verified |
+| --- | ---: | ---: | --- | --- |
+| Read only | 1 | 0 | pending | No |
+| Click allowed | 0 | 1 | done | Yes |
+| Click allowed, error after commit | 1 | 1 | done | No |
+
+### Upgrade from the 0.3.8 implementation
+
+Application sources came from `7a2cc85c1d9a315cb70fedaaaa4895e37aed6179`.
+
+| Application | Pairing and observed result |
+| --- | --- |
+| Rust | All 68 embedding, diagnostic, receipt, operation evidence and logging checks passed after refreshing the five local LeseLang dependencies. |
+| Node | The installed 0.3.8 bridge worked with the 0.4.0 worker and the 0.4.0 bridge with the 0.3.8 worker. The new Consumer passed with both new components. |
+| C# | One application compiled against 0.3.8 on .NET SDK 10.0.201 loaded the DLL from each NuGet package with the new worker. Both runs agreed on 15 GUI, six operation evidence, four interruption, two failure and nine lost-reply cases. |
+| CPython 3.14.3 | All four pairings of installed 0.3.8 and 0.4.0 wheels and workers passed seven scalar probes and five meter cases each. |
+| CPython 3.8.20 | At the declared minimum minor version, the installed 0.4.0 wheel and new worker passed the same seven probes. All five meter observations matched 3.14.3. |
+
+C# and Python returned `9007199254740993` with 9,994 Fuel after two
+Effects. The 0.4.0 NuGet package SHA-256 was
+`aa0874af704e6fc9104ad645f170ca46b7b078fdfde3b5579a13438a524b92bf`.
+The 0.4.0 wheel SHA-256 was
+`b3577e51bb58df8ce17be7c1e12ede68a5837b36d6778d8e89bd17f23be4bfab`.
+
+### Independent application and local regression
+
+A separate Rust application pinned the full candidate SHA through a
+local Git URL. Cargo recorded `leselang-vm 0.4.0` at that revision.
+After fetching the lockfile's dependencies, the
+[embedded counter](../../crates/leselang-vm/examples/embedded_counter.rs)
+ran offline with value 42, two calls and 977 Fuel left.
+
+On the frozen checkout, `sh scripts/check.sh all`, `browser-consumer`
+and `browser-wasm` passed. The all-feature language workspace recorded
+2,437 passing tests. The independent Rust Consumer and its catalog
+agent recorded 1,055. These are counts from the corresponding Cargo
+test commands in this run.
+
+- Rust, Node and C# agreed on all 15 registered GUI and six operation
+  evidence cases. A lost save reply left one write and no submitted job.
+  A stale result failed verification even after a successful submission.
+  Python, C11 and C++17 agreed on the five meter cases listed below.
+- In Chrome 158.0.8127.108, the native worker and offline Wasm module
+  produced the same two draft outcomes. Each ran 10 Effects and saved once.
+  Success left 9,535 Fuel. Missing acknowledgement left 9,525 Fuel
+  and failed verification. In the receipt job, the human draft `37 N`
+  survived, the job was submitted once and its failure after reopening
+  displayed no previous result.
+- A stale ticket display stopped the workflow before any draft input.
+  Refreshing or closing the draft tab before the write left it unsaved.
+  Closing after the save retained that write. The replacement page
+  received zero input and click events in all three interruptions.
+- The explicit macOS [Tauri WebView test](../../hosts/tauri/tests/native_exit.rs)
+  opened the sample host twice. Each instance performed nine Effects,
+  saved once and left the other button untouched. A true final predicate
+  exited with status 0 and a false one with status 1. No external desktop
+  application or live model service was used.
+
+## 2026-12-13 — Linux scalar Consumers on the preceding revision
+
+[Ubuntu job, step 17](https://github.com/Team-silvortex/leselang/actions/runs/49030276857/job/150812366336#step:17:1)
+in CI run 45 tested `f973e310f4f430e028145995a1aba9222c449500`
+with the 0.3.8 worker on Ubuntu 26.04.1 x86-64, Rust 1.98.0 and
+libcjson-dev 1.7.19-2. The C11 and C++17 probes compiled and ran
+against the copied public header and codec. Both applications and
+the Python source Consumer used worker protocol v4. All three agreed
+on each [shared case](../../fixtures/application-operations).
+
+| Case | Add calls | Read calls | Commits | Final balance |
+| --- | ---: | ---: | ---: | ---: |
+| Two Effects | 1 | 1 | 1 | 9007199254740993 |
+| Missing grant | 0 | 0 | 0 | 9007199254740992 |
+| Invalid result after write | 1 | 0 | 1 | 9007199254740993 |
+| Reach unsigned maximum | 1 | 1 | 1 | 18446744073709551615 |
+| Overflow | 1 | 0 | 0 | 18446744073709551615 |
+
+The codec, Consumer sources, shared cases and comparison script were
+unchanged in the candidate. This CI run establishes Linux coverage
+for those contracts. It cannot establish a CI result for the later 0.4.0 commit.
 
 ## 2026-12-12 — LeseLang 0.3.8 downstream upgrade
 

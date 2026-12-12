@@ -87,12 +87,12 @@ the same [pinned project revision](../README.md#leselang). From its root:
 ```sh
 npm ci --prefix packages/javascript --ignore-scripts
 npm run build --prefix packages/javascript
-npm pack ./packages/javascript --ignore-scripts
 rustup target add --toolchain 1.98.0 wasm32-unknown-unknown
 cargo build --locked --release --target wasm32-unknown-unknown --target-dir target --manifest-path hosts/wasm/Cargo.toml
+npm pack ./packages/javascript --ignore-scripts --pack-destination target
 ```
 
-Install the tarball named by `npm pack` in the application and
+Install the tarball from `target/` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
 application's dependency lock. The project baseline is 0.3.8 until

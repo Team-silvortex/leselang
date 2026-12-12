@@ -180,12 +180,13 @@ For a local Node integration, build and pack the SDK using the pinned
 development dependencies. Run from the Lese repository root.
 
 ```sh
-mkdir -p target
-bundle_dir=$(mktemp -d target/distribution.XXXXXX)
+npm ci --prefix packages/javascript --ignore-scripts
+cargo fetch --locked --manifest-path hosts/registered/Cargo.toml
 npm run build --prefix packages/javascript
-npm pack ./packages/javascript --ignore-scripts --pack-destination "$bundle_dir"
 cargo build --locked --offline --profile lean --target-dir target \
   --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+bundle_dir=$(mktemp -d target/distribution.XXXXXX)
+npm pack ./packages/javascript --ignore-scripts --pack-destination "$bundle_dir"
 node scripts/build-manifest.mjs create \
   --worker target/lean/leselang-agent-worker \
   --bridge "$bundle_dir"/leselang-bridge-*.tgz \
@@ -229,9 +230,11 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For 0.3.7 and 0.3.8, use the 0.3.7 Consumer from `14b6ff2` in the two
-directions shown below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.7
-artifacts, and `NEW_BRIDGE` and `NEW_WORKER` to the 0.3.8 artifacts.
+For the 0.4.0 preview, use the 0.3.8 application with both pairings
+below. Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.3.8 artifacts and
+`NEW_BRIDGE` and `NEW_WORKER` to the candidate artifacts.
+For 0.3.7 and 0.3.8, set
+`consumer_rev=14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` and use that pair.
 For 0.3.6 and 0.3.7, set
 `consumer_rev=b4633c6fbf974dee2449b9e711198c2b0306f020` and use that pair.
 To repeat the 0.3.0 and 0.3.6 comparison, set
@@ -245,7 +248,7 @@ Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScri
 compiler already installed under `packages/javascript`.
 
 ```sh
-consumer_rev=14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d
+consumer_rev=7a2cc85c1d9a315cb70fedaaaa4895e37aed6179
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
 git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"
