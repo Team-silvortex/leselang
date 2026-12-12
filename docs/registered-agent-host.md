@@ -241,11 +241,15 @@ In both report inventories, encode `clicks` as a JSON integer from `0` to
 inventory check even when the task has no predicate on that control's count.
 
 The optional binding revision is separate from observations and wire data.
-The host checks it at execution boundaries and before/after independent
-verification. A changed identity stops execution or yields
-`application_bindings_changed` verification detail even when every visible value
-is unchanged. Already dispatched effects may remain; these checks do not provide
-atomic revocation. Connections without this hook retain their existing behavior.
+The host pins it for the run and checks it at request and reply boundaries,
+before invoking a write handler, at each synchronous `context.commit` after
+refreshing the control, and around independent verification. Keep the reader
+synchronous and side-effect-free. For example, advance the revision on a
+project switch even if the same Save button remains mounted. A switch before
+invocation prevents the handler from running. A switch during an await blocks
+the next commit and preserves earlier writes. The host stops execution or
+reports `application_bindings_changed` during verification. The application
+owns any work it already submitted to another service.
 See [dynamic controls](dynamic-controls.md) for lifecycle and failure contracts.
 
 Observe the application's model and actual controls, not a cached report returned

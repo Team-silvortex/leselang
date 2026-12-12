@@ -100,6 +100,35 @@ Source is limited to 16 KiB. Entry arguments are zero to eight named strings,
 with a 4096 UTF-8 byte limit per string and 16 KiB in total. Return an explicit
 `ulong` for an integer handler, including values beyond JS's safe integer range.
 
+## Verify selected identifiers
+
+In LeseLang.Operations 0.3.6, use `ExecuteVerifiedAsync` to check selected
+operation results against the application's view. The host calls the
+verifier once after a clean worker completion. Its Boolean result determines
+whether the application accepts the outcome.
+
+```csharp
+var verified = await host.ExecuteVerifiedAsync(source, arguments,
+    ["documents.save", "jobs.submit"], (report, receipts) =>
+    {
+        var view = ReadSelectedJob();
+        return receipts is [OperationReceipt("documents.save", 1, var version),
+                            OperationReceipt("jobs.submit", 2, var job)]
+            && view.VersionId == version && view.JobId == job
+            && view.Result == report.Result.GetString();
+    }, cancellation);
+```
+
+The callback receives a read-only list for this execution. An interrupted
+run skips the verifier. Inside a handler, `context.Interrupt("save_unconfirmed")`
+closes its commit gate and throws. Let the exception propagate. The caller
+can catch `OperationInterruptedException` and inspect
+`Interruption.Operation`, `RequestId` and `Code`. This also works with
+`ExecuteAsync` and `ExecuteLoggedAsync` without collecting receipts.
+Treat the write outcome as uncertain until the application checks it.
+[Shared contract](operations-host-protocol.md#host-interruptions-and-verification-receipts)
+· [Independent C# Consumer](../consumer/dotnet/OperationEvidenceChecks.cs)
+
 ## Execution and application state
 
 A host admits one execution at a time. It snapshots grants for compilation and

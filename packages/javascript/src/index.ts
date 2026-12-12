@@ -3,6 +3,7 @@ export type { VerificationFailureCode, VerificationDiagnostic, VerificationResul
 export { createSessionLog } from "./agent/log.js";
 export type { LogLevel, SessionLog, SessionLogOptions, SessionLogRecord } from "./agent/log.js";
 export { AgentSession } from "./agent/session.js";
+export type { OperationInterruption } from "./agent/interruption.js";
 export { createRegisteredAgentHost } from "./agent/registered-host.js";
 export { createRegisteredApplication, createDynamicRegisteredApplication } from "./agent/registered-application.js";
 export type {

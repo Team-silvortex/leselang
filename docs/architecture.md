@@ -150,11 +150,13 @@ The `app.ts`, `agent-app.ts`, `agent-board-app.ts` and `agent-article-app.ts` en
 modules. Static pages and tests
 remain under `frontend/public/` and `frontend/tests/`; `frontend/dist/` is generated.
 
-Dynamic application slots reuse Bridge registration and generations. Their
-application-level `bindingRevision` is checked by the registered host separately
-from snapshot values, so a same-value remount cannot validate an old report.
-It is not a transport field or additional authority. The Article preview removes
-and recreates its editor controls through this path without changing its catalog.
+Dynamic application slots reuse Bridge registration and generations. The
+Bridge captures their structural revision at write admission. The registered
+host also pins the application's optional `bindingRevision` across the run.
+Both checks apply before handler invocation and at each commit. A same-value
+remount also invalidates verification of an old report. The Article preview
+removes and recreates its editor controls through this path without changing
+its catalog. [Dynamic control lifecycle](dynamic-controls.md)
 
 The runtime's public `discovery::semantics` module retains its v1 DTOs and API.
 Private `semantics/validation.rs` shares borrowed validation helpers;
@@ -281,8 +283,8 @@ in the product repository. Do not import them to make a native acceptance test p
 
 ### First formal product trial
 
-Kyuubiki Workbench is the planned first formal product trial of the Lese
-protocol. The dependency runs from the Workbench adapter to a pinned public
+Kyuubiki Workbench is the first product trial of the Lese protocol.
+The dependency runs from the Workbench adapter to a pinned public
 Lese release or revision. The language, SDK and independent Consumer tests
 build and run from the Lese checkout alone.
 
@@ -295,14 +297,15 @@ The Workbench adapter belongs in Kyuubiki alongside the command handlers and
 state readers it calls. Kyuubiki owns its action catalog, project and model
 identities, operator confirmations, audit trail, save receipts and PWDT recipes.
 
-The proposed first comparison uses the existing two-dimensional truss recipe.
-From equivalent starting projects, run the PWDT and Lese paths through the
-same Workbench commands. For each run, verify that the saved model version,
-submitted job and opened result belong to its project and to each other.
-Repeat with a project switch during execution and a lost response after a
-committed save. The old run must stop before its next write, and a receipt
-lookup must identify the committed save without submitting it again.
-Kyuubiki records these results against the Workbench and Lese revisions tested.
+The [project and study trial](acceptance/agents.md#2026-12-12--workbench-project-and-study-readback)
+used fixture responses. The [paired truss trial](acceptance/agents.md#2026-12-12--workbench-truss-comparison)
+used a temporary JS host, a real Workbench service and the Rust solver.
+Both paths preserved the project, version, job and result links. A project
+switch stopped the old run after its committed save. A lost reply required
+a fresh read-only lookup by request ID. Both paths also reproduced a mismatch
+between the example's material label and the numerical solver input.
+Product acceptance must check those inputs independently of agreement between
+the two automation paths. The production truss binding remains downstream work.
 
 ## Host Adapter Boundaries
 

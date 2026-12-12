@@ -110,6 +110,21 @@ test("settled handlers lose commit authority, including microtasks queued by syn
   assert.equal(writes, 1);
 });
 
+test("an interruption during a live policy check closes the pending commit even if caught", async () => {
+  let handler, writes = 0;
+  const registry = createOperationRegistry([definition({ handle({ quantity }, context) {
+    handler = context;
+    return context.commit(() => { writes++; return quantity; });
+  } })]);
+  const policy = grant(() => {
+    if (handler) assert.throws(() => handler.interrupt("context_changed"), /operation_interrupted/);
+    return true;
+  });
+  await assert.rejects(registry.dispatch("batch.reserve", { quantity: "7" }, policy), /scope_closed/);
+  assert.equal(writes, 0);
+  assert.throws(() => handler.interrupt("late"), /scope_closed/);
+});
+
 test("refused async values from another window settle without leaking a rejection", async () => {
   for (const phase of ["commit", "return"]) {
     const pending = runInNewContext("Promise.withResolvers()");

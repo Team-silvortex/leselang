@@ -161,7 +161,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "HostBuilder compiles bounded scalar source with explicit task arguments and drives a local session through poll, authorize, dispatch and accept. Each polled request exposes the source byte range of its host call.",
+      "contract": "HostBuilder compiles bounded scalar source with explicit task arguments and drives a local session through poll, authorize, dispatch and accept. Each polled request exposes the source byte range of its host call. A session can select accepted identifiers for verification once after completion. An interruptible handler can declare a public reason independently of receipt selection.",
       "dependencies": [
         "embedding/catalog/capability-registration",
         "runtime/leselang-vm/execution-session"
@@ -189,6 +189,16 @@
           "anchor": "fn a_lost_submission_is_reconciled_in_a_fresh_read_only_window()"
         },
         {
+          "kind": "source",
+          "path": "crates/leselang-vm/src/embedding/evidence.rs",
+          "anchor": "pub fn enable_receipts("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/operation_evidence.rs",
+          "anchor": "fn only_accepted_replies_in_the_completed_session_reach_the_verifier()"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/README.md",
           "anchor": "All 132 pairs produced identical",
@@ -197,11 +207,12 @@
           "platform": "macOS arm64, native CLI"
         }
       ],
-      "next_action": "One independent application drives both Effects on the original session and observes the typed result.",
+      "next_action": "Recheck receipt identity and one-time delivery after changes to authorization, dispatch, acceptance or cancellation.",
       "validation_command": "sh scripts/check.sh consumer",
       "expected_artifact": "consumer/tests/embedding.rs",
       "acceptance_criteria": [
         "One independent application drives both Effects on the original session and observes the typed result.",
+        "Selected receipts use the original request serials. Rejected replies and other sessions cannot contribute, and failed or cancelled runs expose no list.",
         "Requests from repeated helper calls retain the original host call's source span after the source buffer is dropped.",
         "Programs compiled with one borrowed catalog each check their own grants and can run after the compiler scope ends on their original host."
       ]

@@ -74,6 +74,11 @@ to its original receipt, and reusing its key with changed input is refused.
 [Rust embedding](../consumer/tests/receipt_jobs.rs) ·
 [Node operation host](../consumer/javascript/agent/receipt-jobs.mjs)
 
+For a multi-Effect program, [select verification receipts](operations-host-protocol.md#host-interruptions-and-verification-receipts)
+to compare the saved version and submitted job with the displayed result.
+These values are available only after successful execution. Keep the intent
+key separately so that a new read-only grant can resolve a lost reply.
+
 ## Reopen with read authority and show the selected job
 
 Closing a window retires its execution and grants. The application executor

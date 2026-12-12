@@ -10,7 +10,10 @@ use std::{borrow::Borrow, fmt, rc::Rc};
 
 use crate::logging::{LogEvent, LogStage};
 
+mod evidence;
 mod observation;
+use evidence::{Evidence, FailureKind};
+pub use evidence::{OperationFailure, OperationInterruption, OperationReceipt};
 
 pub use crate::native::core::host_protocol::ProtocolVersion;
 pub use crate::native::core::{Fuel, NamedParameter, ScalarType, ScalarTypeSet, ScalarValue};
@@ -71,7 +74,7 @@ type Node = ir::Computation<(), OperationKey, (), ()>;
 type Schema<'a> = OperationSchema<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, &'a str>;
 type Catalog<'a> =
     OperationCatalog<'a, OperationKey, &'a str, ScalarTypeSet, ScalarTypeSet, &'a str>;
-type Callback<'a> = dyn Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, HostFailure> + 'a;
+type Callback<'a> = dyn Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, OperationFailure> + 'a;
 
 /// Owned parameter metadata. Optional parameters are omitted, never defaulted.
 pub type Parameter = NamedParameter<String, ScalarTypeSet>;
@@ -211,6 +214,21 @@ impl<'a> HostBuilder<'a> {
         result: ScalarType,
         capability: &str,
         callback: impl Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, HostFailure> + 'a,
+    ) -> Result<(), RegistrationError> {
+        self.register_interruptible(name, parameters, result, capability, move |args, fuel| {
+            callback(args, fuel).map_err(OperationFailure::from)
+        })
+    }
+
+    /// Like [`Self::register`], with the additional option of returning
+    /// [`OperationFailure::interrupt`]. Ordinary [`HostFailure`]s convert via `?`.
+    pub fn register_interruptible(
+        &mut self,
+        name: &str,
+        parameters: Vec<Parameter>,
+        result: ScalarType,
+        capability: &str,
+        callback: impl Fn(&Arguments, &mut Fuel) -> Result<ScalarValue, OperationFailure> + 'a,
     ) -> Result<(), RegistrationError> {
         if name.len() > MAX_SOURCE_CALL_NAME_BYTES
             || !name.split('.').all(valid_name)
@@ -466,6 +484,7 @@ impl<'a> Host<'a> {
             environment,
             dispatched: None,
             log: None,
+            evidence: None,
         }
     }
 }
@@ -685,6 +704,7 @@ pub struct Session<'p, 'h, 'a> {
     environment: Env<'h, 'a>,
     dispatched: Option<u64>,
     log: Option<observation::Observation<'h>>,
+    evidence: Option<Box<Evidence>>,
 }
 
 impl<'h> Session<'_, 'h, '_> {
@@ -805,12 +825,21 @@ impl<'h> Session<'_, 'h, '_> {
                             identity: request.identity,
                             value,
                         })),
-                        Err(error @ HostFailure::Failed(_)) => HostWorkOutcome::Failed(Err(error)),
-                        Err(error @ HostFailure::Uncertain(_)) => {
-                            HostWorkOutcome::Uncertain(Err(error))
-                        }
-                        Err(error @ HostFailure::Cancelled) => {
-                            HostWorkOutcome::Cancelled(Err(error))
+                        Err(OperationFailure(FailureKind::Host(error))) => match error {
+                            HostFailure::Failed(_) => HostWorkOutcome::Failed(Err(error)),
+                            HostFailure::Uncertain(_) => HostWorkOutcome::Uncertain(Err(error)),
+                            HostFailure::Cancelled => HostWorkOutcome::Cancelled(Err(error)),
+                        },
+                        Err(OperationFailure(FailureKind::Interrupt(code))) => {
+                            self.evidence =
+                                Some(Box::new(Evidence::Interrupted(OperationInterruption {
+                                    operation: operation.name.to_string(),
+                                    request_id: request.identity.serial,
+                                    code,
+                                })));
+                            HostWorkOutcome::Uncertain(Err(HostFailure::Uncertain(
+                                "operation_failed".into(),
+                            )))
                         }
                     }
                 })
@@ -856,8 +885,18 @@ impl<'h> Session<'_, 'h, '_> {
     /// A rejected receipt is returned intact, and an ordinary refusal stays pending.
     /// Successful acceptance only makes the VM Ready; call poll to resume.
     pub fn accept(&mut self, receipt: Receipt) -> Result<(), Rejected<Receipt>> {
+        let selected = self
+            .evidence
+            .as_ref()
+            .and_then(|e| e.prepare(self, &receipt));
         let Receipt { identity, value } = receipt;
         let outcome = self.vm.try_accept(&identity, value, &self.environment);
+        if outcome.is_ok()
+            && let Some(row) = selected
+            && let Some(Evidence::Collecting { receipts, .. }) = self.evidence.as_deref_mut()
+        {
+            receipts.push(row);
+        }
         if let Some(log) = &mut self.log {
             if outcome.is_ok() {
                 log.pending_effect = None;

@@ -53,6 +53,71 @@ covers a still-running application and a settled previous attempt. A business
 key can span sessions. A worker request ID and challenge belong to one
 exchange.
 
+## Host interruptions and verification receipts
+
+An application can expose an explicit stop reason during execution and
+select intermediate identifier results for its verifier. Both are local to
+the host. The worker still sees the same declarations and scalar replies.
+The application or agent decides whether to stop, ask a human or request a
+fresh observation. This contract adds no scheduling, retries or grants.
+
+### Verify a completed run
+
+Before execution, the host selects distinct declared operations returning
+`integer`, `string` or `optional_string`. Omission disables collection.
+An unknown name, duplicate selection or unsupported result type fails
+before dispatch. After successful execution, the verifier can inspect one
+record for each selected call, in accepted Effect order.
+
+| Field in the shared fixture | Meaning |
+| --- | --- |
+| `operation` | Declared name of the operation that returned the identifier |
+| `request_id` | One-based position among **all** requests in this run, including unselected calls |
+| `value` | String, exact unsigned decimal text for integers, or `null` for an absent optional string |
+
+The list belongs to one execution. A verifier can reject a completed
+program if its evidence disagrees with application state. A failed or
+cancelled execution provides no list, even when earlier writes committed.
+The SDK adds no receipt list to a report or log. An identifier deliberately
+returned by the program itself is still a normal result.
+
+### Identify an interruption
+
+An explicit interruption identifies the failed Effect by `operation` and
+`request_id` and supplies a public `code`. Use a Lese identifier of 1–64
+ASCII letters, digits or underscores, starting with a letter or underscore.
+The names `fn`, `true`, `false`, `none`, `body` and the prefix `_lese_` are
+reserved. Ordinary errors, invalid codes and cancellation supply no declared
+reason. Keep exception text and application data out of codes.
+
+An interruption gives no assurance about the commit boundary. For example,
+`context_changed` can occur before a save or while a successful reply is in
+flight. When the caller requests reconciliation, use the original business
+key under fresh read authority. An absent lookup can still leave the
+outcome uncertain. The application owns its durable records.
+
+| Binding | Select and verify | Signal and inspect an interruption |
+| --- | --- | --- |
+| [Rust embedding](embedding.md#select-verification-receipts) | `enable_receipts` before polling, `take_receipts` once after completion | `OperationFailure::interrupt` and `session.interruption()` |
+| [Node host](application-operations.md#verify-identifiers-from-the-current-run) | `receiptOperations` and `verify({ receipts })` | `context.interrupt` and `outcome.interruption` or `getOperationInterruption(error)` |
+| [C# host](dotnet-host.md#verify-selected-identifiers) | `ExecuteVerifiedAsync` with a selection and a verifier | `context.Interrupt` and `OperationInterruptedException.Interruption` |
+
+### Compare the independent Consumers
+
+Run `sh scripts/check.sh operation-evidence` from the checkout root with
+the [Consumer dependencies](../scripts/README.md) installed. The
+[shared fixture](../fixtures/application-operations/operation-evidence.json)
+uses the same source and named argument in all three hosts. Each case starts
+with an earlier completed job. Both jobs return `done`. The verifier checks
+the selected job and version, including the exact integer `9007199254740993`.
+After each attempt the test explicitly runs two read-only lookups in a new
+session. It queries a missing key and then the original intent key.
+
+The fixture's `expected` objects describe observations by the test harness.
+They include actual application writes, jobs and opens, the selected job,
+the original execution result and the read-only lookup evidence. These
+objects use synthetic data and live outside the worker protocol.
+
 ## Optional stdio binding, worker v4
 
 The current standalone evaluator runs one task per `--serve` process. The
@@ -82,10 +147,9 @@ LF. The inner-message limit counts compact UTF-8 JSON, and the report-text
 limit counts UTF-8 bytes before enclosing the text in the terminal frame.
 [Complete schema-1 example](../fixtures/application-operations/worker-capabilities-v1.json)
 
-The registered 0.3.0 source baseline and the 0.3.5 development snapshot
-both speak worker v4. The snapshot advertises `"compile_diagnostics":["v1"]`
+Workers 0.3.0 and 0.3.6 both speak worker v4. Version 0.3.6 advertises `"compile_diagnostics":["v1"]`
 and `"execution_profile":["v1"]` in discovery.
-The baseline omits both fields. Check for the specific feature before
+Version 0.3.0 omits both fields. Check for the specific feature before
 requesting [editor diagnostics](#locate-scalar-call-errors-in-an-editor) or
 [performance measurements](#optional-per-execution-performance-summary).
 

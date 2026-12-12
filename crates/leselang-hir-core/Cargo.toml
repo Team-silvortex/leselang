@@ -1,6 +1,6 @@
 [package]
 name = "leselang-hir-core"
-version = "0.3.0"
+version = "0.3.6"
 publish = false
 edition = "2024"
 description = "Host-neutral Leselang HIR, compilation and bounded execution"

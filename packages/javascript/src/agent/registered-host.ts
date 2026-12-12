@@ -1,5 +1,5 @@
 import type { SessionLog } from "./log.js";
-import { Bridge, type Reply, type Scope } from "../bridge.js";
+import { Bridge, guardBindings, type Reply, type Scope } from "../bridge.js";
 import { compileSemanticCatalog } from "../semantics/index.js";
 import { readReport } from "../semantics/report.js";
 import { fault, json, proposal } from "./data.js";
@@ -339,6 +339,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       try { synchronous(application.attach(bridge)); } finally { attaching = false; }
       checkRun();
       checkBindings();
+      if (bindingRevision) guardBindings(bridge, { checkRun: checkBindings });
       if (onSource) consumePromiseRejection(onSource(prepared.plan.source));
       checkRun();
       checkBindings();

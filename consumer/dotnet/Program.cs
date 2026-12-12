@@ -4,6 +4,11 @@ using System.Text.Json;
 using LeseLang.Operations;
 
 if (args is ["--serve"]) return await ProtocolChecks.ServeAsync();
+if (args is ["--operation-evidence", var evidenceWorker])
+{
+    await OperationEvidenceChecks.RunAsync(evidenceWorker);
+    return 0;
+}
 if (args is ["--hold-worker-pipes"])
 {
     // Ordinary interruption checks release this peer by closing stdin. The
@@ -37,6 +42,7 @@ if (args is [var guiMode, var guiWorker, var publicationFixture]
 if (args.Length is not (2 or 3))
 {
     Console.Error.WriteLine("Usage: LeseLang.Consumer <absolute worker path> <two-effects.json> [absolute lost-reply relay path]");
+    Console.Error.WriteLine("       LeseLang.Consumer --operation-evidence <absolute worker path>");
     Console.Error.WriteLine("       LeseLang.Consumer (--registered-gui | --benchmark-registered-gui | --profile-registered-gui) <absolute worker path> <publication.json>");
     return 2;
 }
@@ -73,6 +79,7 @@ Console.WriteLine($"Verified two Effects. Balance {meter.Balance}, Fuel remainin
 
 await CheckSessionLogs();
 await CheckSharedFailureVectors();
+await OperationEvidenceChecks.RunAsync(executable);
 await CheckCancellationDuringAdmission();
 if (args.Length == 3) await LostReplyChecks.RunAsync(executable, args[2]);
 await CheckAwaitedWrite(cancel: false);

@@ -336,7 +336,27 @@ returned handles, actual writes, remaining Fuel and isolation between sessions.
 [Consumer tests](../consumer/tests/embedding.rs) ·
 [Live-grant measurements and allocation checks](../benchmarks/second-poll/grants.md)
 
-Callback failures are classified explicitly:
+### Select verification receipts
+
+In leselang-vm 0.3.6, call
+`session.enable_receipts(&["documents.save", "jobs.submit"])` before the
+first poll. Drive the same explicit loop. After `Poll::Value`,
+`session.take_receipts()` transfers the selected results to the verifier
+once. Each `OperationReceipt` carries the operation, original request ID and
+an `Option<String>` identifier. A rejected acceptance contributes nothing.
+An ordinary dispatch `Receipt` still belongs to the pending Effect and must
+be passed to `accept`.
+
+To supply an explicit reason, register a callback with
+`HostBuilder::register_interruptible` and return
+`Err(OperationFailure::interrupt("context_changed"))`. The dispatch still
+ends as `HostUncertain`. Read `session.interruption()` even if receipt
+collection was disabled. Ordinary `HostFailure` values can be propagated
+with `?` or `.into()`. Existing `register` callbacks keep their signatures.
+[Shared contract](operations-host-protocol.md#host-interruptions-and-verification-receipts)
+· [Independent Rust Consumer](../consumer/tests/operation_evidence.rs)
+
+### Callback outcomes
 
 | Callback result | Session effect |
 | --- | --- |

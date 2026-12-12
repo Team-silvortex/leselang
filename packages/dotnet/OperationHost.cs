@@ -7,6 +7,9 @@ namespace LeseLang.Operations;
 /// <summary>Evidence from a cleanly completed VM. The application verifies its intended state change.</summary>
 public sealed record OperationReport(string ResultType, JsonElement Result, int Effects, ulong FuelRemaining);
 
+/// <summary>A selected result in Effect order. RequestId counts all Effects, starting at one.</summary>
+public sealed record OperationReceipt(string Operation, int RequestId, string? Value);
+
 /// <summary>Runs one task at a time through a fresh process and an application-owned registry.</summary>
 public sealed class OperationHost
 {
@@ -29,25 +32,67 @@ public sealed class OperationHost
         JsonSerializer.SerializeToElement(new { schema_version = 1, profile = Profile, operations = registry.Describe() });
 
     public Task<OperationReport> ExecuteAsync(string source, IReadOnlyDictionary<string, string> arguments,
-        CancellationToken cancellationToken = default) => ExecuteCoreAsync(source, arguments, null, cancellationToken);
+        CancellationToken cancellationToken = default) =>
+        ExecuteCoreAsync(source, arguments, null, static (report, _) => report, null, cancellationToken);
 
     public Task<OperationReport> ExecuteLoggedAsync(string source, IReadOnlyDictionary<string, string> arguments,
         SessionLog log, CancellationToken cancellationToken = default) =>
-        ExecuteCoreAsync(source, arguments, log ?? throw new ArgumentNullException(nameof(log)), cancellationToken);
+        ExecuteCoreAsync(source, arguments, null, static (report, _) => report,
+            log ?? throw new ArgumentNullException(nameof(log)), cancellationToken);
 
-    private async Task<OperationReport> ExecuteCoreAsync(string source, IReadOnlyDictionary<string, string> arguments,
+    /// <summary>Give the application selected identifiers only after this execution completes cleanly.
+    /// Integers remain decimal strings and an absent optional string is null.</summary>
+    public Task<bool> ExecuteVerifiedAsync(string source, IReadOnlyDictionary<string, string> arguments,
+        IReadOnlyCollection<string> receiptOperations, Func<OperationReport, IReadOnlyList<OperationReceipt>, bool> verify,
+        CancellationToken cancellationToken = default, SessionLog? log = null) =>
+        ExecuteCoreAsync(source, arguments, receiptOperations ?? throw new ArgumentNullException(nameof(receiptOperations)),
+            verify ?? throw new ArgumentNullException(nameof(verify)), log, cancellationToken);
+
+    private sealed class ReceiptSelection
+    {
+        private readonly HashSet<string> names = new(StringComparer.Ordinal);
+        private readonly List<OperationReceipt> items = [];
+
+        internal ReceiptSelection(OperationRegistry registry, IReadOnlyCollection<string> receiptOperations)
+        {
+            foreach (string name in receiptOperations)
+                if (name is null || !registry.CanIssueReceipt(name) || !names.Add(name))
+                    throw new ArgumentException("Invalid operation receipt selection.", nameof(receiptOperations));
+        }
+
+        internal void Record(string operation, int serial, JsonElement result)
+        {
+            if (names.Contains(operation)) items.Add(new(operation, serial, result.GetString()));
+        }
+
+        internal IReadOnlyList<OperationReceipt> Freeze() => items.AsReadOnly();
+    }
+
+    private async Task<T> ExecuteCoreAsync<T>(string source, IReadOnlyDictionary<string, string> arguments,
+        IReadOnlyCollection<string>? receiptOperations, Func<OperationReport, IReadOnlyList<OperationReceipt>, T> complete,
         SessionLog? log, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new InvalidOperationException("An operation task is already active");
+        Scope? scope = null;
         try
         {
+            var receipts = receiptOperations is null ? null : new ReceiptSelection(registry, receiptOperations);
             var inputs = CopyInputs(source, arguments);
             var admitted = CurrentGrants();
-            var scope = new Scope("operations", epoch, Guid.NewGuid().ToString("N"));
+            scope = new Scope("operations", epoch, Guid.NewGuid().ToString("N"));
             var start = Encode(new { agent_worker_version = 4, kind = "start", profile = Profile, scope,
                 source, arguments = inputs, operations = registry.Describe(), grants = admitted }, 128 * 1024);
-            return await RunAsync(scope, start, admitted, log, cancellationToken).ConfigureAwait(false);
+            var report = await RunAsync(scope, start, admitted, receipts, log, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = complete(report, receipts?.Freeze() ?? []);
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+        // An application may rethrow a previous execution's exception.
+        catch (OperationInterruptedException error) when (!ReferenceEquals(error.Session, scope?.session))
+        {
+            throw new InvalidOperationException("Unrelated operation interruption.");
         }
         finally { Volatile.Write(ref active, 0); }
     }
@@ -81,7 +126,8 @@ public sealed class OperationHost
 
     private sealed record Scope(string window, string epoch, string session);
 
-    private async Task<OperationReport> RunAsync(Scope scope, byte[] start, HashSet<string> admitted, SessionLog? log, CancellationToken caller)
+    private async Task<OperationReport> RunAsync(Scope scope, byte[] start, HashSet<string> admitted,
+        ReceiptSelection? receipts, SessionLog? log, CancellationToken caller)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caller);
         lifetime.CancelAfter(TimeSpan.FromSeconds(15));
@@ -133,7 +179,7 @@ public sealed class OperationHost
         {
             await SendAsync(stdin, start, token).ConfigureAwait(false);
             var reader = new WorkerWire(stdout);
-            var report = await ExchangeAsync(reader, stdin, scope, admitted, exited, token).ConfigureAwait(false);
+            var report = await ExchangeAsync(reader, stdin, scope, admitted, receipts, exited, token).ConfigureAwait(false);
             // Keep stdin open until the worker exits. Premature input EOF retires its live session.
             await exited.WaitAsync(token).ConfigureAwait(false);
             await stderr.WaitAsync(token).ConfigureAwait(false);
@@ -187,7 +233,7 @@ public sealed class OperationHost
     }
 
     private async Task<OperationReport> ExchangeAsync(WorkerWire reader, Stream stdin, Scope scope,
-        HashSet<string> admitted, Task exited, CancellationToken token)
+        HashSet<string> admitted, ReceiptSelection? receipts, Task exited, CancellationToken token)
     {
         int delivered = 0;
         while (true)
@@ -201,7 +247,7 @@ public sealed class OperationHost
                 case "request":
                     RequireDeclaredFields(root, "agent_worker_version", "kind", "challenge", "request");
                     if (line.Length > RequestLimit) throw new InvalidDataException("Worker request limit exceeded");
-                    await DispatchAsync(reader, stdin, root, scope, delivered + 1, admitted, exited, token).ConfigureAwait(false);
+                    await DispatchAsync(reader, stdin, root, scope, delivered + 1, admitted, receipts, exited, token).ConfigureAwait(false);
                     delivered++;
                     break;
                 case "report":
@@ -221,7 +267,7 @@ public sealed class OperationHost
     }
 
     private async Task DispatchAsync(WorkerWire reader, Stream stdin, JsonElement frame, Scope scope,
-        int serial, HashSet<string> admitted, Task exited, CancellationToken token)
+        int serial, HashSet<string> admitted, ReceiptSelection? receipts, Task exited, CancellationToken token)
     {
         var request = frame.GetProperty("request");
         RequireDeclaredFields(request, "transport_version", "window", "epoch", "session", "request_id", "budget_ms", "operation", "arguments");
@@ -264,6 +310,7 @@ public sealed class OperationHost
                     request_id = serial, status = "ok", value = result, error = (string?)null } }, RequestLimit);
             if (!Allows(capability)) throw new InvalidOperationException("Operation authority was lost");
             await SendAsync(stdin, reply, actionToken).ConfigureAwait(false);
+            receipts?.Record(name, serial, result);
         }
         catch (Exception error)
         {
@@ -271,6 +318,10 @@ public sealed class OperationHost
             // process teardown. Observe both tasks without delaying retirement.
             if (operation is not null) ObserveRetired(operation);
             ObserveRetired(nextOutput);
+            if (error is OperationContext.Interrupted reason && reason.Owner == actionToken
+                && !actionToken.IsCancellationRequested && !nextOutput.IsCompleted && !exited.IsCompleted
+                && Stopwatch.GetElapsedTime(began).TotalMilliseconds < budget)
+                throw new OperationInterruptedException(scope.session, new(name, serial, reason.Code));
             if (error is OperationCanceledException && actionToken.IsCancellationRequested && !token.IsCancellationRequested)
                 throw new TimeoutException(deadlineMessage, error);
             throw;

@@ -5,6 +5,10 @@ its built assembly. The SDK uses the .NET base class library. Applications
 supply the worker executable, their operation handlers and live grants.
 The [C# host guide](../../docs/dotnet-host.md) shows how to register and run
 a scalar operation through `OperationHost`.
+Use [`ExecuteVerifiedAsync`](../../docs/dotnet-host.md#verify-selected-identifiers)
+to compare selected identifiers with the application's state after completion.
+Handlers can call `context.Interrupt(code)` to stop an Effect with a public
+reason. The application decides how to reconcile any earlier writes.
 
 For a local NuGet feed, run this from the repository root.
 

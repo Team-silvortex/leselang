@@ -25,6 +25,13 @@ use the same worker and compare application-owned state. The C# check requires a
 packs on Windows, macOS or Linux. The Windows job runs the native Consumer and
 worker executables from Git Bash. See the [host guide](dotnet-host.md).
 
+For [host interruptions and verification receipts](operations-host-protocol.md#host-interruptions-and-verification-receipts),
+run `sh scripts/check.sh operation-evidence`. Rust, Node and C# each execute
+the [same programs](../fixtures/application-operations/operation-evidence.json).
+Compare their observed identifiers, interruption reasons, retained writes,
+submitted jobs and read-only lookups against the fixture and each other.
+An identical final result must still fail verification for the wrong job.
+
 For registered GUI workflows, run `sh scripts/check.sh registered-gui`.
 This compares the three Consumers' primary results, request sequences,
 committed edits and clicks, and state read back in fresh sessions. The

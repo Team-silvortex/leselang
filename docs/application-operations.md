@@ -79,8 +79,8 @@ catalog and report identity as the [C# host](dotnet-host.md). The host pins this
 choice across discovery, execution and report admission. Omit the option for
 the original `javascript.operations` identity.
 
-The 0.3.0 scalar worker returns compile errors as text. The 0.3.5
-development snapshot supports `compileDiagnostics: "v1"` on the Node host.
+The 0.3.0 scalar worker returns compile errors as text. The 0.3.6
+SDK supports `compileDiagnostics: "v1"` on the Node host.
 An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
@@ -172,6 +172,83 @@ failure retains the completed report. Check `outcome.possiblePartialEffects`
 and reconcile against application state before submitting a new command.
 Call `session.cancel()` to cancel a submission and `host.close()` when disposing
 the host.
+
+### Verify identifiers from the current run
+
+The Node SDK can keep selected intermediate results for the application's
+verifier. The following program passes a version to a job and the job ID to
+the result view. Two runs may both return `"done"`, even if the view opened an
+older job.
+
+```lese
+fn main(key: string) =
+  bind(version: documents.save(key: key), body:
+    bind(job: jobs.submit(version: version), body: jobs.open(job: job)))
+```
+
+Select the operations that issue IDs when constructing the host. Here
+`readSelection()` returns the application's own current selection and its
+persisted job record. The verifier checks the IDs and the displayed result.
+
+```ts
+const host = createNodeOperationHost({
+  executable, registry, grants,
+  receiptOperations: ["documents.save", "jobs.submit"],
+  verify({ report, receipts }) {
+    if (receipts?.length !== 2 || report.effects !== 3) return false;
+    const [saved, submitted] = receipts;
+    const view = readSelection();
+    return saved?.operation === "documents.save" && saved.requestId === 1
+      && submitted?.operation === "jobs.submit" && submitted.requestId === 2
+      && saved.value !== null && submitted.value !== null
+      && saved.value === view.versionId && submitted.value === view.jobId
+      && view.job.versionId === saved.value && view.job.id === submitted.value
+      && report.result.value === view.result;
+  },
+});
+```
+
+Omitting `receiptOperations` disables collection. Use distinct declared
+operation names returning `string`, `optional_string` or `integer`. Each
+matching call contributes one frozen `{ operation, requestId, value }` record
+in execution order, including repeated calls. The one-based request ID
+counts all Effects. An absent optional string stays `null` and unsigned
+integers retain their full decimal representation.
+
+Only the matching verifier gets this frozen list after successful execution.
+The SDK adds no receipt list to the worker protocol, report, session state
+or log. The program still controls its own final return value. Select only
+identifiers the verifier needs. An interrupted execution leaves no list
+for recovery. The application owns its durable intent keys and receipts.
+
+`AgentSession` supplies a fresh signal for each submission. With direct
+`execute` or `executeProfiled`, create a new `AbortSignal` for each attempt
+and pass that same signal to its `verify` call. When collecting receipts,
+the host rejects a reused execution signal with
+`operation_receipt_signal_reused` before entering a handler. This keeps
+identical report strings from sharing a verification identity.
+[Independent Consumer checks](../consumer/javascript/agent/operation-receipts.test.mjs)
+· [Shared Rust, Node and C# evidence contract](operations-host-protocol.md#host-interruptions-and-verification-receipts)
+
+### Identify a host interruption
+
+A handler may call `context.interrupt("context_changed")` or
+`context.interrupt("save_unconfirmed")` to stop an Effect. Use a public
+application-defined Lese identifier of up to 64 ASCII characters. Keep user
+input, exception messages and private IDs out of the code. The call throws
+and closes that handler's commit gate. Let the exception propagate.
+
+The failed `AgentOutcome` and terminal `AgentState` carry an optional frozen
+`interruption`, for example
+`{ operation: "documents.save", requestId: 1, code: "save_unconfirmed" }`.
+For direct calls, import `getOperationInterruption` from
+`@leselang/bridge/node` and pass it the original rejected error. Ordinary
+exceptions and cancellation carry no declared reason. The SDK keeps the
+worker's existing uncertainty response and omits the code from session logs.
+An interruption tells the caller which operation stopped. A write may
+already have committed, including when the project changed.
+
+### Reconcile a write under fresh authority
 
 For a workflow that must resolve a lost reply, supply a business operation
 key before the write. The application can record a receipt with the mutation

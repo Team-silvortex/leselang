@@ -2,7 +2,7 @@
 
 [package]
 name = "leselang-native-source-consumer"
-version = "0.3.0"
+version = "0.3.6"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -197,6 +197,10 @@ path = "tests/lost_reply.rs"
 [[test]]
 name = "receipt_jobs"
 path = "tests/receipt_jobs.rs"
+
+[[test]]
+name = "operation_evidence"
+path = "tests/operation_evidence.rs"
 
 [[test]]
 name = "session_logging"

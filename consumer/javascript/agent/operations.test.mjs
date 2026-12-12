@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AgentSession } from "@leselang/bridge";
-import { createNodeOperationHost } from "@leselang/bridge/node";
+import { AgentSession, createSessionLog } from "@leselang/bridge";
+import { createNodeOperationHost, getOperationInterruption } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
 import { createStockAgent, pipelineProvider, worker } from "./operations.mjs";
 
@@ -39,7 +39,7 @@ function archive(t, { beforeCommit, reply, store = (items, translation) => items
         calls.push("record");
         await beforeCommit?.(context);
         context.commit(() => store(recorded, translation));
-        return reply ? reply(translation) : true;
+        return reply ? reply(translation, context) : true;
       } },
   ]);
   const host = createNodeOperationHost({ executable: worker, registry,
@@ -89,6 +89,66 @@ test("an incorrect handler result after commit fails the run and retains the app
   assert.deepEqual(app.recorded, ["vert"]);
 });
 
+test("a host interruption identifies the failed Effect without guessing whether its write committed", async (t) => {
+  const records = [];
+  const log = createSessionLog({ sessionId: "archive", minLevel: "debug", sink: event => records.push(event) });
+  let stop;
+  const app = archive(t, {
+    beforeCommit(context) { if (stop === "context_changed") context.interrupt(stop); },
+    reply(_, context) {
+      if (stop === "reply_lost") context.interrupt(stop);
+      return true;
+    },
+  });
+  for (const code of ["context_changed", "reply_lost"]) {
+    stop = code;
+    const outcome = await app.session.submit(translate + "green", log);
+    assert.equal(outcome.status, "failed");
+    assert.equal(outcome.error, "node_worker_failed: JavaScript uncertain: operation_failed");
+    assert.equal(outcome.report, undefined);
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.deepEqual(app.recorded, code === "context_changed" ? [] : ["vert"]);
+    assert.deepEqual(outcome.interruption, { operation: "archive.record", requestId: 2, code });
+    assert.ok(Object.isFrozen(outcome.interruption));
+    assert.equal(app.session.state.interruption, outcome.interruption);
+  }
+  assert.doesNotMatch(JSON.stringify(records), /context_changed|reply_lost|green|vert/);
+  stop = undefined;
+  const next = await app.session.submit(translate + "red");
+  assert.equal(next.status, "verified", next.error);
+  assert.equal(Object.hasOwn(next, "interruption"), false);
+  assert.equal(Object.hasOwn(app.session.state, "interruption"), false);
+  assert.deepEqual(app.recorded, ["vert", "rouge"]);
+});
+
+test("direct and profiled executions retain only the current handler's declared reason", async (t) => {
+  let mode = "interrupt", saved;
+  const app = archive(t, { beforeCommit(context) {
+    if (mode === "replay") throw saved;
+    if (mode === "ordinary") throw new Error("context_changed");
+    if (mode === "invalid") context.interrupt("private text from the application");
+    try { context.interrupt("context_changed"); }
+    catch (error) { saved = error; throw error; }
+  } });
+  const signal = new AbortController().signal;
+  const plan = { summary: "Write", arguments: { word: "green" },
+    source: "fn main(word: string) = bind(t: dictionary.translate(word: word), body: archive.record(translation: t))" };
+  for (mode of ["interrupt", "profiled", "replay", "ordinary", "invalid"]) {
+    const run = mode === "profiled" ? app.host.executeProfiled(plan, signal, () => {}) : app.host.execute(plan, signal);
+    await assert.rejects(run, error => {
+      assert.match(error.message, /uncertain: operation_failed/);
+      const reason = getOperationInterruption(error);
+      if (mode === "interrupt" || mode === "profiled") {
+        assert.deepEqual(reason, { operation: "archive.record", requestId: 2, code: "context_changed" });
+        assert.ok(Object.isFrozen(reason));
+      } else assert.equal(reason, undefined);
+      return true;
+    });
+  }
+  assert.deepEqual(app.recorded, []);
+  assert.equal(getOperationInterruption({ get interruption() { assert.fail(); } }), undefined);
+});
+
 test("valid VM completion can still fail independent application verification", async (t) => {
   const app = archive(t, { store: (items) => items.push("different translation") });
   const failed = await app.session.submit(translate + "green");
@@ -136,11 +196,13 @@ for (const stop of ["cancel", "revoke"]) {
     assert.equal(stopped.status, stop === "cancel" ? "cancelled" : "failed");
     assert.equal(stopped.possiblePartialEffects, true);
     assert.equal(stopped.report, undefined);
+    assert.equal(Object.hasOwn(stopped, "interruption"), false);
     assert.deepEqual(app.recorded, []);
     write = true;
     const next = await app.session.submit(translate + "green");
     assert.equal(next.status, "verified", next.error);
     assert.throws(() => late.commit(() => app.recorded.push("late")));
+    assert.throws(() => late.interrupt("late"), /scope_closed/);
     assert.deepEqual(app.recorded, ["vert"]);
   });
 }

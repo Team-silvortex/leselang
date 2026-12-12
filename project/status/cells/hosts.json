@@ -110,7 +110,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
+      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge. A host with bindingRevision checks application identity before invoking a write handler and at every commit. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
       "dependencies": [
         "embedding/objects/observe-act-verify"
       ],
@@ -130,6 +130,11 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/registered-host.test.mjs",
           "anchor": "abort listener failures release the slot and preserve the first error and committed edits"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "binding changes fence a custom host at"
         },
         {
           "kind": "consumer-test",
@@ -167,11 +172,12 @@
           "anchor": "rediscovery applies a changed publication predicate and fences a withdrawn operation"
         }
       ],
-      "next_action": "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
-      "validation_command": "sh scripts/check.sh node-consumer",
+      "next_action": "Rerun the custom connection checks and installed Consumer when changing action admission, commit or reply delivery.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/package.test.mjs",
       "acceptance_criteria": [
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
+        "A binding change after request admission prevents invocation. A change during a wait or commit-time read prevents that write. A change after a write preserves it and suppresses stale success.",
         "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window.",
         "A native Promise returned during the pre-click read blocks invocation even when it carries cached control fields. A later rejection preserves earlier writes and the next read succeeds.",
         "When an action changes the target's role in its own commit, a later commit must still match the current role. A fresh read observes the first write.",
@@ -269,7 +275,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4.",
+      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4. Applications may select per-run identifier results for verification and declare an interruption code without changing the worker reply.",
       "dependencies": [
         "hosts/node/worker-transport",
         "embedding/compatibility/scalar-operations-profile"
@@ -285,6 +291,34 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/operations.test.mjs",
           "anchor": "an incorrect handler result after commit fails the run and retains the application effect"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operation-receipts.test.mjs",
+          "anchor": "a verifier links this run's saved version and job even when two results look identical"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operation-receipts.test.mjs",
+          "anchor": "a fresh read grant collects repeated optional receipts without retaining a failed run"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operation-evidence.test.mjs",
+          "anchor": "shared operation evidence"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "identical direct reports cannot reuse a verification signal to mix receipts"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "Host interruptions and receipt verification",
+          "date": "2026-12-12",
+          "version": "Node 24.6.0, worker v4, Workbench 3.9.0",
+          "platform": "macOS arm64, headless Chromium and local solver"
         },
         {
           "kind": "unit-test",
@@ -323,11 +357,12 @@
           "platform": "macOS arm64, independent headless Node application"
         }
       ],
-      "next_action": "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
+      "next_action": "Recheck two identical reports against distinct identifier chains and reconcile a stopped write under a fresh read grant.",
       "validation_command": "sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/operations.test.mjs",
+      "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
+        "Only the matching verifier receives selected identifier results. An interrupted run stops before its next Effect and contributes no receipts to a later read.",
         "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption."
       ]
     },
@@ -576,7 +611,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Fixed logical slots can mount, replace and retire registered controls. A delayed action cannot commit to a new control that reused a logical slot.",
+      "contract": "Fixed logical slots can mount, replace and retire registered controls. A write admitted before any slot changes cannot invoke its handler or commit against the replacement, even if the target itself stayed mounted.",
       "dependencies": [
         "hosts/dom/control-bindings"
       ],
@@ -593,6 +628,16 @@
           "anchor": "replacing an awaited DOM fixture handler fences its old commit and the old task"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dynamic-application.test.mjs",
+          "anchor": "a project switch after click admission cannot invoke save against the replacement"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/dynamic-dom.test.mjs",
+          "anchor": "a same-value remount after text admission preserves only the earlier worker write"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "contained twelve Effects and 9070 remaining Fuel.",
@@ -601,11 +646,12 @@
           "platform": "macOS desktop, Tauri WebView"
         }
       ],
-      "next_action": "A replacement produces a distinct identity and a retained late handler leaves the replacement unchanged.",
-      "validation_command": "sh scripts/check.sh node-consumer",
+      "next_action": "Exercise a same-value dependency remount between admission and invocation and read the retained fields with a fresh worker task.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/dynamic-dom.test.mjs",
       "acceptance_criteria": [
-        "A replacement produces a distinct identity and a retained late handler leaves the replacement unchanged."
+        "A replacement produces a distinct identity and a retained late handler leaves the replacement unchanged.",
+        "Remounting the publish button after the worker requests the second edit preserves just the first edit, dispatches no second input event and leaves publication count at zero."
       ]
     },
     {
@@ -847,7 +893,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The .NET 10 operation host uses lese.operations, launches the supplied executable for each run, handles six bounded scalar types, checks live grants and verifies typed completion. A project reference is the supported packaging shown here.",
+      "contract": "The .NET 10 operation host uses lese.operations, launches the supplied executable for each run, handles six bounded scalar types, checks live grants and verifies typed completion. A host can declare interruptions and opt into verification of selected identifiers after clean worker completion. A project reference is the supported packaging shown here.",
       "dependencies": [
         "embedding/compatibility/scalar-operations-profile"
       ],
@@ -889,6 +935,11 @@
           "anchor": "private static async Task CheckInterruption("
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/dotnet/OperationEvidenceChecks.cs",
+          "anchor": "private static async Task CheckInterruptDuringPolicyAsync("
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "including the exact final integer, two Effects and 9,994 Fuel remaining.",
@@ -918,6 +969,7 @@
       "expected_artifact": "consumer/dotnet/Program.cs",
       "acceptance_criteria": [
         "The C# application verifies a two-Effect meter run, six scalar types and fences cancellation/revocation even while a handler awaits work.",
+        "A handler interruption closes the commit gate even during grant evaluation. Only a completed execution can provide its selected identifiers to the verifier.",
         "Premature worker exit or caller cancellation retires a pending handler while preserving its earlier commits. A read-only lookup on a fresh worker receives its own reply."
       ]
     },
@@ -1291,7 +1343,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "While the application stays alive, Rust, Node and C# Consumers reconcile an interrupted write by its business key. The four-case interruption receipt covers macOS arm64, with Rust dropping or cancelling an embedded session and Node and C# using real workers. For an operation offering same-key replay, a fresh session can recover the receipt with one total commit.",
+      "contract": "While the application stays alive, Rust, Node and C# Consumers reconcile an interrupted write by its business key. The four-case interruption receipt covers macOS arm64, with Rust dropping or cancelling an embedded session and Node and C# using real workers. For an operation offering same-key replay, a fresh session can recover the receipt with one total commit. The three hosts also distinguish explicit interruptions from ordinary failures and verify completed jobs using this execution's identifiers.",
       "dependencies": ["hosts/conformance/shared-failure-vectors"],
       "blockers": [],
       "evidence": [
@@ -1299,6 +1351,24 @@
           "kind": "compatibility-fixture",
           "path": "fixtures/application-operations/lost-reply.json",
           "anchor": "\"id\": \"reply-lost\""
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/operation-evidence.json",
+          "anchor": "\"id\": \"switch-before-submit\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/operation_evidence.rs",
+          "anchor": "fn shared_operation_evidence_verifies_the_selected_version_job_and_result()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "Cross-host operation evidence",
+          "date": "2026-12-12",
+          "version": "operation-evidence.json SHA-256 71f28f6be2cafa4cdad888fb215979c9e0d32431fa7bf1df1dc4868b7f08aa6e, worker v4",
+          "platform": "macOS arm64, Rust 1.98.0, Node 24.6.0, .NET SDK 10.0.201"
         },
         {
           "kind": "consumer-test",
@@ -1361,9 +1431,10 @@
         }
       ],
       "next_action": "Rerun all three Consumers when changing receipt storage, reply delivery or session re-entry. Compare commit counts and returned receipts for the original and second keys with the fixture.",
-      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh operation-evidence",
       "expected_artifact": "fixtures/application-operations/lost-reply.json",
       "acceptance_criteria": [
+        "All six operation evidence cases agree across three Consumers on receipts, job identity, interruption details, actual side effects and fresh read-only lookups, even when the displayed result text is identical.",
         "Across both cuts, the first run produces no result or tail read. A fresh lookup-only session finds the submitted key exactly when the write committed and misses an unrelated key.",
         "Blind replay of the ordinary committed write increments the balance twice across two sessions.",
         "For an operation offering same-key replay, resubmission after either cut yields the receipt for one increment and exactly one committed write in each Consumer.",

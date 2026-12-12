@@ -107,7 +107,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "AgentSession owns discovery, planning, execution, verification and cancellation for one submission. Only accepted application evidence can publish verified status.",
+      "contract": "AgentSession owns discovery, planning, execution, verification and cancellation for one submission. Only accepted application evidence can publish verified status. An explicit scalar host interruption identifies the failed Effect while preserving uncertainty about partial effects.",
       "dependencies": [
         "embedding/catalog/host-discovery"
       ],
@@ -134,6 +134,11 @@
           "anchor": "cancelling asynchronous verification prevents a late true from becoming success"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operations.test.mjs",
+          "anchor": "a host interruption identifies the failed Effect without guessing whether its write committed"
+        },
+        {
           "kind": "integration-test",
           "path": "packages/javascript/test/node-worker-interruption.test.mjs",
           "anchor": "a registered application's suspended click loses its commit authority when its worker exits"
@@ -143,7 +148,8 @@
       "validation_command": "sh scripts/check.sh javascript",
       "expected_artifact": "packages/javascript/test/agent.test.mjs",
       "acceptance_criteria": [
-        "A cancelled provider or verifier cannot publish a later result, and a new submission receives its own identity."
+        "A cancelled provider or verifier cannot publish a later result, and a new submission receives its own identity.",
+        "A declared interruption is scoped to its failed execution. The next submission and the session log receive no reason from the earlier run."
       ]
     },
     {

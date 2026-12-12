@@ -7,6 +7,315 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-12 — Cross-host operation evidence
+
+On macOS arm64, three independent Consumers ran the
+[same six cases](../../fixtures/application-operations/operation-evidence.json)
+with Rust 1.98.0, Node 24.6.0 and .NET SDK 10.0.201. Rust used the embedded
+VM. Node and C# each started a real v4 worker per execution. The application
+was a deterministic document and job store. These cases model interruptions
+inside the handler. The [lost-reply tests](../../fixtures/application-operations/lost-reply.json)
+exercise transport cuts separately. Fixture SHA-256 for this run was
+`71f28f6be2cafa4cdad888fb215979c9e0d32431fa7bf1df1dc4868b7f08aa6e`.
+
+Every primary attempt was followed by a newly authorized read-only run.
+A missing key always returned null. The original intent returned the exact
+version `9007199254740993` when the write committed. The three sets of
+observations matched each other and the expected records, including the
+operation names, request positions, selected identifiers and interruption
+codes. The table gives counts **per Consumer**.
+
+| Case | Outcome | Saves | Submissions | Opens | Original key |
+| --- | --- | ---: | ---: | ---: | --- |
+| Current job | Verified | 1 | 1 | 1 | Current version |
+| Previous job also displays `done` | Verification rejected | 1 | 1 | 1 | Current version |
+| Switch before save | `context_changed` at request 1 | 0 | 0 | 0 | Absent |
+| Lost save reply | `save_unconfirmed` at request 1 | 1 | 0 | 0 | Current version |
+| Switch before submission | `context_changed` at request 2 | 1 | 0 | 0 | Current version |
+| Ordinary error after save | Failed without a declared reason | 1 | 0 | 0 | Current version |
+
+The initial Rust and C# checks could not obtain the selected identifiers
+or an explicit interruption reason. A C# grant callback that caught the
+interruption also let one write through. After rechecking the closed context,
+the same test observed zero writes. The comparison check rejects missing
+records, duplicate cases and mismatched observations. These checks can be
+repeated from the repository root with the [local prerequisites](../../scripts/README.md).
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test operation_evidence
+node --test scripts/operation-evidence.test.mjs
+sh scripts/check.sh operation-evidence
+cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-grants --check-polls
+```
+
+The optimized allocation check passed with receipt collection disabled.
+Each poll yielding an Effect allocated once (192 bytes) for zero arguments
+and twice (256 bytes) for one argument. Dispatch and acceptance allocated
+nothing. This probe measures allocations only.
+
+The regression groups in `sh scripts/check.sh all` passed across the main
+run and two follow-up commands. Five local HTTP tests could not bind a
+loopback listener on the first run. With loopback available,
+`sh scripts/check.sh tauri-desktop` passed, followed by the remaining
+`sh scripts/check.sh smoke` group. The existing 15 registered GUI cases
+still matched. A final `sh scripts/check.sh node-consumer` run passed all
+195 Node tests, including selecting only request 2 in a three-Effect run.
+The development tensor validated 104 cells. No Windows run or live product
+acceptance was part of this comparison.
+
+## 2026-12-12 — Host interruptions and receipt verification
+
+The [Node operation host](../application-operations.md#verify-identifiers-from-the-current-run)
+now lets the application select identifier results for one verification and
+declare a reason when a handler stops. These SDK features use the existing v4
+worker. There is no automatic lookup, retry or grant restoration.
+
+The first focused runs had no interruption reason, no direct-call reader and
+no receipt list. A live policy callback that caught an interruption still
+allowed one pending write. After rechecking the gate, the test retained zero
+writes. The packed TypeScript Consumer also caught a regression in invoking a
+legacy handler with its existing context. Both that call and the extended
+registry handler now compile.
+
+The independent Consumer exercised a stop before commit and a lost reply
+after commit on the second Effect. Both retained the original uncertainty
+error, no report and possible partial effects. The application retained zero
+and one writes respectively. A previous handler's exception could not supply
+a reason for the next dispatch. The verifier received two different version
+and job pairs despite identical final report text. It rejected the second
+run when the view still pointed to the first job. A fresh read-only run after
+an interrupted submission returned an absent lookup then the original
+version, with no receipt from the earlier write.
+
+```sh
+npm run build --prefix packages/javascript
+node --test packages/javascript/test/operations.test.mjs packages/javascript/test/operation-host.test.mjs
+node --test consumer/javascript/agent/operations.test.mjs consumer/javascript/agent/operation-receipts.test.mjs
+sh scripts/check.sh javascript
+sh scripts/check.sh node-consumer
+sh scripts/check.sh tauri-portable
+```
+
+These groups passed on macOS arm64 with 485 JS SDK tests, 115 Tauri frontend
+tests and 188 Node Consumer tests. The package test installed the packed SDK
+in a separate directory.
+
+### Workbench rerun with the local SDK
+
+We repeated the [paired truss trial](#2026-12-12--workbench-truss-comparison)
+on the same source revisions with the updated local JS SDK. The temporary
+adapter registered the same five operations. It selected `truss.project`,
+`truss.save` and `truss.run` for verification and called `context.interrupt`
+based on the application's current project and pending save evidence.
+
+| Lese path | Observation |
+| --- | --- |
+| Original recipe | Effects 1, 3 and 4 returned project `a7888d2dfb71dc00`, version `ba074d96eebc1b3e` and job `24e78db74f57ca9a`. The verifier checked the current selection and persisted job links. |
+| Switch after save commit | `truss.save`, request 3, `context_changed`. The other project retained its draft. |
+| Save response dropped | `truss.save`, request 3, `save_unconfirmed`. A separate read-only run confirmed version `68c9f448c829a14d` by the original key. |
+| Explicit 210 GPa | The same starting project produced version `bc0f7d24a8772da6` and job `7ee0263c6b3860ac`. |
+
+The two failures retained `host uncertain: operation_failed` on the worker
+path. Neither invoked the verifier or submitted a job. Saved payload and full
+result digests matched the previous trial for both automation paths. The
+example still selected 70 GPa until the explicit modulus was set.
+The temporary scripts and eight case records are under
+`target/verification/operation-receipts.KcCe4v/`. The worker digest was
+unchanged. The new Node operation host SHA-256 was
+`fa9a107356648d553d0a281c0ce70b8f02f337ead2059f7e57267135d0f0672a`.
+The rebuilt solver CLI SHA-256 was
+`abca0cf7e1f19c267de83f08561d1f3824df2e03b7f797381057f7ddc4102ef4`.
+
+## 2026-12-12 — Workbench truss comparison
+
+PWDT and Lese agreed on the saved model, job input and complete result in
+both successful pairs. Both also reproduced a **material mismatch** in the
+Workbench example. Selecting `activeMaterial: "210"` alone left all 23 bars
+at 70 GPa. The material label by itself cannot verify the solve.
+
+### Setup and checks
+
+We exported Kyuubiki daji 3.9.0 at
+`ae9c9d6df4cf9808fc9e4c9c56dabc891d34d67a` and used its installed dependencies
+on macOS arm64 with Node 24.6.0 and headless Chromium 148.0.7778.96.
+The Lese 0.3.0 working tree was based on
+`a55c5a1602eaab914e02fc74c443b896b0a2f346` with local JS changes.
+Playwright forwarded same-origin API requests to local Workbench services.
+Each path had a fresh browser context per case and its own SQLite copy of
+the same seeded projects. The services used the same local Rust solver.
+
+PWDT ran `recipe/truss2d/closed-loop`. A temporary Node host registered
+Workbench GUI commands through the public operation registry. The Rust
+worker ran five Effects (`project → build → save → run → results`, 9,956
+Fuel remaining). The program passed the selected project, saved version
+and returned job ID between operations. Both paths opened the results tab.
+The Lese program returned the job ID.
+An independent check selected the submitted job in the editor, read its
+full JSON and opened the linked model version. This tests the browser
+workflow with a trial binding. A shipped truss adapter, the installed
+desktop shell and independent solver accuracy are outside this run.
+
+| Case | Observed on each path |
+| --- | --- |
+| Normal, project `dd3f2a1afdb26552` | One Save As, version 1, one completed job and one result. The editor, job response, result endpoint and SQLite agreed. The result linked back to the submitted project and version. |
+| Switch, project `758c42f44ee90267` | After the service committed, hold the reply, select `3d3110e204105cfd`, set the draft name to `Human draft`, then release the reply. One version remained in the old project. The new project retained the draft name with no selected model or version and zero saved models. No job followed. |
+| Lost reply, project `8a020553dfc0250b` | Drop the successful Save As response. After reload, the pending entry retained the initial request ID. One checkpoint GET returned `committed` and the original project, model and version. Selection stayed unchanged. No retry or job followed. |
+
+The two interruptions each stopped the original Lese run at `save`.
+PWDT and the Lese host reported `WORKBENCH_CONTEXT_CHANGED` for the switch
+and a failed fetch for the lost response. The Lese worker exposed
+`host uncertain: operation_failed` in both cases. The host retained the
+specific cause. Recovery used a new two-Effect Lese program with only
+`pending` and `check` granted (9,992 Fuel remaining). A prior successful
+result remained in the catalog during both interruptions. Neither draft
+claimed it as its own result.
+
+For the three cases together, each database held three models, three
+versions, three checkpoint records, one job and one result. We matched each
+request ID to its stored checkpoint key, checked the latest version and
+compared the submitted nodes and bars after resolving their material IDs.
+The result's input matched that submission. Each path generated its own
+identifiers. The full model payloads, submission content apart from the
+version reference, and parsed result objects matched exactly across paths.
+
+### Material control
+
+Both runs used six bays, span 18, height 3.5, `loadY: -1500`, 13 nodes and
+23 bars. The example sets the material label. The generator consumes
+`youngsModulusGpa` separately. Repeating on fresh copies of the same project
+with `state/setParametric { youngsModulusGpa: 210 }` before either workflow
+changed the stored material from Custom to Steel. The same change reached
+the job and the result's input. Maximum displacement fell by a factor of three.
+The explicit 210 GPa control covered the successful pair only.
+
+| Initial setting | PWDT version → job | Lese version → job | Maximum displacement | Maximum stress | Total strain energy |
+| --- | --- | --- | ---: | ---: | ---: |
+| Label 210, effective 70 GPa | `8ffae10064289b62` → `f10d944dc653b034` | `74f3a5131b674943` → `350eada4741e73ea` | 7.071175390829393e-5 | 187500 | 0.05169235523629352 |
+| Label 210, explicit 210 GPa | `644555499501a4a9` → `2e580bfe51e3c88a` | `36e32a6f23776072` → `eab6fafe86e479a6` | 2.3570584636098017e-5 | 187500.0000000009 | 0.01723078507876455 |
+
+Local scripts and receipts are in `target/verification/truss-comparison.jcnLZH/`.
+Payload and result digests use compact JSON with recursively sorted object
+keys and unchanged array order.
+
+| Item | SHA-256 |
+| --- | --- |
+| Lese worker | `97594c6f2b5aff2aa451735e9890f5dfb76582820aeab46ce10f822d9972fe8f` |
+| JS Node operation host | `b991d7b26f177c9cb3a7fad4a08119de43b3158132d509c7a0f18544bb83c888` |
+| Kyuubiki solver CLI | `5b123dc786bb26b67a9b25e0318e8c3d8e1eb7426c2ef5d660c8e4d13e7830fe` |
+| 70 GPa version payload | `38968d8f0b152a8c2c39f2bcfffb2c5ca3febff6ae8449d690d8c1cbe412f39a` |
+| 70 GPa result | `1b3dea58cb8e0396f49468d832eb283f3f538f9e7573daea492c79ca5b6fa224` |
+| 210 GPa version payload | `9d7791bd3a09b94cdc205a00287ac838e6d44b36fad727152b6e5a21edb0f524` |
+| 210 GPa result | `b9b6ed773f633826cb5e2a8c94f18abd715d5bc81c09e3250eb9a53525e5ad0c` |
+
+## 2026-12-12 — Application identity during a write
+
+On macOS arm64 with Node 24.6.0, a Save click first returned `ok` and wrote
+to the second project when its same-looking project slot was replaced after
+admission but before the handler ran. The Save button stayed mounted. The
+same test now observes `rejected / stale_revision`, zero handler calls and
+zero writes. A freshly observed click writes once to the second project.
+
+For a custom host exposing `bindingRevision`, the original implementation
+entered the handler after a switch and allowed one write when the binding
+changed during an await or inside the commit-time control read. The five
+timing cases now retain zero writes before commit and one after commit.
+Each stops the affected run once and withholds a successful reply.
+
+With the real worker and an EventTarget fixture, replacing the Publish
+button just after the second text request initially delivered both input
+events. After the fix, the title remained `Committed`, a new read-only task
+returned the original body `Untouched`, and the body and Publish controls
+received zero events. The interrupted task reported
+`application_bindings_changed` and possible partial effects.
+
+Run the focused checks from Lese with the Node Consumer dependencies installed.
+The Consumer used the standalone worker with SHA-256
+`97594c6f2b5aff2aa451735e9890f5dfb76582820aeab46ce10f822d9972fe8f`.
+
+```sh
+npm run build --prefix packages/javascript
+cargo build --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+node --test --test-name-pattern='project switch after click admission' packages/javascript/test/dynamic-application.test.mjs
+node --test --test-name-pattern='binding changes fence a custom host' packages/javascript/test/registered-host.test.mjs
+node --test --test-name-pattern='remount after text admission' consumer/javascript/agent/dynamic-dom.test.mjs
+```
+
+The regression groups passed with 482 SDK tests, 115 Tauri frontend tests,
+184 Node Consumer tests and the portable Tauri checks. Rust, Node and C#
+also agreed on all 15 existing registered GUI cases.
+
+## 2026-12-12 — Workbench project and study readback
+
+We ran Kyuubiki daji 3.9.0 in headless Chromium on macOS arm64. The three
+Lese cases passed on the working checkout before and after the SDK change.
+During development the downstream handoff code changed, so we repeated
+those cases and three Workbench controls against an isolated export of
+`ae9c9d6df4cf9808fc9e4c9c56dabc891d34d67a` with its installed frontend
+dependencies. All six passed with zero skips. The editor, JS Bridge and
+Rust VM ran locally. The project catalog, library, desktop handoff and
+solver responses were fixtures.
+
+| Path | Observed outcome |
+| --- | --- |
+| Lese project observation | With two projects named Cantilever, `read-active-project.lese` returned `second-beam`. Clicks, project mutations and library writes were all zero. |
+| Lese draft conflict | With 12 N committed and 37 N in the editor, the old study grant returned `draft_conflict` with zero clicks. Navigation preserved the draft. After manual discard, re-entry and confirmation, a fresh grant applied 350 N in one click. The application independently read back 350 N. No job was posted. |
+| Lese study submission and readback | Three clicks set the support, set the load and submitted one job. A new browser context read `durable-test` by ID and returned the original 350 N load and grids of 8, 27 and 125 nodes. When the fixture reported failure the UI showed zero result rows. Workbench also rejected a different project or job ID. Total submissions stayed at one. |
+| Workbench project switch | PWDT saved a second model in the second project. The first model retained its original contents. |
+| Workbench lost replies | Save and Save As each lost a committed response. After reload, the journal retained the same request ID. A GET recovered the exact version without another POST. Only an explicit open selected that version. |
+
+The last two rows exercise Workbench's own save and recovery commands.
+The three Lese cases use the low-level Bridge and application-owned grants.
+The independent SDK tests above exercise the dynamic and custom connection
+checks.
+
+One additional temporary probe used the same source export. We duplicated
+the initial project under ID `same-name-second`, granted 350 N on `x_max`
+in the first project and started `set-solid-face.lese`. In the transport's
+`onRequest`, just before forwarding the first `gui.click` to the browser
+Bridge, we awaited Workbench's `project/select` and inspected the new face.
+The initial trace assertion omitted the worker's inventory reads. After
+including `gui.list` and two inventory find/observe pairs, the trace matched
+those reads, the program's own find/observe pair and one click rejected
+with `stale_revision`. The old control recorded zero clicks. The complete
+face observation still matched its pre-click state, with no load. A new
+grant and session applied 350 N in one click to `same-name-second`. The
+application read back `[350, 0, 0]` and the library recorded zero writes.
+
+The commands below reproduce the six checked-in cases. The additional
+probe used a temporary test harness. A matched PWDT/Lese truss run,
+installed desktop handoff and solver accuracy remain outside this receipt.
+
+Lese and the bridge reported package version 0.3.0 at
+`a55c5a1602eaab914e02fc74c443b896b0a2f346`, initially clean and then with
+the local JS changes. The worker advertised `javascript.registered`,
+catalog 1 and protocol 1.
+
+| File | SHA-256 |
+| --- | --- |
+| `target/lean/examples/agent_worker` | `8222190d522424267f616ee6676336564a9fc6de8918a16791a0d5d016bec412` |
+| `packages/javascript/dist/bridge.js` before | `26110c703c70280cc8d03116e652e20c2c51648e1dd9b68f9f1c030af10ab5d2` |
+| `packages/javascript/dist/bridge.js` after | `73ac009452e6b09dd1ebf3c932e86c7f7371bc5d171d9e952965250f439c3666` |
+
+Build in Lese, then run from the pinned Workbench checkout with the same
+shell environment. Check both Lese identity records in the output. Without
+`KYUUBIKI_LESELANG_ROOT` the downstream tests can omit VM execution.
+
+```sh
+npm run build --prefix packages/javascript
+cargo build --locked --offline --profile lean --target-dir target --manifest-path hosts/tauri/Cargo.toml --no-default-features --example agent_worker
+export KYUUBIKI_LESELANG_ROOT="$PWD"
+```
+
+```sh
+unset KYUUBIKI_SOLID_WORKFLOW_HTTP_PORT
+node --test --test-concurrency=1 \
+  --test-name-pattern='^(desktop handoff reads|solid draft survives|durable three-grid study|Workbench Pwdt switching project|reloaded WebView reconciles a committed checkpoint using GET only)' \
+  tests/integration/workbench-ui-project-handoff.test.mjs \
+  tests/integration/workbench-ui-solid-model.test.mjs \
+  tests/integration/workbench-ui-project-boundaries.test.mjs \
+  tests/integration/workbench-ui-checkpoint-reopen.test.mjs
+```
+
 ## 2026-12-07 — Bounded page reads in one scalar session
 
 The focused test first read a two-page report through three real v4 workers.

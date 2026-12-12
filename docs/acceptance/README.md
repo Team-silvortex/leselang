@@ -29,6 +29,19 @@ while the scalar host is reading grants.
 The [per-run result checks](agents.md#2026-12-07--per-run-registered-host-results)
 verify that identical reports returned by separate reads retain their own
 execution scope and verification.
+The [application identity checks](agents.md#2026-12-12--application-identity-during-a-write)
+cover a project change between write admission and handler invocation.
+The [Workbench trial](agents.md#2026-12-12--workbench-project-and-study-readback)
+records project selection, draft conflicts, study readback and lost save replies.
+The [PWDT and Lese truss comparison](agents.md#2026-12-12--workbench-truss-comparison)
+checks real solver results, saved versions, project switches, receipt lookup
+and a shared discrepancy in the material settings.
+The [receipt verification rerun](agents.md#2026-12-12--host-interruptions-and-receipt-verification)
+distinguishes two interruptions at the same save operation and checks the
+project, version and job IDs seen by the application verifier.
+The [cross-host comparison](agents.md#2026-12-12--cross-host-operation-evidence)
+checks the same six scenarios in Rust, Node and C#, including fresh read-only
+lookups after each attempted write.
 
 Each record distinguishes real GUI execution, an independent application
 observation, deterministic test coverage and local model-protocol fixtures.

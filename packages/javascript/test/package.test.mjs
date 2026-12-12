@@ -24,6 +24,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
     assert.deepEqual(packed.files.map((entry) => entry.path).sort(), [
       "LICENSE", "README.md",
       "dist/agent/log.d.ts", "dist/agent/log.js",
+      "dist/agent/interruption.d.ts", "dist/agent/interruption.js",
       "dist/agent/data.d.ts", "dist/agent/data.js", "dist/agent/session.d.ts", "dist/agent/session.js",
       "dist/agent/routed-workflow-host.d.ts", "dist/agent/routed-workflow-host.js",
       "dist/agent/registered-evidence.d.ts", "dist/agent/registered-evidence.js",
@@ -298,7 +299,7 @@ await assert.rejects(host.describe(new AbortController().signal));
 
     await writeFile(join(directory, "consumer.ts"), `
 import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, type Reply,
-  type AgentProvider, type AgentHost, type AgentOutcome, type WorkflowPlan,
+  type AgentProvider, type AgentHost, type AgentOutcome, type WorkflowPlan, type OperationInterruption,
   prepareSemanticCatalog, createSemanticProvider, type SemanticCatalog, type SemanticTaskInfo,
   type PreparedSemanticTask, type SemanticProviderOptions, type SemanticReportOptions, createModelProvider,
   type ModelProviderOptions, type ModelRequest, AgentWorkflowSession, createModelWorkflowProvider, createRoutedWorkflowHost,
@@ -309,10 +310,10 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   createRegisteredAgentHost, createRegisteredApplication, createDynamicRegisteredApplication, type RegisteredApplication, type DynamicRegisteredApplication,
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
-import { createNodeAgentTransport, createNodeOperationHost, NodeOperationCompileError, type OperationCompileDiagnostic,
+import { createNodeAgentTransport, createNodeOperationHost, getOperationInterruption, NodeOperationCompileError, type OperationCompileDiagnostic, type OperationReceipt,
   type NodeAgentTransportOptions, type NodeOperationHostOptions, type NodeOperationHost, type NodeOperationWorkerProfile } from "@leselang/bridge/node";
 import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
-import type { OperationRegistry } from "@leselang/bridge/operations";
+import { defineOperation, type OperationContext, type OperationRegistry } from "@leselang/bridge/operations";
 import { defineSemanticCatalog, defineRegisteredTask, defineRegisteredTaskV3, type RegisteredTaskDefinition, type RegisteredTaskDefinitionV3, type RegisteredTaskStep,
   type SemanticDescription, type SemanticDescriptionV1, type SemanticDescriptionV2, type SemanticDescriptionV3,
   type SemanticTaskDescriptionV1, type SemanticTaskDescriptionV2, type SemanticLiteral,
@@ -414,12 +415,27 @@ const wasmTransport: RegisteredAgentTransport = createWasmTransport(wasmModule, 
 const invalidWasmOptions: WasmTransportOptions = { semantics: "{}" };
 void wasmTransport; void invalidWasmOptions;
 declare const registry: OperationRegistry;
+const existingContext: OperationContext = { signal: new AbortController().signal, commit: mutation => mutation() };
+const legacy = defineOperation({ name: "work.read", capability: "work.read", parameters: {}, result: "string",
+  handle() { return "ok"; } });
+legacy.handle({}, existingContext);
+const guarded = defineOperation({ name: "work.save", capability: "work.write", parameters: {}, result: "string",
+  handle(_, context) { return context.interrupt("context_changed"); } });
+declare const failed: AgentOutcome;
+const reason: OperationInterruption | undefined = failed.interruption ?? getOperationInterruption(new Error());
+void existingContext; void guarded; void reason;
 const operationOptions = { executable: "/trusted/worker", registry, grants: () => [] };
 createNodeOperationHost({ ...operationOptions, verify({ report }) {
   const profile: "javascript.operations" = report.profile;
   return !!profile;
 } });
-const neutralOptions: NodeOperationHostOptions = { ...operationOptions, profile: "lese.operations", compileDiagnostics: "v1", verify({ report }) {
+const neutralOptions: NodeOperationHostOptions = { ...operationOptions, profile: "lese.operations", compileDiagnostics: "v1",
+  receiptOperations: ["work.save"], verify({ report, receipts }) {
+  const saved: OperationReceipt | undefined = receipts?.[0];
+  if (saved) {
+    const value: string | null = saved.value;
+    void value;
+  }
   const profile: "lese.operations" = report.profile;
   return !!profile;
 } };

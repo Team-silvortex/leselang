@@ -3,11 +3,12 @@ import type { NodeOperationWorkerProfile } from "./worker-profile.js";
 import { randomUUID } from "node:crypto";
 import { isPromise } from "node:util/types";
 import { json, proposal } from "../agent/data.js";
+import { handlerReason, recordInterruption, type OperationInterruption } from "../agent/interruption.js";
 import { samePlan } from "../agent/registered-evidence.js";
 import type { AgentHost, AgentJson, WorkflowPlan } from "../agent/session.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
-  type OperationWireValue } from "../operations/index.js";
+  type OperationSchema, type OperationWireValue } from "../operations/index.js";
 import { createWorkerTransport, type NodeAgentTransportOptions } from "./transport.js";
 import { exact, parseWorkerJsonText } from "./worker-protocol.js";
 
@@ -22,6 +23,14 @@ export interface OperationTaskReport<P extends OperationProfile = "javascript.op
   readonly fuel_remaining: number;
 }
 
+/** A selected identifier result, retained locally for one verification. */
+export interface OperationReceipt {
+  readonly operation: string;
+  readonly requestId: number;
+  /** Integers stay decimal strings. An absent optional string stays null. */
+  readonly value: string | null;
+}
+
 interface HostOptions<P extends OperationProfile> extends Pick<NodeAgentTransportOptions, "executable" | "args" | "timeoutMs" | "onStderr"> {
   readonly registry: OperationRegistry;
   /** Trusted wire and report identity. Omission selects the original v4 profile. */
@@ -32,12 +41,15 @@ interface HostOptions<P extends OperationProfile> extends Pick<NodeAgentTranspor
   readonly grants: () => readonly string[];
   /** Optional synchronous application snapshot captured before execution and again at verification. */
   readonly observe?: () => AgentJson;
+  /** Opt in to selected string, optional_string or integer results in Effect order. */
+  readonly receiptOperations?: readonly string[];
   /** Check application-owned evidence for this exact plan and completed report. */
   readonly verify: (evidence: {
     readonly plan: WorkflowPlan;
     readonly report: OperationTaskReport<P>;
     readonly before: AgentJson | undefined;
     readonly after: AgentJson | undefined;
+    readonly receipts?: readonly OperationReceipt[];
     readonly signal: AbortSignal;
   }) => boolean | Promise<boolean>;
 }
@@ -80,6 +92,20 @@ interface Completion<P extends OperationProfile> {
   readonly plan: WorkflowPlan;
   readonly signal: AbortSignal;
   readonly before: AgentJson | undefined;
+  readonly receipts?: readonly OperationReceipt[];
+}
+
+function selectReceipts(names: readonly string[] | undefined, operations: readonly OperationSchema[]) {
+  if (names === undefined) return undefined;
+  const selected = new Set<string>();
+  for (const name of readOperationValue("string_list", names)) {
+    const result = operations.find(op => op.name === name)?.result;
+    if (selected.has(name) || (result !== "string" && result !== "integer" && result !== "optional_string")) {
+      throw new Error("invalid_operation_receipt");
+    }
+    selected.add(name);
+  }
+  return selected;
 }
 
 /** Run application-declared scalar operations through the standalone Rust VM. */
@@ -98,6 +124,9 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     throw new Error("operation_invalid_host_options");
   }
   const operations = registry.describe();
+  const selected = selectReceipts(options.receiptOperations, operations);
+  // Identical raw reports cannot distinguish two calls made with one signal.
+  const receiptRuns = selected && new WeakSet<AbortSignal>();
   const capabilities = new Map(operations.map((op) => [op.name, op.capability]));
   const caps = new Set(capabilities.values());
   const endpoint = Object.freeze({ window: "operations", epoch: randomUUID() });
@@ -150,9 +179,12 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
   async function execute(candidate: WorkflowPlan, signal: AbortSignal, log?: SessionLog,
     onProfile?: (sample: NodeOperationWorkerProfile) => void): Promise<string> {
     available(signal);
+    if (receiptRuns?.has(signal)) throw new Error("operation_receipt_signal_reused");
+    receiptRuns?.add(signal);
     busy = true;
     completion = undefined;
     const effects = new AbortController();
+    let interruption: OperationInterruption | undefined;
     try {
       const plan = proposal(candidate);
       const before = snapshot();
@@ -162,6 +194,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       if (serial === Number.MAX_SAFE_INTEGER) throw new Error("operation_session_exhausted");
       const scope = { ...endpoint, session: `run_${++serial}` };
       let delivered = 0;
+      const receipts: OperationReceipt[] | undefined = selected ? [] : undefined;
       attempt = { effects, grants: admitted };
 
       // The carrier checks scope, serial, operation name and challenge before delivery.
@@ -175,8 +208,16 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
         try {
           value = await registry.dispatch(request.operation, request.arguments, { signal: actionSignal, allows });
           if (!allows(capabilities.get(request.operation)!)) throw new Error("operation_authority_lost");
-        } catch {
+          if (receipts && selected!.has(request.operation)) {
+            if (value !== null && typeof value !== "string") throw new Error("invalid_operation_receipt");
+            receipts.push(Object.freeze({ operation: request.operation, requestId: request.request_id, value }));
+          }
+        } catch (error) {
           if (effects.signal.aborted || signal.aborted) return;
+          const code = handlerReason(error, actionSignal);
+          if (code && !actionSignal.aborted && performance.now() < deadline) {
+            interruption = { operation: request.operation, requestId: request.request_id, code };
+          }
           effects.abort();
           await carrier.reply({ ...identity, status: "uncertain", value: null, error: "operation_failed" });
           return;
@@ -191,8 +232,13 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
         } }, signal, onProfile);
       checkOpen(signal);
       const report = admitReport(raw, delivered, profile);
-      completion = { plan, raw, report, signal, before };
+      completion = { plan, raw, report, signal, before, receipts: receipts && Object.freeze(receipts) };
       return raw;
+    } catch (error) {
+      if (interruption && !signal.aborted && !lifetime.signal.aborted && error instanceof Error) {
+        recordInterruption(error, signal, interruption);
+      }
+      throw error;
     } finally {
       effects.abort();
       attempt = undefined;
@@ -226,7 +272,8 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
         const after = snapshot();
         if (verificationSignal.aborted) return false;
         const verified = await verify({ plan: evidence.plan, report: evidence.report,
-          before: evidence.before, after, signal: verificationSignal });
+          before: evidence.before, after, signal: verificationSignal,
+          ...(evidence.receipts && { receipts: evidence.receipts }) });
         return verified === true && !verificationSignal.aborted;
       } finally { busy = false; }
     },

@@ -1,4 +1,5 @@
 import { taskLog, type SessionLog } from "./log.js";
+import { sessionInterruption, type OperationInterruption } from "./interruption.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import { boundedText, errorText, fault, json, proposal } from "./data.js";
 import { settleVerificationResult, type VerificationDiagnostic, type VerificationResult } from "../verification.js";
@@ -68,6 +69,7 @@ export interface AgentState {
   readonly possiblePartialEffects: boolean;
   readonly summary?: string;
   readonly error?: string;
+  readonly interruption?: OperationInterruption;
   readonly verificationFailure?: VerificationDiagnostic;
 }
 
@@ -78,6 +80,7 @@ export interface AgentOutcome {
   readonly plan?: WorkflowPlan;
   readonly report?: AgentJson;
   readonly error?: string;
+  readonly interruption?: OperationInterruption;
   readonly verificationFailure?: VerificationDiagnostic;
 }
 
@@ -95,6 +98,7 @@ interface Task {
   enteredExecute: boolean;
   plan?: WorkflowPlan;
   report?: AgentJson;
+  interruption?: OperationInterruption;
   verificationFailure?: VerificationDiagnostic;
 }
 
@@ -154,6 +158,7 @@ export class AgentSession {
       possiblePartialEffects: phase === "verified" ? false : task.enteredExecute,
       ...(task.plan ? { summary: task.plan.summary } : {}),
       ...(error ? { error } : {}),
+      ...(phase === "failed" && task.interruption ? { interruption: task.interruption } : {}),
       ...(phase === "failed" && task.verificationFailure ? { verificationFailure: task.verificationFailure } : {}),
     });
     if (task.log) {
@@ -211,6 +216,9 @@ export class AgentSession {
       status = "verified";
     } catch (failure) {
       status = signal.aborted ? "cancelled" : "failed";
+      if (status === "failed" && this.#state.phase === "executing") {
+        task.interruption = sessionInterruption(failure, signal);
+      }
       error = status === "cancelled" ? "agent_task_cancelled" : errorText(failure);
     }
     const outcome: AgentOutcome = Object.freeze({
@@ -219,6 +227,7 @@ export class AgentSession {
       ...(task.plan ? { plan: task.plan } : {}),
       ...(task.report !== undefined ? { report: task.report } : {}),
       ...(error ? { error } : {}),
+      ...(task.interruption ? { interruption: task.interruption } : {}),
       ...(status === "failed" && task.verificationFailure ? { verificationFailure: task.verificationFailure } : {}),
     });
     this.#active = null;

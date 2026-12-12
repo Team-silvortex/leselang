@@ -54,6 +54,9 @@ public sealed class OperationRegistry
 
     internal bool Declares(string operation) => entries.ContainsKey(operation);
 
+    internal bool CanIssueReceipt(string operation) =>
+        entries.TryGetValue(operation, out var entry) && entry.Result is "integer" or "string" or "optional_string";
+
     internal string CapabilityFor(string operation) => entries[operation].Capability;
 
     internal static void ValidateWireValue(string type, JsonElement value) => OperationScalars.Decode(type, value);

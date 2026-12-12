@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.3.0</Version>
+    <Version>0.3.6</Version>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../packages/dotnet/LeseLang.Operations.csproj" />
     <EmbeddedResource Include="../../fixtures/application-operations/failure-vectors.json" LogicalName="failure-vectors.json" />
+    <EmbeddedResource Include="../../fixtures/application-operations/operation-evidence.json" LogicalName="operation-evidence.json" />
     <EmbeddedResource Include="../../fixtures/application-operations/lost-reply.json" LogicalName="lost-reply.json" />
     <EmbeddedResource Include="../../fixtures/application-operations/list-membership.json" LogicalName="list-membership.json" />
   </ItemGroup>

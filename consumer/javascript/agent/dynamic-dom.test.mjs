@@ -26,6 +26,7 @@ function fixture(options = {}, hooks = {}) {
       async execute(run, signal) {
         const report = await carrier.execute({ ...run, onRequest(request) {
           requests.push(request); hooks.beforeRequest?.(application, request); run.onRequest(request);
+          hooks.afterRequest?.(application, request);
         } }, signal);
         reports.push(report); hooks.afterExecute?.(application, report); return report;
       } }, observations: { before: "objects_before", after: "objects_after" } });
@@ -132,6 +133,28 @@ test("replacing an awaited DOM fixture handler fences its old commit and the old
     assert.equal(next.status, "verified", next.error);
     assert.equal(app.application.snapshot().publishes, 1);
   } finally { release.resolve(); app.close(); }
+});
+
+test("a same-value remount after text admission preserves only the earlier worker write", async () => {
+  let switched = false;
+  const app = fixture({ content: "Untouched" }, { afterRequest(application, request) {
+    if (request.operation === "gui.set_text" && request.arguments.target.name === "content") {
+      switched = true;
+      application.remountPublish();
+    }
+  } });
+  try {
+    const outcome = await app.session.submit(command({ title: "Committed", content: "Stale" }));
+    assert.equal(switched, true);
+    assert.equal(outcome.error, "application_bindings_changed");
+    assert.equal(outcome.possiblePartialEffects, true);
+    assert.deepEqual(app.application.eventCounts(), { title: 1, content: 0, publish: 0, other: 0 });
+    assert.deepEqual(app.application.snapshot(), { title: "Committed", content: "Untouched",
+      savedTitle: "", savedContent: "", publishes: 0, otherClicks: 0 });
+    const read = await app.session.submit("task read_content");
+    assert.equal(read.status, "verified", read.error);
+    assert.equal(JSON.parse(read.report).result.value, "Untouched");
+  } finally { app.close(); }
 });
 
 test("a binding change before the first worker request stops dispatch without entering a DOM handler", async () => {

@@ -1,4 +1,4 @@
-import { Bridge, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
+import { Bridge, guardBindings, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import type { RegisteredApplicationConnection } from "./registered-host.js";
 import { applicationObservationRows } from "./registered-evidence.js";
@@ -228,6 +228,7 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
           requireAttached(attachment);
         }
         requireAttached(attachment);
+        if (dynamic) guardBindings(bridge, { revision: () => revision });
       } catch (error) {
         bridge.close();
         if (active === attachment) active = null;

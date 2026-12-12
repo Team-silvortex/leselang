@@ -38,13 +38,14 @@ function fixture(options = {}) {
       f.bridges.push(bridge);
       for (const id of ["save", "other", "input"]) {
         bridge.register(id, {
-          read() { const { identifier: _, ...state } = row(id); return state; },
+          read() { f.hooks.read?.(id); const { identifier: _, ...state } = row(id); return state; },
           async setText(text, context) {
             await (f.mutation?.promise ?? Promise.resolve());
             context.commit(() => { row(id).value = text; f.writes++; });
             f.hooks.afterAction?.(id);
           },
           async click(context) {
+            f.hooks.beforeClick?.(id);
             await (f.mutation?.promise ?? Promise.resolve());
             context.commit(() => {
               row(id).clicks++;
@@ -867,26 +868,39 @@ test("binding changes in initial observations, attachment or source callbacks ne
   }
 });
 
-test("binding changes stop request dispatch and suppress a completed stale reply", async () => {
-  for (const phase of ["before_request", "after_action"]) {
+for (const phase of ["before_request", "after_request", "before_commit", "commit_read", "after_action"]) {
+  test(`binding changes fence a custom host at ${phase} and suppress stale success`, async () => {
     const f = fixture({ bindings: true }); await f.ready();
+    const entered = deferred();
+    let calls = 0;
+    f.hooks.beforeClick = () => { calls++; entered.resolve(); };
+    f.mutation = deferred();
     f.hooks.cancel = (scope) => f.starts.find((start) => start.run.scope.session === scope.session)
       ?.reject(new Error("transport cancelled"));
     const execution = f.host.execute(plan, signal());
     const failed = assert.rejects(execution, /application_bindings_changed/);
     const start = f.starts[0];
     if (phase === "before_request") f.bindingRevision++;
-    else f.hooks.afterAction = () => { f.bindingRevision++; };
+    if (phase === "after_action") f.hooks.afterAction = () => { f.bindingRevision++; };
     start.run.onRequest(f.request(start, "gui.click", { target: { name: "save", generation: 1 }, expected_revision: 0 }));
+    if (phase === "after_request") f.bindingRevision++;
+    if (phase === "before_commit" || phase === "commit_read") {
+      await entered.promise;
+      if (phase === "before_commit") f.bindingRevision++;
+      else f.hooks.read = () => { f.bindingRevision++; };
+    }
+    f.mutation.resolve();
     await failed; await tick();
-    assert.equal(f.writes, phase === "before_request" ? 0 : 1);
+    assert.equal(calls, phase === "before_request" || phase === "after_request" ? 0 : 1);
+    assert.equal(f.writes, phase === "after_action" ? 1 : 0);
+    assert.equal(f.visible.find(row => row.identifier === "save").clicks, f.writes);
     assert.equal(f.cancellations.length, 1);
     assert.equal(f.bridges[0].closed, true);
     assert.equal(f.active, null);
     assert.equal(f.replies.filter((reply) => reply.status === "ok").length, 0, "no stale success reaches the carrier");
     assert.equal(f.host.verifyDetailed("{}", plan, signal()).diagnostic.code, "completion_unavailable");
-  }
-});
+  });
+}
 
 test("same-value remounts, ABA and teardown changes invalidate exactly one completed report", async () => {
   for (const phase of ["after_return", "aba", "detach", "verify_observe", "verify_observe_throw", "invalid_revision"]) {

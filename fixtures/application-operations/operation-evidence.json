@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "operations": [
+    {"name":"documents.save","parameters":{"key":"string"},"result":"integer","capability":"documents.write"},
+    {"name":"jobs.submit","parameters":{"version":"integer"},"result":"string","capability":"jobs.write"},
+    {"name":"jobs.open","parameters":{"job":"string"},"result":"string","capability":"jobs.read"},
+    {"name":"documents.lookup","parameters":{"key":"string"},"result":"optional_string","capability":"documents.read"}
+  ],
+  "source": "fn main(key: string) = bind(version: documents.save(key: key), body: bind(job: jobs.submit(version: version), body: jobs.open(job: job)))",
+  "arguments": {
+    "key": "intent-current"
+  },
+  "grants": [
+    "documents.write",
+    "jobs.write",
+    "jobs.read"
+  ],
+  "receipt_operations": [
+    "jobs.submit",
+    "documents.save"
+  ],
+  "recovery": {
+    "source": "fn main(key: string) = bind(absent: documents.lookup(key: \"missing\"), body: documents.lookup(key: key))",
+    "grants": [
+      "documents.read"
+    ],
+    "receipt_operations": [
+      "documents.lookup"
+    ]
+  },
+  "previous": {
+    "version": "9007199254740992",
+    "job": "job-previous",
+    "result": "done"
+  },
+  "current": {
+    "version": "9007199254740993",
+    "job": "job-current",
+    "result": "done"
+  },
+  "cases": [
+    {
+      "id": "verified",
+      "mode": "normal",
+      "expected": {
+        "outcome": "verified",
+        "result": "done",
+        "receipts": [
+          {"operation":"documents.save","request_id":1,"value":"9007199254740993"},
+          {"operation":"jobs.submit","request_id":2,"value":"job-current"}
+        ],
+        "interruption": null,
+        "writes": 1,
+        "jobs": 1,
+        "opens": 1,
+        "selected_job": "job-current",
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":"9007199254740993"}
+        ],
+        "lookup_result": "9007199254740993"
+      }
+    },
+    {
+      "id": "stale-result",
+      "mode": "open_previous",
+      "expected": {
+        "outcome": "verification_failed",
+        "result": "done",
+        "receipts": [
+          {"operation":"documents.save","request_id":1,"value":"9007199254740993"},
+          {"operation":"jobs.submit","request_id":2,"value":"job-current"}
+        ],
+        "interruption": null,
+        "writes": 1,
+        "jobs": 1,
+        "opens": 1,
+        "selected_job": "job-previous",
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":"9007199254740993"}
+        ],
+        "lookup_result": "9007199254740993"
+      }
+    },
+    {
+      "id": "switch-before-save",
+      "mode": "interrupt_before_save",
+      "expected": {
+        "outcome": "failed",
+        "result": null,
+        "receipts": null,
+        "interruption": {"operation":"documents.save","request_id":1,"code":"context_changed"},
+        "writes": 0,
+        "jobs": 0,
+        "opens": 0,
+        "selected_job": null,
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":null}
+        ],
+        "lookup_result": null
+      }
+    },
+    {
+      "id": "lost-save-reply",
+      "mode": "interrupt_after_save",
+      "expected": {
+        "outcome": "failed",
+        "result": null,
+        "receipts": null,
+        "interruption": {"operation":"documents.save","request_id":1,"code":"save_unconfirmed"},
+        "writes": 1,
+        "jobs": 0,
+        "opens": 0,
+        "selected_job": null,
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":"9007199254740993"}
+        ],
+        "lookup_result": "9007199254740993"
+      }
+    },
+    {
+      "id": "switch-before-submit",
+      "mode": "interrupt_before_submit",
+      "expected": {
+        "outcome": "failed",
+        "result": null,
+        "receipts": null,
+        "interruption": {"operation":"jobs.submit","request_id":2,"code":"context_changed"},
+        "writes": 1,
+        "jobs": 0,
+        "opens": 0,
+        "selected_job": null,
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":"9007199254740993"}
+        ],
+        "lookup_result": "9007199254740993"
+      }
+    },
+    {
+      "id": "ordinary-failure",
+      "mode": "fail_after_save",
+      "expected": {
+        "outcome": "failed",
+        "result": null,
+        "receipts": null,
+        "interruption": null,
+        "writes": 1,
+        "jobs": 0,
+        "opens": 0,
+        "selected_job": null,
+        "lookup_receipts": [
+          {"operation":"documents.lookup","request_id":1,"value":null},
+          {"operation":"documents.lookup","request_id":2,"value":"9007199254740993"}
+        ],
+        "lookup_result": "9007199254740993"
+      }
+    }
+  ]
+}

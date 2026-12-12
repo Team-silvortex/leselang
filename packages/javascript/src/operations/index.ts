@@ -1,4 +1,5 @@
 import { boundedText, fault, fields } from "../agent/data.js";
+import { interruptedHandler } from "../agent/interruption.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import { isOperationScalarType, operationIdentifier, qualifiedOperationName, type OperationScalarType } from "./schema.js";
 
@@ -30,14 +31,21 @@ export interface OperationContext {
   commit<T>(mutation: () => T): T;
 }
 
-export interface OperationDefinition<P extends OperationParameters = OperationParameters, R extends OperationScalarType = OperationScalarType>
+/** Context supplied by createOperationRegistry to the current handler. */
+export interface OperationHandlerContext extends OperationContext {
+  /** Stop this operation with a public, application-defined reason code. */
+  interrupt(code: string): never;
+}
+
+export interface OperationDefinition<P extends OperationParameters = OperationParameters, R extends OperationScalarType = OperationScalarType,
+  C extends OperationContext = OperationContext>
   extends OperationSchema<P, R> {
-  handle(args: Arguments<P>, context: OperationContext): ScalarValues[R] | Promise<ScalarValues[R]>;
+  handle(args: Arguments<P>, context: C): ScalarValues[R] | Promise<ScalarValues[R]>;
 }
 
 /** Infer a handler's named parameter and result types from its declaration. */
 export function defineOperation<const P extends OperationParameters, const R extends OperationScalarType>(
-  declaration: OperationDefinition<P, R>,
+  declaration: OperationDefinition<P, R, OperationHandlerContext>,
 ): OperationDefinition<P, R> {
   return declaration;
 }
@@ -150,14 +158,20 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
     checking = true;
     try {
       if (allows(capability) !== true) fault("operation_permission_denied");
-      if (signal.aborted) fault("operation_scope_closed");
+      if (!live || signal.aborted) fault("operation_scope_closed");
     } catch (error) {
       live = false;
       throw error;
     } finally { checking = false; }
   }
-  const context: OperationContext = Object.freeze({
+  const context: OperationHandlerContext = Object.freeze({
     signal,
+    interrupt(code: string): never {
+      if (!handlerActive || !live || signal.aborted) fault("operation_scope_closed");
+      live = false;
+      if (!operationIdentifier(code)) fault("invalid_operation_interruption");
+      throw interruptedHandler(signal, code);
+    },
     commit<T>(mutation: () => T): T {
       if (!handlerActive) fault("operation_scope_closed");
       if (committing) fault("operation_reentrant_commit");
@@ -187,7 +201,7 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
   } finally { handlerActive = false; live = false; }
 }
 
-export function createOperationRegistry(operations: readonly OperationDefinition[]): OperationRegistry {
+export function createOperationRegistry(operations: readonly OperationDefinition<OperationParameters, OperationScalarType, OperationHandlerContext>[]): OperationRegistry {
   const declarations = arrayData(operations, 32);
   if (!declarations.length) fault("empty_operation_registry");
   const entries = new Map<string, Entry>();

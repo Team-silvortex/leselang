@@ -81,6 +81,48 @@ test("a worker cannot continue or complete after a failed operation", async (t) 
   assert.equal(f.checks(), 0);
 });
 
+test("receipt selection admits only distinct declared identifier results and defaults to no collection", async t => {
+  const registry = createOperationRegistry([
+    { name: "test.id", parameters: {}, result: "optional_string", capability: "test.read", handle: () => null },
+    { name: "test.flag", parameters: {}, result: "boolean", capability: "test.read", handle: () => false },
+  ]);
+  let reads = 0;
+  const getter = Object.defineProperty([], "0", { enumerable: true, get() { reads++; } });
+  for (const receiptOperations of [["test.unknown"], ["test.flag"], ["test.id", "test.id"], null, getter]) {
+    assert.throws(() => fixture(t, undefined, undefined, { registry, receiptOperations }), /invalid_operation/);
+  }
+  assert.equal(reads, 0);
+  for (const selected of [undefined, ["test.id"]]) {
+    const f = fixture(t, evidence => {
+      if (selected) assert.deepEqual(evidence.receipts, []);
+      else assert.equal(Object.hasOwn(evidence, "receipts"), false);
+      return true;
+    }, undefined, { registry, receiptOperations: selected, grants: () => ["test.read"] });
+    const plan = f.plan("ok");
+    const raw = await f.host.execute(plan, f.signal);
+    assert.equal(await f.host.verify(raw, plan, f.signal), true);
+  }
+});
+
+test("identical direct reports cannot reuse a verification signal to mix receipts", async t => {
+  let reads = 0;
+  const registry = createOperationRegistry([
+    { name: "test.read", parameters: {}, result: "integer", capability: "test.read",
+      handle() { reads++; return 1n; } },
+  ]);
+  const f = fixture(t, ({ receipts }) => receipts[0].value === "1", "lese.operations",
+    { registry, grants: () => ["test.read"], receiptOperations: ["test.read"] });
+  const plan = f.plan("read-back");
+  const raw = await f.host.execute(plan, f.signal);
+  await assert.rejects(f.host.execute(plan, f.signal), /operation_receipt_signal_reused/);
+  assert.equal(reads, 1);
+  assert.equal(await f.host.verify(raw, plan, f.signal), true);
+  const next = new AbortController().signal;
+  assert.equal(await f.host.execute(plan, next), raw);
+  assert.equal(await f.host.verify(raw, plan, f.signal), false);
+  assert.equal(await f.host.verify(raw, plan, next), true);
+});
+
 test("early stdout EOF after a write releases the worker for a fresh read-only run", async (t) => {
   let writes = 0n, grants = ["test.write"];
   const f = fixture(t, ({ report }) => report.effects === 1 && report.result.value === writes.toString(),

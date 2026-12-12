@@ -76,6 +76,7 @@ sh scripts/check.sh language
 | Language, runtime contracts or Rust public APIs | `language`, `consumer`; also `smoke` after its AppKit/AX build prerequisites, and affected hosts when contracts change |
 | Independent Rust catalog agent | `consumer`; include its affected host groups |
 | Shared operation signatures, scalar encoding or worker operation profile | `consumer`, `registered`, `javascript`, `node-consumer`, `dotnet-consumer`, `scalar-consumers` |
+| Host interruptions, receipt selection or verification across Rust, Node and C# | `operation-evidence` and the affected SDK and Consumer groups |
 | Python, C or C++ meter Consumers | `scalar-consumers` on macOS or Linux |
 | C# operation library or Consumer | `dotnet-consumer` on Windows (Git Bash/MSVC), macOS or Linux using the .NET 10 SDK |
 | Registered-object Rust core or standalone worker | `registered`, `consumer`, `node-consumer`, `tauri-portable`; include `tauri-desktop` on macOS for shared execution changes |

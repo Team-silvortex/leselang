@@ -73,6 +73,8 @@ jobs:
           dotnet --info
           git cat-file blob HEAD:fixtures/application-operations/lost-reply.json | sha256sum
           sha256sum fixtures/application-operations/lost-reply.json
+          git cat-file blob HEAD:fixtures/application-operations/operation-evidence.json | sha256sum
+          sha256sum fixtures/application-operations/operation-evidence.json
       - name: Run native worker and independent C# Consumer
         shell: bash
         run: sh scripts/check.sh dotnet-consumer

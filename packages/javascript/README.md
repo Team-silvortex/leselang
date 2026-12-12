@@ -153,6 +153,13 @@ callback captures the state before execution and again at verification. The
 [application operations guide](../../docs/application-operations.md) includes
 a typed example and an executable two-Effect Consumer.
 
+Set `receiptOperations` to pass selected identifier results to the verifier
+for one execution. Use a fresh signal per execution in this mode. A handler
+can call `context.interrupt(code)` to give a failed `AgentSession` a public
+reason in `outcome.interruption`. Direct callers can read it with
+`getOperationInterruption(error)` from `@leselang/bridge/node`.
+[Verification and interrupted writes](../../docs/application-operations.md#verify-identifiers-from-the-current-run)
+
 For one sampled scalar run, call
 `host.executeProfiled(plan, signal, onProfile, log?)` with a supporting
 worker. The callback receives a `NodeOperationWorkerProfile` from the Node

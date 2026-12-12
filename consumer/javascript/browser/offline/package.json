@@ -1,6 +1,6 @@
 {
   "name": "leselang-offline-draft-builder",
-  "version": "0.3.0",
+  "version": "0.3.6",
   "private": true,
   "type": "module",
   "license": "MIT",

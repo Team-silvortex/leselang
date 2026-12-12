@@ -108,6 +108,31 @@ test("declared empty dependencies are skipped and unknown notifications remain a
   app.detach(bridge);
 });
 
+test("a project switch after click admission cannot invoke save against the replacement", async () => {
+  let project = "first";
+  const calls = [], writes = [];
+  const app = createDynamicRegisteredApplication({
+    project: control(),
+    save: { read: () => state(), click(context) {
+      calls.push(project);
+      context.commit(() => writes.push(project));
+    } },
+  });
+  const { bridge, call } = connection(); app.attach(bridge);
+  const save = await target(call, "save");
+  const pending = call("gui.click", save);
+  // The button survives navigation. Only the same-looking project slot changes.
+  project = "second";
+  app.replace("project", control());
+  const reply = await pending;
+  assert.deepEqual({ calls, writes, status: reply.status, error: reply.error },
+    { calls: [], writes: [], status: "rejected", error: "stale_revision" });
+  assert.equal((await call("gui.click", await target(call, "save"))).status, "ok");
+  assert.deepEqual(calls, ["second"]);
+  assert.deepEqual(writes, ["second"]);
+  app.detach(bridge);
+});
+
 for (const change of ["same", "remove", "dependency"]) {
   test(`a pending action cannot commit through ${change} structural replacement`, async () => {
     const entered = deferred(), release = deferred();

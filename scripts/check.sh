@@ -23,6 +23,7 @@ Groups:
   browser-wasm      Check Wasm/native parity, cross-page workflows and tab grant lifetimes in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
+  operation-evidence  Compare receipt verification, host interruptions and fresh reads in Rust, Node and C#
   benchmark-registered-gui  Opt-in Release benchmark [--worker-phases] [--warmup N] [--samples N]
   node-consumer   Portable Node carrier, failure tests, real VM Consumer, Tauri plan
   dotnet-consumer C# application against the real worker and shared contract (.NET 10 SDK)
@@ -175,6 +176,13 @@ check_group() {
             run node --test consumer/javascript/agent/first-gui.test.mjs
             run node scripts/compare-registered-gui.mjs
             ;;
+        operation-evidence)
+            cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run npm run build --prefix packages/javascript
+            build_dotnet_consumer
+            run node --test scripts/operation-evidence.test.mjs
+            run node scripts/compare-operation-evidence.mjs
+            ;;
         benchmark-registered-gui)
             shift
             run cargo build --release --locked --offline --target-dir "$repo_dir/target" --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
@@ -184,7 +192,7 @@ check_group() {
             run node benchmarks/registered-gui.mjs "$@"
             ;;
         node-consumer)
-            run node --test benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs
+            run node --test scripts/operation-evidence.test.mjs benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
@@ -278,6 +286,7 @@ check_group() {
                 Darwin|Linux) check_group scalar-consumers ;;
             esac
             run node scripts/compare-registered-gui.mjs
+            run node scripts/compare-operation-evidence.mjs
             if [ "$(uname -s)" = Darwin ]; then
                 check_group tauri-desktop
             else

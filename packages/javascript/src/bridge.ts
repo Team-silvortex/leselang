@@ -72,6 +72,22 @@ interface Pending {
   revision: number;
   invoked: boolean;
   committing: boolean;
+  bindings?: BindingChecks;
+  bindingRevision?: number;
+}
+
+interface BindingChecks {
+  revision?: () => number;
+  checkRun?: () => void;
+}
+
+// A dynamic application guards one action. A registered host additionally
+// pins the whole run, including for custom application connections.
+const bindingChecks = new WeakMap<Bridge, BindingChecks>();
+
+/** @internal Install the two checks independently, without changing the wire scope. */
+export function guardBindings(bridge: Bridge, checks: BindingChecks): void {
+  bindingChecks.set(bridge, { ...bindingChecks.get(bridge), ...checks });
 }
 
 const U32_MAX = 0xffff_ffff;
@@ -334,6 +350,8 @@ export class Bridge {
     pending.entry = entry;
     pending.generation = entry.generation;
     pending.revision = entry.revision;
+    pending.bindings = bindingChecks.get(this);
+    pending.bindingRevision = pending.bindings?.revision?.();
     const context: ActionContext = Object.freeze({
       signal: pending.controller.signal,
       commit: <T>(mutation: () => T): T => {
@@ -409,13 +427,16 @@ export class Bridge {
         reject("stale_object");
       }
       this.#refresh(entry);
+      pending.bindings?.checkRun?.();
       // A reader is application code: it can revoke, close or replace the
       // object while returning an otherwise identical state. Recheck after it.
       this.#authority(pending);
       if (this.#entries.get(entry.name) !== entry || !entry.adapter || entry.generation !== pending.generation) {
         reject("stale_object");
       }
-      if (entry.revision !== pending.revision) reject("stale_revision");
+      if (entry.revision !== pending.revision || pending.bindings?.revision?.() !== pending.bindingRevision) {
+        reject("stale_revision");
+      }
       // Invocation and every mutation require current actionability. Settlement
       // may observe a control disabled, made read-only or given a new role by its own
       // commit. Its captured revision must still match: external changes,

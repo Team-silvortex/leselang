@@ -209,13 +209,14 @@ LeseLang is an independent native language foundation, initially extracted from
 Gewyvern. Its language crates have no Gewyvern, Leserpent, SQLite or GUI product
 dependency. A durable runtime, full declared-language parity, broader application
 and platform support, and a stable FFI ABI remain separate milestones.
-Kyuubiki Workbench is the planned [first formal product trial](docs/architecture.md#first-formal-product-trial)
-of the protocol, with the adapter and workflow acceptance owned by Kyuubiki.
+Kyuubiki Workbench owns its adapter and [product acceptance](docs/architecture.md#first-formal-product-trial).
+The [paired truss trial](docs/acceptance/agents.md#2026-12-12--workbench-truss-comparison)
+compares PWDT and Lese through a real solver and checks what survives an interrupted save.
 Native callbacks are trusted code: Fuel does not sandbox them, and cancellation
 does not roll back committed external effects. See [security boundaries](SECURITY.md).
 
 The Rust crates, JavaScript bridge, Python and .NET SDKs, and Tauri reference
-application in this checkout use version `0.3.0`. The Rust crates use `publish = false`.
+application in this checkout use version `0.3.6`. The Rust crates use `publish = false`.
 Rust consumers can use a local checkout or pin the project's source revision. [Dependency examples](docs/embedding.md#dependency-setup) ·
 [Version history and provenance](docs/migration.md#origin)
 
