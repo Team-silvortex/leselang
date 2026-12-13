@@ -194,8 +194,9 @@ fn closed_output_reports_a_possible_partial_record_without_retry() {
         os::{fd::OwnedFd, unix::net::UnixStream},
         process::Stdio,
     };
-    let (writer, reader) = UnixStream::pair().unwrap();
-    drop(reader);
+    let (writer, _reader) = UnixStream::pair().unwrap();
+    // Fail writes even if another process still holds the read end.
+    writer.shutdown(std::net::Shutdown::Write).unwrap();
     let output = Command::new(BIN)
         .arg("--describe")
         .stdout(Stdio::from(OwnedFd::from(writer)))
