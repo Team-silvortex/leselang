@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.1 source release](#2026-12-13--leselang-041-source-release)
+records local build identities and compatibility with 0.4.0 callers.
 The [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
 records the public source pin, artifact hashes and cross-platform observations.
 The [scalar nesting trial](agents.md#2026-12-13--scalar-source-nesting-and-compile-limits)
@@ -107,9 +109,52 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-13 — LeseLang 0.4.1 source release
+
+The [release record](../../project/version.json) pins
+[`719e7c02dfdadea95ed5f6897b96d00fba62bed1`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1).
+The `v0.4.1` tag includes the subsequent registration and upgrade guide.
+The [candidate](0.4.1-candidate-macos-arm64.json) and [registered inventory](0.4.1-macos-arm64.json)
+identify the same worker, packed JavaScript SDK and Wasm bytes built
+from that clean checkout on macOS arm64. The registered inventory passed
+`--require-baseline`. These digests apply only to the local acceptance build.
+
+We tested applications from the [0.4.0 source pin](../versioning.md#development-snapshots)
+against the new implementation.
+
+- An isolated copy of the Rust embedded counter used a local path to the
+  0.4.1 VM. All five LeseLang crates resolved to 0.4.1. With Rust 1.98.0,
+  the locked offline run returned 42 after two calls with 977 Fuel left.
+- With Node 24.6.0, the 0.4.0 package test installed the packed bridge
+  into a fresh application for each run. All four combinations of
+  0.4.0 and 0.4.1 bridge and worker passed, including both mixed pairs.
+  Each returned `9007199254740998` after two Effects, retained one
+  publication after a post-write failure and added none on cancellation.
+  The old worker was rebuilt from the 0.4.0 source.
+- On .NET SDK 10.0.201, the 0.4.0 C# Consumer and SDK ran against
+  the 0.4.1 worker. After adding the missing host-semantics fixture to
+  the extracted test directory, the 15 GUI observations and six operation
+  records matched the current Rust, Node and C# Consumers by case ID.
+- On CPython 3.14.3, the 0.4.0 probes passed with all four combinations
+  of the two SDK source trees and workers. Each pairing passed seven
+  scalar probes and returned identical observations for five meter cases.
+  Python and C# both reported `9007199254740993` and 9,994 Fuel after
+  two Effects.
+
+The [offline inventory comparison](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
+covers the new opt-in path. It checks outcomes and retained writes across
+14 Rust and TypeScript pairs, including revocation, cancellation and lost replies.
+
+The local `sh scripts/check.sh all` run passed through the cross-language
+comparisons. The all-feature workspace passed 2,437 tests. The independent
+Rust Consumer and catalog agent passed 1,077. Python, C and C++ agreed on
+five scalar cases. Five Tauri tests then stopped at a denied loopback
+bind. The full `tauri-desktop` group passed with localhost access, and
+the remaining `smoke` group passed separately.
+
 ## 2026-12-13 — LeseLang 0.4.0 Developer Preview
 
-The [release record](../../project/version.json) for this source preview
+The [release record](https://github.com/Team-silvortex/leselang/blob/v0.4.0/project/version.json) for this source preview
 pins [`ec683971b77043b3c7cce6278f6706634a27108d`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d).
 The `v0.4.0` tag also includes the registration and guides. The
 [registered inventory](0.4.0-macos-arm64.json) verified the same macOS

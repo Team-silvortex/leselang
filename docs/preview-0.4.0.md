@@ -35,7 +35,7 @@ unchanged from 0.3.8. Keep your current dependency lock while you test
 a separate checkout. Build the SDK and worker you plan to use, inspect
 their versions and rerun a real application workflow before switching.
 
-The [v0.4.0 release record](../project/version.json) pins implementation
+The [v0.4.0 release record](https://github.com/Team-silvortex/leselang/blob/v0.4.0/project/version.json) pins implementation
 [`ec683971b77043b3c7cce6278f6706634a27108d`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d).
 Use that full SHA in a source dependency. Its own `project/version.json`
 still names 0.3.8 because [registration](versioning.md#register-a-source-release)

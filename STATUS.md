@@ -1,12 +1,17 @@
 # LeseLang development status
 
+The [0.4.1 project revision](README.md#leselang) includes optional Rust and
+TypeScript task bindings, scalar compiler diagnostics v2 and examples for
+checking late replies after navigation. See the [upgrade guide](docs/versioning.md#upgrade-from-040-to-041)
+and [compatibility results](docs/acceptance/README.md#2026-12-13--leselang-041-source-release).
+
 ## 0.5.0 roadmap
 
 The [five goals for 0.5.0](docs/roadmap-0.5.0.md) cover a common interface,
 independent Rust generation, one caller on both hosts, GUI intent lifetime
 and release qualification. The [mainline manifest](project/status/milestones.json)
 sets their order. Use [the task selector](docs/development-mainline.md) for
-the next open prerequisite. [0.4.0 remains the registered release](docs/versioning.md#development-snapshots).
+the next open prerequisite.
 
 [Interface v1](docs/operation-interface.md) now has independent
 [TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -64,7 +69,7 @@ paths and platforms have been exercised.
 
 ## Host evidence, cross-tab workflows and session logging
 
-The [0.4.0 project revision](README.md#leselang) passed
+The [0.4.0 preview](docs/preview-0.4.0.md) passed
 [upgrade checks](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
 with Rust, Node, C# and Python Consumers from 0.3.8. The independent Rust
 Consumer also tests [concurrent recovery and grant revocation](docs/acceptance/README.md#2026-12-12--revocation-during-checkpoint-recovery).

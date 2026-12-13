@@ -76,7 +76,7 @@ target/lean/leselang run examples/two_effects.lese --allow stdio
 | 编写 Lese 程序 | [语言与 CLI](docs/language.md) · [程序示例](examples) |
 | 在 Rust 进程内运行 | [嵌入指南](docs/embedding.md) · [两次 Effect 的计数器](crates/leselang-vm/examples/embedded_counter.rs) |
 | 接入 JavaScript 或 TypeScript | [JS SDK](docs/javascript-sdk.md) · [注册控件](docs/registered-tasks.md) · [声明业务操作](docs/application-operations.md) |
-| 让 Agent 直接调用预设任务 | [从 Rust 或 TypeScript 源码生成绑定和任务目录](docs/operation-interface.md)（开发版） |
+| 让 Agent 直接调用预设任务 | [从 Rust 或 TypeScript 源码生成绑定和任务目录](docs/operation-interface.md) |
 | 接入其他语言 | [C#](docs/dotnet-host.md) · [Python](packages/python/README.md) · [C11 与 C++17](packages/native/README.md) |
 | 让 Agent 串起工作流 | [离线 Agent](docs/agent-workflow.md) · [应用内对话入口](docs/agent-entry.md) · [逐步验证](docs/agent-workflows.md) |
 | 实现新的语言绑定 | [各语言 SDK](packages/README.md) · [标量操作协议](docs/operations-host-protocol.md) · [GUI 对象协议](docs/host-protocol.md) |
@@ -101,10 +101,10 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[0.4.0 开发者预览说明](docs/preview-0.4.0.md) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.4.1](docs/versioning.md#upgrade-from-040-to-041) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.5.0 开发版已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。下一步会验证用户离开又回到同一页面后，旧请求能否及时停下。
+0.4.1 已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。下一步会验证用户离开又回到同一页面后，旧请求能否及时停下。
 
-**项目版本 0.4.0** · [源码提交 `ec68397`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d)
+**项目版本 0.4.1** · [源码提交 `719e7c0`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

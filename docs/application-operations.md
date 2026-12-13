@@ -8,7 +8,7 @@ The [scalar application host contract](operations-host-protocol.md) describes
 the same roles and data for other host languages.
 
 For a fixed task, see [generate bindings and invoke a task by ID](operation-interface.md).
-The development example and the pipeline below share the same
+The task example and the pipeline below share the same
 [ledger](../consumer/javascript/agent/stock.mts) and generated registry.
 
 ## Run the independent example
@@ -89,7 +89,7 @@ An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
-With the development SDK after 0.4.0 and a worker advertising `"v2"`,
+With the 0.4.1 SDK and a worker advertising `"v2"`,
 `compileDiagnostics: "v2"` also identifies selected parser and control
 limits before the first request. [Diagnostic fields and error types](operations-host-protocol.md#identify-compile-limits-before-dispatch)
 · [Generate bounded scalar tasks](scalar-source-shape.md)

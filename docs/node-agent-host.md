@@ -114,7 +114,7 @@ when the fresh read confirms the desired state.
 
 ### When the user leaves and comes back
 
-This example lives in the development Consumer after the 0.4.0 source pin.
+The 0.4.1 Consumer includes this example.
 The application owns the generation and the `stale_intent` reason.
 
 The board checks whether item 7 is pending. While the reply is in flight,

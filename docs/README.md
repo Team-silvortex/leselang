@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.0 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-038-to-040) to move an
-existing application from 0.3.8. Earlier instructions cover
+These guides cover the [LeseLang 0.4.1 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-040-to-041) to move an
+existing application from 0.4.0. Earlier instructions cover
+[0.3.8](versioning.md#upgrade-from-038-to-040),
 [0.3.7](versioning.md#upgrade-from-037-to-038),
 [0.3.6](versioning.md#upgrade-from-036-to-037) and
 [0.3.0](versioning.md#upgrade-from-030-to-036). Acceptance records
@@ -29,9 +30,9 @@ Use [project status](../STATUS.md) for current capability state, the
 | Goal | Recommended route |
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
-| Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) (development checkout) |
+| Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
-| Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limits after 0.4.0](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
+| Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limit diagnostics](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |
 | Measure the cost of two host Effects | [VM benchmarks](../benchmarks/README.md#two-effect-vm-sessions) → [session grants and allocations](../benchmarks/second-poll/grants.md) or [individual calls and batch percentiles](../benchmarks/second-poll/tails.md) |
 | Expose a JS/TS application's objects | [JavaScript SDK](javascript-sdk.md) → [independent Node consumer](../consumer/README.md) or [Tauri host](typescript-host.md) |

@@ -1,9 +1,9 @@
 # Rust source mapping for Lese interface v1
 
 Use the optional `leselang-interface` workspace to publish tasks that an
-application already knows how to perform. This is a development checkout
-feature. Pin the checkout and depend on its `packages/rust` directory under
-the name `leselang-interface`. The [manual embedding API](../../docs/embedding.md)
+application already knows how to perform. In 0.4.1, pin the
+[source revision](../../docs/versioning.md#development-snapshots) and depend
+on its `packages/rust` directory under the name `leselang-interface`. The [manual embedding API](../../docs/embedding.md)
 remains available without the mapper.
 
 ## Try the inventory task

@@ -5,7 +5,7 @@ connects. The agent reads the catalog and supplies a task ID and arguments.
 The host already knows which operations to run, which grants they require
 and how to verify the result.
 
-This is a development feature after the 0.4.0 source release. The interface
+Source mapping is optional in LeseLang 0.4.1. The interface
 format is language independent. The [Rust mapper](../packages/rust/README.md)
 generates in-process bindings during compilation. The TypeScript mapper
 generates Node bindings for the existing [scalar host contract](operations-host-protocol.md)
