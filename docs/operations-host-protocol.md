@@ -321,7 +321,7 @@ belong to the host's reply to a specific Effect.
 
 ### Identify compile limits before dispatch
 
-The 0.4.1 worker advertises `"compile_diagnostics":["v1","v2"]`.
+The 0.4.1 and 0.4.2 workers advertise `"compile_diagnostics":["v1","v2"]`.
 Check for `"v2"` in the installed worker's discovery list before sending
 `"compile_diagnostics":"v2"` in either scalar profile. The released 0.4.0
 worker advertises only `"v1"`. Omission keeps the ordinary v4 error envelope.

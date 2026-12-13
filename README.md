@@ -151,15 +151,16 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.1](docs/versioning.md#upgrade-from-040-to-041) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.2](docs/versioning.md#upgrade-from-041-to-042) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-In 0.4.1, [one offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
-ran inventory tasks on Rust and TypeScript hosts. Their outcomes and retained
-writes matched in 14 paired cases. In the development checkout, a
-[generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
-also stops when the user leaves and returns to the same item.
+In 0.4.2, the [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
+belongs to one visit. If the user leaves and returns to the same item,
+a pending write stops. If the write already happened, the record keeps it
+and the new page ignores the late reply. [One offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
+also ran inventory tasks on Rust and TypeScript hosts with matching
+outcomes and retained writes in 14 paired cases.
 
-**Project version 0.4.1** · [Source revision `719e7c0`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1)
+**Project version 0.4.2** · [Source revision `acb3a4f`](https://github.com/Team-silvortex/leselang/commit/acb3a4faf6e9119248ab9237d622b46a845bf8f4)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

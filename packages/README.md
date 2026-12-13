@@ -5,7 +5,7 @@ public entry point and the scope an independent Consumer exercises.
 
 | Language | Public entry | Supported integration |
 | --- | --- | --- |
-| Rust | [`leselang_vm::embedding`](../docs/embedding.md) · [Optional source mapper](rust/README.md) | Register handlers with `HostBuilder` or generate bindings and tasks from an annotated `impl` in 0.4.1. Both use the in-process VM and explicit `poll → authorize → dispatch → accept`. |
+| Rust | [`leselang_vm::embedding`](../docs/embedding.md) · [Optional source mapper](rust/README.md) | Register handlers with `HostBuilder` or generate bindings and tasks from an annotated `impl` in 0.4.2. Both use the in-process VM and explicit `poll → authorize → dispatch → accept`. |
 | JavaScript / TypeScript | [`@leselang/bridge`](javascript/README.md) | The root exports the portable bridge and agent interfaces. The `/operations`, `/node`, `/dom` and `/wasm` entries cover scalar commands, Node workers, DOM controls and browser execution. The Node Consumer installs the packed SDK. |
 | C# | [`LeseLang.Operations`](../docs/dotnet-host.md) | Reference the .NET project or its built assembly. The scalar host uses worker v4. The independent GUI v3 peer uses the assembly's public framing interface. |
 | Python | [`leselang_operations`](python/README.md) | The scalar host calls synchronous application handlers and exchanges worker v4 frames. Applications provide declarations, grants and their own readback checks. |
@@ -42,8 +42,8 @@ Each compares the VM outcome with the actual balance in the application.
 | `missing-grant` | Refused before a callback | 0 | 9007199254740992 |
 | `post-write-invalid-result` | Failed after the write callback returned the wrong type | 1 | 9007199254740993 |
 
-Workers 0.3.0, 0.3.6, 0.3.7, 0.3.8, 0.4.0 and 0.4.1 support both `--describe-operations` and the GUI
-catalog query `--describe`. Workers 0.3.6 through 0.4.1 also support `--help` and `--version`.
+Workers 0.3.0, 0.3.6, 0.3.7, 0.3.8, 0.4.0, 0.4.1 and 0.4.2 support both `--describe-operations` and the GUI
+catalog query `--describe`. Workers 0.3.6 through 0.4.2 also support `--help` and `--version`.
 The one-button Node Consumer exercises an explicit grant, denial and
 failure after a write. [First GUI workflow](../docs/node-agent-host.md#first-gui-workflow) ·
 [Development snapshots](../docs/versioning.md#development-snapshots)

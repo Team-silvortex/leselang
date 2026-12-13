@@ -89,7 +89,7 @@ An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
-With the 0.4.1 SDK and a worker advertising `"v2"`,
+With SDK 0.4.1 or 0.4.2 and a worker advertising `"v2"`,
 `compileDiagnostics: "v2"` also identifies selected parser and control
 limits before the first request. [Diagnostic fields and error types](operations-host-protocol.md#identify-compile-limits-before-dispatch)
 · [Generate bounded scalar tasks](scalar-source-shape.md)

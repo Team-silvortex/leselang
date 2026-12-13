@@ -11,7 +11,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.4.1 source baseline | `719e7c02dfdadea95ed5f6897b96d00fba62bed1` | [Source release](acceptance/README.md#2026-12-13--leselang-041-source-release). Optional Rust and TypeScript task bindings, compiler diagnostics v2 and GUI examples for late replies. |
+| Registered 0.4.2 source baseline | `acb3a4faf6e9119248ab9237d622b46a845bf8f4` | [Source release](acceptance/README.md#2026-12-13--leselang-042-source-release). Generated GUI tasks bound to one visit, a shared JavaScript board and opt-in build cache cleanup. |
+| Previous 0.4.1 source baseline | `719e7c02dfdadea95ed5f6897b96d00fba62bed1` | [Source release](acceptance/README.md#2026-12-13--leselang-041-source-release). Optional Rust and TypeScript task bindings, compiler diagnostics v2 and GUI examples for late replies. |
 | Previous 0.4.0 source baseline | `ec683971b77043b3c7cce6278f6706634a27108d` | [Developer Preview](acceptance/README.md#2026-12-13--leselang-040-developer-preview). Includes the host integration walkthrough, first-run checks and application recovery tests. |
 | Previous 0.3.8 source baseline | `7a2cc85c1d9a315cb70fedaaaa4895e37aed6179` | Includes shared Rust conformance tests and independent Consumer checks for lost receipts and interrupted cancellation. |
 | Previous 0.3.7 source baseline | `14b6ff25f3d7e17f66d82c6cc6b9c324f09cc94d` | Covers cancellation, recovery, logging and JavaScript GUI lifecycle fixes. |
@@ -25,6 +26,28 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.4.1 to 0.4.2
+
+Use the new [Rust source pin](embedding.md#dependency-setup) or rebuild the
+SDK and worker from that revision. Refresh the application lockfile. For a
+local NuGet feed, use `Version="[0.4.2]"`. Manual registration, VM APIs,
+registered GUI v3 and scalar worker v4 retain their existing contracts.
+
+- For [generated GUI tasks](operation-interface.md#bind-a-review-task-to-one-visit),
+  bind each invocation to the host's current visit and record revision.
+  Returning to the same item starts another visit. Discard any late result
+  and read the record again with fresh permission before deciding what to do.
+  Applications supply these checks. Updating the worker alone cannot infer
+  when a user navigated away.
+- The [first GUI workflow](node-agent-host.md#first-gui-workflow) runs as
+  plain JavaScript. The generated review task uses the annotated TypeScript
+  commands. Preserve the generated files' LF line endings when copying them
+  into a project that checks out text as CRLF.
+- The [build cleanup guide](../CONTRIBUTING.md) describes an optional
+  `--include-example-cache` flag. The default keeps all example executables.
+
+[Compatibility checks and artifact inventories](acceptance/README.md#2026-12-13--leselang-042-source-release)
 
 ## Upgrade from 0.4.0 to 0.4.1
 
@@ -179,7 +202,7 @@ be reproduced from Git.
 ## Check a coordinated candidate
 
 For a release that advances all first-party packages together, run
-`node scripts/check-version.mjs --candidate 0.4.1` with the intended
+`node scripts/check-version.mjs --candidate 0.4.2` with the intended
 version. It checks Rust and npm manifests and lockfiles, the Tauri app
 configuration, both .NET project versions and Python package metadata.
 It leaves the published source pin in place. Independent SDK builds can
@@ -244,11 +267,11 @@ and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
 inventory and the exact files being installed. The example uses the
-0.4.1 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
+0.4.2 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.1.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.2.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -273,9 +296,11 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For 0.4.1, use the 0.4.0 application with both pairings below.
-Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.4.0 artifacts and
-`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.1 artifacts.
+For 0.4.2, use the 0.4.1 application with both pairings below.
+Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.4.1 artifacts and
+`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.2 artifacts.
+For 0.4.0 and 0.4.1, set
+`consumer_rev=ec683971b77043b3c7cce6278f6706634a27108d` and use that pair.
 For 0.3.8 and 0.4.0, set
 `consumer_rev=7a2cc85c1d9a315cb70fedaaaa4895e37aed6179` and use that pair.
 For 0.3.7 and 0.3.8, set
@@ -293,7 +318,7 @@ Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScri
 compiler already installed under `packages/javascript`.
 
 ```sh
-consumer_rev=ec683971b77043b3c7cce6278f6706634a27108d
+consumer_rev=719e7c02dfdadea95ed5f6897b96d00fba62bed1
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
 git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"

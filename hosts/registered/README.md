@@ -33,7 +33,7 @@ cargo fetch --locked --manifest-path hosts/registered/tests/consumer/Cargo.toml
 sh scripts/check.sh registered
 ```
 
-The 0.3.8, 0.4.0 and 0.4.1 workers accept `--help` (`-h`)
+The 0.3.8, 0.4.0, 0.4.1 and 0.4.2 workers accept `--help` (`-h`)
 and `--version` (`-V`). Pass either as the only argument. The version
 identifies the worker's Cargo package. For integration, query the contract
 you intend to use. Both discovery commands also work on the pinned 0.3.0 source.

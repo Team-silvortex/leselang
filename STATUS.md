@@ -1,9 +1,9 @@
 # LeseLang development status
 
-The [0.4.1 project revision](README.md#leselang) includes optional Rust and
-TypeScript task bindings, scalar compiler diagnostics v2 and examples for
-checking late replies after navigation. See the [upgrade guide](docs/versioning.md#upgrade-from-040-to-041)
-and [compatibility results](docs/acceptance/README.md#2026-12-13--leselang-041-source-release).
+The [0.4.2 project revision](README.md#leselang) binds the generated review
+task to a single visit. The original JavaScript GUI example still runs
+with TypeScript loading disabled. See the [upgrade guide](docs/versioning.md#upgrade-from-041-to-042)
+and [compatibility results](docs/acceptance/README.md#2026-12-13--leselang-042-source-release).
 
 ## 0.5.0 roadmap
 

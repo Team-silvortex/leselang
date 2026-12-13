@@ -101,10 +101,10 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.4.1](docs/versioning.md#upgrade-from-040-to-041) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.4.2](docs/versioning.md#upgrade-from-041-to-042) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.4.1 已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。开发版还验证了[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)。离开再返回同一条记录，旧请求无法继续写入。已经写入的改动会保留，迟到的结果不会交给新页面。
+0.4.2 把[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)绑定到本次访问。用户离开再返回同一条记录时，旧请求无法继续写入。已经写入的改动会保留，新页面会忽略迟到的回执。[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 也能分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。
 
-**项目版本 0.4.1** · [源码提交 `719e7c0`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1)
+**项目版本 0.4.2** · [源码提交 `acb3a4f`](https://github.com/Team-silvortex/leselang/commit/acb3a4faf6e9119248ab9237d622b46a845bf8f4)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

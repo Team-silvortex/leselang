@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.2 source release](#2026-12-13--leselang-042-source-release)
+records the installed review workflow and compatibility with 0.4.1 callers.
 The [0.4.1 source release](#2026-12-13--leselang-041-source-release)
 records local build identities and compatibility with 0.4.0 callers.
 The [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
@@ -111,9 +113,51 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
-## 2026-12-13 — LeseLang 0.4.1 source release
+## 2026-12-13 — LeseLang 0.4.2 source release
 
 The [release record](../../project/version.json) pins
+[`acb3a4faf6e9119248ab9237d622b46a845bf8f4`](https://github.com/Team-silvortex/leselang/commit/acb3a4faf6e9119248ab9237d622b46a845bf8f4).
+The `v0.4.2` tag includes the subsequent registration and upgrade guide.
+The [candidate inventory](0.4.2-candidate-macos-arm64.json) and
+[registered inventory](0.4.2-macos-arm64.json) identify the same packed
+JavaScript SDK, worker and Wasm module built from that clean source on
+macOS arm64. The registered inventory passed `--require-baseline`.
+The digests identify this local acceptance build.
+
+We installed the packed SDK offline and ran the [generated review
+tasks](agents.md#2026-12-13--generated-review-tasks-across-visits) and
+[first GUI workflow](../node-agent-host.md#first-gui-workflow) against
+the release worker. All 45 tests passed on Node 24.6.0. The JavaScript
+entry point also verified one completion with type stripping disabled.
+A separate Git checkout using `core.autocrlf=true` initially changed the
+nested review files and failed `generate-interface.mjs --check`. After
+extending the LF rules to subdirectories, all six generated files matched
+the original bytes. This checkout simulation ran on macOS.
+
+We used application sources from the [0.4.1 pin](../versioning.md#development-snapshots)
+for the compatibility checks.
+
+- With Rust 1.98.0, an isolated copy of the previous counter linked to
+  the 0.4.2 VM via a local path. It returned 42 after two calls with 977 Fuel left.
+- The installed Node Consumer passed all four pairings of the 0.4.1 and
+  0.4.2 SDK tarballs and workers, including a failure after a write and cancellation.
+- On CPython 3.14.3, each of the four SDK and worker pairings passed
+  seven scalar probes. All five meter observations matched across pairings.
+- The 0.4.1 C# application and SDK built with .NET SDK 10.0.201. With
+  each worker, the 15 GUI cases and six operation cases matched the shared
+  fixtures and all three 0.4.2 Consumers, including retained writes after
+  a lost reply.
+
+The local `sh scripts/check.sh all` run passed. It covered 2,437 language
+tests, 14 Rust interface SDK tests, 1,018 independent Consumer tests and
+59 catalog agent tests. Rust, Node and C# agreed on 15 GUI cases and six
+operation cases. Python, C and C++ agreed on five scalar cases. The
+separate cleanup suite passed all ten tests. The [0.5.0 qualification
+work](../roadmap-0.5.0.md) remains open.
+
+## 2026-12-13 — LeseLang 0.4.1 source release
+
+The [release record](https://github.com/Team-silvortex/leselang/blob/v0.4.1/project/version.json) pins
 [`719e7c02dfdadea95ed5f6897b96d00fba62bed1`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1).
 The `v0.4.1` tag includes the subsequent registration and upgrade guide.
 The [candidate](0.4.1-candidate-macos-arm64.json) and [registered inventory](0.4.1-macos-arm64.json)

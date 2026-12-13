@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.1 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-040-to-041) to move an
-existing application from 0.4.0. Earlier instructions cover
+These guides cover the [LeseLang 0.4.2 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-041-to-042) to move an
+existing application from 0.4.1. Earlier instructions cover
+[0.4.0](versioning.md#upgrade-from-040-to-041),
 [0.3.8](versioning.md#upgrade-from-038-to-040),
 [0.3.7](versioning.md#upgrade-from-037-to-038),
 [0.3.6](versioning.md#upgrade-from-036-to-037) and

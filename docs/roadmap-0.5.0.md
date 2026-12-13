@@ -6,8 +6,8 @@ hosts. Switch only the endpoint. The agent must discover the task, supply the
 same input and receive the same verified result. Then put a task on a GUI
 where the user can leave and return while it runs.
 
-The [0.4.1 source release](versioning.md#upgrade-from-040-to-041) includes
-the first three milestones. The development checkout also passes the fourth.
+The [0.4.2 source release](versioning.md#upgrade-from-041-to-042) includes
+the first four milestones.
 The [TypeScript binding](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
 and [Rust binding](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
 passed the shared cases independently. The [paired trial](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
