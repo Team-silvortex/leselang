@@ -131,7 +131,7 @@ and reads the same framing on stdout. Flush each frame, reject duplicate
 fields throughout, keep stdin open until the worker exits and drain stderr
 separately. The application supplies its scalar catalog. The reference
 worker's separate `--describe` command describes its registered-object host.
-For repeated calls on one endpoint, workers 0.4.3, 0.4.4, 0.4.5 and 0.4.6 also offer
+For repeated calls on one endpoint, workers 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 also offer
 [sequential workers](#sequential-workers). Select that protocol explicitly.
 
 ### Query the installed worker
@@ -286,7 +286,7 @@ and retain evidence of any application commits.
 
 ### Sequential workers
 
-The 0.4.3, 0.4.4, 0.4.5 and 0.4.6 workers support a separate command, `--serve-operations=v1`.
+The 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 workers support a separate command, `--serve-operations=v1`.
 It carries up to 64 sequential v4 starts for one endpoint. It supports only
 the explicit `lese.operations` profile. Use `--serve` for a fresh process per
 task, for runtime logs or for a per-execution performance summary. Existing
@@ -324,7 +324,7 @@ checks successive reads and writes, grant changes and retained state.
 
 #### Reuse the last compiled program
 
-The 0.4.4, 0.4.5 and 0.4.6 workers support `--serve-operations=v2` for repeated tasks.
+The 0.4.4, 0.4.5, 0.4.6 and 0.4.7 workers support `--serve-operations=v2` for repeated tasks.
 All v1 endpoint, deadline, start, scope, challenge, reply and retirement
 rules still apply. Select this command explicitly and require
 `reuse_version: 2` in the ready frame. Reject a different version before
@@ -395,7 +395,7 @@ belong to the host's reply to a specific Effect.
 
 ### Identify compile limits before dispatch
 
-The 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6 workers advertise `"compile_diagnostics":["v1","v2"]`.
+The 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 workers advertise `"compile_diagnostics":["v1","v2"]`.
 Check for `"v2"` in the installed worker's discovery list before sending
 `"compile_diagnostics":"v2"` in either scalar profile. The released 0.4.0
 worker advertises only `"v1"`. Omission keeps the ordinary v4 error envelope.
@@ -417,7 +417,7 @@ objects. The v1 editor cases still include identifiers and the outer
 Accept a compile diagnostic only on a terminal error before any request.
 Never infer zero effects from a missing reply, a timeout or a late diagnostic.
 
-The 0.4.6 Node SDK accepts `compileDiagnostics: "v2"` and exposes
+The 0.4.7 Node SDK accepts `compileDiagnostics: "v2"` and exposes
 the additional cases as `NodeOperationCompileReasonError.diagnostic` from
 `@leselang/bridge/node`. The two editor cases still use `NodeOperationCompileError`.
 The SDK does not retry with another option. See the [sixteen-read examples

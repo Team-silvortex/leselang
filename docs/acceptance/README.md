@@ -5,6 +5,9 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.7 source release](#2026-12-13--leselang-047-source-release)
+records the installed task and mixed-version checks for the new handoff and
+named task preparation.
 The [cross-host handoff trial](javascript.md#2026-12-13--cross-host-object-handoff)
 checks single-use transfers, local grants and retained changes across two independent tabs.
 The [0.4.6 source release](#2026-12-13--leselang-046-source-release)
@@ -148,6 +151,64 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.7 source release
+
+The [implementation](https://github.com/Team-silvortex/leselang/commit/352ec9c2c515decc25edb15f519ab1a99555c01e)
+is pinned at `352ec9c2c515decc25edb15f519ab1a99555c01e`. The `v0.4.7` tag
+includes the registration and [upgrade guide](../versioning.md#upgrade-from-046-to-047).
+On macOS arm64 the [candidate](0.4.7-candidate-macos-arm64.json) and
+[registered inventory](0.4.7-macos-arm64.json) identify the same packed SDK,
+Release worker and Wasm module from the clean implementation commit. The
+three artifacts passed verification with `--require-baseline`.
+
+### Handoff and task preparation
+
+With the installed SDK and those binaries, Chrome 158.0.8127.108 repeated
+the [independent-tab workflow](javascript.md#2026-12-13--cross-host-object-handoff).
+The queue verified the displayed ticket in six Effects. The editor confirmed
+one save in ten. Editing and restoring the old text, changing the source
+object, losing the envelope, advancing the queue and revoking the source
+before delivery each produced zero additional saves. Revoking the editor
+after saving left one write and no verified completion. These checks used
+a trusted launcher and two offline web applications.
+
+The [Node preparation measurements](agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
+used a development SDK and a fixed 0.4.6 worker. Across the repeated and
+initial trials, median paired call times fell by 0.88–2.15%. The p95
+results varied. Each invocation still checks its arguments and grants.
+
+### Downstream compatibility
+
+The 0.4.6 and 0.4.7 Release workers returned byte-identical output for
+`--describe` and `--describe-operations`. We kept
+[0.4.6 callers](https://github.com/Team-silvortex/leselang/commit/f2eaeea0e777c517de8215689e172a9e25bd8a23)
+fixed and varied the SDK and worker independently.
+
+- Node 24.6.0 passed 80 tests in each of the four combinations. The
+  [0.4.0 caller](portable-tasks.md#run-040-callers) passed 84 per combination
+  with 0.4.0 and 0.4.7. The separately installed 0.4.7 application passed
+  79 tests and completed one review with TypeScript loading disabled.
+- Both Rust VMs returned 42 after two calls with 977 Fuel remaining.
+- CPython 3.14.3 passed seven scalar probes and five meter cases per
+  combination. On .NET SDK 10.0.201 the same compiled caller produced
+  matching outcomes and retained writes in 15 GUI and six operation cases
+  across the four assembly and worker combinations.
+
+### Release checks
+
+The local `sh scripts/check.sh all` run passed. It covered 2,437 language
+tests, 1,080 checks in the Rust Consumer group, 578 JavaScript SDK tests,
+115 Tauri frontend tests and the 320-test Node Consumer suite. Rust, Node
+and C# agreed on 15 GUI cases and six operation cases. Python, C and C++
+matched on five scalar cases. Native Tauri WebViews were outside this run.
+
+The [installed task checks](portable-tasks.md#install-and-change-one-signature)
+passed 47 tests. Both mappers detected the changed reservation argument.
+The worker and SDK digests matched the registered inventory. The
+`browser-wasm` and `browser-consumer` groups passed 54 and five Node checks
+respectively, plus the Chrome acceptance flows. The cleanup tools passed
+ten tests on temporary directories.
 
 ## 2026-12-13 — LeseLang 0.4.6 source release
 

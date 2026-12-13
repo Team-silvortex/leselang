@@ -89,7 +89,7 @@ An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
-With SDK 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 or 0.4.6 and a worker advertising `"v2"`,
+With SDK 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 or 0.4.7 and a worker advertising `"v2"`,
 `compileDiagnostics: "v2"` also identifies selected parser and control
 limits before the first request. [Diagnostic fields and error types](operations-host-protocol.md#identify-compile-limits-before-dispatch)
 · [Generate bounded scalar tasks](scalar-source-shape.md)
@@ -161,7 +161,7 @@ change after an await. The registry checks live grants at handler entry, each
 commit and result delivery. Fuel meters VM work. A handler owns the cost and
 cancellation behavior of the application code it invokes.
 
-For a handler that only needs the commit gate, the 0.4.6 SDK also
+For a handler that only needs the commit gate, the 0.4.7 SDK also
 exports `createCommitOnlyRegistry` from `@leselang/bridge/operations`.
 It accepts the same operation schemas. Each handler gets a frozen context
 with only `commit`. Use `createOperationRegistry` for work that listens for
@@ -200,7 +200,7 @@ the host.
 
 ### Reuse a worker for sequential tasks
 
-For bursts of scalar calls on one application endpoint, the 0.4.6
+For bursts of scalar calls on one application endpoint, the 0.4.7
 SDK and worker offer an opt-in mode. Keep the task host open across calls.
 
 ```js
@@ -222,7 +222,7 @@ grants and verifier from the [inventory example](../consumer/javascript/agent/st
 `profile: "lese.operations"`. Both entries allow one active task at a time.
 In `sequential-v1` the worker compiles the program on every call.
 
-With the 0.4.6 SDK and worker, use `workerReuse: "sequential-v2"`
+With the 0.4.7 SDK and worker, use `workerReuse: "sequential-v2"`
 in the same example to keep the last compiled program on that endpoint.
 Two consecutive reads then compile once. Each read still calls the
 application and observes the current balance. Consecutive reservations can

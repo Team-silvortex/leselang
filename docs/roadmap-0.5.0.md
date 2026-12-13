@@ -18,7 +18,10 @@ repeated the installed task checks with compiled program reuse. The
 repeated them after changes to worker scheduling and JSON framing. The
 [0.4.6 release](acceptance/README.md#2026-12-13--leselang-046-source-release)
 tested the same interruption cases through both the full signal path and
-the smaller context used by generated methods.
+the smaller context used by generated methods. The
+[0.4.7 release](acceptance/README.md#2026-12-13--leselang-047-source-release)
+adds an optional [handoff](cross-host-handoff.md) between two independently
+authorized applications and repeats the installed checks with prepared tasks.
 
 ## The application contract
 

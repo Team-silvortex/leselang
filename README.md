@@ -151,13 +151,15 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.6](docs/versioning.md#upgrade-from-045-to-046) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.7](docs/versioning.md#upgrade-from-046-to-047) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-The 0.4.6 Node SDK reduces report processing overhead. Regenerate
-[TypeScript bindings](docs/operation-interface.md) to use a smaller handler
-context that retains the live commit check. Handlers that need cancellation
-signals can keep using the ordinary registry. See the
-[inventory measurements](docs/acceptance/agents.md#2026-12-13--node-cancellation-costs).
+LeseLang 0.4.7 adds an optional [cross-host handoff](docs/cross-host-handoff.md).
+In the [offline example](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs),
+a queue and an editor each ask for permission. The editor confirms the ticket
+with the queue and checks for manual edits before saving. The Node SDK also
+[prepares named tasks once](docs/acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
+and checks fresh arguments on every call.
+
 A fresh process per task remains the default. Node applications
 can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 with `workerReuse: "sequential-v2"`.
@@ -167,7 +169,7 @@ ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.6** · [Source revision `f2eaeea`](https://github.com/Team-silvortex/leselang/commit/f2eaeea0e777c517de8215689e172a9e25bd8a23)
+**Project version 0.4.7** · [Source revision `352ec9c`](https://github.com/Team-silvortex/leselang/commit/352ec9c2c515decc25edb15f519ab1a99555c01e)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

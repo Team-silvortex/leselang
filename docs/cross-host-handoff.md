@@ -6,7 +6,7 @@ the transfer must stop. Comparing the text alone would miss that edit.
 
 This optional host contract carries one verified string between two explicitly
 paired tasks. It is independent of the language, GUI toolkit, VM and transport.
-The development tree provides a JavaScript implementation and an
+LeseLang 0.4.7 provides a JavaScript implementation and an
 [offline two-application workflow](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs).
 The VM, Effect protocol and ordinary workflow plan remain unchanged.
 

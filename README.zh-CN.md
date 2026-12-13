@@ -101,12 +101,14 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.4.6](docs/versioning.md#upgrade-from-045-to-046) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.4.7](docs/versioning.md#upgrade-from-046-to-047) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.4.6 降低了 Node SDK 处理报告的开销。重新生成 [TypeScript 绑定](docs/operation-interface.md)后，处理器仍接收业务参数，额外的上下文只提供 `commit` 方法。提交前仍会复核权限和截止时间。需要监听取消信号的处理器继续使用原注册接口。[查看库存任务实测](docs/acceptance/agents.md#2026-12-13--node-cancellation-costs)。默认仍为每个任务启动独立进程。Node 应用可以通过 `workerReuse: "sequential-v2"` [复用上一次编译的程序](docs/operations-host-protocol.md#reuse-the-last-compiled-program)。
+0.4.7 新增可选的[跨宿主交接契约](docs/cross-host-handoff.md)。在[离线示例](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)里，叫号台和草稿页分别授权。草稿页会向叫号台核对号码，写入前也会检查用户是否编辑过标题。Node SDK 可以[复用已准备的任务](docs/acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls)，每次调用仍会校验新参数。
+
+默认仍为每个任务启动独立进程。Node 应用可以通过 `workerReuse: "sequential-v2"` [复用上一次编译的程序](docs/operations-host-protocol.md#reuse-the-last-compiled-program)。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-**项目版本 0.4.6** · [源码提交 `f2eaeea`](https://github.com/Team-silvortex/leselang/commit/f2eaeea0e777c517de8215689e172a9e25bd8a23)
+**项目版本 0.4.7** · [源码提交 `352ec9c`](https://github.com/Team-silvortex/leselang/commit/352ec9c2c515decc25edb15f519ab1a99555c01e)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
