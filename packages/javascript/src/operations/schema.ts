@@ -1,7 +1,10 @@
 export type OperationScalarType = "string" | "integer" | "boolean" | "none" | "optional_string" | "string_list";
 
-// Only createOperationRegistry owns and freezes every declaration and parameter.
+// The SDK registry factories own and freeze every declaration and parameter.
 export const registrySchemas = new WeakSet<readonly object[]>();
+// Only the exact registry is known to keep the authority's signal private.
+// A custom dispatcher can reuse its schemas and still observe the signal.
+export const commitOnlyRegistries = new WeakSet<object>();
 
 const types = new Set<unknown>(["string", "integer", "boolean", "none", "optional_string", "string_list"]);
 

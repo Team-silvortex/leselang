@@ -7,6 +7,7 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createSessionLog } from "@leselang/bridge";
 import { createNodeOperationHost, createNodeTaskHost } from "@leselang/bridge/node";
+import { createCommitOnlyRegistry } from "@leselang/bridge/operations";
 import { bindOperations, descriptor } from "./generated/bindings.mjs";
 import { verifyStockTask } from "./stock-tasks.mjs";
 import { Stock } from "./stock.mts";
@@ -19,17 +20,36 @@ const reuse = fixture("worker-reuse-v1.json");
 const v2 = fixture("worker-reuse-v2.json");
 const second = v2.sequence.find(step => step.outcome === "reserved_twice");
 
-function open(t, dispatch, workerReuse = "sequential-v1") {
-  const stock = new Stock(), processes = [], receipts = [], compilations = [];
+function stockRegistry(stock, dispatch, kind) {
   const generated = bindOperations(stock);
+  if (!dispatch) return generated;
+  if (kind === "custom") return {
+    describe: () => generated.describe(),
+    dispatch: (name, args, authority) => dispatch(name, () => generated.dispatch(name, args, authority), authority.signal),
+  };
+  // Pause inside the registered handler so the task host receives the SDK registry itself.
+  const methods = {
+    "stock.available": () => stock.available(),
+    "stock.reserve": ({ item }, context) => context.commit(() => stock.reserve(item)),
+    "stock.remaining": ({ ticket }) => stock.remaining(ticket),
+  };
+  const operations = generated.describe().map(schema => ({
+    ...schema,
+    handle(args, context) {
+      assert.deepEqual(Reflect.ownKeys(context), ["commit"]);
+      return dispatch(schema.name, () => methods[schema.name](args, context));
+    },
+  }));
+  return createCommitOnlyRegistry(operations);
+}
+
+function open(t, dispatch, workerReuse = "sequential-v1", kind = "custom") {
+  const stock = new Stock(), processes = [], receipts = [], compilations = [];
   captureChildren(t, processes, workerReuse === "sequential-v2" ? compilations : undefined);
   let grants = ["stock.read"];
   const agent = createNodeTaskHost({
     descriptor, executable, workerReuse,
-    registry: dispatch ? {
-      describe: () => generated.describe(),
-      dispatch: (name, args, authority) => dispatch(name, () => generated.dispatch(name, args, authority), authority.signal),
-    } : generated,
+    registry: stockRegistry(stock, dispatch, kind),
     grants: () => grants,
     observe: () => stock.observe(),
     receiptOperations: ["stock.reserve"],
@@ -124,6 +144,38 @@ test("a host closed by an Effect cleanup callback cannot strand an idle process"
 
 for (const contract of [reuse, v2]) {
   const workerReuse = "sequential-v" + contract.reuse_version;
+  test("a custom registry observes both Effect signals retire together before verification " + workerReuse, async t => {
+    const signals = [], events = [];
+    const { agent, grant, processes, receipts, ledger } = open(t, (name, run, signal) => {
+      assert.equal(signal.aborted, false);
+      signals.push(signal);
+      signal.addEventListener("abort", () => {
+        events.push([name, signals.every(s => s.aborted), receipts.length]);
+      });
+      return run();
+    }, workerReuse);
+    grant(second.grants);
+    assert.deepEqual(await agent.invoke("reserve_stock", intents.reserve.arguments), outcomes.reserved);
+    assert.deepEqual(ledger(), ledgers.reserved);
+    assert.deepEqual(await agent.invoke("reserve_stock", second.arguments), v2.outcomes.reserved_twice);
+    assert.deepEqual(ledger(), v2.ledgers.reserved_twice);
+    assert.equal(processes.length, 1);
+    assert.deepEqual(events, [
+      ["stock.reserve", true, 0], ["stock.remaining", true, 0],
+      ["stock.reserve", true, 1], ["stock.remaining", true, 1],
+    ]);
+    assert.equal(new Set(signals).size, 4);
+    assert.notEqual(signals[0].reason, signals[2].reason);
+    for (const i of [0, 2]) {
+      const { reason } = signals[i];
+      assert.ok(reason instanceof DOMException);
+      assert.equal(reason.name, "AbortError");
+      assert.equal(reason.message, AbortSignal.abort().reason.message);
+      assert.equal(signals[i + 1].reason, reason);
+      assert.throws(() => signals[i + 1].throwIfAborted(), error => error === reason);
+    }
+  });
+
   test("the next task rotates a full worker without replaying a reservation " + workerReuse, async t => {
     const { agent, processes, grant, ledger, compilations } = open(t, undefined, workerReuse);
     for (let n = 1; n < contract.max_starts; n++) assert.deepEqual(await agent.invoke("read_stock", {}), outcomes.read);
@@ -164,14 +216,20 @@ test("idle expiry retires the worker and host close retires its replacement", { 
 });
 
 const faults = ["cancel_before_commit", "cancel_after_commit", "revoke_before_commit", "revoke_after_commit", "lost_reply"];
-for (const mode of ["sequential-v1", "sequential-v2"]) for (const fault of faults) {
-  test("interrupted warm reservation and fresh read: " + fault + " " + mode, { timeout: 15_000 }, async t => {
+for (const mode of ["sequential-v1", "sequential-v2"]) for (const kind of ["custom", "commit-only"]) {
+  for (const fault of faults) interruptedReservation(mode, kind, fault);
+}
+
+function interruptedReservation(mode, kind, fault) {
+  const suffix = kind === "custom" ? "" : " commit-only";
+  test("interrupted warm reservation and fresh read: " + fault + " " + mode + suffix, { timeout: 15_000 }, async t => {
     const { expected, grants } = cases.find(row => row.fault === fault);
     const paused = Promise.withResolvers(), resume = Promise.withResolvers();
     const attempts = [];
     const compiled = mode === "sequential-v2";
     let priming = compiled, recovering = false;
-    const { agent, ledger, grant, processes, receipts, compilations } = open(t, async (name, run) => {
+    const { agent, ledger, grant, processes, receipts, compilations } = open(t, async (name, run, signal) => {
+      assert.equal(signal === undefined, kind === "commit-only");
       if (recovering) {
         // The old callback settles while a fresh task owns request #1.
         resume.resolve();
@@ -184,7 +242,7 @@ for (const mode of ["sequential-v1", "sequential-v2"]) for (const fault of fault
       paused.resolve();
       await resume.promise;
       return before ? run() : ticket;
-    }, mode);
+    }, mode, kind);
     t.after(resume.resolve);
     let retained = ledgers[expected.ledger], readback = outcomes[expected.fresh_read];
     if (compiled) {

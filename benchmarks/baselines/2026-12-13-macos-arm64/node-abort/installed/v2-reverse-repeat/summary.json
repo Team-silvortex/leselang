@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-13T12:30:57.127Z",
+  "driver_checkout": "29bbb4badb7c4c90aa21fab02c6a7f01bd1f6fe2",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 1024,
+    "warmup": 128,
+    "comparison": "sdk-v2"
+  },
+  "sha256": {
+    "worker": "b8a32e8298dfdb659901262b93b419849650b3210c8e6cfa20fb7187c1a789d3",
+    "before_tgz": "45830b1268ed908de3e8b7beb0b24d6383bcbf35819ef18497a9b7d24359fa11",
+    "after_tgz": "461cdd26ca25ea1324ecd7b0930e933dc7c234d7c5ec25197aa02b90b8a60dab",
+    "driver": "d347f84c40a5ad2bf4fd2a930b6911591e423aea1da754f5fa98c3b256dc4645",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "c073ecd488fe9ecacade8ea7964974eaf7cbcccc63a35ff9189033afccd51372",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "8cbfff3b45016327f3373d37835c0007588e30f6793e1c87cfe1def18884317f",
+  "archive_sha256": "2b45a738bf2d9d0cbd9e39e9f76e0bd161947de7d415c4c06d3103ffde85d2c3",
+  "results": {
+    "read_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 121042,
+          "p95": 161000,
+          "mean": 164585.2041015625
+        },
+        "after_ns": {
+          "p50": 133166.5,
+          "p95": 179333,
+          "mean": 172253.8193359375
+        },
+        "paired_change_pct": 8.686305737618625,
+        "before_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 120812.5,
+          "p95": 157416,
+          "mean": 127903.68650793651
+        },
+        "after_ns": {
+          "p50": 132750,
+          "p95": 174500,
+          "mean": 140320.92857142858
+        },
+        "paired_change_pct": 8.824616765638133,
+        "before_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        }
+      }
+    },
+    "reserve_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 158020.5,
+          "p95": 195541,
+          "mean": 196230.998046875
+        },
+        "after_ns": {
+          "p50": 175020.5,
+          "p95": 223709,
+          "mean": 220584.7568359375
+        },
+        "paired_change_pct": 10.219981193606362,
+        "before_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 157895.5,
+          "p95": 191000,
+          "mean": 164519.3005952381
+        },
+        "after_ns": {
+          "p50": 174667,
+          "p95": 215041,
+          "mean": 184201.8849206349
+        },
+        "paired_change_pct": 10.150489291389107,
+        "before_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        }
+      }
+    }
+  }
+}

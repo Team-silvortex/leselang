@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as sdk from "../dist/node/index.js";
-import { createOperationRegistry } from "../dist/operations/index.js";
+import { createCommitOnlyRegistry, createOperationRegistry } from "../dist/operations/index.js";
 
 const write = { name: "labels.set", parameters: { label: "string" }, result: "string", capability: "labels.write" };
 const read = { name: "labels.get", parameters: {}, result: "string", capability: "labels.read" };
@@ -110,6 +110,29 @@ function labelHost(t, mode = "ok", verify = () => true) {
   t.after(() => host.close());
   return { host, calls, checks };
 }
+
+test("only a known commit-only registry skips per-Effect signal setup through the task wrapper", async t => {
+  const writes = [], signals = [];
+  const direct = createCommitOnlyRegistry([
+    { ...write, handle: ({ label }, ctx) => ctx.commit(() => { writes.push(label); return label; }) },
+    { ...read, handle: unused },
+  ]);
+  const wrapped = { describe: direct.describe, dispatch(name, args, authority) {
+    signals.push(authority.signal);
+    return direct.dispatch(name, args, authority);
+  } };
+  const timer = t.mock.method(AbortSignal, "timeout");
+  for (const registry of [direct, wrapped]) {
+    const host = sdk.createNodeTaskHost({ ...offline, registry, grants: () => ["labels.write"],
+      args: ["--input-type=module", "-e", peer, "--", "ok"], verify: () => true });
+    t.after(() => host.close());
+    assert.equal((await host.invoke("rename", { label: "A" })).status, "verified");
+    assert.equal(timer.mock.callCount(), signals.length);
+  }
+  assert.deepEqual(writes, ["A", "A"]);
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].reason.name, "AbortError");
+});
 
 test("an invocation owns its arguments and returns only verified output", async t => {
   const { host, calls, checks } = labelHost(t);

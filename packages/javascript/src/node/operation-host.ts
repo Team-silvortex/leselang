@@ -10,7 +10,8 @@ import type { AgentHost, AgentJson, WorkflowPlan } from "../agent/session.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
   type OperationSchema, type OperationWireValue } from "../operations/index.js";
-import { createWorkerTransport, type NodeAgentTransportOptions, type WorkerReuse } from "./transport.js";
+import { commitOnlyRegistries } from "../operations/schema.js";
+import { createWorkerTransport, exchangeProbe, type ExchangeProbe, type NodeAgentTransportOptions, type WorkerReuse } from "./transport.js";
 import { exact, parseWorkerJsonText } from "./worker-protocol.js";
 
 export type OperationProfile = "javascript.operations" | "lese.operations";
@@ -70,8 +71,9 @@ export interface ProfiledNodeOperationHost extends NodeOperationHost {
     log?: SessionLog): Promise<string>;
 }
 
-function admitReport<P extends OperationProfile>(raw: string, delivered: number, profile: P): OperationTaskReport<P> {
+function admitReport<P extends OperationProfile>(raw: string, delivered: number, profile: P, times?: bigint[]): OperationTaskReport<P> {
   const report = parseWorkerJsonText(raw, 4);
+  times?.push(process.hrtime.bigint());
   exact(report, ["schema_version", "kind", "profile", "result", "effects", "fuel_remaining"]);
   exact(report.result, ["type", "value"]);
   if (report.schema_version !== 1 || report.kind !== "operation_task_run" || report.profile !== profile
@@ -87,12 +89,6 @@ function admitReport<P extends OperationProfile>(raw: string, delivered: number,
 interface Attempt {
   readonly effects: AbortController;
   readonly grants: ReadonlySet<string>;
-}
-
-// Transport retirement, handler failure and finally can all end the same
-// attempt. A repeated abort() still constructs a default AbortError in Node.
-function retireEffects(effects: AbortController | undefined): void {
-  if (effects && !effects.signal.aborted) effects.abort();
 }
 
 interface Completion<P extends OperationProfile> {
@@ -141,8 +137,10 @@ export function createNodeOperationHost(options: NodeOperationHostOptions): Prof
   throw new Error("operation_invalid_profile");
 }
 
-function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): ProfiledNodeOperationHost {
+function operationHost<P extends OperationProfile>(profile: P,
+  options: HostOptions<P> & { [exchangeProbe]?: ExchangeProbe }): ProfiledNodeOperationHost {
   const { registry, grants, verify, observe, compileDiagnostics, workerReuse } = options;
+  const commitOnly = commitOnlyRegistries.has(registry);
   if (typeof grants !== "function" || typeof verify !== "function" || typeof registry?.dispatch !== "function"
     || (workerReuse !== undefined && (profile !== "lese.operations"
       || (workerReuse !== "sequential-v1" && workerReuse !== "sequential-v2")))
@@ -160,6 +158,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
   let attempt: Attempt | undefined;
   let completion: Completion<P> | undefined;
   const lifetime = new AbortController();
+  const reportProbe = workerReuse && options[exchangeProbe]?.report;
   let busy = false;
   let serial = 0;
   const carrier = createWorkerTransport(options, {
@@ -170,6 +169,14 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     grants: () => [...attempt!.grants],
     retire: () => retireEffects(attempt?.effects),
   });
+
+  // Failure, transport cleanup and finally can all end the same attempt.
+  // Only the private commit gate can retire without creating an AbortError.
+  function retireEffects(effects: AbortController | undefined): void {
+    if (!effects || effects.signal.aborted) return;
+    if (commitOnly) effects.abort(null);
+    else effects.abort();
+  }
 
   function checkOpen(signal: AbortSignal): void {
     if (lifetime.signal.aborted || signal.aborted) throw new Error("operation_host_closed");
@@ -193,6 +200,8 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
   async function execute(candidate: WorkflowPlan, signal: AbortSignal, log?: SessionLog,
     onProfile?: (sample: NodeOperationWorkerProfile) => void): Promise<string> {
     available(signal);
+    if (reportProbe) reportProbe.length = 0;
+    const times = onProfile || log ? undefined : reportProbe;
     if (receiptRuns?.has(signal)) throw new Error("operation_receipt_signal_reused");
     receiptRuns?.add(signal);
     busy = true;
@@ -214,9 +223,12 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       // The carrier checks scope, serial, operation name and challenge before delivery.
       async function dispatch(request: { operation: string; arguments: unknown; request_id: number; budget_ms: number }) {
         const deadline = performance.now() + request.budget_ms;
-        const actionSignal = AbortSignal.any([signal, effects.signal, AbortSignal.timeout(request.budget_ms)]);
+        // The private gate checks the caller and the absolute deadline at each
+        // authorization boundary. Observers still get a distinct timed signal.
+        const actionSignal = commitOnly ? effects.signal
+          : AbortSignal.any([signal, effects.signal, AbortSignal.timeout(request.budget_ms)]);
         const allows = (cap: string) => admitted.has(cap) && liveGrants(grants, caps).has(cap)
-          && !actionSignal.aborted && performance.now() < deadline;
+          && !actionSignal.aborted && !signal.aborted && performance.now() < deadline;
         const identity = { transport_version: 1 as const, ...scope, request_id: request.request_id };
         let value: OperationWireValue;
         try {
@@ -244,11 +256,14 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
         inputMode: plan.inputMode, onRequest(request) {
           void dispatch(request as Parameters<typeof dispatch>[0]).catch(() => carrier.cancel(scope));
         } }, signal, onProfile);
+      times?.push(process.hrtime.bigint());
       checkOpen(signal);
-      const report = admitReport(raw, delivered, profile);
+      const report = admitReport(raw, delivered, profile, times);
+      times?.push(process.hrtime.bigint());
       completion = { plan, raw, report, signal, before, receipts: receipts && Object.freeze(receipts) };
       return raw;
     } catch (error) {
+      if (times) times.length = 0;
       // An invalid inner report must also invalidate the parked transport.
       carrier.discardIdle();
       if (interruption && !signal.aborted && !lifetime.signal.aborted && error instanceof Error) {

@@ -188,6 +188,49 @@ test("Node timings split both sides of the wire on the same ranked calls and rej
   }
 });
 
+test("report phases partition admission once and cannot be mixed with older Node rows", async () => {
+  const { invocationPhases, summarize, warmTail } = await import("./stats.mjs");
+  const { archive, verify } = await import("./run.mjs");
+  const config = { ...configuration, invocations: true, nodePhases: true, reportPhases: true };
+  const raw = invocationFixture();
+  for (const version of Object.values(raw)) {
+    for (const rows of Object.values(version)) {
+      for (const [i, row] of rows.entries()) {
+        row.node = { plan_ns: 40, start_ns: 80, report_ns: 110 + i, verify_ns: 70 };
+        row.report = { frame_ns: 1, envelope_decode_ns: 12, envelope_check_ns: 4, detach_ns: 3,
+          retire_ns: 40 + i, park_ns: 5, resume_ns: 10, report_decode_ns: 20, report_check_ns: 5, verification_setup_ns: 10 };
+        row.probe_ns += i;
+      }
+    }
+  }
+  const { summary, compressed } = archive(raw, { configuration: config });
+  assert.deepEqual(verify(summary, compressed), raw);
+  const { middle, tail } = summary.results.v1.read_stock.warm;
+  assert.equal(middle.report_ns, 141.5);
+  assert.equal(tail.retire_ns, 100);
+  assert.equal(tail.post_report_ns, 240);
+  const rows = raw.v2.reserve_stock;
+  const parts = invocationPhases(rows[0]);
+  assert.equal(parts.report_decode_ns, 20);
+  assert.equal(Object.values(parts).reduce((a, b) => a + b), rows[0].probe_ns);
+  const { report, ...prior } = rows[0];
+  assert.throws(() => warmTail([prior, ...rows]));
+  assert.throws(() => warmTail([...rows, prior]));
+  assert.throws(() => summarize(raw, { ...config, reportPhases: false }));
+  assert.throws(() => summarize(invocationFixture(), { ...config, nodePhases: false }));
+  for (const mutate of [
+    r => delete r.report, r => r.report.retire_ns++, r => r.report.raw = "payload",
+    r => { r.report.frame_ns = -1; r.report.retire_ns += 2; },
+    r => { r.report.resume_ns -= 0.5; r.report.park_ns += 0.5; },
+    r => { delete r.report.report_check_ns; r.report.unknown = 5; },
+    r => { r.node.report_ns++; r.node.verify_ns--; },
+  ]) {
+    const copy = structuredClone(raw);
+    mutate(copy.v2.reserve_stock[0]);
+    assert.throws(() => summarize(copy, config));
+  }
+});
+
 test("invocation clock is opt-in and cannot mix with exchange-only replay", async () => {
   const { spawnSync } = await import("node:child_process");
   const run = (...args) => spawnSync(process.execPath, ["benchmarks/effect-exchange/run.mjs", ...args],

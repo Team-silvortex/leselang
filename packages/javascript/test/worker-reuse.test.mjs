@@ -41,6 +41,37 @@ test("the exchange benchmark marks only request decoding, dispatch and reply sub
   assert.deepEqual(marks, [], "the next task cannot inherit timing evidence from a failed task");
 });
 
+test("private report clocks bracket a single sequential admission and discard failed attempts", async t => {
+  const marks = Object.assign([], { report: [] });
+  const { run, writes } = fixture(t, "ok", { [transport.exchangeProbe]: marks });
+  const start = process.hrtime.bigint();
+  assert.equal(await run(), 1);
+  assert.equal(marks.report.length, 9);
+  const end = process.hrtime.bigint();
+  assert.ok(marks.report.every((at, i) => typeof at === "bigint" && at <= end &&
+    at >= (i ? marks.report[i - 1] : start)));
+  await assert.rejects(run("malformed"), /node_worker_invalid_frame/);
+  assert.deepEqual(marks.report, []);
+  await assert.rejects(run("drop"), /node_worker_/);
+  assert.deepEqual(marks.report, []);
+  assert.equal(writes(), 1);
+  assert.equal(await run(), 1);
+  assert.equal(marks.report.length, 9);
+  assert.ok(marks.report[0] >= end);
+  const fresh = fixture(t, "ok", { workerReuse: undefined, [transport.exchangeProbe]: marks });
+  marks.report.length = 0;
+  assert.equal(await fresh.run(), 1);
+  assert.deepEqual(marks.report, []);
+});
+
+test("a quiet sequential worker allocates no per-task diagnostic decoder", async t => {
+  const { run } = fixture(t);
+  const decoder = t.mock.method(globalThis, "TextDecoder");
+  assert.equal(await run(), 1);
+  assert.equal(await run(), 2);
+  assert.equal(decoder.mock.callCount(), 0);
+});
+
 test("only an explicit scalar v4 opt-in may reuse a worker, rotating after 64 reports", async t => {
   const fresh = fixture(t, "ok", { workerReuse: undefined });
   assert.deepEqual([await fresh.run(), await fresh.run()], [1, 1]);

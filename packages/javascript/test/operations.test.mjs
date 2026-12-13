@@ -1,12 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { createOperationRegistry, defineOperation, readOperationValue } from "../dist/operations/index.js";
+import { createCommitOnlyRegistry, createOperationRegistry, defineOperation, readOperationValue } from "../dist/operations/index.js";
 
 const grant = (allows = () => true) => ({ signal: new AbortController().signal, allows });
 const definition = (overrides = {}) => defineOperation({
   name: "batch.reserve", parameters: { quantity: "integer" }, result: "integer", capability: "batch.write",
   handle: ({ quantity }) => quantity, ...overrides,
+});
+
+test("ordinary registry creation still accepts batches via Array.map without interpreting the index", async () => {
+  const signals = [];
+  const operations = [definition({ handle: ({ quantity }, context) => {
+    signals.push(context.signal);
+    return quantity;
+  } })];
+  const authority = grant();
+  for (const registry of [operations, operations].map(createOperationRegistry)) {
+    assert.equal(await registry.dispatch("batch.reserve", { quantity: "1" }, authority), "1");
+  }
+  assert.deepEqual(signals, [authority.signal, authority.signal]);
+});
+
+test("commit-only handlers receive a closed-over gate without a signal and still require live authority", async () => {
+  let context, writes = 0;
+  const operation = definition({ handle({ quantity }, current) {
+    context = current;
+    return current.commit(() => { writes++; return quantity; });
+  } });
+  const registry = createCommitOnlyRegistry([operation]);
+  const run = authority => registry.dispatch("batch.reserve", { quantity: "1" }, authority);
+  assert.equal(await run(grant()), "1");
+  assert.deepEqual(Reflect.ownKeys(context), ["commit"]);
+  assert.ok(Object.isFrozen(context));
+  assert.throws(() => context.commit(() => writes++), /operation_scope_closed/);
+  let checks = 0;
+  await assert.rejects(run(grant(() => ++checks === 1)), /permission_denied/);
+  await assert.rejects(run({ signal: AbortSignal.abort(), allows: () => true }), /scope_closed/);
+  assert.equal(writes, 1);
 });
 
 test("discovery owns public schemas independently of grants and handler identities", async () => {

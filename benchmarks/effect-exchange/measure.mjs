@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { hrtime } from "node:process";
 import { exchangeProbe } from "../../packages/javascript/dist/node/transport.js";
 import { inventoryHost } from "../worker-reuse/measure.mjs";
+import { reportFields } from "./stats.mjs";
 
 const children = channel("child_process");
 const now = hrtime.bigint;
@@ -69,8 +70,12 @@ function wireClock(child) {
     const [before, after] = observations;
     assert.ok(start <= before && before <= writes[0] && received <= after && after <= end,
       "observations must bracket the worker exchange");
+    const stamps = [received, ...marks.report, after];
+    assert.equal(stamps.length, reportFields.length + 1);
+    assert.ok(stamps.every((at, i) => !i || at >= stamps[i - 1]), "misordered report clocks");
     const timing = {
       wire_ns: Number(received - writes[0]),
+      report: Object.fromEntries(reportFields.map((key, i) => [key, Number(stamps[i + 1] - stamps[i])])),
       node: { plan_ns: Number(before - start), start_ns: Number(writes[0] - before),
         report_ns: Number(after - received), verify_ns: Number(end - after) },
     };
@@ -99,6 +104,7 @@ async function batch(executable, id, version, reverse, invocations) {
   const flag = invocations ? "--bench-invocation" : "--bench-exchange";
   const methods = id === "read" ? ["available"] : ["reserve", "remaining"];
   const rows = [], marks = [], callbacks = [], peers = {};
+  if (invocations) marks.report = [];
   const observations = invocations ? [] : undefined;
   const bounds = invocations ? {} : undefined;
   const hosts = {

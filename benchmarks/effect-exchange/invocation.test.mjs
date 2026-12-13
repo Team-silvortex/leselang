@@ -58,6 +58,11 @@ test("invocation timing covers the start through the final report chunk for all 
         const intervals = Object.values(row.node);
         assert.ok(intervals.every(ns => Number.isSafeInteger(ns) && ns >= 0));
         assert.equal(row.wire_ns + intervals.reduce((a, b) => a + b), row.probe_ns);
+        assert.deepEqual(Object.keys(row.report ?? {}), ["frame_ns", "envelope_decode_ns", "envelope_check_ns",
+          "detach_ns", "retire_ns", "park_ns", "resume_ns", "report_decode_ns", "report_check_ns", "verification_setup_ns"]);
+        const report = Object.values(row.report);
+        assert.ok(report.every(ns => Number.isSafeInteger(ns) && ns >= 0));
+        assert.equal(report.reduce((a, b) => a + b), row.node.report_ns);
       }
     }
   }

@@ -91,6 +91,11 @@ if (command === "--describe") {
   if (mode === "log_error") finish(line(envelope("error", { error: "worker refused" })));
   else if (mode === "fragmented") {
     finishFragmented(line({ ...terminal, report_json: "雪".repeat(30000) }));
+  } else if (mode === "report_exact" || mode === "report_extra") {
+    const text = "雪".repeat(43690) + (mode === "report_exact" ? "ab" : "abc");
+    finishFragmented(line({ ...terminal, report_json: text }));
+  } else if (mode === "stderr_partial") {
+    process.stderr.write(Buffer.from([0xe9, 0x9b]), () => finish(line(terminal)));
   } else if (mode === "ignore_term") {
     process.on("SIGTERM", () => {});
     process.stderr.write(`ready:${process.pid}\n`);

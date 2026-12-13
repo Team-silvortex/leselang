@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "suite": "abort-costs",
+  "measured_utc": "2026-12-13T12:30:35.066Z",
+  "driver_checkout": "29bbb4badb7c4c90aa21fab02c6a7f01bd1f6fe2",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "calls": 1024,
+    "warmup": 128,
+    "reverse": false
+  },
+  "sha256": {
+    "worker": "b8a32e8298dfdb659901262b93b419849650b3210c8e6cfa20fb7187c1a789d3",
+    "sdk_js": "c630ef475a2edc3425159e2765b62bbff0f493833f2fbbc8a343ba74477ec3ee",
+    "driver": "d347f84c40a5ad2bf4fd2a930b6911591e423aea1da754f5fa98c3b256dc4645",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "c073ecd488fe9ecacade8ea7964974eaf7cbcccc63a35ff9189033afccd51372",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "76b5577ef409f12895eac6fc90e5298fd8f0e6fc089fb7f5113391f64c0db8cc",
+  "archive_sha256": "fb0742a1e94f71bb9c2e80d9b3c87b779bdb2725c6513ff74828ae06351bbda4",
+  "results": {
+    "v1": {
+      "read_stock": {
+        "warm": 1008,
+        "native_ns": {
+          "p50": 11375,
+          "p95": 15291
+        },
+        "reason_ns": {
+          "p50": 10000,
+          "p95": 12542
+        },
+        "propagation_ns": {
+          "p50": 2166,
+          "p95": 3584
+        },
+        "split_ns": {
+          "p50": 12291,
+          "p95": 17334
+        },
+        "listened_reason_ns": {
+          "p50": 10084,
+          "p95": 11916
+        },
+        "listened_propagation_ns": {
+          "p50": 2750,
+          "p95": 4875
+        },
+        "listened_ns": {
+          "p50": 12917,
+          "p95": 17291
+        },
+        "listener_delta_ns": {
+          "p50": 542,
+          "p95": 2375
+        }
+      },
+      "reserve_stock": {
+        "warm": 1008,
+        "native_ns": {
+          "p50": 11666,
+          "p95": 15042
+        },
+        "reason_ns": {
+          "p50": 9666,
+          "p95": 12459
+        },
+        "propagation_ns": {
+          "p50": 2625,
+          "p95": 4291
+        },
+        "split_ns": {
+          "p50": 12291,
+          "p95": 17125
+        },
+        "listened_reason_ns": {
+          "p50": 9584,
+          "p95": 12083
+        },
+        "listened_propagation_ns": {
+          "p50": 3417,
+          "p95": 5375
+        },
+        "listened_ns": {
+          "p50": 13042,
+          "p95": 17875
+        },
+        "listener_delta_ns": {
+          "p50": 792,
+          "p95": 2500
+        }
+      }
+    },
+    "v2": {
+      "read_stock": {
+        "warm": 1008,
+        "native_ns": {
+          "p50": 11750,
+          "p95": 13625
+        },
+        "reason_ns": {
+          "p50": 9333,
+          "p95": 10458
+        },
+        "propagation_ns": {
+          "p50": 1584,
+          "p95": 2333
+        },
+        "split_ns": {
+          "p50": 10916,
+          "p95": 12750
+        },
+        "listened_reason_ns": {
+          "p50": 9334,
+          "p95": 10334
+        },
+        "listened_propagation_ns": {
+          "p50": 1833,
+          "p95": 2708
+        },
+        "listened_ns": {
+          "p50": 11166.5,
+          "p95": 12958
+        },
+        "listener_delta_ns": {
+          "p50": 250,
+          "p95": 1000
+        }
+      },
+      "reserve_stock": {
+        "warm": 1008,
+        "native_ns": {
+          "p50": 11667,
+          "p95": 13792
+        },
+        "reason_ns": {
+          "p50": 9375,
+          "p95": 11250
+        },
+        "propagation_ns": {
+          "p50": 1708,
+          "p95": 2333
+        },
+        "split_ns": {
+          "p50": 11041,
+          "p95": 13708
+        },
+        "listened_reason_ns": {
+          "p50": 9333,
+          "p95": 11125
+        },
+        "listened_propagation_ns": {
+          "p50": 2042,
+          "p95": 2792
+        },
+        "listened_ns": {
+          "p50": 11375,
+          "p95": 14459
+        },
+        "listener_delta_ns": {
+          "p50": 333,
+          "p95": 1084
+        }
+      }
+    }
+  }
+}

@@ -7,6 +7,203 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Node cancellation costs
+
+Creating the default cancellation reason took most of the time spent in
+`abort()` on the inventory tasks. Generated methods only take application
+arguments. Their adapters now select [`createCommitOnlyRegistry`](../application-operations.md)
+when available. The SDK keeps one private controller per invocation and
+retires it synchronously with an explicit null reason. It checks the caller,
+deadline and live grants at each commit and result boundary. There is no
+per-Effect timeout signal or composite signal on this path.
+
+Ordinary handlers and custom dispatchers still receive timed signals and
+a fresh default reason per execution. A dispatcher wrapping a generated
+registry qualifies for the full signal path even when it reuses the
+original schemas. The generated adapter falls back to the ordinary registry
+on older SDKs. The descriptor, catalog and worker protocol stayed unchanged.
+
+### Where cancellation time went
+
+The [diagnostic](../../benchmarks/worker-reuse/README.md#measure-cancellation-on-the-same-inventory-calls)
+used a custom dispatcher on three matched stock hosts. It compared native
+`abort()`, explicit construction of an equivalent fresh DOMException followed
+by `abort(reason)`, and the same split with one counting listener per Effect.
+The [two orders](../../benchmarks/baselines/2026-12-13-macos-arm64/node-abort/diagnostic/)
+gave 2,016 warm triples per row. Timings are medians in µs. The share is
+the median of the per-call reason fraction in the split arm. Listener cost
+is the paired change in propagation including dispatch and listener removal.
+
+| Task | Native total | Create reason | Propagate | Reason share | Added listeners | Private retirement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v1 read | 11.29 | 10.00 | 2.13 | 82.3% | +0.54 | 1.42 |
+| v1 reserve and read | 11.50 | 9.63 | 2.50 | 78.9% | +0.71 | 1.25 |
+| v2 read | 11.75 | 9.38 | 1.58 | 85.3% | +0.21 | 1.46 |
+| v2 reserve and read | 11.58 | 9.38 | 1.71 | 84.5% | +0.29 | 1.25 |
+
+Explicit construction changes the stack and adds a clock read. The split
+estimates the two costs. It need not sum to the native total. The final
+column comes from [separate invocation trials](../../benchmarks/baselines/2026-12-13-macos-arm64/node-abort/gate/)
+with the generated adapter, no custom dispatcher and the feature worker.
+It covers the entire retirement callback. The full call comparison below
+also accounts for the work saved during dispatch.
+
+### Installed stock tasks
+
+The [first set](../../benchmarks/baselines/2026-12-13-macos-arm64/node-abort/installed/)
+and [repeat](../../benchmarks/baselines/2026-12-13-macos-arm64/node-abort/repeat/)
+used the [ordinary Release worker](0.4.5-macos-arm64.json), identical
+generated binding bytes and no internal clocks. Both 0.4.5 SDK packages
+included local changes on `29bbb4b`. The baseline was the candidate from
+the [report trial](#2026-12-13--node-report-processing), with SHA-256
+`461cdd26ca25ea1324ecd7b0930e933dc7c234d7c5ec25197aa02b90b8a60dab`.
+The new package had SHA-256
+`45830b1268ed908de3e8b7beb0b24d6383bcbf35819ef18497a9b7d24359fa11`.
+
+Each set reversed package order across four fresh processes per mode.
+Each process discarded 128 warmup pairs per task and kept 1,024 with
+alternating first caller. Each row includes 4,096 pairs per set and
+64 matched launches. Durations in µs cover invocation through verified
+delivery. The percentage is the median of the per-pair changes.
+
+| Task | First p50 | Repeat p50 | Paired change, first / repeat | First p95 | Repeat p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v1 read | 140.69 → 125.75 | 141.21 → 127.15 | −10.13% / −9.40% | 199.88 → 182.04 | 221.38 → 205.71 |
+| v1 reserve and read | 191.08 → 171.44 | 191.54 → 172.50 | −9.64% / −9.61% | 249.42 → 227.58 | 262.21 → 243.58 |
+| v2 read | 134.44 → 120.56 | 135.04 → 121.02 | −9.15% / −9.14% | 188.50 → 168.29 | 189.54 → 171.96 |
+| v2 reserve and read | 176.50 → 158.96 | 177.08 → 159.50 | −9.71% / −9.67% | 249.21 → 226.25 | 228.42 → 205.04 |
+
+All eight full p95 differences stayed below zero in the central 95%
+ranges of 10,000 [matched process resamples](../../benchmarks/worker-reuse/README.md#check-whether-a-p95-change-repeats).
+The closest upper endpoint was −4.87 µs for the repeated v1 read.
+The machine was an Apple M2 on macOS arm64 with Node 24.6.0 and Rust
+1.98.0. One-minute load averages at set boundaries ranged from 7.17 to
+8.11 and 5.64 to 6.31. An earlier prototype used a second argument to
+the registry factory. Its high-load run had wide p95 variation and is
+excluded from both sets. These timings cover these local generated tasks.
+
+### Cancellation and delivery checks
+
+The first focused tests exposed `signal` and `interrupt` in the restricted
+context and counted two per-Effect timers and composites across two runs.
+The task wrapper also created a timer for a private registry. An initial
+options parameter treated an `Array.map` index as configuration. Separate
+factories preserve the original callback signature. Replay first lacked
+the 63 warm triples in a 64-call block, then rejected the launch column.
+
+```sh
+npm run build --prefix packages/javascript
+node --test packages/javascript/test/{operation-host,task-host,operations,generate-interface,worker-reuse}.test.mjs \
+  consumer/javascript/agent/{worker-reuse,package}.test.mjs benchmarks/worker-reuse/abort.test.mjs
+node --test --test-name-pattern='Node cancellation trials' scripts/qualification/portable-costs.test.mjs
+```
+
+All 96 focused tests and the archive check passed. Both modes and both
+registry paths ran cancellation and revocation before and after a write
+plus loss of its reply. A fresh read retained exactly the committed writes.
+Settling the old callback during that read could neither write again nor
+supply verification evidence. A separate clock test refused a write exactly
+at the deadline. The custom dispatcher saw both signals aborted before
+its first listener ran, one reason per invocation and a new one on reuse.
+
+The `javascript`, `node-consumer`, `portable-tasks`, `operation-evidence`,
+`tauri-portable` and `tauri-desktop` checks passed. The external install
+ran 47 tests with zero skips on the measured candidate. Rust, Node and C#
+agreed on all six shared operation cases. The real WebView test remained
+opt-in.
+
+## 2026-12-13 — Node report processing
+
+Effect signal cleanup was the largest part of the interval between receipt
+of a worker report and the application's second observation. It accounted
+for 39.9–42.9% of that interval in the original middle bands, using the
+same calls for both measurements. The candidate preserves synchronous
+cancellation and the default abort reason. It avoids a second Unicode scan
+of a strictly decoded report, skips exact byte counts when the UTF-8 upper
+bound fits, and creates a diagnostic decoder only when stderr arrives.
+
+### From the last chunk to verification
+
+The [invocation probe](../../benchmarks/effect-exchange/README.md#trace-the-whole-invocation)
+checked ten consecutive intervals on all 64 calls per worker. Each of
+the [before](../../benchmarks/baselines/2026-12-13-macos-arm64/node-report/before/)
+and [after](../../benchmarks/baselines/2026-12-13-macos-arm64/node-report/after/)
+sets used two opposite starting orders, keeping 2,016 warm calls per row.
+The columns show individual medians in µs. The first column of timings
+includes all ten intervals. The others show selected parts.
+
+| Task | Report interval | Outer decode | Envelope checks | Signal cleanup | Inner decode |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v1 read | 28.54 → 26.94 | 4.21 → 3.71 | 1.96 → 1.58 | 11.92 → 11.79 | 2.17 → 2.04 |
+| v1 reserve and read | 26.92 → 26.29 | 4.08 → 3.75 | 1.88 → 1.50 | 11.54 → 11.58 | 2.21 → 2.17 |
+| v2 read | 28.75 → 27.46 | 4.50 → 4.04 | 2.00 → 1.63 | 11.96 → 11.96 | 2.17 → 2.04 |
+| v2 reserve and read | 27.71 → 26.92 | 4.46 → 4.13 | 1.96 → 1.54 | 11.67 → 11.67 | 2.25 → 2.17 |
+
+Both builds used the same separate Release worker with `bench-exchange`.
+Before these optimizations the probe already included the nine new Node
+timestamps. Enabling the probe added 0.98–1.35% to the median paired
+duration. The builds ran separately, with one-minute load averages of
+2.92–3.07 and 4.16–4.41 at run boundaries. Use the interleaved test below
+to estimate the overall change.
+
+### Complete verified calls with the probe disabled
+
+The [first set](../../benchmarks/baselines/2026-12-13-macos-arm64/node-report/installed/)
+and [repeat](../../benchmarks/baselines/2026-12-13-macos-arm64/node-report/repeat/)
+used the [ordinary 0.4.5 worker](0.4.5-macos-arm64.json) on Apple M2,
+macOS arm64, Node 24.6.0 and Rust 1.98.0. Repacking `29bbb4b` reproduced
+the previous trial's candidate archive byte for byte. The new candidate
+and driver included local changes on that commit. Both SDKs carried
+version 0.4.5. Their npm archive SHA-256 digests were
+`7cf18d8dd5b455c541c46a1662ad14e0988a100cf812bf2538fa33559545b130`
+and `461cdd26ca25ea1324ecd7b0930e933dc7c234d7c5ec25197aa02b90b8a60dab`.
+One-minute load averages at run boundaries were 4.44–5.05 and 4.13–4.74.
+
+Each set used four Node processes per mode, reversing package order and
+alternating the first caller. Each process discarded 128 warmup pairs per
+task and retained 1,024. Full results include 64 matched launches among
+4,096 pairs. Warm results cover the remaining 4,032. The two arms matched
+the fixture for results, Fuel, Effect counts and stock. A read left the
+ledger untouched. A reservation wrote once and used its ticket to read back.
+
+| Task | Median paired change, first / repeat | Full p95 in µs, first | Full p95 in µs, repeat | Warm p95 in µs, first | Warm p95 in µs, repeat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v1 read | −0.68% / −1.02% | 195.33 → 193.58 | 426.79 → 454.54 | 184.33 → 184.17 | 343.79 → 374.42 |
+| v1 reserve and read | −0.88% / −0.77% | 247.46 → 243.63 | 399.67 → 394.50 | 238.88 → 233.46 | 335.08 → 334.88 |
+| v2 read | −0.32% / −0.78% | 189.83 → 195.50 | 279.25 → 285.58 | 181.29 → 185.08 | 239.25 → 234.46 |
+| v2 reserve and read | −0.80% / −0.87% | 230.46 → 226.58 | 299.63 → 283.58 | 220.17 → 217.54 | 269.58 → 254.71 |
+
+The paired medians show a small saving. In the first v2 read set the
+separately pooled p50 rose from 136.17 to 136.46 µs. The read p95
+remains inconclusive. All four full read p95 differences included zero
+in their central 95% ranges over 10,000 [matched process resamples](../../benchmarks/worker-reuse/README.md#check-whether-a-p95-change-repeats).
+In the v1 repeat the range was −16.17 to +68.46 µs, and excluding
+launches still left a range of −9.00 to +55.75 µs.
+
+### Report processing checks
+
+The focused tests initially found zero of nine timestamps, missing
+intervals on split frames and a rejected tenth sample field. Two quiet
+calls allocated two diagnostic decoders. The short report and text checks
+counted 2 and 18 exact byte measurements respectively. All three counts
+are now zero. Tests cover a 128 KiB multilingual report, one extra byte,
+lone surrogates, truncated diagnostic UTF-8 and a failed report followed
+by a fresh call. A dropped reply left one write and no stale report marks.
+
+```sh
+npm run build --prefix packages/javascript
+node --test packages/javascript/test/worker-reuse.test.mjs packages/javascript/test/node-transport.test.mjs \
+  packages/javascript/test/worker-protocol.test.mjs packages/javascript/test/operation-host.test.mjs \
+  benchmarks/effect-exchange/*.test.mjs
+node --test --test-name-pattern='Node report|Node retirement trials' scripts/qualification/portable-costs.test.mjs
+```
+
+All 88 focused tests and both archive checks passed with the feature
+worker built. The `javascript`, `node-consumer`, `portable-tasks`,
+`tauri-portable`, `tauri-desktop` and `operation-evidence` groups passed.
+The desktop suite leaves the real WebView test opt-in. All six operation
+cases agreed across Rust, Node and C#.
+
 ## 2026-12-13 — Node Effect retirement
 
 On the 0.4.5 Node SDK, the verified inventory calls spent more time in

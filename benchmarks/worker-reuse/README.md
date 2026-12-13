@@ -87,12 +87,15 @@ For an installed SDK comparison, keep one Release worker and use
 [`--compare-sdk`](#compare-two-installed-sdk-builds) with the same directory
 layout and package order. Add `--sequential-v2` for each v2 run. Leave
 request timing off. The analysis detects the comparison type and rejects
-a mix of SDK and worker trials. Replay the two [Effect retirement comparisons](../../docs/acceptance/agents.md#2026-12-13--node-effect-retirement)
-separately with the following command.
+a mix of SDK and worker trials. The [Effect retirement](../../docs/acceptance/agents.md#2026-12-13--node-effect-retirement)
+and [report processing](../../docs/acceptance/agents.md#2026-12-13--node-report-processing)
+comparisons each have two independent sets. Replay them separately.
 
 ```sh
-base=benchmarks/baselines/2026-12-13-macos-arm64/node-retirement
-node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/installed" "$base/repeat"
+for trial in node-retirement node-report; do
+  base=benchmarks/baselines/2026-12-13-macos-arm64/$trial
+  node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/installed" "$base/repeat"
+done
 ```
 
 Each bootstrap draw takes 16 matched process lifetimes with replacement
@@ -109,6 +112,47 @@ how often a call took at least 300 µs given the previous call's duration.
 This threshold describes the original samples and has no effect on tests.
 For time spent in each part of a call, use the
 [invocation clocks](../effect-exchange/README.md#trace-the-whole-invocation).
+
+### Measure cancellation on the same inventory calls
+
+Build the ordinary Release worker and the Node SDK as above. Run the
+following commands separately. The last three commands replay the
+[archived trials](../../docs/acceptance/agents.md#2026-12-13--node-cancellation-costs).
+
+```sh
+node benchmarks/worker-reuse/abort.mjs
+node benchmarks/worker-reuse/abort.mjs --reverse
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-abort
+for run in trial reverse; do
+  node benchmarks/worker-reuse/abort.mjs --verify "$base/diagnostic/$run"
+done
+node benchmarks/effect-exchange/run.mjs --verify "$base/gate/trial" "$base/gate/reverse"
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/installed" "$base/repeat"
+```
+
+The diagnostic runs in its own Node process. Its three hosts use a custom
+dispatcher to collect the real per-Effect signals. They rotate the first
+caller and reverse the order in the second run. Each discards 128 calls,
+then keeps 1,024 per task and mode. The driver checks matched launches,
+the exact stock ledger and verified result, a single retirement and the
+identity of the reason delivered to every signal. It excludes the first
+call of each 64-call lifetime from the timing summary.
+
+The command temporarily wraps `AbortController.prototype.abort` in that
+process and restores it on exit from measurement. One arm times the
+native default call. Two arms explicitly construct a fresh DOMException
+with the same name and message, then time `abort(reason)` separately.
+One of those arms adds a one-shot counting listener to each Effect.
+`listener_delta_ns` compares the two propagation intervals within each
+triple and includes event delivery and listener removal. The split is an
+estimate with a different stack and an extra clock read. No exception,
+signal, stack, argument or result is archived.
+
+The `gate` runs use the [invocation clocks](../effect-exchange/README.md#trace-the-whole-invocation)
+on generated bindings without a custom dispatcher. The installed SDK
+comparison uses neither diagnostic. Both packages load the same generated
+binding. Its compatibility fallback uses the ordinary registry with older
+SDKs.
 
 ## Compare compilation on repeated tasks
 

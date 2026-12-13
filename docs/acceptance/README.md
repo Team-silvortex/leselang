@@ -5,6 +5,10 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [Node cancellation trial](agents.md#2026-12-13--node-cancellation-costs)
+measures abort reason creation and delivery, then compares generated bindings with both installed SDKs.
+The [Node report trial](agents.md#2026-12-13--node-report-processing)
+separates decoding, signal cleanup and verification on two installed SDK builds.
 The [Node retirement trial](agents.md#2026-12-13--node-effect-retirement)
 splits work around the worker exchange and checks cleanup after success and failure.
 The [0.4.5 source release](#2026-12-13--leselang-045-source-release)

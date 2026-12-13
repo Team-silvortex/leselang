@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import test from "node:test";
-import { admitWorkerChallenge, checkWorkerRequestSize, decodeWorkerJson, FRAME_LIMIT, parseWorkerJsonText } from "../dist/node/worker-protocol.js";
+import { admitWorkerChallenge, checkWorkerRequestSize, decodeWorkerJson, FRAME_LIMIT, parseWorkerJsonText, validText } from "../dist/node/worker-protocol.js";
 
 const read = (source, version) => decodeWorkerJson(Buffer.from(source), version);
+
+test("short worker text needs no byte count and rejects only unpaired surrogates", t => {
+  const bytes = t.mock.method(Buffer, "byteLength");
+  for (const value of ["", "a", "雪", "😄", "\ud800\udc00\udbff\udfff", "😄雪😄"]) {
+    assert.equal(validText(value, 48), true);
+  }
+  for (const value of ["\ud800", "\udfff", "\ud800x", "😄\udc00", "\ud800😄", "\udfff\ud800"]) {
+    assert.equal(validText(value, 48), false);
+    assert.throws(() => read(JSON.stringify(value)), /node_worker_invalid_json/);
+  }
+  assert.equal(bytes.mock.callCount(), 0);
+  assert.equal(validText("😄雪", 7), true);
+  assert.equal(validText("😄雪", 6), false);
+});
 
 test("an embedded report preserves U+FEFF in scalar text and rejects it before the JSON document", () => {
   const report = JSON.stringify({ schema_version: 1, kind: "operation_task_run", profile: "lese.operations",

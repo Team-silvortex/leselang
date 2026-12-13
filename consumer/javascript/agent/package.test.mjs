@@ -408,7 +408,7 @@ process.stdout.write(JSON.stringify(acceptance) + "\n");
 
     await writeFile(join(directory, "consumer.ts"), `
 import { createNodeAgentTransport, createNodeOperationHost, type NodeAgentTransportOptions } from "@leselang/bridge/node";
-import { createOperationRegistry, defineOperation } from "@leselang/bridge/operations";
+import { createCommitOnlyRegistry, createOperationRegistry, defineOperation } from "@leselang/bridge/operations";
 import { createRegisteredAgentHost, createRegisteredApplication, type RegisteredAgentTransport, type VerificationResult } from "@leselang/bridge";
 const options: NodeAgentTransportOptions = {
   executable: "/trusted/agent_worker", args: [], timeoutMs: 15_000, executionReports: "v1",
@@ -417,6 +417,16 @@ const options: NodeAgentTransportOptions = {
 };
 const transport: RegisteredAgentTransport = createNodeAgentTransport(options);
 let scheduled = 0;
+createCommitOnlyRegistry([{
+  name: "schedule.reset", parameters: {}, result: "none", capability: "schedule.write",
+  handle(_, context) {
+    // @ts-expect-error commit-only handlers have no cancellation signal
+    void context.signal;
+    // @ts-expect-error commit-only handlers cannot publish interruption reasons
+    void context.interrupt;
+    return context.commit(() => { scheduled = 0; return null; });
+  },
+}]);
 const registry = createOperationRegistry([defineOperation({
   name: "schedule.delay", parameters: { minutes: "integer", reason: "optional_string" },
   result: "integer", capability: "schedule.write",

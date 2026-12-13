@@ -3,7 +3,8 @@ import { fields } from "../agent/data.js";
 import type { OperationInterruption } from "../agent/interruption.js";
 import { AgentSession, type WorkflowPlan } from "../agent/session.js";
 import { prepareOperationInterface, type OperationTaskCatalog, type OperationTaskInfo,
-  type OperationWireValue } from "../operations/index.js";
+  type OperationRegistry, type OperationWireValue } from "../operations/index.js";
+import { commitOnlyRegistries } from "../operations/schema.js";
 import { createNodeOperationHost, liveGrants, type NodeOperationHostOptions, type OperationTaskReport } from "./operation-host.js";
 
 type Report = OperationTaskReport<"lese.operations">;
@@ -50,25 +51,27 @@ export function createNodeTaskHost(options: NodeTaskHostOptions): NodeTaskHost {
 
   let closed = false;
   let active: Invocation | undefined;
-  const host = createNodeOperationHost({ ...policy, profile: "lese.operations",
-    registry: {
-      describe: () => declared,
-      async dispatch(name, args, authority) {
-        // An invocation can use only its own steps and wire values, even if the
-        // underlying registry offers other operations with the same capability.
-        const run = active;
-        if (!run || name !== run.task.steps[run.cursor]) throw new Error("task_step_mismatch");
-        const keys = Object.keys(declared.find(op => op.name === name)!.parameters);
-        const values = fields(args, keys);
-        if (keys.some(key => !isDeepStrictEqual(values[key], run.cursor ? run.previous : run.plan.arguments[key]))) {
-          throw new Error("task_argument_mismatch");
-        }
-        const value = await registry.dispatch(name, args, authority);
-        run.previous = value;
-        run.cursor++;
-        return value;
-      },
+  const taskRegistry: OperationRegistry = {
+    describe: () => declared,
+    async dispatch(name, args, authority) {
+      // An invocation can use only its own steps and wire values, even if the
+      // underlying registry offers other operations with the same capability.
+      const run = active;
+      if (!run || name !== run.task.steps[run.cursor]) throw new Error("task_step_mismatch");
+      const keys = Object.keys(declared.find(op => op.name === name)!.parameters);
+      const values = fields(args, keys);
+      if (keys.some(key => !isDeepStrictEqual(values[key], run.cursor ? run.previous : run.plan.arguments[key]))) {
+        throw new Error("task_argument_mismatch");
+      }
+      const value = await registry.dispatch(name, args, authority);
+      run.previous = value;
+      run.cursor++;
+      return value;
     },
+  };
+  // This wrapper only forwards the authority to the captured registry.
+  if (commitOnlyRegistries.has(registry)) commitOnlyRegistries.add(taskRegistry);
+  const host = createNodeOperationHost({ ...policy, profile: "lese.operations", registry: taskRegistry,
     verify(evidence) {
       const run = active, { report } = evidence;
       if (!run || run.cursor !== run.task.steps.length || report.effects !== run.cursor ||

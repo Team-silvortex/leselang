@@ -46,7 +46,7 @@ worker remains available for uninstrumented comparisons.
 ```sh
 node benchmarks/effect-exchange/run.mjs --invocations
 node benchmarks/effect-exchange/run.mjs --invocations --reverse
-base=benchmarks/baselines/2026-12-13-macos-arm64/node-retirement
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-report
 for build in before after; do
   node benchmarks/effect-exchange/run.mjs --verify "$base/$build/trial" "$base/$build/reverse"
 done
@@ -86,11 +86,30 @@ clock as the call boundaries. These give four parts of the two aggregates.
 | `verify_ns` | Second observation through application verification and final delivery |
 
 Each row must satisfy `plan_ns + start_ns + wire_ns + report_ns + verify_ns == probe_ns`.
-The ledger reset and assertions remain outside the timer. Only durations
-enter the archive. The [earlier invocation samples](../baselines/2026-12-13-macos-arm64/worker-tail/diagnostic/)
-use one combined `outside_wire_ns` column and can still be verified separately.
-The [Node measurements](../../docs/acceptance/agents.md#2026-12-13--node-effect-retirement)
-compare the two SDK builds with these boundaries.
+The ledger reset and assertions remain outside the timer. The private probe
+adds nine timestamps inside `report_ns`. Each interval starts where the
+previous one ends. The archive stores their durations and checks their sum
+against `report_ns` for every call, including launches.
+
+| Interval | Work through the end of the interval |
+| --- | --- |
+| `frame_ns` | From receipt of the last stdout chunk to entry to the frame decoder. Earlier chunks fall in `wire_ns`. |
+| `envelope_decode_ns` | Decode UTF-8 and parse the outer JSON frame. |
+| `envelope_check_ns` | Check the report envelope, correlation and size. |
+| `detach_ns` | Finish the batch, flush any diagnostic decoder, clear timers and remove the cancellation listener. |
+| `retire_ns` | Retire the Effect controller, including synchronous abort delivery. |
+| `park_ns` | Return the worker to idle or retire it at rotation. |
+| `resume_ns` | Resolve the transport promise and resume the operation host. |
+| `report_decode_ns` | Check the host is open and parse the inner JSON report. |
+| `report_check_ns` | Validate the typed result, Effect count and Fuel and freeze the report. |
+| `verification_setup_ns` | Finish the execution and enter the second application observation. |
+
+See the [report measurements](../../docs/acceptance/agents.md#2026-12-13--node-report-processing)
+for the separate comparison with these clocks off. Replay each older format
+on its own. The [retirement trials](../baselines/2026-12-13-macos-arm64/node-retirement/)
+retain the four Node intervals without report detail. The
+[earlier invocation samples](../baselines/2026-12-13-macos-arm64/worker-tail/diagnostic/)
+use one combined `outside_wire_ns` column.
 
 The outer transport estimate subtracts the worker interval from start
 decode through the beginning of report output from Node's start-to-report

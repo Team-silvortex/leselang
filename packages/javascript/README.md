@@ -161,6 +161,13 @@ declared tasks. The [source mapping guide](../../docs/operation-interface.md)
 covers the development tool in this checkout and the generated inventory
 bindings. TypeScript is needed only at build time.
 
+The TypeScript mapper in this checkout opts into
+`createCommitOnlyRegistry(operations)` from `@leselang/bridge/operations`.
+These handlers receive just `context.commit`. The host checks cancellation,
+live grants and the deadline at every commit. Use `createOperationRegistry`
+when a handler needs `context.signal` or `context.interrupt`. Wrapping
+the registry with a custom dispatcher also keeps the dispatcher's full signal.
+
 Applications exposing their own commands can import `defineOperation` and
 `createOperationRegistry` from `@leselang/bridge/operations`. Each signature
 declares named parameters, a Lese scalar result and a required capability.

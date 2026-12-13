@@ -426,6 +426,57 @@
           "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
+          "kind": "source",
+          "path": "packages/javascript/src/node/worker-protocol.ts",
+          "anchor": "export function fitsDecodedText("
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/node-transport.test.mjs",
+          "anchor": "decoded reports keep the exact UTF-8 limit without sizing short strings again"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "private report clocks bracket a single sequential admission and discard failed attempts"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "Node report trials start at the retirement SDK and account for all ten intervals"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Node report processing",
+          "date": "2026-12-13",
+          "version": "0.4.5 worker with Node SDKs from 29bbb4b and local changes, sequential modes v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "commit-only handlers cannot write at the deadline even before the event loop can deliver a timeout"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "anchor": "a custom registry observes both Effect signals retire together before verification"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "Node cancellation trials link native abort costs, private gates and the installed SDKs"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Node cancellation costs",
+          "date": "2026-12-13",
+          "version": "0.4.5 worker with two development SDKs on 29bbb4b, generated and wrapped registries, v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "## 2026-12-13 — Strict Node JSON decoding",
@@ -472,7 +523,7 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Separate report decoding and validation from signal cleanup before the second observation. Recheck both per-run and pooled p95 with matched launches on clean candidates. Compare handoffs, pipe inheritance, rotation and idle retirement on Linux and Windows and check compilation with alternating task types.",
+      "next_action": "Measure alternating reads and reservations on one endpoint, including compilation misses, signal setup, worker rotation and p95. Compare with repeated calls on the same programs. Recheck retirement on Linux and Windows.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
@@ -484,6 +535,8 @@
         "Serial frames reuse the output confirmation channel. A host reply needs a successful flush within the same request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
         "Compare repeated process lifetimes with matched bootstrap draws. Account for each verified call once across handoffs, transport and local work. Contiguous and split records enforce the same UTF-8 limits, duplicate-key checks and report bytes.",
         "Count Node work on both sides of the worker exchange at the observation boundaries. Retire each Effect controller once on success, handler failure and worker loss. Verify the retained write and refuse late commits.",
+        "Account for report processing from the final stdout chunk to the second observation, including split frames. Keep the 128 KiB UTF-8 limit and reject lone surrogates and truncated diagnostic streams. Drop timing data from failed reports.",
+        "Keep per-Effect signals observable to ordinary and custom dispatchers. Verify both registry paths against the same cancellation, revocation and lost reply cases, including a late completion while the next read is in flight.",
         "Short JSON tokens retain UTF-8, key uniqueness, number spelling, depth and node limits. Compare two installed SDKs in each sequential mode with request clocks enabled and complete call timing measured separately.",
         "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]
@@ -509,6 +562,16 @@
           "kind": "source",
           "path": "packages/javascript/src/operations/index.ts",
           "anchor": "export function createOperationRegistry("
+        },
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/operations/index.ts",
+          "anchor": "export function createCommitOnlyRegistry("
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operations.test.mjs",
+          "anchor": "commit-only handlers receive a closed-over gate without a signal and still require live authority"
         },
         {
           "kind": "consumer-test",
@@ -616,6 +679,7 @@
       "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
+        "A commit-only registry exposes only the synchronous commit method. Its captured gate rejects writes after handler completion or loss of authority.",
         "Only the matching verifier receives selected identifier results. An interrupted run stops before its next Effect and contributes no receipts to a later read.",
         "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption.",
         "A GUI-selected snapshot must match the manifest and the owner at delivery, including an empty report or retirement at the final page.",
@@ -650,6 +714,11 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/generate-interface.test.mjs",
           "anchor": "source mapping generates a working binding and catalog without executing the host"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "only a known commit-only registry skips per-Effect signal setup through the task wrapper"
         },
         {
           "kind": "unit-test",
@@ -693,6 +762,7 @@
       "expected_artifact": "consumer/javascript/agent/generated/interface.json",
       "acceptance_criteria": [
         "Regeneration is deterministic and rejects unknown or incompatible steps before invoking a handler.",
+        "Generated methods use the commit-only factory when present. The same binding runs with an earlier full-context SDK and preserves the catalog and ledger.",
         "The direct task invokes two authorized Effects, verifies a single reservation and withholds an incorrect balance without replay.",
         "The mapped inventory matches the independent interface and catalog fixtures. A packed SDK install can invoke the generated tasks without the source mapper at runtime."
       ]

@@ -1,0 +1,1793 @@
+{
+  "schema_version": 1,
+  "suite": "effect-exchange",
+  "measured_utc": "2026-12-13T12:30:58.844Z",
+  "driver_checkout": "29bbb4badb7c4c90aa21fab02c6a7f01bd1f6fe2",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 1024,
+    "warmup": 128,
+    "reverse": false,
+    "invocations": true,
+    "nodePhases": true,
+    "reportPhases": true
+  },
+  "sha256": {
+    "worker": "2961d2c746debb07130976ce49918c109bb344f900d6c136609e1e33df38e93b",
+    "sdk_js": "c630ef475a2edc3425159e2765b62bbff0f493833f2fbbc8a343ba74477ec3ee",
+    "driver": "19e574a5cad0868d5af077ea45531a28b225b654d92edf4837bd238943ea772a",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "c073ecd488fe9ecacade8ea7964974eaf7cbcccc63a35ff9189033afccd51372",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96",
+    "shared_measure": "ad4981e8710e9632c96b6a4381c96ee2999f5853a18ced7bc1b45c9c8cbb1b9d",
+    "shared_archive": "f93c56492f09256e3161a8fef78b0542e4c8358fb43f059f848d887d38bdfee8"
+  },
+  "samples_sha256": "3802f28b0b26137ead83e5eb3916a15f1d3b951a6f47dc6bc8b09858292eb3f1",
+  "archive_sha256": "7828b61319ad889bdbd1991c79e57ef75d9fae35fd9213d7e6e491fb3ed4e2d4",
+  "results": {
+    "v1": {
+      "read_stock": {
+        "pairs": 1024,
+        "launches": 16,
+        "plain_ns": {
+          "p50": 112562.5,
+          "p95": 153583
+        },
+        "probe_ns": {
+          "p50": 115750,
+          "p95": 152875
+        },
+        "paired_change_pct": 2.223917500782206,
+        "exchange": {
+          "json_ns": {
+            "p50": 7584,
+            "p95": 11292,
+            "total_ns": 8272682,
+            "share_pct": 19.920105579413942
+          },
+          "ipc_ns": {
+            "p50": 18084,
+            "p95": 25584,
+            "total_ns": 21304542,
+            "share_pct": 51.300016845934444
+          },
+          "handler_ns": {
+            "p50": 5458,
+            "p95": 8583,
+            "total_ns": 6130867,
+            "share_pct": 14.762747792474654
+          },
+          "other_ns": {
+            "p50": 5125.5,
+            "p95": 8834,
+            "total_ns": 5821217,
+            "share_pct": 14.017129782176962
+          },
+          "worker_encode_ns": {
+            "p50": 667,
+            "p95": 1292,
+            "total_ns": 808461,
+            "share_pct": 1.9467239858655965
+          },
+          "worker_decode_ns": {
+            "p50": 1687.5,
+            "p95": 3375,
+            "total_ns": 1982752,
+            "share_pct": 4.774343940428769
+          },
+          "node_decode_ns": {
+            "p50": 3666,
+            "p95": 4792,
+            "total_ns": 3895755,
+            "share_pct": 9.380736611358898
+          },
+          "node_encode_ns": {
+            "p50": 1583,
+            "p95": 1917,
+            "total_ns": 1585714,
+            "share_pct": 3.8183010417606766
+          },
+          "outbound_ns": {
+            "p50": 2458,
+            "p95": 3417,
+            "total_ns": 2691973,
+            "share_pct": 6.482104156418884
+          },
+          "inbound_ns": {
+            "p50": 2291,
+            "p95": 4125,
+            "total_ns": 2651428,
+            "share_pct": 6.384474309083118
+          },
+          "pipe_ns": {
+            "p50": 13126,
+            "p95": 18417,
+            "total_ns": 15961141,
+            "share_pct": 38.43343838043244
+          },
+          "application_ns": {
+            "p50": 42,
+            "p95": 125,
+            "total_ns": 65268,
+            "share_pct": 0.15716129919622066
+          },
+          "dispatch_ns": {
+            "p50": 5395.5,
+            "p95": 8500,
+            "total_ns": 6065599,
+            "share_pct": 14.605586493278434
+          },
+          "worker_other_ns": {
+            "p50": 3167,
+            "p95": 6583,
+            "total_ns": 3708452,
+            "share_pct": 8.929722594944273
+          },
+          "node_other_ns": {
+            "p50": 1958,
+            "p95": 2833,
+            "total_ns": 2112765,
+            "share_pct": 5.087407187232689
+          },
+          "exchange_ns": {
+            "p50": 37250,
+            "p95": 52292,
+            "total_ns": 41529308,
+            "share_pct": 100
+          }
+        },
+        "by_operation": {
+          "stock.available": {
+            "json_ns": {
+              "p50": 7584,
+              "p95": 11292,
+              "total_ns": 8272682,
+              "share_pct": 19.920105579413942
+            },
+            "ipc_ns": {
+              "p50": 18084,
+              "p95": 25584,
+              "total_ns": 21304542,
+              "share_pct": 51.300016845934444
+            },
+            "handler_ns": {
+              "p50": 5458,
+              "p95": 8583,
+              "total_ns": 6130867,
+              "share_pct": 14.762747792474654
+            },
+            "other_ns": {
+              "p50": 5125.5,
+              "p95": 8834,
+              "total_ns": 5821217,
+              "share_pct": 14.017129782176962
+            },
+            "worker_encode_ns": {
+              "p50": 667,
+              "p95": 1292,
+              "total_ns": 808461,
+              "share_pct": 1.9467239858655965
+            },
+            "worker_decode_ns": {
+              "p50": 1687.5,
+              "p95": 3375,
+              "total_ns": 1982752,
+              "share_pct": 4.774343940428769
+            },
+            "node_decode_ns": {
+              "p50": 3666,
+              "p95": 4792,
+              "total_ns": 3895755,
+              "share_pct": 9.380736611358898
+            },
+            "node_encode_ns": {
+              "p50": 1583,
+              "p95": 1917,
+              "total_ns": 1585714,
+              "share_pct": 3.8183010417606766
+            },
+            "outbound_ns": {
+              "p50": 2458,
+              "p95": 3417,
+              "total_ns": 2691973,
+              "share_pct": 6.482104156418884
+            },
+            "inbound_ns": {
+              "p50": 2291,
+              "p95": 4125,
+              "total_ns": 2651428,
+              "share_pct": 6.384474309083118
+            },
+            "pipe_ns": {
+              "p50": 13126,
+              "p95": 18417,
+              "total_ns": 15961141,
+              "share_pct": 38.43343838043244
+            },
+            "application_ns": {
+              "p50": 42,
+              "p95": 125,
+              "total_ns": 65268,
+              "share_pct": 0.15716129919622066
+            },
+            "dispatch_ns": {
+              "p50": 5395.5,
+              "p95": 8500,
+              "total_ns": 6065599,
+              "share_pct": 14.605586493278434
+            },
+            "worker_other_ns": {
+              "p50": 3167,
+              "p95": 6583,
+              "total_ns": 3708452,
+              "share_pct": 8.929722594944273
+            },
+            "node_other_ns": {
+              "p50": 1958,
+              "p95": 2833,
+              "total_ns": 2112765,
+              "share_pct": 5.087407187232689
+            },
+            "exchange_ns": {
+              "p50": 37250,
+              "p95": 52292,
+              "total_ns": 41529308,
+              "share_pct": 100
+            }
+          }
+        },
+        "warm": {
+          "calls": 1008,
+          "durations": {
+            "start_handoff_ns": {
+              "p50": 2208,
+              "p95": 4833
+            },
+            "outbound_ns": {
+              "p50": 2458,
+              "p95": 3417
+            },
+            "inbound_ns": {
+              "p50": 2291,
+              "p95": 3959
+            },
+            "report_handoff_ns": {
+              "p50": 2625,
+              "p95": 4125
+            },
+            "envelope_pipe_ns": {
+              "p50": 14084,
+              "p95": 19709
+            },
+            "effect_pipe_ns": {
+              "p50": 13084,
+              "p95": 18333
+            },
+            "start_decode_ns": {
+              "p50": 3625,
+              "p95": 7167
+            },
+            "local_work_ns": {
+              "p50": 15666,
+              "p95": 27791
+            },
+            "effect_work_ns": {
+              "p50": 18708,
+              "p95": 27500
+            },
+            "plan_ns": {
+              "p50": 4812.5,
+              "p95": 6958
+            },
+            "start_ns": {
+              "p50": 8125,
+              "p95": 12125
+            },
+            "verify_ns": {
+              "p50": 6375,
+              "p95": 8583
+            },
+            "frame_ns": {
+              "p50": 500,
+              "p95": 709
+            },
+            "envelope_decode_ns": {
+              "p50": 3709,
+              "p95": 5041
+            },
+            "envelope_check_ns": {
+              "p50": 1500,
+              "p95": 2500
+            },
+            "detach_ns": {
+              "p50": 792,
+              "p95": 1125
+            },
+            "retire_ns": {
+              "p50": 1458,
+              "p95": 2334
+            },
+            "park_ns": {
+              "p50": 500,
+              "p95": 875
+            },
+            "resume_ns": {
+              "p50": 1166,
+              "p95": 2167
+            },
+            "report_decode_ns": {
+              "p50": 2000,
+              "p95": 2583
+            },
+            "report_check_ns": {
+              "p50": 1333,
+              "p95": 2042
+            },
+            "verification_setup_ns": {
+              "p50": 3333,
+              "p95": 5291
+            },
+            "report_ns": {
+              "p50": 16750,
+              "p95": 26875
+            },
+            "pre_start_ns": {
+              "p50": 13000,
+              "p95": 19917
+            },
+            "post_report_ns": {
+              "p50": 23167,
+              "p95": 34375
+            },
+            "total_ns": {
+              "p50": 115500,
+              "p95": 148000
+            },
+            "pipe_ns": {
+              "p50": 27291,
+              "p95": 36084
+            },
+            "handoff_ns": {
+              "p50": 9958,
+              "p95": 14293
+            }
+          },
+          "middle": {
+            "start_handoff_ns": 2551.6666666666665,
+            "outbound_ns": 2446.4761904761904,
+            "inbound_ns": 2392.8571428571427,
+            "report_handoff_ns": 3182.5238095238096,
+            "envelope_pipe_ns": 15341.142857142857,
+            "effect_pipe_ns": 12831.285714285714,
+            "start_decode_ns": 3741.904761904762,
+            "local_work_ns": 15958.42857142857,
+            "effect_work_ns": 18597.238095238095,
+            "plan_ns": 4718.190476190476,
+            "start_ns": 8990.190476190477,
+            "verify_ns": 6521.714285714285,
+            "frame_ns": 498.14285714285717,
+            "envelope_decode_ns": 3906.714285714286,
+            "envelope_check_ns": 1561.4285714285713,
+            "detach_ns": 1351.3809523809523,
+            "retire_ns": 1368.904761904762,
+            "park_ns": 851.2380952380952,
+            "resume_ns": 1283.7142857142858,
+            "report_decode_ns": 2307.5238095238096,
+            "report_check_ns": 1747.952380952381,
+            "verification_setup_ns": 3337.3809523809523,
+            "report_ns": 18214.380952380954,
+            "pre_start_ns": 13708.380952380952,
+            "post_report_ns": 24736.095238095237,
+            "total_ns": 115488,
+            "pipe_ns": 28172.428571428572,
+            "handoff_ns": 10573.52380952381
+          },
+          "tail": {
+            "start_handoff_ns": 4039.4,
+            "outbound_ns": 2812.6,
+            "inbound_ns": 3729.2,
+            "report_handoff_ns": 2820.75,
+            "envelope_pipe_ns": 15775,
+            "effect_pipe_ns": 14168.85,
+            "start_decode_ns": 6898.1,
+            "local_work_ns": 27962.6,
+            "effect_work_ns": 25449.75,
+            "plan_ns": 6310.35,
+            "start_ns": 10177.15,
+            "verify_ns": 7129.2,
+            "frame_ns": 554.25,
+            "envelope_decode_ns": 4399.9,
+            "envelope_check_ns": 1829.2,
+            "detach_ns": 981.2,
+            "retire_ns": 1758.45,
+            "park_ns": 581.2,
+            "resume_ns": 1399.9,
+            "report_decode_ns": 2249.95,
+            "report_check_ns": 2071,
+            "verification_setup_ns": 4560.25,
+            "report_ns": 20385.3,
+            "pre_start_ns": 16487.5,
+            "post_report_ns": 27514.5,
+            "total_ns": 147658.25,
+            "pipe_ns": 29943.85,
+            "handoff_ns": 13401.95
+          }
+        }
+      },
+      "reserve_stock": {
+        "pairs": 1024,
+        "launches": 16,
+        "plain_ns": {
+          "p50": 160395.5,
+          "p95": 212959
+        },
+        "probe_ns": {
+          "p50": 163146,
+          "p95": 220917
+        },
+        "paired_change_pct": 1.4674537280348465,
+        "exchange": {
+          "json_ns": {
+            "p50": 14751,
+            "p95": 27124,
+            "total_ns": 17277911,
+            "share_pct": 21.916301343414798
+          },
+          "ipc_ns": {
+            "p50": 35416,
+            "p95": 44124,
+            "total_ns": 37934016,
+            "share_pct": 48.117699287947396
+          },
+          "handler_ns": {
+            "p50": 12624.5,
+            "p95": 17000,
+            "total_ns": 13122164,
+            "share_pct": 16.644911557983445
+          },
+          "other_ns": {
+            "p50": 9626,
+            "p95": 14166,
+            "total_ns": 10501798,
+            "share_pct": 13.321087810654358
+          },
+          "worker_encode_ns": {
+            "p50": 1291,
+            "p95": 2166,
+            "total_ns": 1435054,
+            "share_pct": 1.8203054702662134
+          },
+          "worker_decode_ns": {
+            "p50": 3125,
+            "p95": 5208,
+            "total_ns": 3501831,
+            "share_pct": 4.441924920768002
+          },
+          "node_decode_ns": {
+            "p50": 7458,
+            "p95": 17667,
+            "total_ns": 9319748,
+            "share_pct": 11.821707243004516
+          },
+          "node_encode_ns": {
+            "p50": 2917,
+            "p95": 3500,
+            "total_ns": 3021278,
+            "share_pct": 3.8323637093760685
+          },
+          "outbound_ns": {
+            "p50": 5499.5,
+            "p95": 7583,
+            "total_ns": 6034003,
+            "share_pct": 7.653878299006688
+          },
+          "inbound_ns": {
+            "p50": 4541.5,
+            "p95": 6666,
+            "total_ns": 5024359,
+            "share_pct": 6.373187470493293
+          },
+          "pipe_ns": {
+            "p50": 24793,
+            "p95": 30584,
+            "total_ns": 26875654,
+            "share_pct": 34.09063351844742
+          },
+          "application_ns": {
+            "p50": 459,
+            "p95": 626,
+            "total_ns": 493308,
+            "share_pct": 0.6257403909024226
+          },
+          "dispatch_ns": {
+            "p50": 12125,
+            "p95": 16457,
+            "total_ns": 12628856,
+            "share_pct": 16.019171167081023
+          },
+          "worker_other_ns": {
+            "p50": 6085.5,
+            "p95": 9833,
+            "total_ns": 6769977,
+            "share_pct": 8.587430275569037
+          },
+          "node_other_ns": {
+            "p50": 3499,
+            "p95": 5166,
+            "total_ns": 3731821,
+            "share_pct": 4.733657535085321
+          },
+          "exchange_ns": {
+            "p50": 73334,
+            "p95": 97625,
+            "total_ns": 78835889,
+            "share_pct": 100
+          }
+        },
+        "by_operation": {
+          "stock.reserve": {
+            "json_ns": {
+              "p50": 7334,
+              "p95": 15584,
+              "total_ns": 8710269,
+              "share_pct": 21.97263963622707
+            },
+            "ipc_ns": {
+              "p50": 16333,
+              "p95": 23875,
+              "total_ns": 18774153,
+              "share_pct": 47.359926351802834
+            },
+            "handler_ns": {
+              "p50": 6584,
+              "p95": 8916,
+              "total_ns": 6885125,
+              "share_pct": 17.36850727289569
+            },
+            "other_ns": {
+              "p50": 4709,
+              "p95": 8292,
+              "total_ns": 5271885,
+              "share_pct": 13.29892673907441
+            },
+            "worker_encode_ns": {
+              "p50": 625,
+              "p95": 1125,
+              "total_ns": 696051,
+              "share_pct": 1.7558674469681115
+            },
+            "worker_decode_ns": {
+              "p50": 1542,
+              "p95": 2750,
+              "total_ns": 1755409,
+              "share_pct": 4.428217931178672
+            },
+            "node_decode_ns": {
+              "p50": 3709,
+              "p95": 9667,
+              "total_ns": 4746715,
+              "share_pct": 11.974125959930005
+            },
+            "node_encode_ns": {
+              "p50": 1500,
+              "p95": 1833,
+              "total_ns": 1512094,
+              "share_pct": 3.8144282981502786
+            },
+            "outbound_ns": {
+              "p50": 2417,
+              "p95": 3417,
+              "total_ns": 2684499,
+              "share_pct": 6.77195263783609
+            },
+            "inbound_ns": {
+              "p50": 2208,
+              "p95": 3625,
+              "total_ns": 2515752,
+              "share_pct": 6.346269226601097
+            },
+            "pipe_ns": {
+              "p50": 11625,
+              "p95": 16583,
+              "total_ns": 13573902,
+              "share_pct": 34.241704487365645
+            },
+            "application_ns": {
+              "p50": 333,
+              "p95": 458,
+              "total_ns": 334257,
+              "share_pct": 0.8432011235113808
+            },
+            "dispatch_ns": {
+              "p50": 6291,
+              "p95": 8499,
+              "total_ns": 6550868,
+              "share_pct": 16.52530614938431
+            },
+            "worker_other_ns": {
+              "p50": 2958,
+              "p95": 6125,
+              "total_ns": 3372431,
+              "share_pct": 8.507338988157644
+            },
+            "node_other_ns": {
+              "p50": 1791,
+              "p95": 2750,
+              "total_ns": 1899454,
+              "share_pct": 4.791587750916768
+            },
+            "exchange_ns": {
+              "p50": 35584,
+              "p95": 52500,
+              "total_ns": 39641432,
+              "share_pct": 100
+            }
+          },
+          "stock.remaining": {
+            "json_ns": {
+              "p50": 7583,
+              "p95": 15125,
+              "total_ns": 8567642,
+              "share_pct": 21.859320566681152
+            },
+            "ipc_ns": {
+              "p50": 18625,
+              "p95": 22917,
+              "total_ns": 19159863,
+              "share_pct": 48.884113893962095
+            },
+            "handler_ns": {
+              "p50": 6125,
+              "p95": 7917,
+              "total_ns": 6237039,
+              "share_pct": 15.913063931463574
+            },
+            "other_ns": {
+              "p50": 4916,
+              "p95": 6834,
+              "total_ns": 5229913,
+              "share_pct": 13.343501607893177
+            },
+            "worker_encode_ns": {
+              "p50": 667,
+              "p95": 1083,
+              "total_ns": 739003,
+              "share_pct": 1.8854783471040306
+            },
+            "worker_decode_ns": {
+              "p50": 1583,
+              "p95": 2583,
+              "total_ns": 1746422,
+              "share_pct": 4.45578822536054
+            },
+            "node_decode_ns": {
+              "p50": 3833,
+              "p95": 8875,
+              "total_ns": 4573033,
+              "share_pct": 11.6675503375388
+            },
+            "node_encode_ns": {
+              "p50": 1500,
+              "p95": 1667,
+              "total_ns": 1509184,
+              "share_pct": 3.8505036566777795
+            },
+            "outbound_ns": {
+              "p50": 2917,
+              "p95": 4834,
+              "total_ns": 3349504,
+              "share_pct": 8.545861472197458
+            },
+            "inbound_ns": {
+              "p50": 2291,
+              "p95": 3500,
+              "total_ns": 2508607,
+              "share_pct": 6.4004126910088335
+            },
+            "pipe_ns": {
+              "p50": 12958,
+              "p95": 15834,
+              "total_ns": 13301752,
+              "share_pct": 33.937839730755805
+            },
+            "application_ns": {
+              "p50": 166,
+              "p95": 209,
+              "total_ns": 159051,
+              "share_pct": 0.4057997282625959
+            },
+            "dispatch_ns": {
+              "p50": 5959,
+              "p95": 7708,
+              "total_ns": 6077988,
+              "share_pct": 15.507264203200979
+            },
+            "worker_other_ns": {
+              "p50": 3167,
+              "p95": 4334,
+              "total_ns": 3397546,
+              "share_pct": 8.668434926908159
+            },
+            "node_other_ns": {
+              "p50": 1709,
+              "p95": 2375,
+              "total_ns": 1832367,
+              "share_pct": 4.675066680985018
+            },
+            "exchange_ns": {
+              "p50": 38000,
+              "p95": 49375,
+              "total_ns": 39194457,
+              "share_pct": 100
+            }
+          }
+        },
+        "warm": {
+          "calls": 1008,
+          "durations": {
+            "start_handoff_ns": {
+              "p50": 2250,
+              "p95": 4875
+            },
+            "outbound_ns": {
+              "p50": 5459,
+              "p95": 7583
+            },
+            "inbound_ns": {
+              "p50": 4541,
+              "p95": 6541
+            },
+            "report_handoff_ns": {
+              "p50": 2709,
+              "p95": 4125
+            },
+            "envelope_pipe_ns": {
+              "p50": 12833,
+              "p95": 17708
+            },
+            "effect_pipe_ns": {
+              "p50": 24791,
+              "p95": 30375
+            },
+            "start_decode_ns": {
+              "p50": 4000,
+              "p95": 7416
+            },
+            "local_work_ns": {
+              "p50": 25917,
+              "p95": 46126
+            },
+            "effect_work_ns": {
+              "p50": 37417.5,
+              "p95": 56667
+            },
+            "plan_ns": {
+              "p50": 5771,
+              "p95": 8375
+            },
+            "start_ns": {
+              "p50": 9125,
+              "p95": 13333
+            },
+            "verify_ns": {
+              "p50": 6750,
+              "p95": 9750
+            },
+            "frame_ns": {
+              "p50": 459,
+              "p95": 666
+            },
+            "envelope_decode_ns": {
+              "p50": 3750,
+              "p95": 10125
+            },
+            "envelope_check_ns": {
+              "p50": 1458,
+              "p95": 1917
+            },
+            "detach_ns": {
+              "p50": 750,
+              "p95": 1041
+            },
+            "retire_ns": {
+              "p50": 1291,
+              "p95": 1750
+            },
+            "park_ns": {
+              "p50": 417,
+              "p95": 750
+            },
+            "resume_ns": {
+              "p50": 792,
+              "p95": 1000
+            },
+            "report_decode_ns": {
+              "p50": 2083,
+              "p95": 5375
+            },
+            "report_check_ns": {
+              "p50": 1333,
+              "p95": 1833
+            },
+            "verification_setup_ns": {
+              "p50": 3083,
+              "p95": 4666
+            },
+            "report_ns": {
+              "p50": 15709,
+              "p95": 29500
+            },
+            "pre_start_ns": {
+              "p50": 14916.5,
+              "p95": 21250
+            },
+            "post_report_ns": {
+              "p50": 22708,
+              "p95": 36791
+            },
+            "total_ns": {
+              "p50": 162854,
+              "p95": 214333
+            },
+            "pipe_ns": {
+              "p50": 37812.5,
+              "p95": 46543
+            },
+            "handoff_ns": {
+              "p50": 15542,
+              "p95": 20626
+            }
+          },
+          "middle": {
+            "start_handoff_ns": 2384.904761904762,
+            "outbound_ns": 5970.238095238095,
+            "inbound_ns": 4724.238095238095,
+            "report_handoff_ns": 3142.7619047619046,
+            "envelope_pipe_ns": 13240.047619047618,
+            "effect_pipe_ns": 25646.85714285714,
+            "start_decode_ns": 4174.714285714285,
+            "local_work_ns": 26599.238095238095,
+            "effect_work_ns": 37708.28571428572,
+            "plan_ns": 6198.285714285715,
+            "start_ns": 9466.285714285714,
+            "verify_ns": 6914.761904761905,
+            "frame_ns": 508.04761904761904,
+            "envelope_decode_ns": 3908.6666666666665,
+            "envelope_check_ns": 1496.142857142857,
+            "detach_ns": 793.5714285714286,
+            "retire_ns": 1349.142857142857,
+            "park_ns": 678.5714285714286,
+            "resume_ns": 841.3333333333334,
+            "report_decode_ns": 2166.6190476190477,
+            "report_check_ns": 1347.2857142857142,
+            "verification_setup_ns": 3565.3333333333335,
+            "report_ns": 16654.714285714286,
+            "pre_start_ns": 15664.57142857143,
+            "post_report_ns": 23569.47619047619,
+            "total_ns": 162825.33333333334,
+            "pipe_ns": 38886.90476190476,
+            "handoff_ns": 16222.142857142857
+          },
+          "tail": {
+            "start_handoff_ns": 3056.25,
+            "outbound_ns": 5564.55,
+            "inbound_ns": 5035.5,
+            "report_handoff_ns": 2445.75,
+            "envelope_pipe_ns": 13733.3,
+            "effect_pipe_ns": 28993.85,
+            "start_decode_ns": 6100.05,
+            "local_work_ns": 36191.85,
+            "effect_work_ns": 56978.9,
+            "plan_ns": 6027.25,
+            "start_ns": 10202,
+            "verify_ns": 6854.1,
+            "frame_ns": 524.95,
+            "envelope_decode_ns": 14516.6,
+            "envelope_check_ns": 1685.6,
+            "detach_ns": 850,
+            "retire_ns": 1335.3,
+            "park_ns": 470.8,
+            "resume_ns": 850.2,
+            "report_decode_ns": 7270.85,
+            "report_check_ns": 1468.6,
+            "verification_setup_ns": 3514.65,
+            "report_ns": 32487.55,
+            "pre_start_ns": 16229.25,
+            "post_report_ns": 39341.65,
+            "total_ns": 213670.9,
+            "pipe_ns": 42727.15,
+            "handoff_ns": 16102.05
+          }
+        }
+      }
+    },
+    "v2": {
+      "read_stock": {
+        "pairs": 1024,
+        "launches": 16,
+        "plain_ns": {
+          "p50": 109750,
+          "p95": 142833
+        },
+        "probe_ns": {
+          "p50": 110667,
+          "p95": 151833
+        },
+        "paired_change_pct": 1.2644836577945378,
+        "exchange": {
+          "json_ns": {
+            "p50": 7708,
+            "p95": 11458,
+            "total_ns": 8385056,
+            "share_pct": 20.393201649987482
+          },
+          "ipc_ns": {
+            "p50": 17916,
+            "p95": 25917,
+            "total_ns": 20743808,
+            "share_pct": 50.450785246112076
+          },
+          "handler_ns": {
+            "p50": 5583,
+            "p95": 8834,
+            "total_ns": 6304875,
+            "share_pct": 15.334016523320157
+          },
+          "other_ns": {
+            "p50": 5042,
+            "p95": 8417,
+            "total_ns": 5683179,
+            "share_pct": 13.821996580580286
+          },
+          "worker_encode_ns": {
+            "p50": 750,
+            "p95": 1500,
+            "total_ns": 919548,
+            "share_pct": 2.236422486724321
+          },
+          "worker_decode_ns": {
+            "p50": 1667,
+            "p95": 3292,
+            "total_ns": 1967787,
+            "share_pct": 4.785832926485394
+          },
+          "node_decode_ns": {
+            "p50": 3667,
+            "p95": 4833,
+            "total_ns": 3885963,
+            "share_pct": 9.451007490396046
+          },
+          "node_encode_ns": {
+            "p50": 1583,
+            "p95": 1958,
+            "total_ns": 1611758,
+            "share_pct": 3.9199387463817206
+          },
+          "outbound_ns": {
+            "p50": 2208,
+            "p95": 3459,
+            "total_ns": 2601900,
+            "share_pct": 6.328052117135822
+          },
+          "inbound_ns": {
+            "p50": 2292,
+            "p95": 4083,
+            "total_ns": 2700562,
+            "share_pct": 6.568006872499539
+          },
+          "pipe_ns": {
+            "p50": 13291,
+            "p95": 18791,
+            "total_ns": 15441346,
+            "share_pct": 37.55472625647671
+          },
+          "application_ns": {
+            "p50": 42,
+            "p95": 125,
+            "total_ns": 79582,
+            "share_pct": 0.1935504990913959
+          },
+          "dispatch_ns": {
+            "p50": 5521,
+            "p95": 8750,
+            "total_ns": 6225293,
+            "share_pct": 15.140466024228761
+          },
+          "worker_other_ns": {
+            "p50": 3125,
+            "p95": 5709,
+            "total_ns": 3602692,
+            "share_pct": 8.762067234708594
+          },
+          "node_other_ns": {
+            "p50": 1917,
+            "p95": 2791,
+            "total_ns": 2080487,
+            "share_pct": 5.059929345871692
+          },
+          "exchange_ns": {
+            "p50": 37291.5,
+            "p95": 52917,
+            "total_ns": 41116918,
+            "share_pct": 100
+          }
+        },
+        "by_operation": {
+          "stock.available": {
+            "json_ns": {
+              "p50": 7708,
+              "p95": 11458,
+              "total_ns": 8385056,
+              "share_pct": 20.393201649987482
+            },
+            "ipc_ns": {
+              "p50": 17916,
+              "p95": 25917,
+              "total_ns": 20743808,
+              "share_pct": 50.450785246112076
+            },
+            "handler_ns": {
+              "p50": 5583,
+              "p95": 8834,
+              "total_ns": 6304875,
+              "share_pct": 15.334016523320157
+            },
+            "other_ns": {
+              "p50": 5042,
+              "p95": 8417,
+              "total_ns": 5683179,
+              "share_pct": 13.821996580580286
+            },
+            "worker_encode_ns": {
+              "p50": 750,
+              "p95": 1500,
+              "total_ns": 919548,
+              "share_pct": 2.236422486724321
+            },
+            "worker_decode_ns": {
+              "p50": 1667,
+              "p95": 3292,
+              "total_ns": 1967787,
+              "share_pct": 4.785832926485394
+            },
+            "node_decode_ns": {
+              "p50": 3667,
+              "p95": 4833,
+              "total_ns": 3885963,
+              "share_pct": 9.451007490396046
+            },
+            "node_encode_ns": {
+              "p50": 1583,
+              "p95": 1958,
+              "total_ns": 1611758,
+              "share_pct": 3.9199387463817206
+            },
+            "outbound_ns": {
+              "p50": 2208,
+              "p95": 3459,
+              "total_ns": 2601900,
+              "share_pct": 6.328052117135822
+            },
+            "inbound_ns": {
+              "p50": 2292,
+              "p95": 4083,
+              "total_ns": 2700562,
+              "share_pct": 6.568006872499539
+            },
+            "pipe_ns": {
+              "p50": 13291,
+              "p95": 18791,
+              "total_ns": 15441346,
+              "share_pct": 37.55472625647671
+            },
+            "application_ns": {
+              "p50": 42,
+              "p95": 125,
+              "total_ns": 79582,
+              "share_pct": 0.1935504990913959
+            },
+            "dispatch_ns": {
+              "p50": 5521,
+              "p95": 8750,
+              "total_ns": 6225293,
+              "share_pct": 15.140466024228761
+            },
+            "worker_other_ns": {
+              "p50": 3125,
+              "p95": 5709,
+              "total_ns": 3602692,
+              "share_pct": 8.762067234708594
+            },
+            "node_other_ns": {
+              "p50": 1917,
+              "p95": 2791,
+              "total_ns": 2080487,
+              "share_pct": 5.059929345871692
+            },
+            "exchange_ns": {
+              "p50": 37291.5,
+              "p95": 52917,
+              "total_ns": 41116918,
+              "share_pct": 100
+            }
+          }
+        },
+        "warm": {
+          "calls": 1008,
+          "durations": {
+            "start_handoff_ns": {
+              "p50": 2250,
+              "p95": 4834
+            },
+            "outbound_ns": {
+              "p50": 2167,
+              "p95": 3375
+            },
+            "inbound_ns": {
+              "p50": 2292,
+              "p95": 3917
+            },
+            "report_handoff_ns": {
+              "p50": 2833,
+              "p95": 3958
+            },
+            "envelope_pipe_ns": {
+              "p50": 14625,
+              "p95": 19875
+            },
+            "effect_pipe_ns": {
+              "p50": 13229,
+              "p95": 18209
+            },
+            "start_decode_ns": {
+              "p50": 3584,
+              "p95": 7208
+            },
+            "local_work_ns": {
+              "p50": 11374,
+              "p95": 19291
+            },
+            "effect_work_ns": {
+              "p50": 18834,
+              "p95": 27541
+            },
+            "plan_ns": {
+              "p50": 4875,
+              "p95": 7417
+            },
+            "start_ns": {
+              "p50": 7375,
+              "p95": 10833
+            },
+            "verify_ns": {
+              "p50": 6417,
+              "p95": 8750
+            },
+            "frame_ns": {
+              "p50": 541,
+              "p95": 750
+            },
+            "envelope_decode_ns": {
+              "p50": 4042,
+              "p95": 5417
+            },
+            "envelope_check_ns": {
+              "p50": 1542,
+              "p95": 2541
+            },
+            "detach_ns": {
+              "p50": 792,
+              "p95": 1125
+            },
+            "retire_ns": {
+              "p50": 1500,
+              "p95": 2250
+            },
+            "park_ns": {
+              "p50": 500,
+              "p95": 750
+            },
+            "resume_ns": {
+              "p50": 1416,
+              "p95": 2166
+            },
+            "report_decode_ns": {
+              "p50": 2041,
+              "p95": 2542
+            },
+            "report_check_ns": {
+              "p50": 1333,
+              "p95": 1875
+            },
+            "verification_setup_ns": {
+              "p50": 3375,
+              "p95": 5208
+            },
+            "report_ns": {
+              "p50": 17333,
+              "p95": 25875
+            },
+            "pre_start_ns": {
+              "p50": 12375,
+              "p95": 19041
+            },
+            "post_report_ns": {
+              "p50": 23792,
+              "p95": 34125
+            },
+            "total_ns": {
+              "p50": 110520.5,
+              "p95": 144042
+            },
+            "pipe_ns": {
+              "p50": 27812.5,
+              "p95": 37375
+            },
+            "handoff_ns": {
+              "p50": 10042,
+              "p95": 14875
+            }
+          },
+          "middle": {
+            "start_handoff_ns": 2418.7619047619046,
+            "outbound_ns": 2452.285714285714,
+            "inbound_ns": 2565.5714285714284,
+            "report_handoff_ns": 2700.3809523809523,
+            "envelope_pipe_ns": 15192.57142857143,
+            "effect_pipe_ns": 13033.857142857143,
+            "start_decode_ns": 3995.904761904762,
+            "local_work_ns": 12148.714285714286,
+            "effect_work_ns": 19420.47619047619,
+            "plan_ns": 5130.809523809524,
+            "start_ns": 7700.571428571428,
+            "verify_ns": 6539.619047619048,
+            "frame_ns": 515.8095238095239,
+            "envelope_decode_ns": 4432.476190476191,
+            "envelope_check_ns": 1521.857142857143,
+            "detach_ns": 791.7619047619048,
+            "retire_ns": 1383,
+            "park_ns": 456.1904761904762,
+            "resume_ns": 1434.6190476190477,
+            "report_decode_ns": 1940.4761904761904,
+            "report_check_ns": 1422.5238095238096,
+            "verification_setup_ns": 3287.714285714286,
+            "report_ns": 17186.428571428572,
+            "pre_start_ns": 12831.380952380952,
+            "post_report_ns": 23726.04761904762,
+            "total_ns": 110485.95238095238,
+            "pipe_ns": 28226.428571428572,
+            "handoff_ns": 10137
+          },
+          "tail": {
+            "start_handoff_ns": 3808.2,
+            "outbound_ns": 2964.6,
+            "inbound_ns": 3564.5,
+            "report_handoff_ns": 3018.85,
+            "envelope_pipe_ns": 16616.65,
+            "effect_pipe_ns": 15520.9,
+            "start_decode_ns": 7185.35,
+            "local_work_ns": 17279.2,
+            "effect_work_ns": 25668.75,
+            "plan_ns": 6849.9,
+            "start_ns": 12600.1,
+            "verify_ns": 7120.9,
+            "frame_ns": 572.9,
+            "envelope_decode_ns": 4716.7,
+            "envelope_check_ns": 1802.1,
+            "detach_ns": 970.85,
+            "retire_ns": 2585.4,
+            "park_ns": 606.3,
+            "resume_ns": 1420.9,
+            "report_decode_ns": 2266.5,
+            "report_check_ns": 1585.4,
+            "verification_setup_ns": 5575,
+            "report_ns": 22102.05,
+            "pre_start_ns": 19450,
+            "post_report_ns": 29222.95,
+            "total_ns": 144299.95,
+            "pipe_ns": 32137.55,
+            "handoff_ns": 13356.15
+          }
+        }
+      },
+      "reserve_stock": {
+        "pairs": 1024,
+        "launches": 16,
+        "plain_ns": {
+          "p50": 149833.5,
+          "p95": 194667
+        },
+        "probe_ns": {
+          "p50": 152396,
+          "p95": 197209
+        },
+        "paired_change_pct": 1.4893154789657574,
+        "exchange": {
+          "json_ns": {
+            "p50": 15043,
+            "p95": 24581,
+            "total_ns": 17213959,
+            "share_pct": 21.494145334981447
+          },
+          "ipc_ns": {
+            "p50": 34480,
+            "p95": 44499,
+            "total_ns": 39574207,
+            "share_pct": 49.41418512584119
+          },
+          "handler_ns": {
+            "p50": 12459,
+            "p95": 16459,
+            "total_ns": 12986419,
+            "share_pct": 16.215443371682507
+          },
+          "other_ns": {
+            "p50": 9708,
+            "p95": 13164,
+            "total_ns": 10312149,
+            "share_pct": 12.876226167494856
+          },
+          "worker_encode_ns": {
+            "p50": 1416,
+            "p95": 2251,
+            "total_ns": 1566065,
+            "share_pct": 1.9554611878666446
+          },
+          "worker_decode_ns": {
+            "p50": 3209,
+            "p95": 5458,
+            "total_ns": 3617468,
+            "share_pct": 4.51693784890766
+          },
+          "node_decode_ns": {
+            "p50": 7583,
+            "p95": 16042,
+            "total_ns": 9118085,
+            "share_pct": 11.385262632884992
+          },
+          "node_encode_ns": {
+            "p50": 2708,
+            "p95": 3375,
+            "total_ns": 2912341,
+            "share_pct": 3.6364836653221495
+          },
+          "outbound_ns": {
+            "p50": 5000,
+            "p95": 6833,
+            "total_ns": 5527036,
+            "share_pct": 6.901312769228422
+          },
+          "inbound_ns": {
+            "p50": 4542,
+            "p95": 7042,
+            "total_ns": 5113990,
+            "share_pct": 6.385564430683364
+          },
+          "pipe_ns": {
+            "p50": 24584,
+            "p95": 31292,
+            "total_ns": 28933181,
+            "share_pct": 36.12730792592941
+          },
+          "application_ns": {
+            "p50": 458,
+            "p95": 625,
+            "total_ns": 475663,
+            "share_pct": 0.5939348207157505
+          },
+          "dispatch_ns": {
+            "p50": 12041,
+            "p95": 15833,
+            "total_ns": 12510756,
+            "share_pct": 15.621508550966755
+          },
+          "worker_other_ns": {
+            "p50": 6209,
+            "p95": 8834,
+            "total_ns": 6614329,
+            "share_pct": 8.25895709519132
+          },
+          "node_other_ns": {
+            "p50": 3459,
+            "p95": 4708,
+            "total_ns": 3697820,
+            "share_pct": 4.617269072303535
+          },
+          "exchange_ns": {
+            "p50": 72625,
+            "p95": 94083,
+            "total_ns": 80086734,
+            "share_pct": 100
+          }
+        },
+        "by_operation": {
+          "stock.reserve": {
+            "json_ns": {
+              "p50": 7541,
+              "p95": 12666,
+              "total_ns": 8608902,
+              "share_pct": 21.818936903599855
+            },
+            "ipc_ns": {
+              "p50": 15708,
+              "p95": 24375,
+              "total_ns": 19049440,
+              "share_pct": 48.280086056144114
+            },
+            "handler_ns": {
+              "p50": 6375,
+              "p95": 8208,
+              "total_ns": 6661014,
+              "share_pct": 16.882088352265512
+            },
+            "other_ns": {
+              "p50": 4751,
+              "p95": 7042,
+              "total_ns": 5136746,
+              "share_pct": 13.018888687990517
+            },
+            "worker_encode_ns": {
+              "p50": 750,
+              "p95": 1250,
+              "total_ns": 833279,
+              "share_pct": 2.111914147018375
+            },
+            "worker_decode_ns": {
+              "p50": 1584,
+              "p95": 2750,
+              "total_ns": 1837012,
+              "share_pct": 4.655837517857187
+            },
+            "node_decode_ns": {
+              "p50": 3750,
+              "p95": 8208,
+              "total_ns": 4560582,
+              "share_pct": 11.558622795531095
+            },
+            "node_encode_ns": {
+              "p50": 1208,
+              "p95": 1750,
+              "total_ns": 1378029,
+              "share_pct": 3.492562443193197
+            },
+            "outbound_ns": {
+              "p50": 2125,
+              "p95": 3458,
+              "total_ns": 2477619,
+              "share_pct": 6.279431759376535
+            },
+            "inbound_ns": {
+              "p50": 2208,
+              "p95": 3666,
+              "total_ns": 2571255,
+              "share_pct": 6.516748664122979
+            },
+            "pipe_ns": {
+              "p50": 11167,
+              "p95": 16499,
+              "total_ns": 14000566,
+              "share_pct": 35.4839056326446
+            },
+            "application_ns": {
+              "p50": 292,
+              "p95": 417,
+              "total_ns": 318536,
+              "share_pct": 0.8073174587798866
+            },
+            "dispatch_ns": {
+              "p50": 6042,
+              "p95": 7792,
+              "total_ns": 6342478,
+              "share_pct": 16.074770893485628
+            },
+            "worker_other_ns": {
+              "p50": 2959,
+              "p95": 4625,
+              "total_ns": 3272229,
+              "share_pct": 8.29334078667984
+            },
+            "node_other_ns": {
+              "p50": 1750,
+              "p95": 2500,
+              "total_ns": 1864517,
+              "share_pct": 4.7255479013106765
+            },
+            "exchange_ns": {
+              "p50": 35062.5,
+              "p95": 50792,
+              "total_ns": 39456102,
+              "share_pct": 100
+            }
+          },
+          "stock.remaining": {
+            "json_ns": {
+              "p50": 7750,
+              "p95": 12709,
+              "total_ns": 8605057,
+              "share_pct": 21.17874267867652
+            },
+            "ipc_ns": {
+              "p50": 18084,
+              "p95": 23166,
+              "total_ns": 20524767,
+              "share_pct": 50.515500226528594
+            },
+            "handler_ns": {
+              "p50": 6208,
+              "p95": 7416,
+              "total_ns": 6325405,
+              "share_pct": 15.568069430965288
+            },
+            "other_ns": {
+              "p50": 4916,
+              "p95": 6750,
+              "total_ns": 5175403,
+              "share_pct": 12.737687663829595
+            },
+            "worker_encode_ns": {
+              "p50": 667,
+              "p95": 1041,
+              "total_ns": 732786,
+              "share_pct": 1.8035308926526175
+            },
+            "worker_decode_ns": {
+              "p50": 1625,
+              "p95": 2334,
+              "total_ns": 1780456,
+              "share_pct": 4.382053422156958
+            },
+            "node_decode_ns": {
+              "p50": 3875,
+              "p95": 8375,
+              "total_ns": 4557503,
+              "share_pct": 11.216913879163878
+            },
+            "node_encode_ns": {
+              "p50": 1500,
+              "p95": 1667,
+              "total_ns": 1534312,
+              "share_pct": 3.7762444847030685
+            },
+            "outbound_ns": {
+              "p50": 2833,
+              "p95": 4209,
+              "total_ns": 3049417,
+              "share_pct": 7.505216753704446
+            },
+            "inbound_ns": {
+              "p50": 2333,
+              "p95": 3500,
+              "total_ns": 2542735,
+              "share_pct": 6.258172405489533
+            },
+            "pipe_ns": {
+              "p50": 12646,
+              "p95": 16250,
+              "total_ns": 14932615,
+              "share_pct": 36.75211106733462
+            },
+            "application_ns": {
+              "p50": 166,
+              "p95": 209,
+              "total_ns": 157127,
+              "share_pct": 0.3867205412901281
+            },
+            "dispatch_ns": {
+              "p50": 6042,
+              "p95": 7166,
+              "total_ns": 6168278,
+              "share_pct": 15.18134888967516
+            },
+            "worker_other_ns": {
+              "p50": 3126,
+              "p95": 4042,
+              "total_ns": 3342100,
+              "share_pct": 8.225567350269127
+            },
+            "node_other_ns": {
+              "p50": 1709,
+              "p95": 2375,
+              "total_ns": 1833303,
+              "share_pct": 4.512120313560469
+            },
+            "exchange_ns": {
+              "p50": 37979.5,
+              "p95": 48333,
+              "total_ns": 40630632,
+              "share_pct": 100
+            }
+          }
+        },
+        "warm": {
+          "calls": 1008,
+          "durations": {
+            "start_handoff_ns": {
+              "p50": 2250,
+              "p95": 4917
+            },
+            "outbound_ns": {
+              "p50": 5000,
+              "p95": 6833
+            },
+            "inbound_ns": {
+              "p50": 4542,
+              "p95": 6458
+            },
+            "report_handoff_ns": {
+              "p50": 2834,
+              "p95": 4334
+            },
+            "envelope_pipe_ns": {
+              "p50": 13250,
+              "p95": 18125
+            },
+            "effect_pipe_ns": {
+              "p50": 24542,
+              "p95": 31250
+            },
+            "start_decode_ns": {
+              "p50": 4000,
+              "p95": 7042
+            },
+            "local_work_ns": {
+              "p50": 16667,
+              "p95": 27209
+            },
+            "effect_work_ns": {
+              "p50": 37583.5,
+              "p95": 50251
+            },
+            "plan_ns": {
+              "p50": 5750,
+              "p95": 8250
+            },
+            "start_ns": {
+              "p50": 8833,
+              "p95": 14083
+            },
+            "verify_ns": {
+              "p50": 6667,
+              "p95": 8750
+            },
+            "frame_ns": {
+              "p50": 500,
+              "p95": 667
+            },
+            "envelope_decode_ns": {
+              "p50": 4125,
+              "p95": 6917
+            },
+            "envelope_check_ns": {
+              "p50": 1541,
+              "p95": 2083
+            },
+            "detach_ns": {
+              "p50": 750,
+              "p95": 1042
+            },
+            "retire_ns": {
+              "p50": 1291,
+              "p95": 1792
+            },
+            "park_ns": {
+              "p50": 417,
+              "p95": 666
+            },
+            "resume_ns": {
+              "p50": 792,
+              "p95": 1000
+            },
+            "report_decode_ns": {
+              "p50": 2083,
+              "p95": 5042
+            },
+            "report_check_ns": {
+              "p50": 1333,
+              "p95": 1792
+            },
+            "verification_setup_ns": {
+              "p50": 3084,
+              "p95": 4500
+            },
+            "report_ns": {
+              "p50": 16167,
+              "p95": 25375
+            },
+            "pre_start_ns": {
+              "p50": 14666,
+              "p95": 22708
+            },
+            "post_report_ns": {
+              "p50": 23208,
+              "p95": 34750
+            },
+            "total_ns": {
+              "p50": 152125,
+              "p95": 189625
+            },
+            "pipe_ns": {
+              "p50": 37583,
+              "p95": 48291
+            },
+            "handoff_ns": {
+              "p50": 15167,
+              "p95": 21667
+            }
+          },
+          "middle": {
+            "start_handoff_ns": 2460.285714285714,
+            "outbound_ns": 5234,
+            "inbound_ns": 4811.380952380952,
+            "report_handoff_ns": 2680.714285714286,
+            "envelope_pipe_ns": 12865,
+            "effect_pipe_ns": 25155,
+            "start_decode_ns": 4498,
+            "local_work_ns": 17464,
+            "effect_work_ns": 38414.90476190476,
+            "plan_ns": 6115.0952380952385,
+            "start_ns": 9079.333333333334,
+            "verify_ns": 6978.142857142857,
+            "frame_ns": 505.9047619047619,
+            "envelope_decode_ns": 4140.952380952381,
+            "envelope_check_ns": 1575.3333333333333,
+            "detach_ns": 756.047619047619,
+            "retire_ns": 1261.857142857143,
+            "park_ns": 480.23809523809524,
+            "resume_ns": 777.8571428571429,
+            "report_decode_ns": 2138.6666666666665,
+            "report_check_ns": 1381.047619047619,
+            "verification_setup_ns": 3291.6190476190477,
+            "report_ns": 16309.52380952381,
+            "pre_start_ns": 15194.42857142857,
+            "post_report_ns": 23287.666666666668,
+            "total_ns": 152065.38095238095,
+            "pipe_ns": 38020,
+            "handoff_ns": 15186.380952380952
+          },
+          "tail": {
+            "start_handoff_ns": 5725.1,
+            "outbound_ns": 7974.95,
+            "inbound_ns": 5897.9,
+            "report_handoff_ns": 3756.15,
+            "envelope_pipe_ns": 14802.2,
+            "effect_pipe_ns": 27868.8,
+            "start_decode_ns": 6456.35,
+            "local_work_ns": 23987.45,
+            "effect_work_ns": 46770.8,
+            "plan_ns": 6724.9,
+            "start_ns": 10668.7,
+            "verify_ns": 7393.9,
+            "frame_ns": 566.65,
+            "envelope_decode_ns": 5633.35,
+            "envelope_check_ns": 1993.75,
+            "detach_ns": 995.8,
+            "retire_ns": 1706.2,
+            "park_ns": 1143.75,
+            "resume_ns": 885.4,
+            "report_decode_ns": 2916.75,
+            "report_check_ns": 1597.9,
+            "verification_setup_ns": 3747.85,
+            "report_ns": 21187.4,
+            "pre_start_ns": 17393.6,
+            "post_report_ns": 28581.3,
+            "total_ns": 189214.6,
+            "pipe_ns": 42671,
+            "handoff_ns": 23354.1
+          }
+        }
+      }
+    }
+  }
+}

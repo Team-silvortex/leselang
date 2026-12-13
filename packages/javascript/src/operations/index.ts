@@ -1,7 +1,8 @@
 import { boundedText, fault, fields, textBytes } from "../agent/data.js";
 import { interruptedHandler } from "../agent/interruption.js";
 import { consumePromiseRejection } from "../native-promise.js";
-import { isOperationScalarType, operationIdentifier, qualifiedOperationName, registrySchemas, type OperationScalarType } from "./schema.js";
+import { commitOnlyRegistries, isOperationScalarType, operationIdentifier, qualifiedOperationName, registrySchemas,
+  type OperationScalarType } from "./schema.js";
 
 /** Application-owned scalar operations shared by GUI and CLI hosts. */
 export type { OperationScalarType } from "./schema.js";
@@ -124,12 +125,17 @@ function writeValue(type: OperationScalarType, value: unknown): OperationWireVal
   return value.toString();
 }
 
-interface Entry {
-  readonly schema: OperationSchema;
-  readonly handle: OperationDefinition["handle"];
-}
+type CommitOperation = OperationSchema & {
+  handle: (args: Arguments<OperationParameters>, context: Pick<OperationContext, "commit">) =>
+    OperationValue | Promise<OperationValue>;
+};
+type FullOperation = OperationDefinition<OperationParameters, OperationScalarType, OperationHandlerContext>;
+type Entry = { readonly schema: OperationSchema } & (
+  | { readonly commitOnly: true; readonly handle: CommitOperation["handle"] }
+  | { readonly commitOnly: false; readonly handle: FullOperation["handle"] }
+);
 
-function entry(value: unknown): Entry {
+function entry(value: unknown, commitOnly: boolean): Entry {
   const def = fields(value, ["name", "parameters", "result", "capability", "handle"]);
   const params = Object.entries(fields(def.parameters));
   if (params.length > 8 || params.some(([name]) => !operationIdentifier(name))) fault("invalid_operation_parameters");
@@ -138,7 +144,7 @@ function entry(value: unknown): Entry {
   const schema = Object.freeze({ name: path(def.name), parameters: Object.freeze(parameters),
     result: scalarType(def.result), capability: path(def.capability) });
   if (typeof def.handle !== "function") fault("invalid_operation_handler");
-  return { schema, handle: def.handle.bind(value) };
+  return { schema, commitOnly, handle: def.handle.bind(value) };
 }
 
 async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthority): Promise<OperationWireValue> {
@@ -165,32 +171,32 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
       throw error;
     } finally { checking = false; }
   }
-  const context: OperationHandlerContext = Object.freeze({
-    signal,
-    interrupt(code: string): never {
-      if (!handlerActive || !live || signal.aborted) fault("operation_scope_closed");
-      live = false;
-      if (!operationIdentifier(code)) fault("invalid_operation_interruption");
-      throw interruptedHandler(signal, code);
-    },
-    commit<T>(mutation: () => T): T {
-      if (!handlerActive) fault("operation_scope_closed");
-      if (committing) fault("operation_reentrant_commit");
-      check();
-      committing = true;
-      try {
-        const value = mutation();
-        if (consumePromiseRejection(value)
-          || (value !== null && (typeof value === "object" || typeof value === "function") && "then" in value)) {
-          fault("operation_async_commit");
-        }
-        return value;
-      } finally { committing = false; }
-    },
-  });
+  function interrupt(code: string): never {
+    if (!handlerActive || !live || signal.aborted) fault("operation_scope_closed");
+    live = false;
+    if (!operationIdentifier(code)) fault("invalid_operation_interruption");
+    throw interruptedHandler(signal, code);
+  }
+  function commit<T>(mutation: () => T): T {
+    if (!handlerActive) fault("operation_scope_closed");
+    if (committing) fault("operation_reentrant_commit");
+    check();
+    committing = true;
+    try {
+      const value = mutation();
+      if (consumePromiseRejection(value)
+        || (value !== null && (typeof value === "object" || typeof value === "function") && "then" in value)) {
+        fault("operation_async_commit");
+      }
+      return value;
+    } finally { committing = false; }
+  }
   try {
     check();
-    const invocation = entry.handle(Object.freeze(args), context);
+    const inputs = Object.freeze(args);
+    const invocation = entry.commitOnly
+      ? entry.handle(inputs, Object.freeze({ commit }))
+      : entry.handle(inputs, Object.freeze({ signal, interrupt, commit }));
     // Validate synchronous values directly so a malformed thenable cannot run application code.
     let value = invocation;
     if (invocation instanceof Promise) value = await invocation;
@@ -202,18 +208,27 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
   } finally { handlerActive = false; live = false; }
 }
 
-export function createOperationRegistry(operations: readonly OperationDefinition<OperationParameters, OperationScalarType, OperationHandlerContext>[]): OperationRegistry {
+export function createOperationRegistry(operations: readonly FullOperation[]): OperationRegistry {
+  return registryFor(operations, false);
+}
+
+/** Bind methods that need only the synchronous commit gate, without exposing a signal. */
+export function createCommitOnlyRegistry(operations: readonly CommitOperation[]): OperationRegistry {
+  return registryFor(operations, true);
+}
+
+function registryFor(operations: readonly (FullOperation | CommitOperation)[], commitOnly: boolean): OperationRegistry {
   const declarations = arrayData(operations, 32);
   if (!declarations.length) fault("empty_operation_registry");
   const entries = new Map<string, Entry>();
   for (const declaration of declarations) {
-    const item = entry(declaration);
+    const item = entry(declaration, commitOnly);
     if (entries.has(item.schema.name)) fault("duplicate_operation");
     entries.set(item.schema.name, item);
   }
   const schemas = Object.freeze(Array.from(entries.values(), (item) => item.schema));
   registrySchemas.add(schemas);
-  return Object.freeze({
+  const registry = Object.freeze({
     describe: () => schemas,
     async dispatch(name: string, raw: unknown, authority: OperationAuthority) {
       const item = entries.get(name);
@@ -221,4 +236,6 @@ export function createOperationRegistry(operations: readonly OperationDefinition
       return dispatch(item, raw, authority);
     },
   });
+  if (commitOnly) commitOnlyRegistries.add(registry);
+  return registry;
 }

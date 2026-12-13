@@ -4,6 +4,10 @@ import { distribution } from "../registered-gui-stats.mjs";
 const fields = ["start", "request", "exchange_ns", "encode_ns", "decode_ns", "outbound_ns", "transit_ns",
   "inbound_ns", "node_ns", "node_decode_ns", "node_encode_ns", "handler_ns", "application_ns"];
 
+// Ordered intervals from the last stdout chunk to the second application observation.
+export const reportFields = ["frame_ns", "envelope_decode_ns", "envelope_check_ns", "detach_ns",
+  "retire_ns", "park_ns", "resume_ns", "report_decode_ns", "report_check_ns", "verification_setup_ns"];
+
 // Subtract elapsed durations only. The two processes have unrelated clock origins.
 export function phases(sample) {
   assert.equal(Object.keys(sample).length, fields.length);
@@ -60,9 +64,11 @@ export function summarizeTask(task, rows) {
   };
 }
 
-export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false }) {
+export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false, reportPhases = false }) {
   assert.equal(typeof invocations, "boolean");
   assert.ok(typeof nodePhases === "boolean" && (!nodePhases || invocations));
+  assert.ok(typeof reportPhases === "boolean" && (!reportPhases || nodePhases));
+  const fieldCount = (invocations ? 8 : 6) + Number(nodePhases) + Number(reportPhases);
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   assert.equal(typeof reverse, "boolean");
   const results = { v1: {}, v2: {} };
@@ -73,8 +79,9 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
       const rows = raw[version][task];
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
-        assert.equal(Object.keys(row).length, nodePhases ? 9 : invocations ? 8 : 6);
-        assert.equal(Object.hasOwn(row, "node"), nodePhases);
+        assert.equal(Object.keys(row).length, fieldCount);
+        assert.equal(row.node !== undefined, nodePhases);
+        assert.equal(row.report !== undefined, reportPhases);
         assert.equal(row.first, (i + v + t + Number(reverse)) % 2 ? "probe" : "plain");
         assert.equal(row.spawn, i % 64 === 0);
         assert.equal(row.compilation, v ? row.spawn ? "compiled" : "reused" : null);
@@ -93,7 +100,7 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
 
 // Both process clocks supply elapsed intervals only. The outer envelope
 // encloses all Effects, so subtract them once before attributing local work.
-export function invocationPhases({ probe_ns, wire_ns, task, effects, node }) {
+export function invocationPhases({ probe_ns, wire_ns, task, effects, node, report }) {
   const { start, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns } = task;
   assert.equal(Object.keys(task).length, 5);
   assert.ok([probe_ns, wire_ns, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns]
@@ -107,11 +114,19 @@ export function invocationPhases({ probe_ns, wire_ns, task, effects, node }) {
     effect_pipe_ns, start_decode_ns, local_work_ns: local_ns - exchange,
     effect_work_ns: exchange - outbound_ns - inbound_ns - effect_pipe_ns };
   if (node === undefined) {
+    assert.equal(report, undefined);
     // Earlier archives captured only the combined duration outside the wire.
     parts.outside_wire_ns = probe_ns - wire_ns;
   } else {
     assert.equal(Object.keys(node).length, 4);
-    for (const key of ["plan_ns", "start_ns", "report_ns", "verify_ns"]) parts[key] = node[key];
+    for (const key of ["plan_ns", "start_ns", "verify_ns"]) parts[key] = node[key];
+    if (report === undefined) parts.report_ns = node.report_ns;
+    else {
+      assert.equal(Object.keys(report).length, reportFields.length);
+      for (const key of reportFields) parts[key] = report[key];
+      assert.equal(reportFields.reduce((sum, key) => sum + report[key], 0), node.report_ns,
+        "incomplete report timing");
+    }
   }
   const intervals = Object.values(parts);
   assert.ok(intervals.every(ns => Number.isSafeInteger(ns) && ns >= 0), "overlapping invocation clocks");
@@ -121,9 +136,12 @@ export function invocationPhases({ probe_ns, wire_ns, task, effects, node }) {
 
 export function warmTail(rows) {
   const split = rows[0]?.node !== undefined;
+  const detailed = rows[0]?.report !== undefined;
   const ordered = rows.map(row => {
     assert.equal(row.node !== undefined, split, "mixed invocation samples");
+    assert.equal(row.report !== undefined, detailed, "mixed report samples");
     const p = invocationPhases(row);
+    if (detailed) p.report_ns = row.node.report_ns;
     if (split) {
       p.pre_start_ns = p.plan_ns + p.start_ns;
       p.post_report_ns = p.report_ns + p.verify_ns;

@@ -38,6 +38,24 @@ test("fragmented descriptions and terminal frames preserve multibyte text across
   assert.equal(await f.carrier.execute(f.run(), signal()), text);
 });
 
+test("decoded reports keep the exact UTF-8 limit without sizing short strings again", async t => {
+  const full = "雪".repeat(43690) + "ab";
+  assert.equal(Buffer.byteLength(full), 128 * 1024);
+  const exact = fixture(t, "report_exact");
+  assert.equal(await exact.carrier.execute(exact.run(), signal()), full);
+  const extra = fixture(t, "report_extra");
+  await assert.rejects(extra.carrier.execute(extra.run(), signal()), /node_worker_invalid_report/);
+  const f = fixture(t);
+  const bytes = t.mock.method(Buffer, "byteLength");
+  assert.equal(await f.carrier.execute(f.run(), signal()), expected);
+  assert.equal(bytes.mock.calls.filter(call => call.arguments[0] === expected).length, 0);
+});
+
+test("an incomplete UTF-8 diagnostic still rejects a valid report without a stderr subscriber", async t => {
+  const f = fixture(t, "stderr_partial");
+  await assert.rejects(f.carrier.execute(f.run(), signal()), { code: "ERR_ENCODING_INVALID_ENCODED_DATA" });
+});
+
 test("a fresh Node-owned worker preserves raw integer report bytes and scoped replies", async (t) => {
   const f = fixture(t);
   const described = await f.carrier.describe(signal());

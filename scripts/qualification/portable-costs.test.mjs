@@ -221,12 +221,19 @@ test("worker handoff comparisons keep one SDK and verify both workers through ev
   }
 });
 
-test("Node retirement trials keep the released worker and split each call around both observations", async t => {
+test("Node retirement trials keep the released worker and split each call around both observations", t =>
+  verifyNodeTrials(t, "node-retirement"));
+
+test("Node report trials start at the retirement SDK and account for all ten intervals", t =>
+  verifyNodeTrials(t, "node-report"));
+
+async function verifyNodeTrials(t, name) {
   const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
   const { verify } = await import("../../benchmarks/effect-exchange/run.mjs");
-  const { warmTail } = await import("../../benchmarks/effect-exchange/stats.mjs");
+  const { warmTail, reportFields } = await import("../../benchmarks/effect-exchange/stats.mjs");
   const { fileURLToPath } = await import("node:url");
-  const root = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/", import.meta.url);
+  const root = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/" + name + "/", import.meta.url);
+  const detailed = name === "node-report";
   const { artifacts } = JSON.parse(readFileSync(new URL("../../docs/acceptance/0.4.5-macos-arm64.json", import.meta.url)));
   const samples = new Set();
   function read(path) {
@@ -241,14 +248,18 @@ test("Node retirement trials keep the released worker and split each call around
   const { identity } = analyze(fileURLToPath(new URL("installed/", root)), 100, read);
   assert.deepEqual(analyze(fileURLToPath(new URL("repeat/", root)), 100, read).identity, identity);
   assert.equal(identity.shared.worker, artifacts.worker.sha256);
-  assert.equal(identity.sdks[0], artifacts.bridge.sha256);
+  const baseline = detailed
+    ? JSON.parse(readFileSync(new URL("../node-retirement/installed/v1-trial/summary.json", root))).sha256.after_tgz
+    : artifacts.bridge.sha256;
+  assert.equal(identity.sdks[0], baseline);
   let common, firstSDK;
   for (const build of ["before", "after"]) {
     const runs = ["trial", "reverse"].map(name => {
       const dir = new URL(build + "/" + name + "/", root);
       const summary = JSON.parse(read(new URL("summary.json", dir)));
       assert.deepEqual(summary.configuration,
-        { pairs: 1024, warmup: 128, reverse: name === "reverse", invocations: true, nodePhases: true });
+        { pairs: 1024, warmup: 128, reverse: name === "reverse", invocations: true, nodePhases: true,
+          ...(detailed && { reportPhases: true }) });
       assert.equal(summary.driver_checkout, identity.revision);
       assert.deepEqual(summary.machine, identity.machine);
       const { sdk_js, ...other } = summary.sha256;
@@ -270,9 +281,63 @@ test("Node retirement trials keep the released worker and split each call around
         for (const band of [middle, tail]) {
           assert.ok(Math.abs(band.pre_start_ns - band.plan_ns - band.start_ns) < 1e-6);
           assert.ok(Math.abs(band.post_report_ns - band.report_ns - band.verify_ns) < 1e-6);
+          if (detailed) {
+            const elapsed = reportFields.reduce((total, field) => total + band[field], 0);
+            assert.ok(Math.abs(elapsed - band.report_ns) < 1e-6);
+          }
         }
         t.diagnostic(JSON.stringify({ build, version, task, calls, before_write: durations.pre_start_ns,
           after_arrival: durations.post_report_ns, report: durations.report_ns }));
+      }
+    }
+  }
+}
+
+test("Node cancellation trials link native abort costs, private gates and the installed SDKs", async () => {
+  const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
+  const { verify: abort } = await import("../../benchmarks/worker-reuse/abort.mjs");
+  const { verify: invocation } = await import("../../benchmarks/effect-exchange/run.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const root = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/node-abort/", import.meta.url);
+  const read = path => readFileSync(new URL(path, root));
+  const { identity } = analyze(fileURLToPath(new URL("installed/", root)), 100);
+  assert.deepEqual(analyze(fileURLToPath(new URL("repeat/", root)), 100).identity, identity);
+  const previous = JSON.parse(read("../node-report/installed/v1-trial/summary.json"));
+  assert.equal(identity.sdks[0], previous.sha256.after_tgz);
+  for (const key of ["worker", "stock", "verifier", "operations", "cases", "catalog"]) {
+    assert.equal(identity.shared[key], previous.sha256[key]);
+  }
+  const feature = JSON.parse(read("../node-report/after/trial/summary.json")).sha256.worker;
+  const seen = new Set();
+  let sdk, gate;
+  for (const name of ["trial", "reverse"]) {
+    for (const kind of ["diagnostic", "gate"]) {
+      const path = kind + "/" + name + "/";
+      const summary = JSON.parse(read(path + "summary.json"));
+      const compressed = read(path + "samples.json.br");
+      assert.ok(!seen.has(summary.samples_sha256));
+      seen.add(summary.samples_sha256);
+      const { sdk_js, ...shared } = summary.sha256;
+      sdk ??= sdk_js;
+      assert.match(sdk_js, /^[a-f0-9]{64}$/);
+      assert.equal(sdk_js, sdk);
+      assert.equal(summary.driver_checkout, identity.revision);
+      assert.deepEqual(summary.machine, identity.machine);
+      const reverse = name === "reverse";
+      if (kind === "diagnostic") {
+        assert.deepEqual(summary.configuration, { calls: 1024, warmup: 128, reverse });
+        assert.deepEqual(shared, identity.shared);
+        abort(summary, compressed);
+      } else {
+        assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, reverse,
+          invocations: true, nodePhases: true, reportPhases: true });
+        gate ??= shared;
+        assert.deepEqual(shared, gate);
+        assert.equal(shared.worker, feature);
+        for (const key of ["bindings", "stock", "verifier", "operations", "cases", "catalog"]) {
+          assert.equal(shared[key], identity.shared[key]);
+        }
+        invocation(summary, compressed);
       }
     }
   }

@@ -1,6 +1,6 @@
 [package]
 name = "leselang-hir"
-version = "0.4.5"
+version = "0.4.6"
 publish = false
 edition = "2024"
 description = "Typed, capability-aware high-level IR for Leselang"

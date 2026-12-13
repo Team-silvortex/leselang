@@ -12,7 +12,7 @@ import type { OperationSchema } from "../operations/index.js";
 import type { OperationProfile } from "./operation-host.js";
 import { WorkerProcess } from "./worker-process.js";
 import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
-  decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
+  decodeWorkerJson, exact, fitsDecodedText, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, OperationWorkerClock, type NodeGuiWorkerProfile, type NodeOperationWorkerProfile } from "./worker-profile.js";
 import { NodeOperationCompileError, NodeOperationCompileReasonError, readCompileDiagnostic,
   type CompileDiagnosticsVersion } from "./compile-diagnostic.js";
@@ -56,6 +56,7 @@ export type WorkerReuse = "sequential-v1" | "sequential-v2";
 // Private to the paired benchmark. No subscriber runs inside the exchange.
 // One row per admitted request, cleared at the start of the next call.
 export const exchangeProbe = Symbol("exchangeProbe");
+export type ExchangeProbe = ExchangeMarks[] & { report?: bigint[] };
 interface ExchangeMarks {
   decode: bigint;
   decoded: bigint;
@@ -111,7 +112,7 @@ export function createNodeAgentTransport(options: NodeAgentTransportOptions): Re
 
 /** Internal construction shared by the two public hosts. Each pins its own request vocabulary. */
 export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "catalog"> &
-  Partial<Pick<NodeAgentTransportOptions, "catalog">> & { [exchangeProbe]?: ExchangeMarks[] },
+  Partial<Pick<NodeAgentTransportOptions, "catalog">> & { [exchangeProbe]?: ExchangeProbe },
   operationMode?: OperationMode): WorkerTransport {
   if (!options || typeof options !== "object" || !validText(options.executable, 4096) || !isAbsolute(options.executable) || options.executable.includes("\0")
     || (!operationMode && typeof options.catalog !== "function")
@@ -201,7 +202,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         part.copy(buffer, buffered);
         buffered = length;
       }
-      const stderrDecoder = new TextDecoder("utf-8", { fatal: true });
+      let stderrDecoder: TextDecoder | undefined;
       const current: ActiveWorker = {
         scope: run?.scope,
         fail(reason) {
@@ -331,7 +332,8 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           } else exact(message, (guiClock || (operationClock && Object.hasOwn(message, "worker_profile")))
             ? ["agent_worker_version", "kind", "report_json", "worker_profile"]
             : ["agent_worker_version", "kind", "report_json"]);
-          if (pending || !validText(message.report_json, REPORT_LIMIT) || !message.report_json) throw failure("node_worker_invalid_report");
+          // Decoding the frame already checked both literal UTF-8 and escaped surrogates.
+          if (pending || !fitsDecodedText(message.report_json, REPORT_LIMIT) || !message.report_json) throw failure("node_worker_invalid_report");
           operationClock?.terminal(message.worker_profile, lastSerial, true);
           if (guiClock) {
             const fields = message.worker_profile;
@@ -340,6 +342,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           }
           terminal = true;
           report = message.report_json;
+          marks?.report?.push(decode, decoded, process.hrtime.bigint());
         } else if (message.kind === "error") {
           const detailed = Object.hasOwn(message, "diagnostic") && operationMode?.compileDiagnostics;
           const keys = ["agent_worker_version", "kind", "error"];
@@ -390,9 +393,10 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           if (sequential && terminal && !error) {
             if (operationRefused) throw failure("operation_after_failure");
             if (signal.aborted || closed) throw failure("node_worker_cancelled");
-            stderrDecoder.decode();
-            detach();
+            stderrDecoder?.decode();
+            detach(marks?.report);
             if (connection.park()) idle = connection;
+            marks?.report?.push(process.hrtime.bigint());
             resolve(report!);
           }
         } catch (caught) { current.fail(caught); }
@@ -403,6 +407,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         try {
           stderrBytes += chunk.length;
           if (stderrBytes > STDERR_LIMIT + (log ? LOG_LIMIT : 0)) throw failure("node_worker_stderr_limit");
+          stderrDecoder ??= new TextDecoder("utf-8", { fatal: true });
           const text = stderrDecoder.decode(chunk, { stream: true });
           if (log) {
             let start = 0;
@@ -424,11 +429,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           notifyObserver(onStderr, text);
         } catch (caught) { current.fail(caught); }
       }
-      function detach(): void {
+      function detach(times?: bigint[]): void {
         clearTimeout(timer); clearTimeout(forceKill);
         signal.removeEventListener("abort", abort);
         if (active === current) active = null;
+        times?.push(process.hrtime.bigint());
         operationMode?.retire();
+        times?.push(process.hrtime.bigint());
       }
       function close(code: number | null, exitSignal: NodeJS.Signals | null): void {
         const closeAt = clock && process.hrtime.bigint();
@@ -441,7 +448,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             throw error;
           }
           if (signal.aborted || closed) throw failure("node_worker_cancelled");
-          stderrDecoder.decode();
+          stderrDecoder?.decode();
           if (stderrBytes - Math.min(LOG_LIMIT, logBytes) > STDERR_LIMIT) throw failure("node_worker_stderr_limit");
           if (terminalFailure) {
             usableTerminal = !exitSignal && code !== null && code > 0 && !buffered && child.stdout.readableEnded;

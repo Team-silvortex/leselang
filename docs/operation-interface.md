@@ -179,6 +179,16 @@ outside this mapper's scope.
 retain native argument order and call `context.commit` immediately before
 each declared write. A read must be side-effect free. The application is
 responsible for that promise and for checking the intended object at commit.
+
+The current mapper selects `createCommitOnlyRegistry` when available and
+falls back to `createOperationRegistry` with older bridges. Generated
+methods only receive their declared parameters. The binding uses the commit
+gate for writes. This choice is local to the JavaScript binding and leaves
+the descriptor, catalog and worker protocol unchanged. Regenerate existing
+bindings to use the optimization. Older bindings continue to use the full
+context. Handwritten handlers that need to stop work on cancellation should
+keep the ordinary registry and subscribe to `context.signal`.
+
 `--check` compares all three artifacts with fresh generation without writing.
 Loading the binding compares the SHA-256 of each JSON file's original bytes
 with the value embedded at generation. Preserve UTF-8 and LF line endings,

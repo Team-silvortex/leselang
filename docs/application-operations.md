@@ -161,6 +161,20 @@ change after an await. The registry checks live grants at handler entry, each
 commit and result delivery. Fuel meters VM work. A handler owns the cost and
 cancellation behavior of the application code it invokes.
 
+For a handler that only needs the commit gate, the development SDK also
+exports `createCommitOnlyRegistry` from `@leselang/bridge/operations`.
+It accepts the same operation schemas. Each handler gets a frozen context
+with only `commit`. Use `createOperationRegistry` for work that listens for
+cancellation or calls `interrupt`. The TypeScript mapper selects the smaller
+context automatically for its generated method adapters.
+
+On Node the smaller context uses a private controller per execution. The
+host checks the caller, the live grant and the absolute deadline before
+each write and checks again before accepting a result. A suspended handler
+can still finish after cancellation, but a late commit will fail. A custom
+dispatcher can observe its authority's signal, so it always receives a
+separate timed signal per Effect, even if it forwards to a generated binding.
+
 If switching projects or identities invalidates outstanding work, cancel the
 session at that transition. A grant callback reports the current policy each
 time it is queried. Two projects can legitimately grant the same capability.

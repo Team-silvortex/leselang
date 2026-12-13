@@ -22,16 +22,16 @@ export function admitWorkerChallenge(value: unknown, used: Set<string>): string 
   return value;
 }
 
+/** A decoded string needs at most three UTF-8 bytes per UTF-16 code unit. */
+export function fitsDecodedText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.length <= limit &&
+    (value.length * 3 <= limit || Buffer.byteLength(value) <= limit);
+}
+
+// Unicode mode consumes a valid pair as one code point outside this range.
+const loneSurrogate = /[\ud800-\udfff]/u;
 export function validText(value: unknown, limit: number): value is string {
-  if (typeof value !== "string" || Buffer.byteLength(value) > limit) return false;
-  for (let index = 0; index < value.length; index++) {
-    const unit = value.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(++index);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) return false;
-  }
-  return true;
+  return fitsDecodedText(value, limit) && !loneSurrogate.test(value);
 }
 
 /** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
@@ -39,7 +39,7 @@ export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEF
   return parseWorkerJsonText(frameDecoder.decode(bytes), version, scalarProfile);
 }
 
-/** Frames supply well-formed text via fatal UTF-8 decoding; embedded report text has passed validText. */
+/** The fatal UTF-8 decoder or a previous strict frame parse supplies well-formed text. */
 export function parseWorkerJsonText(source: string, version: WorkerVersion, scalarProfile = false): unknown {
   const stringBoundary = /["\\\x00-\x1f]/g;
   const numberToken = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;

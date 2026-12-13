@@ -3,7 +3,7 @@ import test from "node:test";
 import { AgentSession } from "@leselang/bridge";
 import { proposal } from "../dist/agent/data.js";
 import { createNodeOperationHost } from "../dist/node/index.js";
-import { createOperationRegistry } from "../dist/operations/index.js";
+import { createCommitOnlyRegistry, createOperationRegistry } from "../dist/operations/index.js";
 
 // Deliberately misbehaving peer for the parent-side checks. The independent
 // Consumer runs these operations against the real Rust compiler and VM.
@@ -150,6 +150,46 @@ for (const source of ["read-back", "write-eof", "failure-report"]) {
     assert.equal(abort.mock.calls.filter(call => call.this.signal.reason === context.signal.reason).length, 1);
   });
 }
+
+test("a commit-only operation retires its private gate without a default error or dependent signals", async t => {
+  let gate, writes = 0;
+  const registry = createCommitOnlyRegistry([
+    { name: "test.touch", parameters: {}, result: "integer", capability: "test.write",
+      handle(_, current) { gate = current; return current.commit(() => BigInt(++writes)); } },
+    { name: "test.read", parameters: {}, result: "integer", capability: "test.read", handle: () => BigInt(writes) },
+  ]);
+  const f = fixture(t, undefined, "lese.operations", { registry, grants: () => ["test.write", "test.read"] });
+  const abort = t.mock.method(AbortController.prototype, "abort");
+  const combine = t.mock.method(AbortSignal, "any");
+  const timer = t.mock.method(AbortSignal, "timeout");
+  await assert.rejects(f.host.execute(f.plan("write-eof"), f.signal), /node_worker_incomplete_result/);
+  assert.equal(writes, 1);
+  assert.throws(() => gate.commit(() => writes++), /scope_closed/);
+  const raw = await f.host.execute(f.plan("read-back"), new AbortController().signal);
+  assert.equal(JSON.parse(raw).result.value, "1");
+  assert.equal(writes, 1);
+  assert.equal(combine.mock.callCount(), 0);
+  assert.equal(timer.mock.callCount(), 0);
+  assert.deepEqual(abort.mock.calls.map(c => c.this.signal.reason), [null, null]);
+});
+
+test("commit-only handlers cannot write at the deadline even before the event loop can deliver a timeout", async t => {
+  let now = 100, writes = 0, refusal;
+  t.mock.method(performance, "now", () => now);
+  const registry = createCommitOnlyRegistry([
+    { name: "test.touch", parameters: {}, result: "integer", capability: "test.write",
+      handle(_, ctx) {
+        now += 5000; // The peer gave this Effect exactly 5,000 ms.
+        try { return ctx.commit(() => BigInt(++writes)); }
+        catch (error) { refusal = error.message; throw error; }
+      } },
+  ]);
+  const f = fixture(t, undefined, "lese.operations", { registry, grants: () => ["test.write"] });
+  await assert.rejects(f.host.execute(f.plan("failure-report"), f.signal), /operation_after_failure/);
+  assert.equal(refusal, "operation_permission_denied");
+  assert.equal(writes, 0);
+  assert.equal(f.checks(), 0);
+});
 
 test("a worker cannot continue or complete after a failed operation", async (t) => {
   const f = fixture(t);

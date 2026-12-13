@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
+import { commitOnlyRegistries } from "../dist/operations/schema.js";
 
 const cli = fileURLToPath(new URL("../tools/generate-interface.mjs", import.meta.url));
 const source = `
@@ -44,6 +45,7 @@ test("source mapping generates a working binding and catalog without executing t
   const { bindOperations } = await import(pathToFileURL(join(dir, "bindings.mjs")));
   const writes = [];
   const registry = bindOperations({ print(zone, code) { writes.push([zone, code]); return code; } });
+  assert.ok(commitOnlyRegistries.has(registry), "generated methods receive only the commit gate");
   let checks = 0;
   const authority = { signal: new AbortController().signal, allows() { return ++checks < 2; } };
   const args = { code: "1", zone: "east" };
