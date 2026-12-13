@@ -221,6 +221,63 @@ test("worker handoff comparisons keep one SDK and verify both workers through ev
   }
 });
 
+test("Node retirement trials keep the released worker and split each call around both observations", async t => {
+  const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
+  const { verify } = await import("../../benchmarks/effect-exchange/run.mjs");
+  const { warmTail } = await import("../../benchmarks/effect-exchange/stats.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const root = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/", import.meta.url);
+  const { artifacts } = JSON.parse(readFileSync(new URL("../../docs/acceptance/0.4.5-macos-arm64.json", import.meta.url)));
+  const samples = new Set();
+  function read(path) {
+    const data = readFileSync(path);
+    if (String(path).endsWith("summary.json")) {
+      const { samples_sha256 } = JSON.parse(data);
+      assert.ok(!samples.has(samples_sha256), "repeated trial");
+      samples.add(samples_sha256);
+    }
+    return data;
+  }
+  const { identity } = analyze(fileURLToPath(new URL("installed/", root)), 100, read);
+  assert.deepEqual(analyze(fileURLToPath(new URL("repeat/", root)), 100, read).identity, identity);
+  assert.equal(identity.shared.worker, artifacts.worker.sha256);
+  assert.equal(identity.sdks[0], artifacts.bridge.sha256);
+  let common, firstSDK;
+  for (const build of ["before", "after"]) {
+    const runs = ["trial", "reverse"].map(name => {
+      const dir = new URL(build + "/" + name + "/", root);
+      const summary = JSON.parse(read(new URL("summary.json", dir)));
+      assert.deepEqual(summary.configuration,
+        { pairs: 1024, warmup: 128, reverse: name === "reverse", invocations: true, nodePhases: true });
+      assert.equal(summary.driver_checkout, identity.revision);
+      assert.deepEqual(summary.machine, identity.machine);
+      const { sdk_js, ...other } = summary.sha256;
+      common ??= other;
+      assert.deepEqual(other, common);
+      for (const key of ["bindings", "stock", "verifier", "operations", "cases", "catalog"]) {
+        assert.equal(other[key], identity.shared[key]);
+      }
+      return { sdk_js, raw: verify(summary, read(new URL("samples.json.br", dir))) };
+    });
+    assert.equal(runs[0].sdk_js, runs[1].sdk_js);
+    assert.match(runs[0].sdk_js, /^[a-f0-9]{64}$/);
+    if (build === "before") firstSDK = runs[0].sdk_js;
+    else assert.notEqual(runs[0].sdk_js, firstSDK);
+    for (const version of ["v1", "v2"]) {
+      for (const task of ["read_stock", "reserve_stock"]) {
+        const { calls, middle, tail, durations } = warmTail(runs.flatMap(r => r.raw[version][task]));
+        assert.equal(calls, 2016);
+        for (const band of [middle, tail]) {
+          assert.ok(Math.abs(band.pre_start_ns - band.plan_ns - band.start_ns) < 1e-6);
+          assert.ok(Math.abs(band.post_report_ns - band.report_ns - band.verify_ns) < 1e-6);
+        }
+        t.diagnostic(JSON.stringify({ build, version, task, calls, before_write: durations.pre_start_ns,
+          after_arrival: durations.post_report_ns, report: durations.report_ns }));
+      }
+    }
+  }
+});
+
 test("worker tail replay links the repeated binaries, framing change and timed task boundaries", async t => {
   const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
   const { verify } = await import("../../benchmarks/effect-exchange/run.mjs");

@@ -89,6 +89,12 @@ interface Attempt {
   readonly grants: ReadonlySet<string>;
 }
 
+// Transport retirement, handler failure and finally can all end the same
+// attempt. A repeated abort() still constructs a default AbortError in Node.
+function retireEffects(effects: AbortController | undefined): void {
+  if (effects && !effects.signal.aborted) effects.abort();
+}
+
 interface Completion<P extends OperationProfile> {
   readonly raw: string;
   readonly report: OperationTaskReport<P>;
@@ -162,7 +168,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     compileDiagnostics,
     operations,
     grants: () => [...attempt!.grants],
-    retire: () => attempt?.effects.abort(),
+    retire: () => retireEffects(attempt?.effects),
   });
 
   function checkOpen(signal: AbortSignal): void {
@@ -226,7 +232,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
           if (code && !actionSignal.aborted && performance.now() < deadline) {
             interruption = { operation: request.operation, requestId: request.request_id, code };
           }
-          effects.abort();
+          retireEffects(effects);
           await carrier.reply({ ...identity, status: "uncertain", value: null, error: "operation_failed" });
           return;
         }
@@ -250,7 +256,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       }
       throw error;
     } finally {
-      effects.abort();
+      retireEffects(effects);
       attempt = undefined;
       busy = false;
     }
@@ -290,7 +296,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     close() {
       lifetime.abort();
       completion = undefined;
-      attempt?.effects.abort();
+      retireEffects(attempt?.effects);
       carrier.close(endpoint);
     },
   };

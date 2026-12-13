@@ -46,8 +46,10 @@ worker remains available for uninstrumented comparisons.
 ```sh
 node benchmarks/effect-exchange/run.mjs --invocations
 node benchmarks/effect-exchange/run.mjs --invocations --reverse
-base=benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/diagnostic
-node benchmarks/effect-exchange/run.mjs --verify "$base/trial" "$base/reverse"
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-retirement
+for build in before after; do
+  node benchmarks/effect-exchange/run.mjs --verify "$base/$build/trial" "$base/$build/reverse"
+done
 ```
 
 Only the instrumented arm uses the private `--bench-invocation` flag.
@@ -70,7 +72,25 @@ for that band. The individual phase p95s need not add to the call p95.
 | `start_decode_ns` | From a complete start record to its delivery to the VM queue. |
 | `local_work_ns` | From VM receipt of start through report encoding, excluding all Effect exchanges. Includes admission, compilation or reuse and VM work. |
 | `effect_work_ns` | Exchange time after subtracting handoffs and transport. Includes codec, validation and host work. |
-| `outside_wire_ns` | Node work before the start write and after report arrival through application verification. |
+| `pre_start_ns` | From entry to the task call until the start write. Includes process startup and the ready handshake on launches. |
+| `post_report_ns` | From the final report chunk to the verified outcome, including retirement of the task's Effect signals. |
+
+The probe records entry to each application observation on the same Node
+clock as the call boundaries. These give four parts of the two aggregates.
+
+| Part | Interval |
+| --- | --- |
+| `plan_ns` | Invocation to entry to the first observation |
+| `start_ns` | First observation through preparation of the start frame, ending at entry to the write |
+| `report_ns` | Final report chunk to entry to the second observation, including decoding, retirement and report checks |
+| `verify_ns` | Second observation through application verification and final delivery |
+
+Each row must satisfy `plan_ns + start_ns + wire_ns + report_ns + verify_ns == probe_ns`.
+The ledger reset and assertions remain outside the timer. Only durations
+enter the archive. The [earlier invocation samples](../baselines/2026-12-13-macos-arm64/worker-tail/diagnostic/)
+use one combined `outside_wire_ns` column and can still be verified separately.
+The [Node measurements](../../docs/acceptance/agents.md#2026-12-13--node-effect-retirement)
+compare the two SDK builds with these boundaries.
 
 The outer transport estimate subtracts the worker interval from start
 decode through the beginning of report output from Node's start-to-report

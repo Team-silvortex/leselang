@@ -83,6 +83,18 @@ under one root. Name each directory `v1-` or `v2-` followed by `trial`,
 candidate executable first. The tool checks the ordered calls, worker
 digests, SDK, fixtures, machine and driver identity before pooling.
 
+For an installed SDK comparison, keep one Release worker and use
+[`--compare-sdk`](#compare-two-installed-sdk-builds) with the same directory
+layout and package order. Add `--sequential-v2` for each v2 run. Leave
+request timing off. The analysis detects the comparison type and rejects
+a mix of SDK and worker trials. Replay the two [Effect retirement comparisons](../../docs/acceptance/agents.md#2026-12-13--node-effect-retirement)
+separately with the following command.
+
+```sh
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-retirement
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/installed" "$base/repeat"
+```
+
 Each bootstrap draw takes 16 matched process lifetimes with replacement
 from each run. Keep both workers and their 64 calls together. For the
 warm view drop the first call of every lifetime. Compute each arm's

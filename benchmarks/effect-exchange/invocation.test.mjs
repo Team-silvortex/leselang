@@ -54,6 +54,10 @@ test("invocation timing covers the start through the final report chunk for all 
         assert.ok(start_decode_ns + start_handoff_ns + local_ns + report_handoff_ns <= row.wire_ns);
         assert.ok(Number(lines[(i + 1) * frames] - writes[i * frames]) <= row.wire_ns);
         assert.ok(row.wire_ns <= row.probe_ns);
+        assert.deepEqual(Object.keys(row.node ?? {}), ["plan_ns", "start_ns", "report_ns", "verify_ns"]);
+        const intervals = Object.values(row.node);
+        assert.ok(intervals.every(ns => Number.isSafeInteger(ns) && ns >= 0));
+        assert.equal(row.wire_ns + intervals.reduce((a, b) => a + b), row.probe_ns);
       }
     }
   }

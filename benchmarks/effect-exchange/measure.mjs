@@ -8,11 +8,15 @@ import { inventoryHost } from "../worker-reuse/measure.mjs";
 const children = channel("child_process");
 const now = hrtime.bigint;
 
-function instrument(sdk, marks, callbacks, flag) {
+function instrument(sdk, marks, callbacks, flag, observations) {
   return {
     ...sdk,
     createNodeTaskHost: options => sdk.createNodeTaskHost({
       ...options, args: [flag], [exchangeProbe]: marks,
+      ...(observations && { observe() {
+        observations.push(now());
+        return options.observe();
+      } }),
     }),
     bindOperations(target) {
       // Measure just the synchronous stock method within the generated handler.
@@ -55,16 +59,25 @@ function wireClock(child) {
     return write.apply(this, args);
   };
   child.stdout.prependListener("data", () => { received = now(); });
-  return marks => {
+  return (marks, { start, end }, observations) => {
     assert.equal(writes.length, marks.length + 1, "expected one start and one reply per Effect");
     for (const [i, mark] of marks.entries()) {
       assert.ok(writes[i] <= mark.decode && mark.write <= writes[i + 1], "misordered worker writes");
     }
     assert.ok(writes.at(-1) <= received, "report must follow the final reply");
-    const elapsed = Number(received - writes[0]);
+    assert.equal(observations.length, 2);
+    const [before, after] = observations;
+    assert.ok(start <= before && before <= writes[0] && received <= after && after <= end,
+      "observations must bracket the worker exchange");
+    const timing = {
+      wire_ns: Number(received - writes[0]),
+      node: { plan_ns: Number(before - start), start_ns: Number(writes[0] - before),
+        report_ns: Number(after - received), verify_ns: Number(end - after) },
+    };
     writes.length = 0;
+    observations.length = 0;
     received = undefined;
-    return elapsed;
+    return timing;
   };
 }
 
@@ -86,9 +99,11 @@ async function batch(executable, id, version, reverse, invocations) {
   const flag = invocations ? "--bench-invocation" : "--bench-exchange";
   const methods = id === "read" ? ["available"] : ["reserve", "remaining"];
   const rows = [], marks = [], callbacks = [], peers = {};
+  const observations = invocations ? [] : undefined;
+  const bounds = invocations ? {} : undefined;
   const hosts = {
     plain: inventoryHost(executable, id, version),
-    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks, flag)),
+    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks, flag, observations)),
   };
   const spawned = [];
   const capture = ({ process }) => spawned.push(observe(process));
@@ -99,7 +114,7 @@ async function batch(executable, id, version, reverse, invocations) {
       const row = { first: order[0], spawn: i === 0, compilation: null };
       for (const arm of order) {
         callbacks.length = 0;
-        row[arm + "_ns"] = await hosts[arm].invoke();
+        row[arm + "_ns"] = await hosts[arm].invoke(arm === "probe" ? bounds : undefined);
         assert.equal(spawned.length, Number(i === 0), "unexpected worker launch count");
         if (!i) peers[arm] = spawned.pop();
         const { child, stdout } = peers[arm];
@@ -115,7 +130,7 @@ async function batch(executable, id, version, reverse, invocations) {
           assert.equal(callbacks.length, methods.length);
           row.effects = methods.map((method, j) => nodeTimes(marks[j], callbacks[j], method));
           if (invocations) {
-            row.wire_ns = peers.probe.wire(marks);
+            Object.assign(row, peers.probe.wire(marks, bounds, observations));
             assert.ok(row.wire_ns > 0 && row.wire_ns <= row.probe_ns, "wire time outside invocation");
           }
         }

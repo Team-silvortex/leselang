@@ -7,6 +7,104 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Node Effect retirement
+
+On the 0.4.5 Node SDK, the verified inventory calls spent more time in
+Node after receiving the report than before sending the start frame.
+Transport cleanup and the operation host's `finally` block both called
+`abort()` on the same controller. On a failed write there could be a
+third call. Only the first call retired the Effect. The candidate checks
+the controller's state at every cleanup site and keeps the first abort,
+its default reason and its timing.
+
+### Where the call spent time
+
+The [invocation probe](../../benchmarks/effect-exchange/README.md#trace-the-whole-invocation)
+used a separate Release worker with `bench-exchange`. It split the Node
+interval at the two application observations, the start write and the
+final report chunk. All four Node intervals and the enclosed worker
+exchange must add up to the measured call, including on launches.
+Each of the [before](../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/before/)
+and [after](../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/after/)
+sets contains two runs with opposite starting orders. The table shows
+medians over 2,016 warm probe calls per task, in µs.
+
+| Task | Before write, original | After arrival, original | Arrival to second observation, original → candidate | After arrival, candidate |
+| --- | ---: | ---: | ---: | ---: |
+| v1 read | 12.46 | 38.38 | 32.21 → 27.06 | 33.38 |
+| v1 reserve and read | 14.63 | 36.67 | 30.92 → 26.46 | 32.83 |
+| v2 read | 12.13 | 38.33 | 32.46 → 27.52 | 33.38 |
+| v2 reserve and read | 14.46 | 36.58 | 30.90 → 25.92 | 32.00 |
+
+Arrival to second observation includes decoding, Effect retirement and
+report validation. It is part of the after-arrival interval. The probe
+added 0.54–1.54% to the median paired call across these runs. The two
+builds ran separately. The one-minute load average ranged from 3.35 to
+3.47 at the original run boundaries and 4.00 to 4.27 for the candidate.
+Use the interleaved comparison below to estimate the overall change.
+
+### Installed packages on one ordinary worker
+
+The [first set](../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/installed/)
+and [repeat](../../benchmarks/baselines/2026-12-13-macos-arm64/node-retirement/repeat/)
+used the [0.4.5 worker and baseline archive](0.4.5-macos-arm64.json).
+The candidate package had SHA-256
+`7cf18d8dd5b455c541c46a1662ad14e0988a100cf812bf2538fa33559545b130`.
+Only `dist/node/operation-host.js` differed in the unpacked packages.
+The digest of the 38 JavaScript files in each package matched the
+corresponding probe run. Both packages carried version 0.4.5.
+The candidate and driver included local
+changes on `f6abab71af09c45bd40430fc06c0086df13b116a`. All runs used
+Apple M2, macOS arm64, Node 24.6.0 and Rust 1.98.0. The one-minute load
+averages at run boundaries were 4.15–4.67 and 3.28–3.74 respectively.
+
+Each set used four fresh Node processes per mode with alternating package
+order. Each process discarded 128 warmup pairs per task, then measured
+1,024 pairs, alternating the first caller. Each task and mode therefore
+had 4,096 pairs per set, including 64 matched launches. The warm subset retained 4,032
+pairs. The read used one Effect. The reservation used two, retained one
+write and passed its ticket to the read. The outcome, Fuel and ledger
+matched the shared fixture on both arms.
+
+| Task | Median paired change, first / repeat | Full p95 in µs, first | Full p95 in µs, repeat | Warm p95 in µs, first | Warm p95 in µs, repeat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v1 read | −3.49% / −3.62% | 216.25 → 206.25 | 253.75 → 286.42 | 202.33 → 193.92 | 217.08 → 216.33 |
+| v1 reserve and read | −2.47% / −2.74% | 266.00 → 259.75 | 276.88 → 269.67 | 255.13 → 249.29 | 262.00 → 253.96 |
+| v2 read | −3.64% / −4.18% | 209.92 → 201.88 | 232.71 → 225.71 | 199.13 → 191.29 | 215.92 → 208.00 |
+| v2 reserve and read | −2.72% / −2.82% | 248.79 → 240.42 | 353.92 → 351.58 | 239.75 → 230.50 | 297.29 → 287.92 |
+
+The v1 read p95 fell in each run of the repeat when ranked separately.
+The pooled p95 rose. At the original pooled p95 of 253.75 µs, 204
+original and 218 candidate calls exceeded that threshold. The last run
+alone contributed 118 and 123 of those calls. All 64 launches on each
+side exceeded it. Removing launches changed the p95 difference from
++32.67 to −0.75 µs. With 10,000 [paired process resamples](../../benchmarks/worker-reuse/README.md#check-whether-a-p95-change-repeats)
+the full p95 difference ranged from −14.50 to −2.25 µs in the first
+set and −37.63 to +78.67 µs in the repeat (central 95%). This leaves
+the v1 read tail unresolved.
+
+### Effect retirement checks
+
+Before the changes the collector lacked the four Node intervals, replay
+rejected the ninth row field and the tail tool accepted only worker
+comparisons. The focused retirement tests counted two abort calls on
+success, three after EOF or handler failure and nine across four
+sequential executions. They now count one per execution. Both failure
+cases retained one write and refused a late commit. The sequential case
+lost the reply after a write and restarted without replaying it.
+
+```sh
+npm run build --prefix packages/javascript
+node --test --test-name-pattern='Effect retirement|sequential runs retire' \
+  packages/javascript/test/operation-host.test.mjs packages/javascript/test/worker-reuse.test.mjs
+node --test --test-name-pattern='Node retirement trials' scripts/qualification/portable-costs.test.mjs
+```
+
+The `javascript`, `node-consumer`, `portable-tasks`, `tauri-portable`
+and `operation-evidence` groups passed. The installed checks used the
+same candidate package digest. All six operation cases matched across
+Rust, Node and C#.
+
 ## 2026-12-13 — Inventory tail latency
 
 The v1 read p95 increase changed sign when the same two executables ran

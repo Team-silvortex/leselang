@@ -1,4 +1,4 @@
-// Offline analysis of four paired worker comparisons in each sequential mode.
+// Offline analysis of four paired worker or SDK comparisons in each sequential mode.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,16 +83,18 @@ export function analyze(directory, resamples = 2000, load = readFileSync) {
     const trials = runs.map(name => {
       const read = file => load(join(directory, version + "-" + name, file));
       const summary = JSON.parse(read("summary.json"));
-      const comparison = version === "v1" ? "workers" : "workers-v2";
+      const sdk = ["sdk", "sdk-v2"].includes(summary.configuration.comparison);
+      const comparison = (sdk ? "sdk" : "workers") + (version === "v1" ? "" : "-v2");
       assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, comparison });
       assert.ok(!seen.has(summary.samples_sha256), "duplicate sample set");
       seen.add(summary.samples_sha256);
       const arms = name.startsWith("reverse") ? ["after", "before"] : ["before", "after"];
-      const { before_worker, after_worker, ...shared } = summary.sha256;
-      for (const hash of [before_worker, after_worker, shared.sdk_js]) assert.match(hash, /^[0-9a-f]{64}$/);
-      assert.notEqual(before_worker, after_worker);
-      const workers = arms.map(arm => summary.sha256[arm + "_worker"]);
-      const identity = { workers, shared, machine: summary.machine, revision: summary.driver_checkout };
+      const suffix = sdk ? "_tgz" : "_worker";
+      const { [arms[0] + suffix]: baseline, [arms[1] + suffix]: candidate, ...shared } = summary.sha256;
+      for (const hash of [baseline, candidate, sdk ? shared.worker : shared.sdk_js]) assert.match(hash, /^[0-9a-f]{64}$/);
+      assert.notEqual(baseline, candidate);
+      const identity = { [sdk ? "sdks" : "workers"]: [baseline, candidate],
+        shared, machine: summary.machine, revision: summary.driver_checkout };
       result.identity ??= identity;
       assert.deepEqual(identity, result.identity);
       return { arms, raw: verify(summary, read("samples.json.br")) };

@@ -5,6 +5,35 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/worker-handoff/", import.meta.url));
+const sdkRoot = fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/strict-json/", import.meta.url));
+
+function changeSummary(run, mutate) {
+  return path => {
+    const bytes = readFileSync(path);
+    if (!path.includes(run) || !path.endsWith("summary.json")) return bytes;
+    const summary = JSON.parse(bytes);
+    mutate(summary);
+    return JSON.stringify(summary);
+  };
+}
+
+test("installed SDK tails normalize package order and require one untimed worker across both modes", async () => {
+  const { analyze } = await import("./tail.mjs");
+  const { identity, v1, v2 } = analyze(sdkRoot, 50);
+  const { worker, before_tgz, after_tgz } = JSON.parse(readFileSync(sdkRoot + "v1-trial/summary.json")).sha256;
+  assert.deepEqual(identity.sdks, [before_tgz, after_tgz]);
+  assert.equal(identity.shared.worker, worker);
+  assert.deepEqual(v1.read_stock.sustained.before_ns, { p50: 152417, p95: 336167 });
+  assert.deepEqual(v1.read_stock.sustained.after_ns, { p50: 148125, p95: 321167 });
+  assert.equal(v2.read_stock.sustained.p95_delta_ns, -8750);
+  assert.equal(v2.reserve_stock.reused.pairs, 4032);
+  for (const mutate of [
+    s => s.sha256.worker = "1".repeat(64), s => s.sha256.before_tgz = "2".repeat(64),
+    s => s.configuration.timeDecode = true, s => s.configuration.comparison = "sdk",
+  ]) {
+    assert.throws(() => analyze(sdkRoot, 50, changeSummary("v2-reverse", mutate)));
+  }
+});
 
 test("worker tails normalize reversed builds and resample paired process lifetimes within runs", async () => {
   const { analyze } = await import("./tail.mjs");
@@ -40,13 +69,7 @@ test("worker tails reject duplicate samples, mixed identities and incorrect summ
     s => s.sha256.after_worker = "1".repeat(64), s => s.sha256.sdk_js = "2".repeat(64),
     s => s.machine.cpu += "X", s => s.configuration.warmup++, s => s.results.read_stock.reused.pairs--,
   ]) {
-    assert.throws(() => analyze(root, 50, path => {
-      const bytes = readFileSync(path);
-      if (!path.includes("v1-reverse") || !path.endsWith("summary.json")) return bytes;
-      const summary = JSON.parse(bytes);
-      mutate(summary);
-      return JSON.stringify(summary);
-    }));
+    assert.throws(() => analyze(root, 50, changeSummary("v1-reverse", mutate)));
   }
 });
 

@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-13T11:38:32.332Z",
+  "driver_checkout": "f6abab71af09c45bd40430fc06c0086df13b116a",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 1024,
+    "warmup": 128,
+    "comparison": "sdk-v2"
+  },
+  "sha256": {
+    "worker": "b8a32e8298dfdb659901262b93b419849650b3210c8e6cfa20fb7187c1a789d3",
+    "before_tgz": "7cf18d8dd5b455c541c46a1662ad14e0988a100cf812bf2538fa33559545b130",
+    "after_tgz": "ac93aa406014a4df9699b81b1294272e845d4a0da9d80e29787b59af585c92fd",
+    "driver": "0c1bd929eb13a07beccdb3f282e41f0372de6d93a842994bb953d1b19a90ff9d",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "ad9c7d8a1b6c8e360406b9ab0d2caf02541fdc01bfbd1613ea76d0293e2ee32b",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "c5d466d82e307710d158c4d038bf4e5a86bb661a9f476cb5d20354b055ab6cd5",
+  "archive_sha256": "dcde3e0c31faf314e5b37f112d4f76dbfc69a0929e2555e66905ac9378de117d",
+  "results": {
+    "read_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 137979,
+          "p95": 199375,
+          "mean": 187298.59765625
+        },
+        "after_ns": {
+          "p50": 143354.5,
+          "p95": 209458,
+          "mean": 190404.2587890625
+        },
+        "paired_change_pct": 3.1461355661387707,
+        "before_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 137583.5,
+          "p95": 192791,
+          "mean": 146385.01884920636
+        },
+        "after_ns": {
+          "p50": 142917,
+          "p95": 196291,
+          "mean": 155948.12698412698
+        },
+        "paired_change_pct": 3.34152774336349,
+        "before_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        }
+      }
+    },
+    "reserve_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 185500,
+          "p95": 240334,
+          "mean": 230831.75
+        },
+        "after_ns": {
+          "p50": 188916.5,
+          "p95": 254709,
+          "mean": 249688.2265625
+        },
+        "paired_change_pct": 2.436126030049318,
+        "before_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 16,
+          "reused": 1008
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 185166.5,
+          "p95": 231500,
+          "mean": 196212.1775793651
+        },
+        "after_ns": {
+          "p50": 188542,
+          "p95": 241042,
+          "mean": 208980.15376984127
+        },
+        "paired_change_pct": 2.2956646825965885,
+        "before_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        },
+        "after_compilation": {
+          "compiled": 0,
+          "reused": 1008
+        }
+      }
+    }
+  }
+}

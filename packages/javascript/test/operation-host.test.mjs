@@ -116,6 +116,41 @@ test("discovery, execution and verification pin the profile selected by the appl
   }
 });
 
+for (const source of ["read-back", "write-eof", "failure-report"]) {
+  test(`Effect retirement calls abort once and preserves the outcome for ${source}`, async t => {
+    let context, writes = 0;
+    const registry = createOperationRegistry([
+      { name: "test.read", parameters: {}, result: "integer", capability: "test.read",
+        handle(_, current) { context = current; return BigInt(writes); } },
+      { name: "test.touch", parameters: {}, result: "integer", capability: "test.write",
+        handle(_, current) {
+          context = current;
+          current.commit(() => writes++);
+          if (source === "failure-report") throw new Error("after commit");
+          return BigInt(writes);
+        } },
+    ]);
+    const f = fixture(t, undefined, "lese.operations", { registry, grants: () => ["test.write", "test.read"] });
+    const abort = t.mock.method(AbortController.prototype, "abort");
+    const plan = f.plan(source);
+    const result = f.host.execute(plan, f.signal);
+    if (source === "read-back") {
+      const raw = await result;
+      assert.equal(context.signal.aborted, true);
+      assert.equal(await f.host.verify(raw, plan, f.signal), true);
+    } else {
+      await assert.rejects(result, source === "write-eof" ? /node_worker_incomplete_result/ : /operation_after_failure/);
+      assert.equal(f.checks(), 0);
+    }
+    assert.equal(context.signal.reason.name, "AbortError");
+    assert.throws(() => context.commit(() => writes++), /operation_scope_closed/);
+    assert.equal(writes, source === "read-back" ? 0 : 1);
+    // The action receives a composite signal. Match its reason to the parent
+    // controller so unrelated aborts cannot affect the count.
+    assert.equal(abort.mock.calls.filter(call => call.this.signal.reason === context.signal.reason).length, 1);
+  });
+}
+
 test("a worker cannot continue or complete after a failed operation", async (t) => {
   const f = fixture(t);
   for (const source of ["failure-report", "failure-next"]) {

@@ -41,16 +41,17 @@ function createHost(executable, spec, version, sdk, marks) {
   const { id } = discovered.tasks.find(t => t.id === expected.task);
   return {
     close: host.close,
-    async invoke() {
+    async invoke(bounds) {
       stock = new Stock();
       const start = hrtime.bigint();
       const outcome = await host.invoke(id, args);
-      const ns = Number(hrtime.bigint() - start);
+      const end = hrtime.bigint();
+      if (bounds) { bounds.start = start; bounds.end = end; }
       assert.deepEqual(outcome, cases.outcomes[expected.outcome]);
       const { available, reservations } = stock.snapshot();
       assert.deepEqual({ available: String(available), reservations: reservations.map(([n, item]) => [String(n), item]) },
         cases.ledgers[expected.ledger]);
-      return ns;
+      return Number(end - start);
     },
   };
 }

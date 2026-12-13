@@ -22,6 +22,7 @@ function report(dirs) {
     assert.deepEqual(summary.sha256, trials[0].summary.sha256);
     assert.deepEqual(summary.machine, trials[0].summary.machine);
     assert.equal(summary.configuration.invocations, trials[0].summary.configuration.invocations);
+    assert.equal(summary.configuration.nodePhases, trials[0].summary.configuration.nodePhases);
   }
   const rows = [], tails = [];
   for (const version of ["v1", "v2"]) {
@@ -49,7 +50,7 @@ function report(dirs) {
 
 async function run(reverse, invocations) {
   const { measure, measureInvocations } = await import("./measure.mjs");
-  const configuration = { pairs: 1024, warmup: 128, reverse, ...(invocations ? { invocations } : {}) };
+  const configuration = { pairs: 1024, warmup: 128, reverse, ...(invocations ? { invocations, nodePhases: true } : {}) };
   const metadata = inventoryMetadata(worker, configuration, undefined, "benchmarks/effect-exchange");
   for (const file of ["measure", "archive"]) {
     metadata.sha256["shared_" + file] = sha(readFileSync(new URL("../worker-reuse/" + file + ".mjs", import.meta.url)));

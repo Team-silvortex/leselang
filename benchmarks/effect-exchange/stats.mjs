@@ -60,8 +60,9 @@ export function summarizeTask(task, rows) {
   };
 }
 
-export function summarize(raw, { pairs, warmup, reverse, invocations = false }) {
+export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false }) {
   assert.equal(typeof invocations, "boolean");
+  assert.ok(typeof nodePhases === "boolean" && (!nodePhases || invocations));
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   assert.equal(typeof reverse, "boolean");
   const results = { v1: {}, v2: {} };
@@ -72,7 +73,8 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false }) 
       const rows = raw[version][task];
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
-        assert.equal(Object.keys(row).length, invocations ? 8 : 6);
+        assert.equal(Object.keys(row).length, nodePhases ? 9 : invocations ? 8 : 6);
+        assert.equal(Object.hasOwn(row, "node"), nodePhases);
         assert.equal(row.first, (i + v + t + Number(reverse)) % 2 ? "probe" : "plain");
         assert.equal(row.spawn, i % 64 === 0);
         assert.equal(row.compilation, v ? row.spawn ? "compiled" : "reused" : null);
@@ -91,7 +93,7 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false }) 
 
 // Both process clocks supply elapsed intervals only. The outer envelope
 // encloses all Effects, so subtract them once before attributing local work.
-export function invocationPhases({ probe_ns, wire_ns, task, effects }) {
+export function invocationPhases({ probe_ns, wire_ns, task, effects, node }) {
   const { start, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns } = task;
   assert.equal(Object.keys(task).length, 5);
   assert.ok([probe_ns, wire_ns, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns]
@@ -103,14 +105,29 @@ export function invocationPhases({ probe_ns, wire_ns, task, effects }) {
   const parts = { start_handoff_ns, outbound_ns, inbound_ns, report_handoff_ns,
     envelope_pipe_ns: wire_ns - start_decode_ns - start_handoff_ns - local_ns - report_handoff_ns,
     effect_pipe_ns, start_decode_ns, local_work_ns: local_ns - exchange,
-    effect_work_ns: exchange - outbound_ns - inbound_ns - effect_pipe_ns, outside_wire_ns: probe_ns - wire_ns };
-  assert.ok(Object.values(parts).every(ns => ns >= 0), "overlapping invocation clocks");
+    effect_work_ns: exchange - outbound_ns - inbound_ns - effect_pipe_ns };
+  if (node === undefined) {
+    // Earlier archives captured only the combined duration outside the wire.
+    parts.outside_wire_ns = probe_ns - wire_ns;
+  } else {
+    assert.equal(Object.keys(node).length, 4);
+    for (const key of ["plan_ns", "start_ns", "report_ns", "verify_ns"]) parts[key] = node[key];
+  }
+  const intervals = Object.values(parts);
+  assert.ok(intervals.every(ns => Number.isSafeInteger(ns) && ns >= 0), "overlapping invocation clocks");
+  assert.equal(intervals.reduce((a, b) => a + b), probe_ns, "incomplete invocation timing");
   return parts;
 }
 
 export function warmTail(rows) {
+  const split = rows[0]?.node !== undefined;
   const ordered = rows.map(row => {
+    assert.equal(row.node !== undefined, split, "mixed invocation samples");
     const p = invocationPhases(row);
+    if (split) {
+      p.pre_start_ns = p.plan_ns + p.start_ns;
+      p.post_report_ns = p.report_ns + p.verify_ns;
+    }
     return { ...p, total_ns: row.probe_ns, pipe_ns: p.effect_pipe_ns + p.envelope_pipe_ns,
       handoff_ns: p.start_handoff_ns + p.outbound_ns + p.inbound_ns + p.report_handoff_ns };
   }).filter((_, i) => !rows[i].spawn).sort((a, b) => a.total_ns - b.total_ns);

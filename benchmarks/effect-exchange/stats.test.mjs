@@ -117,8 +117,7 @@ test("warm tail analysis ranks full calls and keeps the same rows for each phase
   assert.equal(stats.tail.outside_wire_ns - stats.middle.outside_wire_ns, 45);
 });
 
-test("invocation archives check all starts including launches and recompute the warm bands", async () => {
-  const { archive, verify } = await import("./run.mjs");
+function invocationFixture() {
   const raw = fixture();
   for (const version of Object.values(raw)) {
     for (const rows of Object.values(version)) {
@@ -128,6 +127,12 @@ test("invocation archives check all starts including launches and recompute the 
       }
     }
   }
+  return raw;
+}
+
+test("invocation archives check all starts including launches and recompute the warm bands", async () => {
+  const { archive, verify } = await import("./run.mjs");
+  const raw = invocationFixture();
   const metadata = { configuration: { ...configuration, invocations: true } };
   const { summary, compressed } = archive(raw, metadata);
   assert.deepEqual(verify(summary, compressed), raw);
@@ -140,6 +145,47 @@ test("invocation archives check all starts including launches and recompute the 
     assert.throws(() => archive(copy, metadata));
   }
   assert.throws(() => archive(raw, { configuration }));
+});
+
+test("Node timings split both sides of the wire on the same ranked calls and reject mixed archives", async () => {
+  const { archive, verify } = await import("./run.mjs");
+  const { invocationPhases, warmTail, summarize } = await import("./stats.mjs");
+  const raw = invocationFixture();
+  for (const version of Object.values(raw)) {
+    for (const rows of Object.values(version)) {
+      for (const [i, row] of rows.entries()) {
+        row.node = { plan_ns: 40, start_ns: 80 + i, report_ns: 110, verify_ns: 70 + i };
+        row.probe_ns += i * 2;
+      }
+    }
+  }
+  const metadata = { configuration: { ...configuration, invocations: true, nodePhases: true } };
+  const { summary, compressed } = archive(raw, metadata);
+  assert.deepEqual(verify(summary, compressed), raw);
+  const { middle, tail } = summary.results.v2.read_stock.warm;
+  assert.equal(middle.pre_start_ns, 151.5);
+  assert.equal(middle.post_report_ns, 211.5);
+  assert.equal(tail.pre_start_ns, 180);
+  assert.equal(tail.post_report_ns, 240);
+  const rows = raw.v1.read_stock;
+  const parts = invocationPhases(rows[0]);
+  assert.equal(parts.plan_ns, 40);
+  assert.equal(Object.values(parts).reduce((a, b) => a + b), rows[0].probe_ns);
+  assert.throws(() => warmTail([...rows, invocation()]));
+  assert.throws(() => warmTail([invocation(), ...rows]));
+  assert.throws(() => summarize(raw, { ...configuration, invocations: true }));
+  assert.throws(() => summarize(invocationFixture(), metadata.configuration));
+  assert.throws(() => summarize(fixture(), { ...configuration, nodePhases: true }));
+  for (const mutate of [
+    r => r.node.start_ns++, r => r.node = null, r => r.node.raw = "secret",
+    r => { r.node.plan_ns = -1; r.node.start_ns += 41; },
+    r => { r.node.verify_ns -= 0.5; r.node.report_ns += 0.5; },
+    r => { delete r.node.verify_ns; r.node.other_ns = 70; },
+  ]) {
+    const copy = structuredClone(raw);
+    mutate(copy.v2.reserve_stock[0]);
+    assert.throws(() => summarize(copy, metadata.configuration));
+  }
 });
 
 test("invocation clock is opt-in and cannot mix with exchange-only replay", async () => {

@@ -90,6 +90,19 @@ test("old scopes, repeated challenges and incomplete reports retire the process 
   assert.equal(await run(), 1);
 });
 
+test("sequential runs retire each Effect controller once even when the worker drops a reply", async t => {
+  const { run, writes } = fixture(t);
+  const abort = t.mock.method(AbortController.prototype, "abort");
+  assert.equal(await run(), 1);
+  assert.equal(await run(), 2);
+  await assert.rejects(run("drop"), /node_worker_/);
+  assert.equal(await run(), 1);
+  assert.equal(writes(), 1);
+  const controllers = abort.mock.calls.map(call => call.this);
+  assert.equal(new Set(controllers).size, 4);
+  assert.equal(controllers.length, 4);
+});
+
 test("a worker lost after a write cannot replay the request or complete a later run", async t => {
   const { run, writes } = fixture(t);
   assert.equal(await run(), 1);
