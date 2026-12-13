@@ -7,6 +7,53 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Returning to a view and reading its report
+
+Kyuubiki 3.9.5 reported that returning to the library did not revive
+an earlier open request. This upstream trial used the independent Node
+Consumer, in-memory controls and a real local Rust worker on macOS 27.0.1
+arm64 with Node 24.6.0 and Rust 1.98.0. Navigation was test-driven.
+The trial did not run the installed applications or repeat the downstream
+handoff tests.
+
+The working tree was based on `e307f8a83a744bb3f41386403502fcb99b0019a8`
+with local Consumer changes. The local lean worker's SHA-256 was
+`32b07464dec4faca848266088bb0767a82e22ded2b21c89eafbe7430d61c4e95`.
+The `dist/bridge.js` entry SHA-256 was
+`01ab6dd326e858919cad9843177aa9552ae6d75d6bfdef7563b6d6b96e3df941`.
+Only the entry digest matched the downstream report. The 0.4.0 release
+source pin remains separate from these development builds.
+
+Before the change, releasing a verified `pending` check after leaving
+and returning to the same item caused one click and one write. In the
+[six pauses](../../consumer/javascript/agent/registered-task.test.mjs),
+leaving during discovery or the initial check now produces zero clicks.
+Leaving in the click handler before commit retains zero writes. Leaving
+after commit preserves one write and its verified receipt while withholding
+the old view's result. The host also refuses a Promise as authorization.
+
+The [report handoff](../../consumer/javascript/agent/report-handoff.test.mjs)
+initially accepted a replacement with identical bytes and a different ID.
+After pinning the GUI observation, a mismatched manifest caused zero page
+reads. Retiring an empty report or the final page withheld the body.
+Cancellation during page zero stopped the batch with no restart.
+
+| 65,536-byte JSON string | Pages | Sessions at 1 page | Sessions at 8 pages | Accepted scalar Effects in either run |
+| --- | ---: | ---: | ---: | ---: |
+| 65,534 ASCII x characters | 16 | 17 | 3 | 17 |
+| 21,844 中 characters and two ASCII a characters | 17 | 18 | 4 | 18 |
+
+All four bodies matched exactly. Counts include the scalar manifest and
+exclude the two GUI Effects used to obtain each ID. The final in-memory
+ID check starts no worker. This trial measured counts only.
+
+After [building the Consumer](../node-agent-host.md#build-and-run), run
+
+```sh
+node --test --test-name-pattern='intent|late review check' consumer/javascript/agent/registered-task.test.mjs
+node --test consumer/javascript/agent/report-handoff.test.mjs
+```
+
 ## 2026-12-13 — Read-only review across worker versions
 
 Viento Studio 0.3.8 reported a scalar v4 integration pinned to

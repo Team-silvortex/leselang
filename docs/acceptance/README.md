@@ -11,6 +11,8 @@ The [scalar nesting trial](agents.md#2026-12-13--scalar-source-nesting-and-compi
 records the subsequent development worker's opt-in diagnostics.
 The [read-only review trial](agents.md#2026-12-13--read-only-review-across-worker-versions)
 compares an older application pin with the released worker and bridge.
+The [return-to-view trial](agents.md#2026-12-13--returning-to-a-view-and-reading-its-report)
+checks late GUI replies and records session counts for pinned 64 KiB reports.
 The [candidate trial](#2026-12-13--leselang-040-source-candidate)
 records first use with empty caches and mixed-version Consumers. The
 [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)

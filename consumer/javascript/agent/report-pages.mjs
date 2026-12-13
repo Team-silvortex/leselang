@@ -219,28 +219,33 @@ export function openReportReader(store, { grants = () => [], executable = proces
       host.close();
     }
   }
-  async function read(signal, sessions) {
+  async function read(signal, selection, sessions) {
+    // Pin the ID before the first await. Concurrent calls may target different snapshots.
+    const expectedId = selection?.snapshotId;
     const live = AbortSignal.any([lifetime.signal, signal]);
     const summary = JSON.parse(await run(prepareReportRead(store, {}), live, sessions));
     const report = reportAssembly(summary, live);
+    if (selection !== undefined && report.id !== expectedId) throw new Error("snapshot_expired");
     for (let first = 0; first < report.pages; first += pagesPerSession) {
       const count = Math.min(pagesPerSession, report.pages - first);
       const batch = count === 1 ? prepareReportRead(store, { id: report.id, index: String(first) })
         : prepareReportBatch(store, report.id, first, count, report.append);
       report.append(await run(batch, live, sessions));
     }
-    const body = report.finish();
     live.throwIfAborted();
     const current = grants();
     if (!Array.isArray(current) || !current.includes("reports.read")) throw new Error("report_read_withheld");
     live.throwIfAborted();
-    return body;
+    // No subsequent page can detect retirement after an empty manifest or the final page.
+    // This is a synchronous check of the owner's local pointer, with no new worker session.
+    if (selection !== undefined && store.summary()?.id !== expectedId) throw new Error("snapshot_expired");
+    return report.finish();
   }
   return {
-    read(signal) { return read(signal); },
-    async readProfiled(signal) {
+    read(signal, selection) { return read(signal, selection); },
+    async readProfiled(signal, selection) {
       const sessions = [];
-      return { body: await read(signal, sessions), sessions };
+      return { body: await read(signal, selection, sessions), sessions };
     },
     close() { lifetime.abort(); },
   };

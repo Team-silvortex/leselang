@@ -193,6 +193,50 @@ Run the example with the locally built worker and Consumer dependencies.
 node --test consumer/javascript/agent/report-pages.test.mjs consumer/javascript/agent/report-page-batch.test.mjs
 ```
 
+### Pass a GUI snapshot to the reader
+
+The [handoff example](../consumer/javascript/agent/report-handoff.test.mjs)
+in the development Consumer after the 0.4.0 source pin
+registers a read-only control named `report`. Its value is the immutable
+ID issued at publication. The GUI program uses `gui.find` and `gui.observe`.
+The application compares its result and control snapshots with the owner
+before passing the ID to the scalar reader. The ID selects content. Reading
+it still requires a separate live `reports.read` grant.
+
+```js
+async function showReport(store, grants, signal, isCurrent, render) {
+  const snapshotId = await observeSnapshot(store);
+  if (isCurrent() !== true || signal.aborted) return;
+  const reader = openReportReader(store, { grants });
+  try {
+    const body = await reader.read(signal, { snapshotId });
+    if (isCurrent() === true && !signal.aborted && store.summary()?.id === snapshotId) {
+      render(body);
+    }
+  } finally {
+    reader.close();
+  }
+}
+```
+
+Here `isCurrent` checks the [original visit](node-agent-host.md#when-the-user-leaves-and-comes-back).
+Create a fresh `AbortController` per visit. Pass its signal to `showReport`
+and call `abort()` on departure. Pass the same selection to
+`readProfiled(signal, { snapshotId })` for session counters. Omitting the
+selection asks for the current manifest at the start of that read.
+
+The reader copies the ID before waiting. A different manifest stops the
+read with `snapshot_expired` before page zero, even if the bytes match.
+The final check reads the owner's in-memory ID synchronously. It covers an
+empty body and replacement during the last page without another worker
+session. A remote store needs its own authoritative check at delivery.
+On expiry or cancellation discard the pending result. Never append a new
+snapshot to old pages or replay the job that produced them.
+
+```sh
+node --test consumer/javascript/agent/report-handoff.test.mjs
+```
+
 ## Read a directory without splitting rows
 
 Use [`readDirectoryPage`](../consumer/javascript/agent/report-pages.mjs)

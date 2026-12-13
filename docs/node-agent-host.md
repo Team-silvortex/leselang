@@ -112,6 +112,67 @@ when the fresh read confirms the desired state.
 [Application policy](../consumer/javascript/agent/first-review.mjs) ·
 [Registered-board cases](../consumer/javascript/agent/registered-task.test.mjs)
 
+### When the user leaves and comes back
+
+This example lives in the development Consumer after the 0.4.0 source pin.
+The application owns the generation and the `stale_intent` reason.
+
+The board checks whether item 7 is pending. While the reply is in flight,
+the user visits Tools and returns to item 7. The page, item ID and button
+value all match again. The user has started a new visit.
+
+Give each visit or explicit replacement request a fresh generation in the
+host. Capture it **before** starting the read. Keep it across the read-only
+and writable sessions. An ordinary repaint can keep the existing generation.
+
+```js
+let generation = 0, current;
+function visit(page, objectId) {
+  current = Object.freeze({ page, objectId, generation: ++generation });
+}
+
+visit("inbox", "item-7");
+const intent = current;
+const isCurrent = () => current.page === intent.page && current.objectId === intent.objectId
+  && current.generation === intent.generation;
+```
+
+Pass this synchronous predicate as the fourth argument to
+`reviewWithReadback(actionHost, readHost, signal, isCurrent)`. Bind the
+**same captured intent** to the action handler. After any asynchronous
+preparation, check it inside the synchronous write boundary. Only a
+literal `true` permits the write.
+
+```js
+context.commit(() => {
+  if (isCurrent() !== true) throw new Error("stale_intent");
+  completeReview(intent.objectId);
+});
+```
+
+The Bridge still checks the control revision. The host's generation also
+covers the gap between sessions. A verified reply can describe a past
+operation accurately and still be ineligible to update the current view.
+
+| When the user leaves | Click requests | Writes retained | Action receipt |
+| --- | ---: | ---: | --- |
+| Initial check or catalog reply pending | 0 | 0 | `not_requested` |
+| Handler waiting before commit | 1 | 0 | `unconfirmed` |
+| After commit, with a verified click reply | 1 | 1 | `verified` |
+
+In each case the board returns its own `reason: "stale_intent"` and leaves
+`observed`, `atTarget` and `readback` null. It never retries. Recheck the
+intent at the point where your application renders a result. For a large
+report, also [carry the observed snapshot ID](guarded-jobs.md#pass-a-gui-snapshot-to-the-reader).
+
+Run the [six controlled pauses](../consumer/javascript/agent/registered-task.test.mjs)
+with the local worker. The example holds a real reply while the test drives
+navigation in memory.
+
+```sh
+node --test --test-name-pattern='late review check' consumer/javascript/agent/registered-task.test.mjs
+```
+
 ## Run the publication agent
 
 The publication application registers `draft`, `publish`, `status`, `reset`

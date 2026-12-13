@@ -66,7 +66,7 @@ function catalog(base) {
   });
 }
 
-function fixture(mode = "success", readAtClick) {
+function fixture(mode = "success", readAtClick, { beforeCommit, isCurrent = () => true } = {}) {
   const review = { role: mode === "wrong_role" ? "text_field" : "button", title: "Review report", value: "pending",
     enabled: mode !== "disabled", editable: false, clicks: 0 };
   const note = { role: "text_field", title: "Locked note", value: "", enabled: true, editable: true, clicks: 0 };
@@ -80,7 +80,7 @@ function fixture(mode = "success", readAtClick) {
       },
       async click(context) {
         invocations++;
-        await Promise.resolve();
+        await beforeCommit?.();
         if (mode === "open_review_editor") {
           context.commit(() => {
             writes++;
@@ -94,6 +94,7 @@ function fixture(mode = "success", readAtClick) {
           return;
         }
         context.commit(() => {
+          if (isCurrent() !== true) throw new Error("stale_intent");
           writes++;
           review.value = mode === "wrong_value" ? "still pending" : "done";
           review.clicks += mode === "wrong_count" ? 0 : 1;
@@ -200,6 +201,88 @@ test("review outcome separates the click receipt, observed target and readback e
       t.diagnostic(JSON.stringify({ ...app.counts(), ...result }));
     } finally { readHost.close(); app.close(); }
   });
+});
+
+test("a late review check cannot click after leaving and returning to the same item", async t => {
+  for (const scenario of [
+    { at: "read catalog", reads: 0, clicks: 0, writes: 0, receipt: "not_requested" },
+    { at: "initial check", reads: 1, clicks: 0, writes: 0, receipt: "not_requested" },
+    { at: "action catalog", reads: 1, clicks: 0, writes: 0, receipt: "not_requested" },
+    { at: "before commit", reads: 1, clicks: 1, writes: 0, receipt: "unconfirmed" },
+    { at: "click reply", reads: 1, clicks: 1, writes: 1, receipt: "verified" },
+    { at: "final readback", reads: 2, clicks: 1, writes: 1, receipt: "verified" },
+  ]) await t.test(scenario.at, t => leaveAndReturn(t, scenario));
+});
+
+async function leaveAndReturn(t, scenario) {
+  let generation = 0, current;
+  function visit(page, objectId) {
+    current = Object.freeze({ page, objectId, generation: ++generation });
+  }
+  visit("inbox", "item-7");
+  const intent = current;
+  const isCurrent = () => current.page === intent.page && current.objectId === intent.objectId
+    && current.generation === intent.generation;
+  const paused = Promise.withResolvers(), resume = Promise.withResolvers();
+  async function hold(stage, result) {
+    if (stage === scenario.at) {
+      paused.resolve({ stage, result });
+      await resume.promise;
+    }
+    return result;
+  }
+  const app = fixture("success", undefined, { isCurrent, beforeCommit: () => hold("before commit") });
+  const reader = createRegisteredAgentHost({
+    window: "inbox", epoch: randomUUID(),
+    application: createRegisteredApplication({ review: { read: () => app.review }, note: { read: () => app.note } }),
+    transport: createNodeAgentTransport({ executable: defaultWorker, catalog }),
+    observations: { before: "objects_before", after: "objects_after" },
+  });
+  t.after(() => { reader.close(); app.close(); });
+  let reads = 0;
+  const readHost = {
+    async describe(signal) { return hold("read catalog", await reader.describe(signal)); },
+    async executeVerified(...args) {
+      return hold(++reads === 1 ? "initial check" : "final readback", await reader.executeVerified(...args));
+    },
+  };
+  const actionHost = {
+    async describe(signal) { return hold("action catalog", await app.host.describe(signal)); },
+    async executeVerified(...args) { return hold("click reply", await app.host.executeVerified(...args)); },
+  };
+  const pending = reviewWithReadback(actionHost, readHost, new AbortController().signal, isCurrent);
+  const { stage, result: check } = await Promise.race([paused.promise, pending]);
+  assert.equal(stage, scenario.at);
+  if (scenario.at === "initial check") {
+    assert.equal(check.verification.verified, true);
+    assert.equal(JSON.parse(check.report).result.value, "pending");
+  }
+  visit("tools", null);
+  visit(intent.page, intent.objectId);
+  resume.resolve();
+  const result = await pending;
+  assert.deepEqual(app.counts(), { invocations: scenario.clicks, writes: scenario.writes });
+  assert.equal(app.requests.filter(op => op === "gui.click").length, scenario.clicks);
+  assert.equal(app.review.value, scenario.writes ? "done" : "pending");
+  assert.equal(reads, scenario.reads);
+  assert.deepEqual(result, { reason: "stale_intent", receipt: scenario.receipt,
+    readback: null, observed: null, atTarget: null });
+}
+
+test("review admission requires a synchronous confirmation of the current intent", async () => {
+  const unused = { describe() { assert.fail("unexpected discovery"); } };
+  const result = await reviewWithReadback(unused, unused, new AbortController().signal, async () => false);
+  assert.equal(result.reason, "stale_intent");
+  assert.equal(result.receipt, "not_requested");
+});
+
+test("a pending intent check cannot authorize a synchronous review commit", async t => {
+  const app = fixture("success", undefined, { isCurrent: async () => false });
+  t.after(() => app.close());
+  const result = await app.session.submit("task complete_review");
+  assert.deepEqual(app.counts(), { invocations: 1, writes: 0 });
+  assert.equal(app.review.value, "pending");
+  assert.equal(result.status, "failed");
 });
 
 test("constructed board tasks discover, complete, self-disable and verify through ordinary Rust sessions", async () => {

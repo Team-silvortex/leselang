@@ -87,6 +87,7 @@ node consumer/javascript/first-gui.mjs --allow-review --fail-after-commit
 每次程序请求宿主执行操作，都会产生一个 Effect。它经过 `poll → authorize → dispatch → accept`。VM 交出请求，宿主检查授权并执行，匹配的回复经校验后才能用于继续求值。宿主安排等待、超时和取消。已经生效的操作不会因会话取消或后续失败而自动撤销。
 
 - **跨步骤传值。** 完成上面的构建后，运行 `npm run agent-demo --prefix consumer/javascript`。[离线发布工作流](node-agent-host.md#run-the-publication-agent)先读草稿，确认内容符合要求后才传给发布任务，再读取发布结果并检查应用状态。正常路径共 14 次 Effect。追加 `-- --fault-after-commit` 时，流程停在第二步，应用仍保留一次发布。这里使用预先声明的离线计划。需要自然语言时，可以接入[应用选择的 provider](agent-entry.md)。
+- **离开又回来，旧请求仍然过期。** 宿主在读取前记下页面、对象 ID 和[本次意图的代次](node-agent-host.md#when-the-user-leaves-and-comes-back)。收到回复和实际写入时都要复核。即使回到了同一对象，旧检查也不能触发点击。已发生的写入仍需保留记录。读取大报告时，把 GUI 观察到的[快照 ID 传给分页器](guarded-jobs.md#pass-a-gui-snapshot-to-the-reader)，例如 `reader.read(signal, { snapshotId })`。离开时取消，过期时丢弃未完成的内容，不自动改读新报告。
 - **跟踪长任务。** 提交前保存原请求键，提交一次后按回执只读跟踪。回复丢失时先按原键核对，暂时查不到也不能推断从未写入。重开窗口后重新授权。查到本次任务为 `failed`，应显示本次失败，避免把上一轮的结果展示为本轮成果。[回执与只读跟踪](guarded-jobs.md#keep-the-intent-and-the-receipt-distinct)
 - **核对真正影响结果的字段。** 在一次[二维桁架对照试验](acceptance/agents.md#2026-12-12--workbench-truss-comparison)中，材料标签已选为 `210`，23 根杆件实际仍是 70 GPa。要回答「模型是否用了指定材料」，应检查保存版本中杆件的实际参数。该试验使用临时宿主和带本地 JS 改动的 Lese 0.3.0。
 

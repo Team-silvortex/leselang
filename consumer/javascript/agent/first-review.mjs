@@ -3,9 +3,13 @@ import { isDeepStrictEqual } from "node:util";
 import { createRegisteredApplication, prepareSemanticCatalog } from "@leselang/bridge";
 import { runGuardedProgram } from "./guarded-submit-worker.mjs";
 
-/** Registered-board policy. The reader has its own connection and no write handlers. */
-export async function reviewWithReadback(actionHost, readHost, signal) {
+/** The read-only connection and the action handler share the caller's original intent. */
+export async function reviewWithReadback(actionHost, readHost, signal, isCurrent = () => true) {
+  let receipt = "not_requested";
+  const stale = () => ({ reason: "stale_intent", receipt, readback: null, observed: null, atTarget: null });
+  if (isCurrent() !== true) return stale();
   const catalog = prepareSemanticCatalog(await readHost.describe(signal));
+  if (isCurrent() !== true) return stale();
   const readPlan = catalog.prepare("read_review", {}).plan;
   async function observeReview() {
     try {
@@ -19,10 +23,12 @@ export async function reviewWithReadback(actionHost, readHost, signal) {
   }
 
   const initial = await observeReview();
-  if (initial.observed !== "pending") return { receipt: "not_requested", ...initial };
+  if (isCurrent() !== true) return stale();
+  if (initial.observed !== "pending") return { receipt, ...initial };
   const actions = prepareSemanticCatalog(await actionHost.describe(signal));
+  if (isCurrent() !== true) return stale();
   const plan = actions.prepare("complete_review", {}).plan;
-  let receipt = "unconfirmed";
+  receipt = "unconfirmed";
   try {
     const result = await actionHost.executeVerified(plan, signal);
     if (result.verification.verified) receipt = "verified";
@@ -30,7 +36,9 @@ export async function reviewWithReadback(actionHost, readHost, signal) {
     if (signal.aborted) throw error;
     // The write may have committed. The only remaining program is read-only.
   }
-  return { receipt, ...await observeReview() };
+  if (isCurrent() !== true) return stale();
+  const final = await observeReview();
+  return isCurrent() === true ? { receipt, ...final } : stale();
 }
 
 function hasReviewButton(rows) {

@@ -110,7 +110,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge, including when the host and application load separate copies of the same updated SDK in one JavaScript realm. A host with bindingRevision checks application identity before invoking a write handler and at every commit. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
+      "contract": "The portable JS/TS SDK connects registered application objects to a scoped bridge, including when the host and application load separate copies of the same updated SDK in one JavaScript realm. A host with bindingRevision checks application identity before invoking a write handler and at every commit. The review Consumer separately checks the application's original intent across sessions. Browser imports remain usable without Node, while packaged declarations can be consumed outside the source tree.",
       "dependencies": [
         "embedding/objects/observe-act-verify"
       ],
@@ -187,6 +187,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "anchor": "a late review check cannot click after leaving and returning to the same item"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/registered-task.test.mjs",
           "anchor": "a Promise from a control reader stops the worker click"
         },
         {
@@ -205,7 +210,7 @@
           "anchor": "rediscovery applies a changed publication predicate and fences a withdrawn operation"
         }
       ],
-      "next_action": "Run the separate installation and custom connection checks after any change to attachment, action admission, commit or reply delivery.",
+      "next_action": "Run the separate installation, custom connection and return-to-view checks after any change to attachment, action admission, commit or reply delivery.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/package.test.mjs",
       "acceptance_criteria": [
@@ -214,6 +219,7 @@
         "Queued callbacks cannot commit after synchronous handler exit or observed Promise settlement. Once reply delivery failure is observed, queued actions stop and earlier writes remain visible.",
         "A binding change after request admission prevents invocation. A change during a wait or commit-time read prevents that write. A change after a write preserves it and suppresses stale success.",
         "An edit after observation preserves the human draft and refuses the old click. A confirmed submission can be reconciled from a newly authorized read-only window.",
+        "The review example checks the original visit before acting, committing and presenting evidence. Returning to the same item cannot revive an old check or erase an earlier write.",
         "A native Promise returned during the pre-click read blocks invocation even when it carries cached control fields. A later rejection preserves earlier writes and the next read succeeds.",
         "When an action changes the target's role in its own commit, a later commit must still match the current role. A fresh read observes the first write.",
         "The same agent applies revised verification rules on rediscovery and refuses the next publication before execution when the native base withdraws a required operation."
@@ -310,7 +316,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4. Applications may select per-run identifier results for verification and declare an interruption code without changing the worker reply. Read-only Consumers demonstrate owner checks and delivery of complete directory rows within one scalar.",
+      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4. Applications may select per-run identifier results for verification and declare an interruption code without changing the worker reply. Read-only Consumers demonstrate owner checks, paging under a GUI-observed snapshot ID and delivery of complete directory rows within one scalar.",
       "dependencies": [
         "hosts/node/worker-transport",
         "embedding/compatibility/scalar-operations-profile"
@@ -377,6 +383,19 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/javascript/agent/report-handoff.test.mjs",
+          "anchor": "a GUI snapshot replaced before the manifest cannot redirect a read"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Returning to a view and reading its report",
+          "date": "2026-12-13",
+          "version": "Development checkout based on e307f8a, Node 24.6.0, scalar worker v4",
+          "platform": "macOS 27.0.1 arm64, local Rust worker and independent Node Consumer"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/javascript/agent/scalar-review.test.mjs",
           "anchor": "a read-only review checks the same owner at admission, callback and delivery"
         },
@@ -410,13 +429,14 @@
           "platform": "macOS arm64, independent headless Node application"
         }
       ],
-      "next_action": "Recheck delivery with unchanged status and revision after identity changes, and verify complete JSON pages and refusal of oversized rows when the scalar SDK changes.",
+      "next_action": "Recheck owner replacement, GUI snapshot retirement at manifest and delivery, complete JSON pages and refusal of oversized rows when the scalar SDK changes.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
         "Only the matching verifier receives selected identifier results. An interrupted run stops before its next Effect and contributes no receipts to a later read.",
         "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption.",
+        "A GUI-selected snapshot must match the manifest and the owner at delivery, including an empty report or retirement at the final page.",
         "A read-only review withholds results after owner replacement. A directory page includes whole rows, an exact continuation and no value after failed verification or revoked delivery authority."
       ]
     },

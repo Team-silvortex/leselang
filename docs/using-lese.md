@@ -163,6 +163,11 @@ a later step does not undo a committed change.
   step two with one publication retained. This example uses a predefined
   offline plan. An application can select a [provider](agent-entry.md) for
   natural language.
+- **Check who still wants the result.** When a user leaves and returns to
+  the same item, a delayed reply belongs to the earlier visit. Check the
+  [visit generation](node-agent-host.md#when-the-user-leaves-and-comes-back)
+  before writing. Pass the [observed snapshot ID](guarded-jobs.md#pass-a-gui-snapshot-to-the-reader)
+  into a paged read so it cannot silently select a newer report.
 - **Track long jobs.** Keep the original request key before submitting.
   Submit once and follow the receipt with read-only queries. If a reply
   goes missing, look up the original key first. An empty lookup cannot
