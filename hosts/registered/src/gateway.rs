@@ -174,19 +174,35 @@ impl PeerDiagnostics {
     };
 }
 
-pub(crate) struct Connection<'a> {
-    transport: &'a mut dyn Transport,
+pub(crate) struct Connection<T> {
+    transport: T,
     scope: Scope,
     peer: &'static PeerDiagnostics,
     serial: u32,
     retired: bool,
 }
-impl<'a> Connection<'a> {
+impl Transport for &mut dyn Transport {
+    fn exchange(&mut self, request: Value) -> Result<Value, String> {
+        (**self).exchange(request)
+    }
+
+    fn is_live(&self) -> bool {
+        (**self).is_live()
+    }
+}
+
+impl<'a> Connection<&'a mut dyn Transport> {
     pub(crate) fn new(
         transport: &'a mut dyn Transport,
         scope: Scope,
         peer: &'static PeerDiagnostics,
     ) -> Self {
+        Self::bind(transport, scope, peer)
+    }
+}
+
+impl<T: Transport> Connection<T> {
+    pub(crate) fn bind(transport: T, scope: Scope, peer: &'static PeerDiagnostics) -> Self {
         Self {
             transport,
             scope,
@@ -266,7 +282,7 @@ impl<'a> Connection<'a> {
 /// A frozen inventory of registered objects, with historical local caches.
 /// Remote state changes become observations only through explicit reads.
 pub struct RemoteGui<'a> {
-    connection: RefCell<Connection<'a>>,
+    connection: RefCell<Connection<&'a mut dyn Transport>>,
     names: Vec<String>,
     snapshots: RefCell<Vec<Snapshot>>,
     open: Cell<bool>,

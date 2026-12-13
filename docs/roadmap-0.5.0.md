@@ -6,13 +6,13 @@ hosts. Switch only the endpoint. The agent must discover the task, supply the
 same input and receive the same verified result. Then put a task on a GUI
 where the user can leave and return while it runs.
 
-The [0.4.3 source release](versioning.md#upgrade-from-042-to-043) includes
-the first four milestones.
+All five goals passed on the [0.4.3 codebase](versioning.md#upgrade-from-042-to-043).
 The [TypeScript binding](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
 and [Rust binding](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
 passed the shared cases independently. The [paired trial](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
 then exercised both endpoints with the same caller. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
-checked a generated task across visits. Release qualification remains open.
+checked a generated task across visits. The [qualification trial](acceptance/portable-tasks.md)
+used the clean 0.4.3 tag. A new versioned build needs its own verification.
 
 ## The application contract
 
@@ -134,8 +134,11 @@ contains no live handles or grants.
 
 ## 5. Qualify the release candidate
 
-The [first paired cost measurements](../benchmarks/inventory/README.md)
-use the 0.4.2 development tree. Repeat them on the selected candidate
+Run `sh scripts/check.sh portable-tasks` for the [installed comparison and
+signature changes](acceptance/portable-tasks.md#install-and-change-one-signature).
+Use the [0.4.0 application sources](acceptance/portable-tasks.md#run-040-callers)
+to exercise compatibility. The [first paired cost measurements](../benchmarks/inventory/README.md)
+used the 0.4.2 development tree. Repeat them on each selected candidate
 alongside the installation and compatibility checks below.
 For the optional [sequential worker](operations-host-protocol.md#sequential-workers),
 repeat the [Node comparison](../benchmarks/worker-reuse/README.md) and check

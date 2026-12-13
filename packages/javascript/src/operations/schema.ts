@@ -1,5 +1,8 @@
 export type OperationScalarType = "string" | "integer" | "boolean" | "none" | "optional_string" | "string_list";
 
+// Only createOperationRegistry owns and freezes every declaration and parameter.
+export const registrySchemas = new WeakSet<readonly object[]>();
+
 const types = new Set<unknown>(["string", "integer", "boolean", "none", "optional_string", "string_list"]);
 
 export function isOperationScalarType(value: unknown): value is OperationScalarType {

@@ -1,3 +1,4 @@
+import { fitsUtf8, textBytes } from "./data.js";
 import type { WorkflowPlan } from "./session.js";
 import type { RegisteredApplicationObservation } from "./registered-application.js";
 import { list, record, uint, type Json, type RecordValue } from "../semantics/json.js";
@@ -10,27 +11,6 @@ interface CapturedControl {
   readonly fields: PropertyDescriptorMap;
 }
 
-function utf8Size(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index++) {
-    const unit = value.charCodeAt(index);
-    if (unit < 0x80) bytes++;
-    else if (unit < 0x800) bytes += 2;
-    else if (unit < 0xd800 || unit > 0xdfff) bytes += 3;
-    else {
-      const next = value.charCodeAt(++index);
-      if (unit > 0xdbff || !(next >= 0xdc00 && next <= 0xdfff)) throw new Error("invalid_application_evidence");
-      bytes += 4;
-    }
-  }
-  return bytes;
-}
-
-/** Used only for well-formed strings in detached data. */
-function fitsUtf8(value: string, limit: number): boolean {
-  return value.length <= limit && (value.length * 3 <= limit || utf8Size(value) <= limit);
-}
-
 /** Detach bounded application data without calling getters or coercions. */
 function ownEvidence(value: unknown, input: "values" | "captured_controls" = "values"): unknown {
   const seen = new Set<object>();
@@ -41,8 +21,7 @@ function ownEvidence(value: unknown, input: "values" | "captured_controls" = "va
     if (value === null || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isSafeInteger(value)) return value;
     if (typeof value === "string") {
-      if (value.length > evidenceLimit - bytes) throw new Error("invalid_application_evidence");
-      bytes += knownAsciiKey ? value.length : utf8Size(value);
+      bytes += knownAsciiKey ? value.length : textBytes(value, evidenceLimit - bytes, "application_evidence");
       if (bytes > evidenceLimit) throw new Error("invalid_application_evidence");
       return value;
     }

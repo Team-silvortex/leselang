@@ -33,11 +33,108 @@ The verifier checks the compressed and decompressed sample digests,
 pair count, order, spawn counts, positive integer nanoseconds and the
 summary recalculated from `samples.json.br`.
 
+## Compare compilation on repeated tasks
+
+Build the current Release worker and SDK as above. Supply one trusted local
+npm archive of that SDK. Both modes use the same offline installation, the
+same inventory binding and separate hosts. The worker must support both
+`--serve-operations=v1` and `--serve-operations=v2`.
+
+```sh
+pack_dir=$(mktemp -d)
+archive=$(npm pack ./packages/javascript --offline --ignore-scripts --silent --pack-destination "$pack_dir")
+node benchmarks/worker-reuse/run.mjs --compare-compilation "$pack_dir/$archive"
+node benchmarks/worker-reuse/run.mjs --compare-compilation "$pack_dir/$archive" --reverse
+```
+
+For each task, the driver discards 128 warmup pairs and starts two new
+hosts. Across 1,024 measured pairs, each mode starts a process on the
+same 16 pairs. `sequential-v1` compiles on every call. The benchmark
+requires `sequential-v2` to report `compiled` on every start and `reused`
+on the 1,008 subsequent calls. The driver collects stdout chunks on both
+arms and checks the terminal frames after timing. Only the compilation
+status is archived alongside the timing and launch data.
+
+Each pair alternates the first caller. The `--reverse` flag swaps the
+initial order, including which mode launches first on each rotation.
+Results always use v1 as the denominator for the median per-pair change,
+`100 * (v2_ns - v1_ns) / v1_ns`. Compare the `sustained` p50 and p95
+across all pairs with `reused` for pairs without a launch. Run
+`node benchmarks/worker-reuse/run.mjs --verify DIRECTORY` on either
+archive to recheck compilation status, rotation, order and statistics.
+The [compiled program trial](../../docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
+records four runs. Verify their raw pairs and print pooled results with
+`node --test scripts/qualification/portable-costs.test.mjs`.
+
+## Compare two installed SDK builds
+
+Use two trusted local npm archives with `sequential-v1` support and the same
+Release worker. Keep the SDK and Consumer dependencies from the setup above.
+Each archive is installed offline in a separate temporary application.
+The generated binding and the task host resolve the same package in that
+application. The benchmark executes application code from both packages.
+
+```sh
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$BEFORE_TGZ" "$AFTER_TGZ"
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$AFTER_TGZ" "$BEFORE_TGZ"
+```
+
+For each task the driver discards 128 warmup pairs, creates two fresh hosts
+and alternates the first caller for 1,024 pairs. Both arms start a worker on
+the same 16 pairs. The `sustained` numbers include these starts. The `reused`
+numbers cover the other 1,008 pairs. The reported change is the median of
+`100 * (after_ns - before_ns) / before_ns` across pairs. The command line
+determines which package is `before` in each archive.
+
+The [host validation trial](../../docs/acceptance/agents.md#2026-12-13--node-sdk-validation-costs)
+keeps three runs and one reversed run. Recheck the individual archives or
+recalculate the pooled results in the original package order without building
+the worker.
+
+```sh
+base=benchmarks/baselines/2026-12-13-macos-arm64/bridge-cost
+for run in trial repeat confirm reverse; do
+  node benchmarks/worker-reuse/run.mjs --verify "$base/$run"
+done
+node --test scripts/qualification/portable-costs.test.mjs
+```
+
+## Compare strict Node decoding
+
+Use two trusted SDK archives built with the private exchange timing hook.
+Run the installed comparison twice for each package order. Leave timing
+off for the full invocation and enable `--time-decode` for the individual
+request frames. Both arms use the same ordinary Release worker. Add
+`--sequential-v2` after the two paths to reuse compiled programs on both
+arms. Each v2 terminal report must confirm the expected compilation
+status, including after rotation.
+
+```sh
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$BEFORE_TGZ" "$AFTER_TGZ"
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$BEFORE_TGZ" "$AFTER_TGZ" --time-decode
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$BEFORE_TGZ" "$AFTER_TGZ" --sequential-v2
+node benchmarks/worker-reuse/run.mjs --compare-sdk "$BEFORE_TGZ" "$AFTER_TGZ" --sequential-v2 --time-decode
+```
+
+The `decode` summary uses the Node timestamps immediately before and after
+`decodeWorkerJson` for each request. This includes fatal UTF-8 decoding
+and strict JSON parsing. Frame assembly, request admission, dispatch and
+the terminal report fall outside this interval. The raw rows preserve
+one duration for a read and two ordered durations for a reservation.
+The driver adds those two durations before computing the per-pair change.
+It saves no request data. The flag requires the private hook in each
+installed package and leaves the public SDK entry points unchanged.
+
+See the [recorded comparison](../../docs/acceptance/agents.md#2026-12-13--strict-node-json-decoding).
+Recompute the two clocks separately, normalizing the reversed pairs to
+use the original SDK as the denominator, with
+`node --test --test-name-pattern='strict JSON' scripts/qualification/portable-costs.test.mjs`.
+
 ## What the timer includes
 
 Each pair runs the same task twice, once per mode, alternating which
 goes first. Each invocation starts with a new in-memory ledger. Timing
-starts at `invoke` and ends with the verified outcome, including compilation,
+starts at `invoke` and ends with the verified outcome, including any compilation,
 all Effects, live grants, observation and application verification.
 Registration, discovery, ledger reset, independent assertions and explicit
 host disposal are outside the clock. The default call includes clean child
@@ -53,7 +150,8 @@ reservation for “Spare parts” and reads the remaining balance using the
 returned ticket. Node's child process diagnostics check every launch and
 the actual worker command.
 
-For each task, discard 20 warmup pairs before measuring two series.
+The default worker lifetime comparison discards 20 warmup pairs for
+each task before measuring two series.
 
 - **First call** uses a new host and a new worker on both sides for each of
   100 pairs. Node and the OS may already have warm caches.

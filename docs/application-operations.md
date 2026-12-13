@@ -206,8 +206,18 @@ Here `options` supplies the generated descriptor, bound registry, executable,
 grants and verifier from the [inventory example](../consumer/javascript/agent/stock-tasks.mjs).
 `createNodeOperationHost` accepts the same option with
 `profile: "lese.operations"`. Both entries allow one active task at a time.
-Each call takes fresh grants, compiles the program and starts a fresh VM.
-Receipts and handler authority belong to that call alone.
+In `sequential-v1` the worker compiles the program on every call.
+
+With the development SDK and worker, use `workerReuse: "sequential-v2"`
+in the same example to keep the last compiled program on that endpoint.
+Two consecutive reads then compile once. Each read still calls the
+application and observes the current balance. Consecutive reservations can
+pass different `item` values to the same program. Each submission can
+commit a new write, so reconcile a missing receipt before submitting again.
+Changing source, declarations or the set of grants triggers compilation.
+Each call starts a fresh VM with current permissions, Fuel and its own
+receipts. See the [matching rules](operations-host-protocol.md#reuse-the-last-compiled-program)
+and [paired measurements](../benchmarks/worker-reuse/README.md#compare-compilation-on-repeated-tasks).
 
 The [sequential protocol](operations-host-protocol.md#sequential-workers)
 uses a scoped report as its completion boundary. Choose the default if each
@@ -217,8 +227,9 @@ inactivity or `close()`. A logged execution or `executeProfiled` retires
 any idle worker and runs in a dedicated process. A failed handshake,
 interrupted exchange or invalid report ends reuse of that process. The
 SDK never retries a task or silently changes modes on a failed handshake.
-Use the 0.4.3 SDK and worker together for reuse. The 0.4.2 worker supports
-the default path only.
+The released 0.4.3 pair supports `sequential-v1`. The 0.4.2 worker supports
+the default path only. Require a worker advertising `--serve-operations=v2`
+before opting into program reuse.
 
 ### Review a record under one identity
 

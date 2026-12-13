@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-13T08:13:47.548Z",
+  "driver_checkout": "e77475556cc9fd0c54bf5754615451613d75642f",
+  "driver_checkout_dirty": false,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 100,
+    "warmup": 20
+  },
+  "sha256": {
+    "worker": "b3af004cf3c43374fc621f1ef7671e971d575a5d7bcd51ec9bf8cabb0bbdf656",
+    "sdk_js": "5c1bb0a9703ebfe4b1d723ed0ecb0229138657a1af3d3d237f03ed751b45b682",
+    "driver": "3e5ba4f98182f26453041285c17611ff53bce449aef9c003a88f9f99a591168c",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "ad9c7d8a1b6c8e360406b9ab0d2caf02541fdc01bfbd1613ea76d0293e2ee32b",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "b245edf8eeb570118e2f3a9927672f8e197ab3c533ca9d24ee6d2472a8bfdced",
+  "archive_sha256": "f060495eea4f0ad719a9f29de11f4fc40d8476020eae50f85f51894f7d93aa4b",
+  "results": {
+    "read_stock": {
+      "cold": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 100,
+        "default_ns": {
+          "p50": 2317188,
+          "p95": 2597500,
+          "mean": 2352582.5
+        },
+        "sequential_ns": {
+          "p50": 2084833.5,
+          "p95": 2305250,
+          "mean": 2102102.9
+        },
+        "paired_change_pct": -10.221394834945727
+      },
+      "sustained": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 2,
+        "default_ns": {
+          "p50": 2230187.5,
+          "p95": 2422375,
+          "mean": 2257675.04
+        },
+        "sequential_ns": {
+          "p50": 237895.5,
+          "p95": 407958,
+          "mean": 287907.08
+        },
+        "paired_change_pct": -89.51307702350618
+      },
+      "reused": {
+        "pairs": 98,
+        "default_spawns": 98,
+        "sequential_spawns": 0,
+        "default_ns": {
+          "p50": 2230187.5,
+          "p95": 2429209,
+          "mean": 2258683.714285714
+        },
+        "sequential_ns": {
+          "p50": 236625,
+          "p95": 294625,
+          "mean": 251873.72448979592
+        },
+        "paired_change_pct": -89.51799206455638
+      }
+    },
+    "reserve_stock": {
+      "cold": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 100,
+        "default_ns": {
+          "p50": 2362645.5,
+          "p95": 2532250,
+          "mean": 2369258.33
+        },
+        "sequential_ns": {
+          "p50": 2105792,
+          "p95": 2236625,
+          "mean": 2118486.67
+        },
+        "paired_change_pct": -10.224771476143214
+      },
+      "sustained": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 2,
+        "default_ns": {
+          "p50": 2310958.5,
+          "p95": 2504917,
+          "mean": 2372713.34
+        },
+        "sequential_ns": {
+          "p50": 304541.5,
+          "p95": 425458,
+          "mean": 363312.88
+        },
+        "paired_change_pct": -86.99033898066091
+      },
+      "reused": {
+        "pairs": 98,
+        "default_spawns": 98,
+        "sequential_spawns": 0,
+        "default_ns": {
+          "p50": 2313208.5,
+          "p95": 2565500,
+          "mean": 2375023.8163265307
+        },
+        "sequential_ns": {
+          "p50": 303125,
+          "p95": 415167,
+          "mean": 327459.14285714284
+        },
+        "paired_change_pct": -86.99505664682297
+      }
+    }
+  }
+}

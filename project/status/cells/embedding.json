@@ -652,6 +652,26 @@
           "anchor": "\"flag\": \"--serve-operations=v1\""
         },
         {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/worker-reuse-v2.json",
+          "anchor": "\"flag\": \"--serve-operations=v2\""
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse.rs",
+          "anchor": "fn compiled_program_checks_cold_branch_permissions_again_before_any_effect()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse.rs",
+          "anchor": "fn compiled_key_includes_source_grants_and_all_declarations_with_one_slot()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse.rs",
+          "anchor": "fn compiled_hit_rejects_a_late_reply_with_the_same_request_id()"
+        },
+        {
           "kind": "integration-test",
           "path": "hosts/registered/tests/worker_reuse.rs",
           "anchor": "fn reuse_pins_the_endpoint_and_forbids_session_replay()"
@@ -772,6 +792,7 @@
         "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel.",
         "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set.",
         "The separate sequential command pins one endpoint, requires a fresh start challenge and session per run and rejects stale replies even when the next request number repeats.",
+        "Sequential v2 reuses only the last matching program on that endpoint. A new source, declaration or grant set forces full compilation, including cold branches, before any Effect. Argument admission, VM state and Fuel start fresh on a hit.",
         "With compile diagnostics v1 selected, an unknown qualified operation or a mismatched named scalar literal can be located in the submitted UTF-8 source before any host callback.",
         "Only v2 adds content-free reasons for parser nesting and selected control call, node and depth limits. Rejections dispatch zero requests and successful tasks retain the same result, Effect count and Fuel."
       ]

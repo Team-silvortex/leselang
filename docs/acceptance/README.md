@@ -5,6 +5,16 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [strict Node JSON comparison](agents.md#2026-12-13--strict-node-json-decoding)
+measures decoding and complete inventory calls on two installed SDK builds.
+The [Effect exchange trial](agents.md#2026-12-13--inventory-effect-round-trips)
+breaks down frame processing, transport and Node dispatch in both sequential modes.
+The [compiled program trial](agents.md#2026-12-13--compiled-program-reuse)
+checks program reuse and fresh session authority on the same worker.
+The [Node SDK validation trial](agents.md#2026-12-13--node-sdk-validation-costs)
+compares two installed SDKs on the same sequential worker and inventory tasks.
+The [portable task qualification](#2026-12-13--portable-task-qualification)
+records the final 0.5.0 roadmap trial on the clean 0.4.3 tag.
 The [0.4.3 source release](#2026-12-13--leselang-043-source-release)
 records the installed sequential worker tests and compatibility with 0.4.2.
 The [sequential worker trial](#2026-12-13--sequential-scalar-workers)
@@ -118,6 +128,18 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — Portable task qualification
+
+On macOS arm64 the [candidate trial](portable-tasks.md) used clean
+`e774755` with the 0.4.3 worker and bridge. Both installed applications
+agreed on 14 inventory cases. Both detected a renamed argument. The
+[old caller checks](portable-tasks.md#run-040-callers) include the two
+version-specific diagnostics differences and the one Rust repository
+check excluded from a mixed tree. Three [paired runs](portable-tasks.md#paired-invocation-costs)
+retain the initial tail latency spike and two follow-ups. This completes
+the five [roadmap goals](../roadmap-0.5.0.md) for that source snapshot.
+Publishing 0.5.0 remains a separate decision.
 
 ## 2026-12-13 — LeseLang 0.4.3 source release
 

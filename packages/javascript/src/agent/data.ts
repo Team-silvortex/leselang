@@ -1,26 +1,44 @@
 import type { AgentJson, WorkflowPlan } from "./session.js";
 
-const encoder = new TextEncoder();
 const JSON_LIMIT = 128 * 1024;
 const JSON_NODE_LIMIT = 8192;
+const CATALOG_LIMIT = 256 * 1024;
 
 export function fault(message: string): never { throw new Error(message); }
 
-export function boundedText(value: unknown, limit: number, label: string, nonempty = false): string {
-  if (typeof value !== "string" || (nonempty && value.trim().length === 0) || value.length > limit) {
-    return fault(`invalid_${label}`);
-  }
-  // Isolated UTF-16 surrogates do not round-trip as Rust UTF-8 strings.
-  for (let index = 0; index < value.length; index += 1) {
+/** Validate every scalar while counting bytes, including both halves of surrogate pairs. */
+export function textBytes(value: string, limit: number, label: string): number {
+  if (value.length > limit) fault(`invalid_${label}`);
+  const bytes = utf8Size(value);
+  if (!Number.isFinite(bytes) || bytes > limit) fault(`invalid_${label}`);
+  return bytes;
+}
+
+// An isolated surrogate cannot round-trip as a Rust UTF-8 string.
+function utf8Size(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index++) {
     const unit = value.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
+    if (unit < 0x80) bytes++;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit < 0xd800 || unit > 0xdfff) bytes += 3;
+    else {
       const next = value.charCodeAt(++index);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) fault(`invalid_${label}`);
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      fault(`invalid_${label}`);
+      if (unit > 0xdbff || !(next >= 0xdc00 && next <= 0xdfff)) return Infinity;
+      bytes += 4;
     }
   }
-  if (encoder.encode(value).length > limit) fault(`invalid_${label}`);
+  return bytes;
+}
+
+/** UTF-8 uses at most three bytes per UTF-16 unit of already validated text. */
+export function fitsUtf8(value: string, limit: number): boolean {
+  return value.length <= limit && (value.length * 3 <= limit || utf8Size(value) <= limit);
+}
+
+export function boundedText(value: unknown, limit: number, label: string, nonempty = false): string {
+  if (typeof value !== "string" || (nonempty && value.trim().length === 0)) fault(`invalid_${label}`);
+  textBytes(value, limit, label);
   return value;
 }
 
@@ -43,7 +61,12 @@ export function fields(value: unknown, expected?: readonly string[]): Record<str
   return result;
 }
 
+// Only our own detached plans have fully validated, frozen arguments. A frozen
+// provider object can still have accessors or refer to mutable arguments.
+const ownedPlans = new WeakSet<WorkflowPlan>();
+
 export function proposal(value: unknown): WorkflowPlan {
+  if (ownedPlans.has(value as WorkflowPlan)) return value as WorkflowPlan;
   const plan = fields(value);
   const expected = ["summary", "source", "arguments", "task", "inputMode"];
   if (["summary", "source", "arguments"].some((key) => !(key in plan)) ||
@@ -60,18 +83,21 @@ export function proposal(value: unknown): WorkflowPlan {
   const owned: Record<string, string> = Object.create(null);
   let bytes = 0;
   for (const [name, value] of entries) {
-    owned[name] = boundedText(value, 4096, "plan_text");
-    bytes += encoder.encode(owned[name]).length;
-    if (named && owned[name].includes("\0")) fault("invalid_plan_text");
+    if (typeof value !== "string") fault("invalid_plan_text");
+    bytes += textBytes(value, 4096, "plan_text");
+    if (named && value.includes("\0")) fault("invalid_plan_text");
+    owned[name] = value;
   }
   if (named && bytes > 16 * 1024) fault("invalid_plan_arguments");
-  return Object.freeze({
+  const result = Object.freeze({
     summary: boundedText(plan.summary, 1024, "plan_summary", true),
     source: boundedText(plan.source, 16 * 1024, "plan_source", true),
     ...("task" in plan ? { task: plan.task as string } : {}),
     ...(named ? { inputMode: "named_strings" as const } : {}),
     arguments: Object.freeze(owned),
   });
+  ownedPlans.add(result);
+  return result;
 }
 
 /** Own and freeze bounded JSON, rejecting coercions, accessors and cycles. */
@@ -80,13 +106,12 @@ export function json(value: unknown, label: string, limit = JSON_LIMIT): AgentJs
   // the wire bytes, not an additional JSON string wrapper's escape overhead.
   if (typeof value === "string") return boundedText(value, limit, label);
   let nodes = 0;
-  let textBytes = 0;
+  let totalBytes = 0;
   const seen = new Set<object>();
-  function string(value: unknown): string {
-    const checked = boundedText(value, limit, label);
-    textBytes += encoder.encode(checked).length;
-    if (textBytes > limit) fault(`oversized_${label}`);
-    return checked;
+  function string(value: string): string {
+    totalBytes += textBytes(value, limit, label);
+    if (totalBytes > limit) fault(`oversized_${label}`);
+    return value;
   }
   function copy(value: unknown, depth: number): AgentJson {
     if (++nodes > JSON_NODE_LIMIT || depth > 32) fault(`oversized_${label}`);
@@ -117,8 +142,21 @@ export function json(value: unknown, label: string, limit = JSON_LIMIT): AgentJs
     }
   }
   const result = copy(value, 0);
-  if (encoder.encode(JSON.stringify(result)).length > limit) fault(`oversized_${label}`);
+  if (!fitsUtf8(JSON.stringify(result), limit)) fault(`oversized_${label}`);
   return result;
+}
+
+// The public description keeps its original shape. Only an SDK-owned static
+// description can share its detached, bounded JSON across provider calls.
+const fixedCatalogs = new WeakMap<object, AgentJson>();
+
+export function pinCatalog<T extends object>(description: T): T {
+  fixedCatalogs.set(description, json(description, "catalog", CATALOG_LIMIT));
+  return description;
+}
+
+export function readCatalog(description: unknown): AgentJson {
+  return fixedCatalogs.get(description as object) ?? json(description, "catalog", CATALOG_LIMIT);
 }
 
 const isJsonArray: (value: object) => value is readonly AgentJson[] = Array.isArray;

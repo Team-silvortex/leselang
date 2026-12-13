@@ -7,17 +7,15 @@ use crate::{
     worker_profile::PhaseTimings,
 };
 use leselang_vm::embedding::{
-    Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue,
+    Arguments, Error, Fuel, Host, HostBuilder, HostFailure, Poll, Program, ScalarType, ScalarValue,
+    Session,
     diagnostics::{self, CompileLimit, OperationCallDiagnostic},
     parameter,
 };
 use leselang_vm::native::core::{MAX_SCALAR_STRING_BYTES, MAX_STRING_LIST_ITEMS};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::{
-    cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::{cell::RefCell, collections::BTreeMap};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -47,7 +45,7 @@ fn legacy_profile() -> String {
     LEGACY_PROFILE.into()
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Declaration {
     name: String,
@@ -203,8 +201,10 @@ fn decode(value: Value, expected: ScalarType) -> Result<ScalarValue, HostFailure
         .ok_or_else(|| HostFailure::Uncertain("invalid operation result".into()))
 }
 
-fn invoke(
-    connection: &RefCell<Connection<'_>>,
+type Active<T> = RefCell<Option<Connection<T>>>;
+
+fn invoke<T: Transport>(
+    connection: &Active<T>,
     name: &str,
     result: ScalarType,
     arguments: &Arguments,
@@ -218,73 +218,49 @@ fn invoke(
         .collect();
     let reply = connection
         .borrow_mut()
+        .as_mut()
+        .ok_or(HostFailure::Cancelled)?
         .request(name, Value::Object(arguments))
         .map_err(|error| HostFailure::Uncertain(error.to_string()))?;
     decode(reply, result)
 }
 
-fn ensure_live(connection: &RefCell<Connection<'_>>) -> Result<(), String> {
-    if connection.borrow().is_live() {
+fn ensure_live<T: Transport>(connection: &Active<T>) -> Result<(), String> {
+    if connection
+        .borrow()
+        .as_ref()
+        .is_some_and(Connection::is_live)
+    {
         Ok(())
     } else {
         Err("operation scope closed".into())
     }
 }
 
-pub(super) fn execute(
-    transport: &mut dyn Transport,
-    mut initial: Value,
-    log: Option<&crate::logging::SessionLog<'_>>,
-    profile: Option<&PhaseTimings>,
-) -> Result<Value, WorkerFailure> {
-    // Serde can also deserialize named structs from positional arrays; the
-    // wire contract requires records so their field names remain explicit.
-    if !initial["scope"].is_object()
-        || !initial["operations"].as_array().is_some_and(|ops| {
-            (MIN_OPERATIONS..=MAX_OPERATIONS).contains(&ops.len())
-                && ops.iter().all(Value::is_object)
-        })
-    {
-        return Err("invalid operation start record".into());
-    }
-    let diagnostics_mode = match initial
-        .as_object_mut()
-        .and_then(|fields| fields.remove("compile_diagnostics"))
-    {
-        None => CompileDiagnostics::Off,
-        Some(mode) if mode == "v1" => CompileDiagnostics::V1,
-        Some(mode) if mode == "v2" => CompileDiagnostics::V2,
-        Some(_) => return Err("unsupported compile diagnostics".into()),
-    };
-    let start: Start =
-        serde_json::from_value(initial).map_err(|_| "invalid operation start record")?;
-    if start.agent_worker_version != WORKER_VERSION || start.kind != "start" {
-        return Err("unsupported operation start record".into());
-    }
-    if !PROFILES.contains(&start.profile.as_str()) {
-        return Err("unsupported operation profile".into());
-    }
-    let scope = start.scope.admit()?;
-    let compile_timer = profile.map(PhaseTimings::start_compile);
-    let arguments: Vec<_> = start.arguments.into_iter().collect();
-    validate_inputs(&start.source, &arguments, task::MAX_NAMED_ARGUMENTS)?;
-    let grants: Vec<_> = start.grants.iter().map(String::as_str).collect();
-    if grants.len() > start.operations.len()
-        || grants.iter().copied().collect::<BTreeSet<_>>().len() != grants.len()
-        || grants
-            .iter()
-            .any(|grant| !start.operations.iter().any(|op| &op.capability == grant))
-    {
-        return Err("invalid operation grants".into());
-    }
-    let peer = if start.profile == LEGACY_PROFILE {
-        PeerDiagnostics::JAVASCRIPT
-    } else {
-        PeerDiagnostics::HOST
-    };
-    let connection = RefCell::new(Connection::new(transport, scope, peer));
+// The entry, compiler limits and operation profile for sequential calls are
+// fixed by this worker. Compare every variable compile input by value. Never
+// use a digest, argument value or session identifier as an authority token.
+#[derive(Eq, PartialEq)]
+struct CompileKey {
+    profile: String,
+    source: String,
+    operations: Vec<Declaration>,
+    grants: Vec<String>,
+}
+
+struct Compiled<'a> {
+    host: Host<'a>,
+    program: Program,
+}
+
+fn compile<'a, T: Transport>(
+    connection: &'a Active<T>,
+    key: &CompileKey,
+    grants: &[&str],
+    diagnostics_mode: CompileDiagnostics,
+) -> Result<Compiled<'a>, WorkerFailure> {
     let mut builder = HostBuilder::new();
-    for op in &start.operations {
+    for op in &key.operations {
         if !qualified_name(&op.name)
             || !qualified_name(&op.capability)
             || op.parameters.len() > MAX_PARAMETERS
@@ -298,23 +274,23 @@ pub(super) fn execute(
             .iter()
             .map(|(key, ty)| Ok(parameter(key, scalar_type(ty)?)))
             .collect::<Result<Vec<_>, String>>()?;
-        let connection = &connection;
+        let name = op.name.clone();
         builder
             .register(
                 &op.name,
                 parameters,
                 result,
                 &op.capability,
-                move |arguments, fuel| invoke(connection, &op.name, result, arguments, fuel),
+                move |arguments, fuel| invoke(connection, &name, result, arguments, fuel),
             )
             .map_err(|error| error.to_string())?;
     }
     let host = builder.build();
     let program = host
-        .compile_task(&start.source, ENTRY, &grants)
+        .compile_task(&key.source, ENTRY, grants)
         .map_err(|error| {
             let call = || {
-                diagnostics::operation_call(&host, &start.source, &error).and_then(wire_diagnostic)
+                diagnostics::operation_call(&host, &key.source, &error).and_then(wire_diagnostic)
             };
             let diagnostic = match diagnostics_mode {
                 CompileDiagnostics::Off => None,
@@ -328,22 +304,137 @@ pub(super) fn execute(
                 diagnostic,
             }
         })?;
-    let arguments = arguments
-        .into_iter()
-        .map(|(key, value)| (key, ScalarValue::String(value)))
-        .collect();
-    let fuel = Fuel::new(INITIAL_FUEL);
-    let mut session = match log {
-        Some(log) => {
-            host.start_with_arguments_logged(&program, arguments, &grants, fuel, log.clone())
+    Ok(Compiled { host, program })
+}
+
+pub(super) fn execute(
+    transport: &mut dyn Transport,
+    initial: Value,
+    log: Option<&crate::logging::SessionLog<'_>>,
+    profile: Option<&PhaseTimings>,
+) -> Result<Value, WorkerFailure> {
+    Executor::new(&RefCell::new(None))
+        .run(transport, initial, log, profile)
+        .map(|(report, _)| report)
+}
+
+// Program pins its original Host. Callbacks borrow only this endpoint's
+// activation slot, empty between calls. A fresh executor is used for v1.
+pub(super) struct Executor<'a, T> {
+    active: &'a Active<T>,
+    cached: Option<(CompileKey, Compiled<'a>)>,
+}
+
+impl<'a, T: Transport> Executor<'a, T> {
+    pub(super) fn new(active: &'a Active<T>) -> Self {
+        Self {
+            active,
+            cached: None,
         }
-        None => host.start_with_arguments(&program, arguments, &grants, fuel),
     }
-    .map_err(|error| error.to_string())?;
-    drop(compile_timer);
+
+    pub(super) fn run(
+        &mut self,
+        transport: T,
+        mut initial: Value,
+        log: Option<&crate::logging::SessionLog<'_>>,
+        profile: Option<&PhaseTimings>,
+    ) -> Result<(Value, &'static str), WorkerFailure> {
+        // Serde can also deserialize named structs from positional arrays; the
+        // wire contract requires records so their field names remain explicit.
+        if !initial["scope"].is_object()
+            || !initial["operations"].as_array().is_some_and(|ops| {
+                (MIN_OPERATIONS..=MAX_OPERATIONS).contains(&ops.len())
+                    && ops.iter().all(Value::is_object)
+            })
+        {
+            return Err("invalid operation start record".into());
+        }
+        let diagnostics_mode = match initial
+            .as_object_mut()
+            .and_then(|fields| fields.remove("compile_diagnostics"))
+        {
+            None => CompileDiagnostics::Off,
+            Some(mode) if mode == "v1" => CompileDiagnostics::V1,
+            Some(mode) if mode == "v2" => CompileDiagnostics::V2,
+            Some(_) => return Err("unsupported compile diagnostics".into()),
+        };
+        let mut start: Start =
+            serde_json::from_value(initial).map_err(|_| "invalid operation start record")?;
+        if start.agent_worker_version != WORKER_VERSION || start.kind != "start" {
+            return Err("unsupported operation start record".into());
+        }
+        if !PROFILES.contains(&start.profile.as_str()) {
+            return Err("unsupported operation profile".into());
+        }
+        let scope = start.scope.admit()?;
+        let compile_timer = profile.map(PhaseTimings::start_compile);
+        let arguments: Vec<_> = start.arguments.into_iter().collect();
+        validate_inputs(&start.source, &arguments, task::MAX_NAMED_ARGUMENTS)?;
+        if start.grants.len() > start.operations.len() {
+            return Err("invalid operation grants".into());
+        }
+        start.grants.sort_unstable();
+        let grants = &start.grants;
+        if grants.windows(2).any(|pair| pair[0] == pair[1])
+            || grants
+                .iter()
+                .any(|grant| !start.operations.iter().any(|op| &op.capability == grant))
+        {
+            return Err("invalid operation grants".into());
+        }
+        let peer = if start.profile == LEGACY_PROFILE {
+            PeerDiagnostics::JAVASCRIPT
+        } else {
+            PeerDiagnostics::HOST
+        };
+        let key = CompileKey {
+            profile: start.profile,
+            source: start.source,
+            operations: start.operations,
+            grants: start.grants,
+        };
+        let grants = key.grants.iter().map(String::as_str).collect::<Vec<_>>();
+        let connection = self.active;
+        let (compiled, status) = match self.cached.take() {
+            Some((previous, compiled)) if previous == key => (compiled, "reused"),
+            _ => (
+                compile(connection, &key, &grants, diagnostics_mode)?,
+                "compiled",
+            ),
+        };
+        let Compiled { host, program } = &compiled;
+        let arguments = arguments
+            .into_iter()
+            .map(|(key, value)| (key, ScalarValue::String(value)))
+            .collect();
+        let fuel = Fuel::new(INITIAL_FUEL);
+        let session = match log {
+            Some(log) => {
+                host.start_with_arguments_logged(program, arguments, &grants, fuel, log.clone())
+            }
+            None => host.start_with_arguments(program, arguments, &grants, fuel),
+        }
+        .map_err(|error| error.to_string())?;
+        drop(compile_timer);
+        connection.replace(Some(Connection::bind(transport, scope, peer)));
+        let result = drive(session, connection, &key.profile, profile);
+        connection.take();
+        let report = result?;
+        self.cached = Some((key, compiled));
+        Ok((report, status))
+    }
+}
+
+fn drive<T: Transport>(
+    mut session: Session<'_, '_, '_>,
+    connection: &Active<T>,
+    profile_name: &str,
+    profile: Option<&PhaseTimings>,
+) -> Result<Value, WorkerFailure> {
     let mut effects = 0;
     let mut drive = || loop {
-        ensure_live(&connection).inspect_err(|_| {
+        ensure_live(connection).inspect_err(|_| {
             session.cancel();
         })?;
         match session.poll().map_err(|error| error.to_string())? {
@@ -359,16 +450,16 @@ pub(super) fn execute(
                         }
                         other => other.to_string(),
                     })?;
-                ensure_live(&connection).inspect_err(|_| {
+                ensure_live(connection).inspect_err(|_| {
                     session.cancel();
                 })?;
                 session.accept(receipt).map_err(|error| error.to_string())?;
                 effects += 1;
             }
             Poll::Value(value) => {
-                ensure_live(&connection)?;
+                ensure_live(connection)?;
                 return Ok(
-                    json!({"schema_version":1,"kind":"operation_task_run","profile":start.profile,
+                    json!({"schema_version":1,"kind":"operation_task_run","profile":profile_name,
                     "result":{"type":wire_type(value.scalar_type())?,"value":encode(&value)},
                     "effects":effects,"fuel_remaining":session.fuel_remaining()}),
                 );

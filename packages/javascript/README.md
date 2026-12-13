@@ -171,11 +171,14 @@ callback captures the state before execution and again at verification. The
 [application operations guide](../../docs/application-operations.md) includes
 a typed example and an executable two-Effect Consumer.
 
-Both scalar hosts default to a fresh child per task. With a matching
-development worker, set `workerReuse: "sequential-v1"` on `createNodeTaskHost`
-or on `createNodeOperationHost` with `profile: "lese.operations"`. A scoped
-report then completes the exchange. The worker recompiles each call with
-fresh grants and Fuel. Call `close()` when finished. See
+Both scalar hosts default to a fresh child per task. For repeated calls
+on one endpoint, set `workerReuse` on `createNodeTaskHost` or on
+`createNodeOperationHost` with `profile: "lese.operations"`. A scoped report
+then completes the exchange. Use `"sequential-v1"` for a fresh compilation
+on every call. With the 0.4.4 SDK and worker, `"sequential-v2"` can
+reuse the last compiled program when source, declarations and compile grants
+match. Each call still starts a fresh VM with current arguments, grants,
+Fuel and receipts. Call `close()` when finished. See
 [lifetime, limits and errors](../../docs/application-operations.md#reuse-a-worker-for-sequential-tasks).
 
 Set `receiptOperations` to pass selected identifier results to the verifier

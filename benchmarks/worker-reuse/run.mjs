@@ -1,71 +1,85 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cpus, release } from "node:os";
-import { join } from "node:path";
-import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { inventoryMetadata, sampleArchive, sha } from "./archive.mjs";
 import { root, runtimePaths } from "../../scripts/consumer-observations.mjs";
 import { distribution } from "../registered-gui-stats.mjs";
 
 const suite = "worker-reuse";
-const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const sum = numbers => numbers.reduce((a, b) => a + b, 0);
 const times = numbers => ({ ...distribution(numbers), mean: sum(numbers) / numbers.length });
 
-function compare(rows) {
-  return {
+function compare(rows, a, b, compilationFields, timeDecode) {
+  const before = a + "_ns", after = b + "_ns";
+  const result = {
     pairs: rows.length,
-    default_spawns: sum(rows.map(row => row.default_spawns)),
-    sequential_spawns: sum(rows.map(row => row.sequential_spawns)),
-    default_ns: times(rows.map(row => row.default_ns)),
-    sequential_ns: times(rows.map(row => row.sequential_ns)),
-    paired_change_pct: distribution(rows.map(r => 100 * (r.sequential_ns - r.default_ns) / r.default_ns)).p50,
+    [a + "_spawns"]: sum(rows.map(row => row[a + "_spawns"])),
+    [b + "_spawns"]: sum(rows.map(row => row[b + "_spawns"])),
+    [before]: times(rows.map(row => row[before])),
+    [after]: times(rows.map(row => row[after])),
+    paired_change_pct: distribution(rows.map(r => 100 * (r[after] - r[before]) / r[before])).p50,
   };
+  for (const key of compilationFields) {
+    const compiled = rows.filter(r => r[key] === "compiled").length;
+    result[key] = { compiled, reused: rows.length - compiled };
+  }
+  if (timeDecode) {
+    const left = rows.map(row => sum(row.before_decode_ns));
+    const right = rows.map(row => sum(row.after_decode_ns));
+    result.decode = { before_ns: times(left), after_ns: times(right),
+      paired_change_pct: distribution(left.map((ns, i) => 100 * (right[i] - ns) / ns)).p50 };
+  }
+  return result;
 }
 
-export function summarize(raw, pairs) {
+export function summarize(raw, pairs, comparison = "lifetime", reverse = false, timeDecode = false) {
+  assert.ok(["sdk", "sdk-v2", "lifetime", "compilation"].includes(comparison));
+  assert.ok(typeof timeDecode === "boolean" && (!timeDecode || comparison.startsWith("sdk")));
+  const lifetime = comparison === "lifetime";
+  const compilation = comparison === "compilation";
+  const compilationFields = compilation ? ["compilation"] :
+    comparison === "sdk-v2" ? ["before_compilation", "after_compilation"] : [];
+  assert.ok(typeof reverse === "boolean" && (!reverse || compilation));
+  const [a, b] = lifetime ? ["default", "sequential"] : compilation ? ["v1", "v2"] : ["before", "after"];
   assert.ok(Number.isSafeInteger(pairs) && pairs >= 20 && pairs % 2 === 0);
   const results = {};
   for (const [index, task] of ["read_stock", "reserve_stock"].entries()) {
-    const { cold, sustained } = raw[task];
-    for (const rows of [cold, sustained]) {
+    const { cold, sustained } = lifetime ? raw[task] : { sustained: raw[task] };
+    for (const rows of lifetime ? [cold, sustained] : [sustained]) {
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
         assert.equal(row.pair, i);
-        assert.equal(row.first, (i + index) % 2 ? "sequential" : "default");
-        assert.ok([row.default_ns, row.sequential_ns].every(ns => Number.isSafeInteger(ns) && ns > 0));
-        assert.equal(row.default_spawns, 1);
-        assert.equal(row.sequential_spawns, Number(rows === cold || i % 64 === 0));
+        assert.equal(row.first, (i + index + Number(reverse)) % 2 ? b : a);
+        assert.ok([row[a + "_ns"], row[b + "_ns"]].every(ns => Number.isSafeInteger(ns) && ns > 0));
+        const launch = Number(rows === cold || i % 64 === 0);
+        assert.equal(row[a + "_spawns"], lifetime ? 1 : launch);
+        assert.equal(row[b + "_spawns"], launch);
+        if (timeDecode) {
+          for (const key of [a, b]) {
+            const durations = row[key + "_decode_ns"];
+            assert.equal(durations.length, index + 1);
+            assert.ok(durations.every(n => Number.isSafeInteger(n) && n > 0));
+            assert.ok(sum(durations) <= row[key + "_ns"]);
+          }
+        }
+        for (const key of compilationFields) assert.equal(row[key], launch ? "compiled" : "reused");
       }
     }
-    results[task] = { cold: compare(cold), sustained: compare(sustained),
-      reused: compare(sustained.filter(row => !row.sequential_spawns)) };
+    const report = rows => compare(rows, a, b, compilationFields, timeDecode);
+    results[task] = { ...(lifetime ? { cold: report(cold) } : {}), sustained: report(sustained),
+      reused: report(sustained.filter(row => !row[b + "_spawns"])) };
   }
   return results;
 }
 
-export function archive(raw, metadata) {
-  const bytes = Buffer.from(JSON.stringify(raw) + "\n");
-  const compressed = brotliCompressSync(bytes);
-  const summary = {
-    schema_version: 1, suite, ...metadata,
-    samples_sha256: sha(bytes), archive_sha256: sha(compressed),
-    results: summarize(raw, metadata.configuration.pairs),
-  };
-  return { summary, compressed };
+function results(raw, { pairs, comparison, reverse, timeDecode }) {
+  return summarize(raw, pairs, comparison, reverse, timeDecode);
 }
 
-export function verify(summary, compressed) {
-  assert.equal(summary.schema_version, 1);
-  assert.equal(summary.suite, suite);
-  assert.equal(sha(compressed), summary.archive_sha256);
-  const bytes = brotliDecompressSync(compressed);
-  assert.equal(sha(bytes), summary.samples_sha256);
-  const raw = JSON.parse(bytes);
-  assert.deepEqual(summarize(raw, summary.configuration.pairs), summary.results);
-  return raw;
-}
+export const { archive, verify } = sampleArchive(suite, results);
 
 function verifyDirectory(dir) {
   const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8"));
@@ -73,36 +87,46 @@ function verifyDirectory(dir) {
   console.log("Verified worker reuse samples and summary:", dir);
 }
 
-const exec = (cmd, ...args) => execFileSync(cmd, args, { cwd: root, encoding: "utf8" }).trim();
-const digest = path => sha(readFileSync(join(root, path)));
-function tree(dir, suffix) {
-  const paths = readdirSync(join(root, dir), { recursive: true }).filter(path => path.endsWith(suffix)).sort();
-  assert.ok(paths.length);
-  return sha(JSON.stringify(paths.map(p => [p.replaceAll("\\", "/"), digest(join(dir, p))])));
+async function install(dir, tarball, timeDecode) {
+  mkdirSync(dir);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true, type: "module" }));
+  execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-fund", "--no-audit",
+    "--cache", join(dir, "cache"), resolve(tarball)], { cwd: dir });
+  // The generated module imports its own installed registry by package name.
+  for (const file of ["bindings.mjs", "interface.json", "catalog.json"]) {
+    cpSync(join(root, "consumer/javascript/agent/generated", file), join(dir, file));
+  }
+  const entry = join(dir, "app.mjs");
+  writeFileSync(entry, 'export { createNodeTaskHost } from "@leselang/bridge/node";\n' +
+    (timeDecode ? 'export { exchangeProbe } from "./node_modules/@leselang/bridge/dist/node/transport.js";\n' : '') +
+    'export { bindOperations, descriptor } from "./bindings.mjs";\n');
+  return import(pathToFileURL(entry));
 }
 
-async function run() {
+async function compareInstalled(before, after, option, timeDecode = false) {
+  const dir = mkdtempSync(join(tmpdir(), "lese-sdk-pair-"));
+  try {
+    const digest = sha(readFileSync(before));
+    const sdk = await install(join(dir, "before"), before, timeDecode);
+    if (after === undefined) {
+      await run({ v1: sdk, v2: sdk }, { sdk_tgz: digest }, option === "--reverse");
+    } else {
+      const hashes = { before_tgz: digest, after_tgz: sha(readFileSync(after)) };
+      await run({ before: sdk, after: await install(join(dir, "after"), after, timeDecode),
+        sequentialV2: option === "--sequential-v2", timeDecode }, hashes);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+async function run(sdks, hashes, reverse = false) {
   const { measure } = await import("./measure.mjs");
-  const configuration = { pairs: 100, warmup: 20 };
+  const configuration = sdks ? { pairs: 1024, warmup: 128,
+    ...(sdks.timeDecode ? { timeDecode: true } : {}),
+    ...(sdks.v2 ? { comparison: "compilation", reverse } : { comparison: sdks.sequentialV2 ? "sdk-v2" : "sdk" })
+  } : { pairs: 100, warmup: 20 };
   const { worker } = runtimePaths(true);
-  const metadata = {
-    measured_utc: new Date().toISOString(),
-    driver_checkout: exec("git", "rev-parse", "HEAD"),
-    driver_checkout_dirty: Boolean(exec("git", "status", "--porcelain")),
-    machine: { cpu: cpus()[0].model, arch: process.arch, platform: process.platform, kernel: release(),
-      rustc: exec("rustc", "--version"), node: process.version },
-    configuration,
-    sha256: {
-      worker: sha(readFileSync(worker)), sdk_js: tree("packages/javascript/dist", ".js"),
-      driver: tree("benchmarks/worker-reuse", ".mjs"), stats: digest("benchmarks/registered-gui-stats.mjs"),
-      bindings: digest("consumer/javascript/agent/generated/bindings.mjs"),
-      stock: digest("consumer/javascript/agent/stock.mts"), verifier: digest("consumer/javascript/agent/stock-tasks.mjs"),
-      operations: digest("consumer/javascript/agent/operations.mjs"),
-      cases: digest("fixtures/application-operations/direct-task-outcomes.json"),
-      catalog: digest("fixtures/host-semantics/stock-tasks-v1.json"),
-    },
-  };
-  const raw = await measure(worker, configuration.pairs, configuration.warmup);
+  const metadata = inventoryMetadata(worker, configuration, hashes);
+  const raw = await measure(worker, configuration.pairs, configuration.warmup, sdks, reverse);
   const { summary, compressed } = archive(raw, metadata);
   const parent = join(root, "target/benchmarks");
   mkdirSync(parent, { recursive: true });
@@ -115,7 +139,14 @@ async function run() {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  const timeDecode = args[0] === "--compare-sdk" && args.length > 3 && args.at(-1) === "--time-decode";
+  if (timeDecode) args.pop();
   if (!args.length) await run();
   else if (args.length === 2 && args[0] === "--verify") verifyDirectory(args[1]);
-  else throw new Error("Usage: node benchmarks/worker-reuse/run.mjs [--verify DIRECTORY]");
+  else if (args[0] === "--compare-sdk" && (args.length === 3 || (args.length === 4 && args[3] === "--sequential-v2"))) {
+    await compareInstalled(args[1], args[2], args[3], timeDecode);
+  } else if (args[0] === "--compare-compilation" && (args.length === 2 || (args.length === 3 && args[2] === "--reverse"))) {
+    await compareInstalled(args[1], undefined, args[2]);
+  } else throw new Error("Usage: node benchmarks/worker-reuse/run.mjs " +
+    "[--verify DIRECTORY | --compare-sdk BEFORE.tgz AFTER.tgz [--sequential-v2] [--time-decode] | --compare-compilation SDK.tgz [--reverse]]");
 }

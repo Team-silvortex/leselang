@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "flag": "--serve-operations=v2",
+  "agent_worker_version": 4,
+  "profile": "lese.operations",
+  "reuse_version": 2,
+  "max_starts": 64,
+  "outcomes": {
+    "reserved_twice": {"status":"verified","possiblePartialEffects":false,"result":{"type":"integer","value":"9007199254740997"},"effects":2,"fuel_remaining":9988},
+    "read_after_two": {"status":"verified","possiblePartialEffects":false,"result":{"type":"integer","value":"9007199254740997"},"effects":1,"fuel_remaining":9998}
+  },
+  "ledgers": {
+    "reserved_twice": {"available":"9007199254740997","reservations":[["9007199254740993","Spare parts"],["9007199254740994","Filters"]]}
+  },
+  "sequence": [
+    {
+      "task":"read_stock","arguments":{},"grants":["stock.read"],
+      "outcome":"read","ledger":"initial","compilation":"compiled"
+    },
+    {
+      "task":"read_stock","arguments":{},"grants":["stock.read"],
+      "outcome":"read","ledger":"initial","compilation":"reused"
+    },
+    {
+      "task":"reserve_stock","arguments":{"item":"Spare parts"},"grants":["stock.write","stock.read"],
+      "outcome":"reserved","ledger":"reserved","compilation":"compiled"
+    },
+    {
+      "task":"reserve_stock","arguments":{"item":"Filters"},"grants":["stock.read","stock.write"],
+      "outcome":"reserved_twice","ledger":"reserved_twice","compilation":"reused"
+    },
+    {
+      "task":"reserve_stock","arguments":{"item":"Blocked"},"grants":["stock.read"],
+      "outcome":"denied","ledger":"reserved_twice"
+    }
+  ]
+}

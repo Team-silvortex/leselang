@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+function effect(request = 1) {
+  return { start: 1, request, exchange_ns: 1000, encode_ns: 20, decode_ns: 30,
+    outbound_ns: 100, transit_ns: 700, inbound_ns: 50, node_ns: 400, node_decode_ns: 50,
+    node_encode_ns: 50, handler_ns: 250, application_ns: 20 };
+}
+
+test("each nanosecond belongs to one phase, including the nested application callback", async () => {
+  const { phases } = await import("./stats.mjs");
+  assert.deepEqual(phases(effect()), {
+    json_ns: 150, ipc_ns: 450, handler_ns: 250, other_ns: 150,
+    worker_encode_ns: 20, worker_decode_ns: 30, node_decode_ns: 50, node_encode_ns: 50,
+    outbound_ns: 100, inbound_ns: 50, pipe_ns: 300,
+    application_ns: 20, dispatch_ns: 230, worker_other_ns: 100, node_other_ns: 50,
+    exchange_ns: 1000,
+  });
+  for (const change of [
+    { exchange_ns: 899 }, { node_ns: 701 }, { handler_ns: 301 }, { application_ns: 251 },
+    { decode_ns: -1 }, { encode_ns: 0.1 }, { request: 0 }, { start: 65 },
+    { transit_ns: null }, { node_decode_ns: undefined }, { source: "unexpected" },
+  ]) assert.throws(() => phases({ ...effect(), ...change }));
+});
+
+function fixture() {
+  const raw = { v1: {}, v2: {} };
+  for (const [v, version] of Object.keys(raw).entries()) {
+    for (const [t, task] of ["read_stock", "reserve_stock"].entries()) {
+      raw[version][task] = Array.from({ length: 64 }, (_, i) => ({
+        first: (v + t + i) % 2 ? "probe" : "plain", spawn: i === 0,
+        compilation: v ? i ? "reused" : "compiled" : null,
+        plain_ns: 4000, probe_ns: 4200,
+        effects: Array.from({ length: t + 1 }, (_, j) => ({ ...effect(j + 1), start: i + 1 })),
+      }));
+    }
+  }
+  // One long pipe stall changes the accumulated share while leaving the median intact.
+  Object.assign(raw.v2.reserve_stock[0].effects[1], { exchange_ns: 2000, transit_ns: 1700 });
+  return raw;
+}
+
+const configuration = { pairs: 64, warmup: 0, reverse: false };
+test("sum both exchanges per task and weight shares by elapsed time", async () => {
+  const { summarize } = await import("./stats.mjs");
+  const { v2: { reserve_stock: result } } = summarize(fixture(), configuration);
+  assert.equal(result.pairs, 64);
+  assert.equal(result.launches, 1);
+  assert.equal(result.paired_change_pct, 5);
+  assert.equal(result.exchange.exchange_ns.p50, 2000);
+  assert.equal(result.exchange.ipc_ns.share_pct, 100 * 58600 / 129000);
+  assert.equal(result.by_operation["stock.remaining"].exchange_ns.total_ns, 65000);
+  for (const change of [
+    rows => rows.pop(), rows => rows[1].effects.reverse(), rows => rows[2].effects.pop(),
+    rows => rows[2].effects[0].start--, rows => rows[2].probe_ns = 1999,
+    rows => rows[3].compilation = "compiled", rows => rows[3].first = "plain",
+    rows => rows[4].payload = "unexpected",
+  ]) {
+    const raw = fixture();
+    change(raw.v2.reserve_stock);
+    assert.throws(() => summarize(raw, configuration));
+  }
+});
+
+test("offline verification recomputes phase shares and checks both digests", async () => {
+  const { archive, verify } = await import("./run.mjs");
+  const raw = fixture();
+  const { summary, compressed } = archive(raw, { configuration });
+  assert.equal(summary.suite, "effect-exchange");
+  assert.deepEqual(verify(summary, compressed), raw);
+  for (const key of ["samples_sha256", "archive_sha256"]) {
+    assert.throws(() => verify({ ...summary, [key]: "invalid" }, compressed));
+  }
+  summary.results.v1.read_stock.exchange.json_ns.share_pct++;
+  assert.throws(() => verify(summary, compressed));
+});

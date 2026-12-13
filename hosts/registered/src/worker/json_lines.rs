@@ -69,6 +69,10 @@ pub(super) fn parse_record(bytes: &[u8]) -> Result<Value, String> {
 }
 
 pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, String> {
+    parse_record(&read_bytes(reader, limit)?)
+}
+
+pub(super) fn read_bytes(reader: &mut impl BufRead, limit: usize) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     loop {
         let available = match reader.fill_buf() {
@@ -90,7 +94,7 @@ pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, Str
         bytes.extend_from_slice(&available[..length]);
         reader.consume(length);
         if complete {
-            return parse_record(&bytes);
+            return Ok(bytes);
         }
     }
 }

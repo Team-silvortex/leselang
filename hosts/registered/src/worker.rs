@@ -1,5 +1,7 @@
 //! Bounded Rust VM executions driven by an independent host process.
 //! stdout is a carrier only; no Tauri runtime, child application or evaluator.
+#[cfg(feature = "bench-exchange")]
+mod exchange_bench;
 mod json_lines;
 mod operations;
 mod reuse;
@@ -42,6 +44,7 @@ Usage: leselang-agent-worker COMMAND
   --describe             Print the registered GUI operation catalog as JSON.
   --describe-operations  Print scalar worker profiles, encodings and limits as JSON.
   --serve-operations=v1  Serve sequential lese.operations tasks with fresh admission.
+  --serve-operations=v2  Also reuse the last matching compiled program on this endpoint.
 
   [--profile-gui | --profile-operations=v1] [--log-session ID [--log-level LEVEL]] --serve
                          Serve one task over standard input and output.
@@ -199,18 +202,31 @@ struct StdioTransport {
     incoming: Receiver<Result<Option<Value>, String>>,
     live: Arc<AtomicBool>,
     pending: Arc<Mutex<Option<Pending>>>,
+    #[cfg(feature = "bench-exchange")]
+    probe: Option<exchange_bench::Probe>,
 }
 
 impl StdioTransport {
-    fn open(restart: Option<Arc<AtomicBool>>) -> Self {
+    fn open(
+        restart: Option<Arc<AtomicBool>>,
+        #[cfg(feature = "bench-exchange")] measure: bool,
+    ) -> Self {
         let (outgoing, writes) = sync_channel::<Outgoing>(1);
         let (replies, incoming) = sync_channel(1);
         let live = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(Mutex::new(None));
+        #[cfg(feature = "bench-exchange")]
+        let probe = measure.then(exchange_bench::Probe::new);
+        #[cfg(feature = "bench-exchange")]
+        let writer_clock = probe.as_ref().map(|p| p.clock.clone());
         thread::spawn(move || {
             let stdout = std::io::stdout();
             let mut writer = stdout.lock();
             while let Ok(outgoing) = writes.recv() {
+                #[cfg(feature = "bench-exchange")]
+                if let Some(clock) = &writer_clock {
+                    clock.writing();
+                }
                 let result = writer
                     .write_all(&outgoing.bytes)
                     .and_then(|()| writer.flush())
@@ -224,6 +240,8 @@ impl StdioTransport {
         });
         let reader_live = live.clone();
         let reader_pending = pending.clone();
+        #[cfg(feature = "bench-exchange")]
+        let reader_clock = probe.as_ref().map(|p| p.clock.clone());
         thread::spawn(move || {
             let mut reader = BufReader::new(std::io::stdin());
             let mut first = true;
@@ -232,7 +250,13 @@ impl StdioTransport {
                     first = false;
                     read_record(&mut reader, START_LIMIT).map(Some)
                 } else if let Some(restart) = &restart {
-                    reuse::read_next(&mut reader, restart, &reader_pending)
+                    reuse::read_next(
+                        &mut reader,
+                        restart,
+                        &reader_pending,
+                        #[cfg(feature = "bench-exchange")]
+                        reader_clock.as_deref(),
+                    )
                 } else {
                     read_record(&mut reader, WIRE_LIMIT)
                         .and_then(|value| deliver(&reader_pending, value))
@@ -241,6 +265,10 @@ impl StdioTransport {
                 let last = !matches!(record, Ok(Some(_)));
                 if record.is_err() {
                     reader_live.store(false, Ordering::Release);
+                }
+                #[cfg(feature = "bench-exchange")]
+                if let Some(clock) = &reader_clock {
+                    clock.sending();
                 }
                 if replies.try_send(record).is_err() {
                     reader_live.store(false, Ordering::Release);
@@ -257,11 +285,19 @@ impl StdioTransport {
             incoming,
             live,
             pending,
+            #[cfg(feature = "bench-exchange")]
+            probe,
         }
     }
 
     fn write(&self, value: impl Serialize, limit: usize) -> Result<(), String> {
+        #[cfg(feature = "bench-exchange")]
+        let encoding = self.probe.as_ref().map(|_| Instant::now());
         let bytes = encode_frame(&value, limit)?;
+        #[cfg(feature = "bench-exchange")]
+        if let (Some(probe), Some(started)) = (&self.probe, encoding) {
+            probe.encoded(started);
+        }
         let (receipt, done) = sync_channel(1);
         self.outgoing
             .try_send(Outgoing { bytes, receipt })
@@ -355,6 +391,18 @@ impl StdioTransport {
 
 impl Transport for StdioTransport {
     fn exchange(&mut self, request: Value) -> Result<Value, String> {
+        (&*self).exchange(request)
+    }
+
+    fn is_live(&self) -> bool {
+        self.live.load(Ordering::Acquire)
+    }
+}
+
+// A connection owns a fresh scoped view of the same bounded stdio channel.
+// Only the worker loop can create it, with at most one outstanding exchange.
+impl Transport for &StdioTransport {
+    fn exchange(&mut self, request: Value) -> Result<Value, String> {
         let result = (|| {
             let began = Instant::now();
             if !self.is_live() {
@@ -389,8 +437,14 @@ impl Transport for StdioTransport {
                 .recv_timeout(remaining)
                 .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??
                 .ok_or("worker connection closed before reply")?;
+            #[cfg(feature = "bench-exchange")]
+            let received = self.probe.as_ref().map(|_| Instant::now());
             if !self.is_live() {
                 return Err("worker connection retired before acceptance".into());
+            }
+            #[cfg(feature = "bench-exchange")]
+            if let (Some(probe), Some(received)) = (&self.probe, received) {
+                probe.record(began, received, request["request_id"].as_u64().unwrap())?;
             }
             Ok(reply)
         })();
@@ -524,7 +578,11 @@ pub fn run_registered_v3_logged(
 }
 
 fn serve(profile: Option<WorkerProfile>, log: Option<&SessionLog<'_>>) -> Result<(), String> {
-    let mut transport = StdioTransport::open(None);
+    let mut transport = StdioTransport::open(
+        None,
+        #[cfg(feature = "bench-exchange")]
+        false,
+    );
     let mut terminal_started = false;
     let result = transport.serve(profile.as_ref(), log).and_then(|report| {
         let report_json = encode_report(&report)?;
@@ -636,7 +694,20 @@ pub fn main() -> ExitCode {
             writeln!(std::io::stdout().lock(), "{}", operations::capabilities())
                 .map_err(|_| "cannot write scalar worker capabilities".into())
         }
-        ["--serve-operations=v1"] => reuse::serve(),
+        ["--serve-operations=v1"] => reuse::serve(
+            reuse::Mode::Fresh,
+            #[cfg(feature = "bench-exchange")]
+            false,
+        ),
+        ["--serve-operations=v2"] => reuse::serve(
+            reuse::Mode::Compiled,
+            #[cfg(feature = "bench-exchange")]
+            false,
+        ),
+        #[cfg(feature = "bench-exchange")]
+        ["--bench-exchange", "--serve-operations=v1"] => reuse::serve(reuse::Mode::Fresh, true),
+        #[cfg(feature = "bench-exchange")]
+        ["--bench-exchange", "--serve-operations=v2"] => reuse::serve(reuse::Mode::Compiled, true),
         [options @ .., "--serve"] => serve_options(options),
         _ => Err("invalid worker command; use --help".into()),
     };

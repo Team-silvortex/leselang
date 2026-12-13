@@ -52,6 +52,15 @@ wire limits, cancellation and partial-effect semantics.
 The 0.4.3 binary also supports [sequential scalar tasks](../../docs/operations-host-protocol.md#sequential-workers)
 via `--serve-operations=v1`. Each start creates a new VM execution for the same
 application endpoint. This mode accepts only the explicit `lese.operations` profile.
+The development binary adds [program reuse](../../docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+via `--serve-operations=v2`. Only the last matching compiled program and
+registry survive alongside the endpoint. Every execution still binds a fresh
+connection and checks the current grants.
+
+The [Effect benchmark](../../benchmarks/effect-exchange/README.md) builds
+a separate worker with the `bench-exchange` feature. It requires an explicit
+benchmark flag and writes durations to stderr on successful retirement.
+Ordinary builds omit this instrumentation and reject the flag.
 
 Rust applications may depend on this library directly and implement `Transport`.
 `prepare_task` compiles and validates zero or one named string input before any

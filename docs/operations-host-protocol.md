@@ -322,6 +322,40 @@ do next. Never send the failed task again automatically. The
 [shared inventory sequence](../fixtures/application-operations/worker-reuse-v1.json)
 checks successive reads and writes, grant changes and retained state.
 
+#### Reuse the last compiled program
+
+The development worker adds `--serve-operations=v2` for repeated tasks.
+All v1 endpoint, deadline, start, scope, challenge, reply and retirement
+rules still apply. Select this command explicitly and require
+`reuse_version: 2` in the ready frame. Reject a different version before
+sending the first start. The worker protocol remains v4.
+
+Send the full start on every call. A successful outer report has exactly
+the five v1 fields plus `compilation`. Its value is `"compiled"` after a
+fresh compilation or `"reused"` after a match. Require `"compiled"` on the
+first report. This field describes compilation only. The inner report and
+application verification rules stay the same.
+
+The worker keeps at most one program with its original frozen host.
+The entry is always `main` with the worker's fixed limits. Reuse requires
+exact source text, profile, the full ordered sequence of operation names,
+parameter maps, result types and capabilities, and the same set of compile
+grants. Grant order and parameter map order are immaterial. Duplicate
+grants are invalid. A mismatch recompiles the entire source, including
+unused helpers and cold branches, before the first request. Changing
+tasks from A to B and back to A therefore incurs three compilations.
+
+Each start checks its arguments, creates a fresh VM with 10,000 Fuel and
+current grants, and binds a new scoped connection starting at request 1.
+Arguments, results, handler authority and receipts never enter the retained
+program. Ending the worker releases the program and its source. Keep
+per-call data in named arguments to avoid retaining it as source text.
+The [v2 inventory sequence](../fixtures/application-operations/worker-reuse-v2.json)
+extends the [shared outcomes and ledgers](../fixtures/application-operations/direct-task-outcomes.json)
+with a second distinct reservation. The final step loses write permission.
+The direct worker rejects it before any request. A task host may reject
+it locally before sending a start.
+
 ### Locate scalar call errors in an editor
 
 Set `"compile_diagnostics":"v1"` in the start frame to request a structured

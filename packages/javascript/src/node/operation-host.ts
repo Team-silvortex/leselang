@@ -10,7 +10,7 @@ import type { AgentHost, AgentJson, WorkflowPlan } from "../agent/session.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import { readOperationValue, type OperationRegistry, type OperationScalarType,
   type OperationSchema, type OperationWireValue } from "../operations/index.js";
-import { createWorkerTransport, type NodeAgentTransportOptions } from "./transport.js";
+import { createWorkerTransport, type NodeAgentTransportOptions, type WorkerReuse } from "./transport.js";
 import { exact, parseWorkerJsonText } from "./worker-protocol.js";
 
 export type OperationProfile = "javascript.operations" | "lese.operations";
@@ -36,8 +36,8 @@ interface HostOptions<P extends OperationProfile> extends Pick<NodeAgentTranspor
   readonly registry: OperationRegistry;
   /** Trusted wire and report identity. Omission selects the original v4 profile. */
   readonly profile?: P;
-  /** Reuse one child for consecutive unlogged, unprofiled scalar runs. Requires --serve-operations=v1. */
-  readonly workerReuse?: P extends "lese.operations" ? "sequential-v1" : never;
+  /** Reuse one child for unlogged, unprofiled runs. v2 can also reuse the last compiled task. */
+  readonly workerReuse?: P extends "lese.operations" ? WorkerReuse : never;
   /** Request source-located call diagnostics. v2 also identifies parser and control limits. */
   readonly compileDiagnostics?: CompileDiagnosticsVersion;
   /** Current application policy. Called at admission and at live handler boundaries. */
@@ -138,7 +138,8 @@ export function createNodeOperationHost(options: NodeOperationHostOptions): Prof
 function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): ProfiledNodeOperationHost {
   const { registry, grants, verify, observe, compileDiagnostics, workerReuse } = options;
   if (typeof grants !== "function" || typeof verify !== "function" || typeof registry?.dispatch !== "function"
-    || (workerReuse !== undefined && (workerReuse !== "sequential-v1" || profile !== "lese.operations"))
+    || (workerReuse !== undefined && (profile !== "lese.operations"
+      || (workerReuse !== "sequential-v1" && workerReuse !== "sequential-v2")))
     || (observe !== undefined && typeof observe !== "function")
     || (compileDiagnostics !== undefined && compileDiagnostics !== "v1" && compileDiagnostics !== "v2")) {
     throw new Error("operation_invalid_host_options");
@@ -276,7 +277,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       busy = true;
       try {
         const plan = proposal(candidate);
-        if (!samePlan(plan, evidence.plan)) return false;
+        if (plan !== evidence.plan && !samePlan(plan, evidence.plan)) return false;
         const verificationSignal = AbortSignal.any([signal, lifetime.signal]);
         const after = snapshot();
         if (verificationSignal.aborted) return false;

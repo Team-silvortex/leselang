@@ -437,6 +437,10 @@ const tasks = createNodeTaskHost({ ...operationOptions, descriptor, verify({ rep
 } });
 const resultTask: Promise<NodeTaskOutcome> = tasks.invoke(taskCatalog.tasks[0]!.id, { item: "label" });
 createNodeTaskHost({ ...operationOptions, descriptor, workerReuse: "sequential-v1", verify: () => true });
+createNodeTaskHost({ ...operationOptions, descriptor, workerReuse: "sequential-v2", verify: () => true });
+createNodeOperationHost({ ...operationOptions, profile: "lese.operations", workerReuse: "sequential-v2", verify: () => true });
+// @ts-expect-error compilation reuse requires the explicit portable profile
+createNodeOperationHost({ ...operationOptions, workerReuse: "sequential-v2", verify: () => true });
 // @ts-expect-error the legacy profile has no sequential transport
 createNodeOperationHost({ ...operationOptions, profile: "javascript.operations", workerReuse: "sequential-v1", verify: () => true });
 // @ts-expect-error named entry arguments must remain strings

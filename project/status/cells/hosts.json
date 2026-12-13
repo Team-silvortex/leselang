@@ -255,9 +255,68 @@
           "anchor": "sequential tasks reuse one real worker with fresh Fuel, grants, request IDs and receipts"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "anchor": "sequential-v2 reuses generated programs with fresh arguments, grants, Fuel and receipts"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "sequential-v2 retires malformed reports and cannot claim reuse on a fresh worker"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Compiled program reuse",
+          "date": "2026-12-13",
+          "version": "Development SDK and worker v4 based on e774755, sequential modes v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
           "kind": "benchmark",
           "path": "benchmarks/worker-reuse/run.mjs",
-          "anchor": "export function summarize(raw, pairs)"
+          "anchor": "export function summarize(raw, pairs, comparison"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.mjs",
+          "anchor": "export function phases(sample)"
+        },
+        {
+          "kind": "unit-test",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "Effect exchange trials match both arms and retain every ordered round trip"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Inventory Effect round trips",
+          "date": "2026-12-13",
+          "version": "Development SDK and Release worker v4 based on e774755 with bench-exchange",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "agent and operation byte budgets count UTF-8 without allocating encoded buffers"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "only SDK registries reuse the frozen catalog across submissions"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "reusing a detached plan shares no verification authority across submissions"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Node SDK validation costs",
+          "date": "2026-12-13",
+          "version": "0.4.3 and a development SDK based on e774755, same worker v4",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "native-acceptance",
@@ -281,6 +340,24 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/worker-protocol.test.mjs",
           "anchor": "plain and escaped worker strings retain their contents and key identity"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "short token scans preserve the full string and number checks at their boundaries"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "strict JSON comparisons pair both SDKs with clocks on and off in both worker modes"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Strict Node JSON decoding",
+          "date": "2026-12-13",
+          "version": "Paired SDK builds based on e774755 with worker v4, sequential modes v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "unit-test",
@@ -321,12 +398,16 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Recheck pipe inheritance, worker rotation and idle retirement with the installed SDK and worker on Windows and Linux. Repeat the paired benchmark on a clean candidate.",
+      "next_action": "Compare pipe and thread handoff costs with the same Effect trials on Linux and Windows. Recheck pipe inheritance, worker rotation and idle retirement in both modes. Repeat the paired compilation benchmark on a clean candidate, including alternating task types to measure replacement costs.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
         "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit on the default path.",
         "Explicit reuse rotates after 64 executions or one idle second. Revocation, cancellation and lost replies retain exactly the observed commits. The next task cannot accept an old receipt or replay a write.",
+        "A detached plan and fixed operation catalog can be reused without reusing verification authority. Custom declarations are checked on each submission.",
+        "Explicit sequential-v2 checks its own ready version and compilation status. On a repeated reservation, a delayed callback cannot commit after retirement or provide evidence for the next invocation.",
+        "Optional Effect timing accounts for each request once across all 64 starts. Verify frame, transport, host and remaining durations against the measured total and check the same outcomes and ledger with timing disabled.",
+        "Short JSON tokens retain UTF-8, key uniqueness, number spelling, depth and node limits. Compare two installed SDKs in each sequential mode with request clocks enabled and complete call timing measured separately.",
         "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]
     },

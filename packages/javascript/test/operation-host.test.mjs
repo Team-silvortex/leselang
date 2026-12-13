@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AgentSession } from "@leselang/bridge";
+import { proposal } from "../dist/agent/data.js";
 import { createNodeOperationHost } from "../dist/node/index.js";
 import { createOperationRegistry } from "../dist/operations/index.js";
 
@@ -54,6 +56,48 @@ function fixture(t, verifier, profile, application = {}) {
   const plan = (source) => ({ source, summary: source, arguments: {} });
   return { host, calls: () => calls, checks: () => checks, signal, plan };
 }
+
+test("only SDK registries reuse the frozen catalog across submissions", async t => {
+  async function discover(host, expected = "stop_after_discovery") {
+    let seen;
+    const session = new AgentSession({ host, provider: {
+      async plan({ catalog }) { seen = catalog; throw new Error("stop_after_discovery"); },
+    } });
+    assert.equal((await session.submit("show operations")).error, expected);
+    return seen;
+  }
+  const fixed = fixture(t);
+  const snapshot = await discover(fixed.host);
+  assert.ok(Object.isFrozen(snapshot.operations[0].parameters));
+  const declarations = Object.freeze(structuredClone(snapshot.operations));
+  const custom = fixture(t, undefined, undefined, {
+    registry: { describe: () => declarations, dispatch: async () => true },
+  });
+  const before = await discover(custom.host);
+  declarations[0].parameters.item = "string";
+  assert.equal(before.operations[0].parameters.item, undefined);
+  assert.equal((await discover(custom.host)).operations[0].parameters.item, "string");
+  let reads = 0;
+  Object.defineProperty(declarations[0].parameters, "item", { get() { reads++; } });
+  assert.equal(await discover(custom.host, "invalid_agent_record"), undefined);
+  assert.equal(reads, 0);
+  assert.equal(await discover(fixed.host), snapshot);
+});
+
+test("reusing a detached plan shares no verification authority across submissions", async t => {
+  let verified;
+  const f = fixture(t, ({ plan }) => { verified = plan; return true; });
+  const plan = proposal(f.plan("ok"));
+  const first = await f.host.execute(plan, f.signal);
+  const next = new AbortController().signal;
+  const second = await f.host.execute(plan, next);
+  assert.equal(first, second);
+  assert.equal(await f.host.verify(first, plan, f.signal), false);
+  assert.equal(await f.host.verify(second, plan, next), true);
+  assert.equal(await f.host.verify(second, plan, next), false);
+  assert.equal(f.checks(), 1);
+  assert.equal(verified, plan);
+});
 
 test("discovery, execution and verification pin the profile selected by the application", async (t) => {
   for (const selected of [undefined, "javascript.operations", "lese.operations"]) {

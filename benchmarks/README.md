@@ -16,6 +16,11 @@ Node tasks with and without process reuse. The [paired measurements](worker-reus
 separate the first call, an uninterrupted series including process rotation
 and the subset of calls that reused an existing worker.
 
+Run `sh scripts/check.sh benchmark-effect-exchange` to split the same stock
+tasks into JSON frame processing, transport, host handling and remaining checks.
+The [Effect benchmark](effect-exchange/README.md) compares measurements on
+and off for both sequential modes and isolates the application methods.
+
 ## Reading a paged report
 
 From the repository root, build the Release worker and use the independent

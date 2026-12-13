@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-13T09:33:32.444Z",
+  "driver_checkout": "e77475556cc9fd0c54bf5754615451613d75642f",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 1024,
+    "warmup": 128,
+    "timeDecode": true,
+    "comparison": "sdk"
+  },
+  "sha256": {
+    "worker": "32d2574c0a061ee6d6cada7776deef86c80692817aa7f09db39c19b3ba114f3f",
+    "before_tgz": "1dd381c8f15335404dcf2c5ed422001a7df25bf796a0914e1bd93f19e1897c5d",
+    "after_tgz": "4dfa406eb79632707c11b74e616fdb68298557656fc2d08e4323a0a402fa9464",
+    "driver": "8aade204dfb77c2412e0e837de2f122a8a5415491e66d6f2f0e2d3b56480265f",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "ad9c7d8a1b6c8e360406b9ab0d2caf02541fdc01bfbd1613ea76d0293e2ee32b",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "40f5f147e58d651ae812775c78181e668215293cbd5712615d174d6c974ca605",
+  "archive_sha256": "09176ee2ef7c6038edcda370469a888b359a383e6e13fc01cefc8b8b1fae72aa",
+  "results": {
+    "read_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 147375,
+          "p95": 209291,
+          "mean": 191616.4052734375
+        },
+        "after_ns": {
+          "p50": 152000,
+          "p95": 216916,
+          "mean": 194846.1220703125
+        },
+        "paired_change_pct": 2.7715245209139896,
+        "decode": {
+          "before_ns": {
+            "p50": 4125,
+            "p95": 6208,
+            "mean": 4324.5595703125
+          },
+          "after_ns": {
+            "p50": 6250,
+            "p95": 8875,
+            "mean": 6527.3046875
+          },
+          "paired_change_pct": 49.0098048264068
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 147104,
+          "p95": 201334,
+          "mean": 153475.9732142857
+        },
+        "after_ns": {
+          "p50": 151583.5,
+          "p95": 207125,
+          "mean": 162440.53075396825
+        },
+        "paired_change_pct": 2.8795323755736364,
+        "decode": {
+          "before_ns": {
+            "p50": 4125,
+            "p95": 6167,
+            "mean": 4308.420634920635
+          },
+          "after_ns": {
+            "p50": 6250,
+            "p95": 8708,
+            "mean": 6491.527777777777
+          },
+          "paired_change_pct": 48.95301327885598
+        }
+      }
+    },
+    "reserve_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "before_spawns": 16,
+        "after_spawns": 16,
+        "before_ns": {
+          "p50": 195417,
+          "p95": 266125,
+          "mean": 251994.0625
+        },
+        "after_ns": {
+          "p50": 200792,
+          "p95": 275083,
+          "mean": 249379.7197265625
+        },
+        "paired_change_pct": 2.7331769162447905,
+        "decode": {
+          "before_ns": {
+            "p50": 7958.5,
+            "p95": 10666,
+            "mean": 8397.3974609375
+          },
+          "after_ns": {
+            "p50": 11792,
+            "p95": 14875,
+            "mean": 12386.099609375
+          },
+          "paired_change_pct": 47.23476824601061
+        }
+      },
+      "reused": {
+        "pairs": 1008,
+        "before_spawns": 0,
+        "after_spawns": 0,
+        "before_ns": {
+          "p50": 195166.5,
+          "p95": 259417,
+          "mean": 213586.06448412698
+        },
+        "after_ns": {
+          "p50": 200666.5,
+          "p95": 262917,
+          "mean": 211368.05555555556
+        },
+        "paired_change_pct": 2.651329753993172,
+        "decode": {
+          "before_ns": {
+            "p50": 7958,
+            "p95": 10458,
+            "mean": 8336.205357142857
+          },
+          "after_ns": {
+            "p50": 11791,
+            "p95": 14833,
+            "mean": 12347.999007936507
+          },
+          "paired_change_pct": 47.345990116628926
+        }
+      }
+    }
+  }
+}

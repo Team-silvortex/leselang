@@ -95,3 +95,78 @@ test("each worker frame starts an independent fatal UTF-8 decode", () => {
   assert.equal(read(source, 3).request_id, 1);
   assert.throws(() => read(source, 4), /node_worker_invalid_json/);
 });
+
+test("worker integer spelling is versioned and safe integer limits apply to all versions", () => {
+  for (const version of [1, 2, 3, 4]) {
+    assert.deepEqual(read("[-9007199254740991,0,9007199254740991]", version),
+      [Number.MIN_SAFE_INTEGER, 0, Number.MAX_SAFE_INTEGER]);
+    for (const token of ["-0", "1.0", "1e+0", "1.0000000000000001"]) {
+      if (version === 4) assert.throws(() => read(token, version), /node_worker_invalid_json/);
+      else assert.equal(read(token, version), Number(token));
+    }
+    for (const token of ["9007199254740992", "-9007199254740992", "1.5", "1e400", "01", "+1", "1.", "1e"]) {
+      assert.throws(() => read(token, version), /node_worker_invalid_json/);
+    }
+  }
+});
+
+test("worker numbers are read in place without slicing the remaining frame", t => {
+  const slice = t.mock.method(String.prototype, "slice");
+  const values = parseWorkerJsonText("[4,1,5000,0,-1,9007199254740991]", 4);
+  const legacy = parseWorkerJsonText("[1.0, 1e3, -0]", 3);
+  slice.mock.restore();
+  assert.deepEqual(values, [4, 1, 5000, 0, -1, Number.MAX_SAFE_INTEGER]);
+  assert.deepEqual(legacy, [1, 1000, -0]);
+  assert.equal(slice.mock.calls.filter(call => call.arguments.length === 1).length, 0);
+});
+
+test("short token scans preserve the full string and number checks at their boundaries", () => {
+  for (const length of [30, 31, 32, 33]) {
+    const key = "a".repeat(length);
+    assert.equal(read('"' + key + '\\n😀"', 4), key + "\n😀");
+    assert.throws(() => read('"' + key + '\t"', 4), SyntaxError);
+    assert.throws(() => read('"' + key + '\\ud800"', 4), /node_worker_invalid_json/);
+    assert.throws(() => read('{"' + key + 'x":0,"' + key + '\\u0078":1}', 4), /node_worker_invalid_json/);
+  }
+  for (const digits of ["0", "999999999", "1000000000"]) {
+    const n = Number(digits);
+    assert.equal(read(digits, 4), n);
+    assert.equal(read('{"n":' + digits + '}', 4).n, n);
+    assert.deepEqual(read("[" + digits + "," + digits + " ]", 4), [n, n]);
+    for (const suffix of [".0", "e0"]) {
+      assert.equal(read(digits + suffix, 3), n);
+      assert.throws(() => read(digits + suffix, 4), /node_worker_invalid_json/);
+    }
+    assert.throws(() => read("0" + digits, 4), /node_worker_invalid_json/);
+  }
+});
+
+test("only the opted-in top-level worker profile tolerates noncanonical numeric metrics", () => {
+  const profile = '{"worker_profile":{"metrics":[1.0,1e400,2]}}';
+  assert.deepEqual(parseWorkerJsonText(profile, 4, true).worker_profile.metrics, [undefined, undefined, 2]);
+  assert.throws(() => read(profile, 4), /node_worker_invalid_json/);
+  for (const text of ['{"request":' + profile + '}', '{"worker_profile":1.0,"request_id":1.0}',
+    '{"worker_profile":{"ms":1.0,"ms":1}}', '{"worker_profile":1e}']) {
+    assert.throws(() => parseWorkerJsonText(text, 4, true), /node_worker_invalid_json/);
+  }
+});
+
+test("worker objects preserve own keys, strict whitespace and duplicate checks at every depth", () => {
+  const root = read(' \n{\t"request" \r: [{"__proto__":true, "constructor":false, "toString":null}]} \t', 4);
+  const nested = root.request[0];
+  for (const value of [root, nested]) assert.equal(Object.getPrototypeOf(value), null);
+  assert.deepEqual(Object.entries(nested), [["__proto__", true], ["constructor", false], ["toString", null]]);
+  for (const text of ['[{"id":0,"\\u0069d":1}]', '{"__proto__":1,"__proto__":2}', '{"x":\u00a01}',
+    '\v[]', '[1,]', '{"x":1,}', 'true false']) {
+    assert.throws(() => read(text, 4), /node_worker_invalid_json/);
+  }
+});
+
+test("the worker counts the root toward the node budget and starts it at depth zero", () => {
+  const chain = n => "[".repeat(n) + "null" + "]".repeat(n);
+  const array = n => "[" + "0,".repeat(n - 1) + "0]";
+  assert.doesNotThrow(() => read(chain(32), 4));
+  assert.throws(() => read(chain(33), 4), /node_worker_invalid_json/);
+  assert.equal(read(array(16_383), 4).length, 16_383);
+  assert.throws(() => read(array(16_384), 4), /node_worker_invalid_json/);
+});

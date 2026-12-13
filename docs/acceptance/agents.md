@@ -7,6 +7,305 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Strict Node JSON decoding
+
+The [paired inventory trials](../../benchmarks/baselines/2026-12-13-macos-arm64/strict-json/)
+used Apple M2, macOS arm64, Rust 1.98.0 and Node 24.6.0. The checkout
+contained unpublished changes on top of
+`e77475556cc9fd0c54bf5754615451613d75642f`. Both installed SDKs used
+the same generated binding, fixture, verifier and ordinary Release worker.
+Only `dist/node/worker-protocol.js` differed among the 79 package files.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Worker | `32d2574c0a061ee6d6cada7776deef86c80692817aa7f09db39c19b3ba114f3f` |
+| SDK archive before | `4dfa406eb79632707c11b74e616fdb68298557656fc2d08e4323a0a402fa9464` |
+| SDK archive after | `1dd381c8f15335404dcf2c5ed422001a7df25bf796a0914e1bd93f19e1897c5d` |
+
+In an initial separate-process comparison, even the baseline v2 read
+exchange p50 moved from 38.6 to 94.5 µs between runs. To control for
+that variation, the [paired driver](../../benchmarks/worker-reuse/README.md#compare-strict-node-decoding)
+alternated the first SDK on each call in one Node process. The tables
+use only these paired measurements. Each row covers four runs, two with
+reversed package order. Each run discarded 128 warmup pairs per task,
+then retained 1,024 pairs including 16 matched worker launches. Both
+v2 arms confirmed 16 compilations and 1,008 reuses per task per run.
+The driver checked the exact outcome, Fuel, Effect count, receipts and
+retained ledger on both arms. Each reservation wrote once and read back
+using its own ticket.
+
+### Request decoding
+
+The clock covers fatal UTF-8 decoding and strict JSON parsing in Node.
+The reservation adds its two request intervals before taking percentiles.
+The last column in both tables is the median of the relative changes
+within pairs, always using the original SDK as the denominator.
+
+| Mode and task | Before p50 / p95 (µs) | After p50 / p95 (µs) | Paired change |
+| --- | ---: | ---: | ---: |
+| v1 read | 6.21 / 9.04 | 4.21 / 6.25 | −31.42% |
+| v1 reserve and read | 11.87 / 15.46 | 8.04 / 10.79 | −31.67% |
+| v2 read | 6.17 / 8.79 | 4.25 / 8.08 | −30.56% |
+| v2 reserve and read | 11.92 / 15.42 | 8.00 / 10.58 | −32.33% |
+
+### Complete verified invocation with decode timing disabled
+
+| Mode and task | Before p50 / p95 (µs) | After p50 / p95 (µs) | Paired change |
+| --- | ---: | ---: | ---: |
+| v1 read | 152.42 / 336.17 | 148.13 / 321.17 | −2.83% |
+| v1 reserve and read | 204.67 / 275.75 | 197.65 / 267.29 | −3.30% |
+| v2 read | 150.67 / 213.13 | 146.08 / 204.38 | −2.69% |
+| v2 reserve and read | 191.33 / 258.46 | 185.60 / 249.88 | −2.64% |
+
+Each of the four runs favored the new decoder on the paired median
+for every task and clock. The parser also handles terminal envelopes
+and embedded reports. Only request decoding appears in the first table.
+Process scheduling and the host workload still affect the full call.
+
+### Compatibility and verification
+
+The decoder scans short strings up to the first escape or control character.
+Compact unsigned integers of at most nine digits require a token boundary.
+Other numbers use the same full grammar anchored at the current offset.
+The existing duplicate key, byte, depth, node and version checks remain.
+Before editing the parser, the expanded compatibility cases passed on
+the original build. A local differential check compared 5,891 byte
+sequences under four versions with profile handling on and off. Both
+builds agreed on 10,197 accepted values and 36,931 rejections including
+error class and message. These inputs covered number spellings, string
+boundaries, control characters and byte decoding.
+
+The allocation test first observed nine suffix slices instead of zero.
+The v2 comparison initially rejected its option and launched v1. The
+decode comparison initially returned no request durations. All focused
+tests passed after implementation, including both SDKs' rotation and
+compilation checks. The JavaScript, Node Consumer, portable task and
+portable Tauri groups passed.
+
+```sh
+node --test packages/javascript/test/worker-protocol.test.mjs
+node --test benchmarks/worker-reuse/run.test.mjs
+node --test --test-name-pattern='strict JSON' scripts/qualification/portable-costs.test.mjs
+```
+
+## 2026-12-13 — Inventory Effect round trips
+
+The [two trials](../../benchmarks/baselines/2026-12-13-macos-arm64/effect-exchange/)
+used the same generated Node inventory tasks on Apple M2, macOS arm64,
+Rust 1.98.0 and Node 24.6.0. The checkout was based on
+`e77475556cc9fd0c54bf5754615451613d75642f` with unpublished changes.
+The Release worker with the optional `bench-exchange` feature had SHA-256
+`03f2d1ec918efd37d5208e604578aa8f4d6760ccfa6a6100b6158f93aa2f2cf7`.
+The local SDK JavaScript tree digest was
+`2d4d4cc92d0b700429bf358d1542d5aae41b97d25f868702df66f5d5b82b9408`.
+
+Each row pools 2,048 pairs with timing off and on, including 32 worker
+starts per arm. Each trial discarded 128 warmup pairs per row. The second
+trial reversed the initial order. Both arms checked the same outcomes,
+Fuel, receipt evidence and retained stock. All 12,288 measured Effects
+matched their worker, invocation and request number. Each v2 arm saw
+32 compilations and 2,016 hits per task.
+
+| Mode and task | Full call p50, probes off (µs) | Paired probe change | Exchange p50 / p95 (µs) | Transport | JSON | Host handling | Other |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v1 read | 137.6 | +0.95% | 43.75 / 62.33 | 51.40% | 19.52% | 18.35% | 10.72% |
+| v1 reserve and read | 191.3 | +0.76% | 87.10 / 111.88 | 45.57% | 21.35% | 21.95% | 11.13% |
+| v2 read | 131.8 | +0.98% | 43.54 / 61.50 | 46.81% | 21.25% | 20.45% | 11.50% |
+| v2 reserve and read | 179.3 | +0.39% | 84.79 / 113.21 | 45.85% | 22.18% | 20.99% | 10.98% |
+
+The [measurement guide](../../benchmarks/effect-exchange/README.md)
+defines each interval. The last four columns divide accumulated phase time
+by accumulated stdio exchange time with probes enabled. Both exchanges
+in a reservation are summed before taking percentiles. The separate v2
+medians were 41.63 µs for `stock.reserve` and 43.42 µs for `stock.remaining`.
+Compilation and final verification occur outside these intervals.
+The paired change compares complete invocations within one mode.
+
+On v2 the pipe interval including buffering and scheduling accounted for
+35.94% on reads and 34.65% on reservations. Worker thread handoffs added
+10.86% and 11.20%. Transport was the largest category in all four rows.
+As a sensitivity check, keeping the fastest 1,946 invocations in each row
+gave transport shares of 44.68%, 43.10%, 43.67% and 42.53% respectively.
+The table retains every sample.
+
+Node request decoding alone took 11.92% and 13.59% on v2. The synchronous
+stock methods inside host handling took 0.15% and 0.49% including wrapper
+and clock costs. The rest of host handling includes live grant checks,
+binding, promise continuations, receipts and reply validation. These tiny
+in-memory methods do not predict the cost of a real GUI or storage call.
+
+### Reproduce the exchange checks
+
+The worker first rejected the new benchmark option. The Node transport
+test then observed zero marks for one delivered request. The driver and
+statistics checks initially lacked the measurement, aggregation and archive
+modules. The archive test failed until the two sample sets were present.
+The same assertions passed after implementation.
+
+```sh
+node --test --test-name-pattern='exchange benchmark' packages/javascript/test/worker-reuse.test.mjs
+sh scripts/check.sh benchmark-effect-exchange
+node benchmarks/effect-exchange/run.mjs --reverse
+node --test --test-name-pattern='Effect exchange' scripts/qualification/portable-costs.test.mjs
+```
+
+The benchmark group passed three Rust and four Node checks. The
+`registered`, `javascript`, `node-consumer`, `consumer`, `portable-tasks`,
+`tauri-portable` and `tauri-desktop` groups passed. The default worker
+rejected the benchmark option. The benchmark build preserved the stdout
+protocol and discarded timing output on failed runs.
+
+## 2026-12-13 — Compiled program reuse
+
+The development [v2 sequential worker](../operations-host-protocol.md#reuse-the-last-compiled-program)
+retained one admitted program and its matching host. Every call supplied
+the full source and declarations. A new connection bound the callbacks
+only while the new VM ran. The original `sequential-v1` mode compiled on
+every start. Both modes used the same installed Node SDK, generated stock
+binding, Release binary and application verifier.
+
+The [four runs](../../benchmarks/baselines/2026-12-13-macos-arm64/compiled-worker/)
+used Apple M2, macOS arm64, Rust 1.98.0 and Node 24.6.0. The local tree
+was based on `e77475556cc9fd0c54bf5754615451613d75642f` with unpublished
+changes. The development worker SHA-256 was
+`fb3228f5c999d4fffe67efbfcf5d3f0b6858231655688b234c564b7bb656a7bb`
+and the packed SDK SHA-256 was
+`998537064e954e7d7a6ce2e4a1ad10fb3e811116c259906cd3736277ebaba38d`.
+
+### Cost of a verified inventory call
+
+Each run discarded 128 warmup pairs per task and timed 1,024 new pairs.
+The first caller alternated, with reversed initial order in two runs.
+For each task the two arms started a worker on the same 64 of 4,096
+pairs. On the v2 arm, the outer reports recorded exactly 64 compilations
+and 4,032 hits. The table includes the worker starts. The last column
+is the median of the relative change within each pair.
+
+| Task | v1 p50 / p95 (µs) | v2 p50 / p95 (µs) | Paired change |
+| --- | ---: | ---: | ---: |
+| Read stock, one Effect | 140.5 / 190.5 | 136.8 / 186.6 | −3.27% |
+| Reserve and read, two Effects | 194.1 / 260.2 | 181.6 / 240.5 | −6.02% |
+
+Excluding process starts gave −3.27% and −6.04%. All four runs favored
+v2 on the paired median for both tasks. Startup still took about 2.3 ms.
+These short programs still pay for the full wire exchange and application
+verification. The hit rate reflects repeated tasks on one endpoint.
+Alternating different programs replaces the single entry on each call.
+See the [measurement commands](../../benchmarks/worker-reuse/README.md#compare-compilation-on-repeated-tasks).
+Run `node --test scripts/qualification/portable-costs.test.mjs` to verify
+the archives and recompute both sets of pooled numbers.
+
+### Session isolation
+
+Rust and the independent Node application ran the [same sequence](../../fixtures/application-operations/worker-reuse-v2.json).
+Two reads left the ledger untouched. Consecutive reservations of “Spare
+parts” and “Filters” issued distinct tickets ending in 993 and 994 while
+the request IDs restarted at 1. Each read had 9,998 Fuel left. Each
+reservation had 9,988. Removing write authority prevented a third write.
+A separate Rust case revoked a capability used only in a cold branch.
+Recompilation rejected the entire program before even its first read.
+Other cases changed source, declaration order, names, types, grants and
+entry arguments. A late reply with a matching request number could not
+complete a fresh session.
+
+After one successful reservation, the Node Consumer interrupted another
+one before or after commit. Revocation and cancellation left exactly one
+ticket before commit or two afterwards. Losing the reply after writing
+also left two. A fresh read observed the ledger without inheriting the
+old ticket or repeating the write. Logging and per-run profiling used
+dedicated one-shot workers.
+
+The original worker rejected the new command before its first frame.
+The original SDK rejected the new option. Eight Consumer cases failed
+with the old worker. The previous benchmark could not select or verify
+the two compilation modes. After rebuilding, the same focused checks
+passed, including rejection of mismatched ready versions and invalid
+compilation metadata.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir "$PWD/target" --manifest-path hosts/registered/Cargo.toml --test worker_reuse compiled_
+node --test --test-name-pattern=sequential-v2 packages/javascript/test/worker-reuse.test.mjs consumer/javascript/agent/worker-reuse.test.mjs
+node --test --test-name-pattern=compilation benchmarks/worker-reuse/run.test.mjs
+```
+
+The installed portable trial passed 35 checks. The registered worker
+group passed all 13 sequential integration cases. The SDK, Tauri frontend
+and Node application passed 551, 115 and 308 tests respectively. The
+independent Rust Consumer, portable Tauri and desktop Tauri groups passed.
+Five desktop tests needed permission to listen on loopback for their
+local HTTP fixture. The desktop group's separate interactive WebView
+case remained excluded. The 0.4.0 caller passed 84 checks in each of the
+four old and new SDK and worker combinations.
+
+The existing one-shot paths also passed the six Rust, Node and C#
+operation-evidence cases and five Python, C and C++ scalar cases.
+The v2 trial covers Rust worker protocol tests and the Node SDK on macOS.
+It establishes no timing or program-reuse results for those other SDKs.
+
+## 2026-12-13 — Node SDK validation costs
+
+Two offline applications installed different builds of `@leselang/bridge`
+0.4.3. The [baseline inventory](../../benchmarks/baselines/2026-12-13-macos-arm64/portable-tasks/inventory.json)
+identifies the clean package and the shared Release worker. The candidate
+came from local changes on `e77475556cc9fd0c54bf5754615451613d75642f`.
+Its npm archive SHA-256 was
+`b7c711cfbc1462b2236de74eb61bcd3c810505ecb3a67390a4cb0f6681095b0b`.
+Both applications ran on Apple M2, macOS arm64, Node 24.6.0 and Rust 1.98.0.
+
+The SDK counts UTF-8 bytes during validation. It recognizes plans it has
+already detached and frozen, and shares a bounded catalog snapshot for
+declarations created by its own operation registry. A custom registry can
+still change nested fields between calls. The host checks each submission's
+signal and report before verification. Both builds compile on each call
+and obtain fresh grants, Fuel and receipts.
+
+The [paired benchmark](../../benchmarks/worker-reuse/README.md#compare-two-installed-sdk-builds)
+timed `invoke` through verified delivery with explicit `sequential-v1`.
+Each host checked its generated catalog against the same fixture at setup.
+Every call checked the typed outcome, Effect count, Fuel and independent
+ledger. Reading left stock unchanged. Reserving wrote
+once and read the balance with the returned ticket. Four runs produced
+4,096 pairs per task, including 64 matched worker starts per task. The
+[archive check](../../scripts/qualification/portable-costs.test.mjs) puts
+the reversed run back in baseline-to-candidate order before pooling.
+
+| Task | Baseline p50 / p95 (µs) | Candidate p50 / p95 (µs) | Median of per-pair changes |
+| --- | ---: | ---: | ---: |
+| Read, one Effect | 243.7 / 1,921.5 | 203.9 / 1,882.8 | −18.8% |
+| Reserve, two Effects | 266.1 / 2,109.7 | 219.5 / 1,661.3 | −17.9% |
+
+Across the 4,032 pairs per task without a launch, the corresponding
+changes were −18.9% and −18.0%. Absolute times varied substantially.
+In the [first run](../../benchmarks/baselines/2026-12-13-macos-arm64/bridge-cost/trial/summary.json)
+the reservation p95 including starts rose from 7.05 to 7.67 ms.
+The median change favored the candidate in all four runs. These local
+measurements establish no tail-latency guarantee or browser speedup.
+
+The focused tests ran against the previous build before each change,
+then against the rebuilt SDK with the same assertions.
+
+```sh
+node --test packages/javascript/test/agent-data.test.mjs
+node --test --test-name-pattern=detached packages/javascript/test/agent-data.test.mjs packages/javascript/test/operation-host.test.mjs
+node --test --test-name-pattern='SDK registries' packages/javascript/test/operation-host.test.mjs
+node --test --test-name-pattern='SDK comparisons' benchmarks/worker-reuse/run.test.mjs
+```
+
+The byte-budget fixture counted 22 encoder calls before the change and
+zero afterwards. Equal plans and static catalogs initially arrived as
+separate copies. The revised tests confirmed identity reuse, refused an
+accessor without invoking it and allowed a single verification of the
+current report. The old benchmark ignored the two supplied SDKs and only
+understood worker-lifetime archives. The new checks cover both formats
+and reject unmatched rotation counts. All focused checks passed.
+
+The JavaScript group passed 549 SDK and 115 Tauri frontend tests.
+The Node Consumer passed 300 tests and the installed portable trial
+passed 27. The 0.4.0 caller passed 84 cases in each of the four SDK
+and worker combinations. Both Chrome acceptance groups passed, including
+47 Wasm checks and five relay tests. The browser job preserved the draft,
+submitted once and displayed no previous result after reopening a failed job.
+
 ## 2026-12-13 — Generated review tasks across visits
 
 The [fourth 0.5.0 goal](../roadmap-0.5.0.md#4-keep-a-gui-task-tied-to-the-original-visit)

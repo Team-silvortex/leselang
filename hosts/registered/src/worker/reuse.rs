@@ -1,4 +1,4 @@
-//! Only the process and pipes survive a successful operation task.
+//! Endpoint-bound sequential scalar workers. Only v2 can keep a compiled program.
 use super::{
     Pending, START_LIMIT, StdioTransport, TERMINAL_LIMIT, WIRE_LIMIT, WorkerFailure, challenge,
     deliver, encode_report, error_message, operations, read_record,
@@ -6,6 +6,7 @@ use super::{
 use crate::Transport;
 use serde_json::{Value, json};
 use std::{
+    cell::RefCell,
     collections::BTreeSet,
     io::{BufRead, ErrorKind},
     sync::{
@@ -16,6 +17,12 @@ use std::{
 
 const MAX_STARTS: usize = 64;
 
+#[derive(Clone, Copy)]
+pub(super) enum Mode {
+    Fresh = 1,
+    Compiled = 2,
+}
+
 // The reader may already be waiting when the VM finishes. Select the envelope
 // limit only when input arrives. Each new start slot opens before its challenge
 // is published and can be consumed once.
@@ -23,6 +30,7 @@ pub(super) fn read_next(
     reader: &mut impl BufRead,
     restart: &AtomicBool,
     pending: &Mutex<Option<Pending>>,
+    #[cfg(feature = "bench-exchange")] clock: Option<&super::exchange_bench::Clock>,
 ) -> Result<Option<Value>, String> {
     let eof = loop {
         match reader.fill_buf() {
@@ -38,6 +46,11 @@ pub(super) fn read_next(
             read_record(reader, START_LIMIT).map(Some)
         }
     } else {
+        #[cfg(feature = "bench-exchange")]
+        if let Some(clock) = clock {
+            let bytes = super::json_lines::read_bytes(reader, WIRE_LIMIT)?;
+            return deliver(pending, clock.decode(&bytes)?).map(Some);
+        }
         deliver(pending, read_record(reader, WIRE_LIMIT)?).map(Some)
     }
 }
@@ -49,11 +62,12 @@ struct Sequence {
 }
 
 impl Sequence {
-    fn run(
+    fn run<'t>(
         &mut self,
-        transport: &mut StdioTransport,
+        mut transport: &'t StdioTransport,
         token: &str,
-    ) -> Result<Option<(Value, String)>, WorkerFailure> {
+        executor: Option<&mut operations::Executor<'_, &'t StdioTransport>>,
+    ) -> Result<Option<Value>, WorkerFailure> {
         let Some(mut start) = transport.initial()? else {
             return Ok(None);
         };
@@ -79,28 +93,55 @@ impl Sequence {
         {
             return Err("foreign or reused worker scope".into());
         }
-        let report = operations::execute(transport, start, None, None)?;
+        let (report, compilation) = match executor {
+            Some(executor) => {
+                let (report, status) = executor.run(transport, start, None, None)?;
+                (report, Some(status))
+            }
+            None => (
+                operations::execute(&mut transport, start, None, None)?,
+                None,
+            ),
+        };
         if !transport.is_live() {
             return Err("worker connection closed before report delivery".into());
         }
-        Ok(Some((scope, encode_report(&report)?)))
+        let mut frame = json!({"agent_worker_version":transport.version, "kind":"report",
+            "scope":scope,"report_json":encode_report(&report)?});
+        if let Some(status) = compilation {
+            frame["compilation"] = json!(status);
+        }
+        Ok(Some(frame))
     }
 }
 
-pub(super) fn serve() -> Result<(), String> {
+pub(super) fn serve(
+    mode: Mode,
+    #[cfg(feature = "bench-exchange")] measure: bool,
+) -> Result<(), String> {
     let restart = Arc::new(AtomicBool::new(false));
-    let mut transport = StdioTransport::open(Some(restart.clone()));
+    let mut transport = StdioTransport::open(
+        Some(restart.clone()),
+        #[cfg(feature = "bench-exchange")]
+        measure,
+    );
     transport.version = operations::WORKER_VERSION;
     let mut token = challenge()?;
     transport.write(
         json!({"agent_worker_version":transport.version,"kind":"operations_ready",
-        "reuse_version":1,"challenge":token}),
+        "reuse_version":mode as u8,"challenge":token}),
         WIRE_LIMIT,
     )?;
     let mut sequence = Sequence::default();
+    let active = RefCell::new(None);
+    let mut executor = matches!(mode, Mode::Compiled).then(|| operations::Executor::new(&active));
     for _ in 0..MAX_STARTS {
-        let (scope, report) = match sequence.run(&mut transport, &token) {
-            Ok(Some(pair)) => pair,
+        #[cfg(feature = "bench-exchange")]
+        if let Some(probe) = &transport.probe {
+            probe.start();
+        }
+        let mut frame = match sequence.run(&transport, &token, executor.as_mut()) {
+            Ok(Some(frame)) => frame,
             Ok(None) => break,
             Err(error) => {
                 transport.retire();
@@ -113,12 +154,13 @@ pub(super) fn serve() -> Result<(), String> {
         };
         token = challenge()?;
         restart.store(true, Ordering::Release);
-        transport.write(
-            json!({"agent_worker_version":transport.version, "kind":"report",
-            "scope":scope,"report_json":report,"next_challenge":token}),
-            TERMINAL_LIMIT,
-        )?;
+        frame["next_challenge"] = json!(token);
+        transport.write(frame, TERMINAL_LIMIT)?;
     }
     transport.retire();
+    #[cfg(feature = "bench-exchange")]
+    if let Some(probe) = &transport.probe {
+        probe.emit()?;
+    }
     Ok(())
 }

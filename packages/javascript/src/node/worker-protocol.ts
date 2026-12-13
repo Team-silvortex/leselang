@@ -42,12 +42,29 @@ export function decodeWorkerJson(bytes: Uint8Array, version: WorkerVersion = DEF
 /** Frames supply well-formed text via fatal UTF-8 decoding; embedded report text has passed validText. */
 export function parseWorkerJsonText(source: string, version: WorkerVersion, scalarProfile = false): unknown {
   const stringBoundary = /["\\\x00-\x1f]/g;
+  const numberToken = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
   let offset = 0, nodes = 0;
   const invalid = (): never => { throw new Error("node_worker_invalid_json"); };
-  const whitespace = () => { while (/[\x20\t\r\n]/.test(source[offset] ?? "x")) offset++; };
+  const whitespace = () => {
+    // JSON permits only space, tab, LF and CR.
+    for (;;) {
+      const unit = source.charCodeAt(offset);
+      if (unit !== 32 && unit !== 9 && unit !== 10 && unit !== 13) return;
+      offset++;
+    }
+  };
   const string = (): string => {
     if (source[offset] !== '"') invalid();
     const start = offset++;
+    // Most keys and identifiers fit in this prefix. Stop at the first
+    // escape or control so the full JSON string checks still see it.
+    const end = Math.min(offset + 32, source.length);
+    while (offset < end) {
+      const unit = source.charCodeAt(offset);
+      if (unit === 34) return source.slice(start + 1, offset++);
+      if (unit === 92 || unit < 32) break;
+      offset++;
+    }
     stringBoundary.lastIndex = offset;
     if (!stringBoundary.test(source)) return invalid();
     offset = stringBoundary.lastIndex - 1;
@@ -101,12 +118,28 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion, scal
         if (next !== ",") invalid();
       }
     }
-    for (const [word, result] of [["null", null], ["true", true], ["false", false]] as const) {
-      if (source.startsWith(word, offset)) { offset += word.length; return result; }
+    if (token === "n" && source.startsWith("null", offset)) { offset += 4; return null; }
+    if (token === "t" && source.startsWith("true", offset)) { offset += 4; return true; }
+    if (token === "f" && source.startsWith("false", offset)) { offset += 5; return false; }
+    // A compact unsigned integer of at most nine digits fits in 30 bits.
+    // Commit only at a delimiter. Leading zeroes, fractions, exponents
+    // and longer spellings must pass the complete grammar below.
+    let end = offset, small = 0;
+    while (end - offset < 9) {
+      const digit = source.charCodeAt(end) - 48;
+      if (!(digit >= 0 && digit <= 9)) break;
+      small = small * 10 + digit;
+      end++;
+      if (small === 0) break;
     }
-    const number = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(source.slice(offset));
+    if (end > offset && (end === source.length || source[end] === "," || source[end] === "}" || source[end] === "]")) {
+      offset = end;
+      return small;
+    }
+    numberToken.lastIndex = offset;
+    const number = numberToken.exec(source);
     if (!number) return invalid();
-    offset += number[0].length;
+    offset = numberToken.lastIndex;
     const result = Number(number[0]);
     // Protocol 4 emits canonical integer tokens. Converting first without
     // checking the spelling can round a fractional request ID into a valid one.

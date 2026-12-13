@@ -281,10 +281,10 @@
       "architecture": "project",
       "module": "verification",
       "function": "portable-task-release",
-      "lifecycle": "target",
-      "status": "active",
-      "progress": 25,
-      "priority": "active",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
       "confidence": "high",
       "contract": "A reproducible release trial covers generation, installation, compatibility with existing Consumers, and the cost of direct invocation on each host.",
       "dependencies": [
@@ -317,10 +317,33 @@
           "date": "2026-12-13",
           "version": "0.4.2 registration 2dff98e with local benchmark changes",
           "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/installed-tasks.mjs",
+          "anchor": "function checkDrift()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/legacy-node.mjs",
+          "anchor": "const revision = \"ec683971b77043b3c7cce6278f6706634a27108d\""
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "portable task measurements use the same clean candidate and distinct paired runs"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-13 — Portable task qualification",
+          "date": "2026-12-13",
+          "version": "0.4.3 candidate e77475556cc9fd0c54bf5754615451613d75642f with 0.4.0 callers ec683971b77043b3c7cce6278f6706634a27108d",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3, .NET SDK 10.0.201, CPython 3.14.3 and Apple Clang 21.0.0"
         }
       ],
-      "next_action": "Generate and install both bindings from a clean candidate, reject a deliberately stale signature, then check 0.4.0 callers and repeat the inventory measurements.",
-      "validation_command": "sh scripts/check.sh docs && sh scripts/check.sh versions && node benchmarks/inventory/run.mjs --verify benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/trial && node benchmarks/inventory/run.mjs --verify benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/repeat",
+      "next_action": "Repeat installed parity, the 0.4.0 caller matrix and both paired measurements on the exact artifacts of any new release build before distribution.",
+      "validation_command": "sh scripts/check.sh docs && sh scripts/check.sh versions && sh scripts/check.sh portable-tasks",
       "expected_artifact": "docs/acceptance/README.md",
       "acceptance_criteria": [
         "A dated candidate record identifies revisions, artifact digests, platforms and skipped cases. It links reproducible build, generation, drift and independent installation checks.",

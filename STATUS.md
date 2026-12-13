@@ -23,12 +23,16 @@ then matched results, grants and retained writes in 14 paired cases.
 The [generated review task](docs/acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
 on the in-memory board refused stale writes after a return visit. After
 commit, the board retained one change and the caller received no stale result.
-Four goals have passed. [Release qualification](docs/roadmap-0.5.0.md#5-qualify-the-release-candidate)
-now has a [paired binding baseline](benchmarks/inventory/README.md).
-The [paired inventory runs](benchmarks/worker-reuse/README.md) measure initial
-and repeated invocations separately for [sequential workers](docs/application-operations.md#reuse-a-worker-for-sequential-tasks).
-Clean candidate installation, signature drift and 0.4.0 compatibility
-checks remain open.
+
+All five goals have passed on the 0.4.3 codebase. The [qualification record](docs/acceptance/portable-tasks.md)
+covers both installed bindings, deliberate signature changes, 0.4.0 callers
+and three comparisons of binding and worker costs. Run
+`sh scripts/check.sh portable-tasks` to repeat the installation checks.
+The current published source version remains 0.4.3.
+
+The development worker and Node SDK now offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+for consecutive scalar tasks on one endpoint. The [paired inventory trial](docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
+compares this opt-in mode with recompiling every task on an existing worker.
 
 ## Integration experience for 0.4.0
 

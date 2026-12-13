@@ -1,7 +1,7 @@
-import { boundedText, fault, fields } from "../agent/data.js";
+import { boundedText, fault, fields, textBytes } from "../agent/data.js";
 import { interruptedHandler } from "../agent/interruption.js";
 import { consumePromiseRejection } from "../native-promise.js";
-import { isOperationScalarType, operationIdentifier, qualifiedOperationName, type OperationScalarType } from "./schema.js";
+import { isOperationScalarType, operationIdentifier, qualifiedOperationName, registrySchemas, type OperationScalarType } from "./schema.js";
 
 /** Application-owned scalar operations shared by GUI and CLI hosts. */
 export type { OperationScalarType } from "./schema.js";
@@ -62,7 +62,6 @@ export interface OperationRegistry {
   dispatch(name: string, arguments_: unknown, authority: OperationAuthority): Promise<OperationWireValue>;
 }
 
-const encoder = new TextEncoder();
 const maxInteger = (1n << 64n) - 1n;
 
 function scalarType(value: unknown): OperationScalarType {
@@ -99,10 +98,10 @@ function simpleValue(type: Exclude<OperationScalarType, "integer">, value: unkno
       const items = arrayData(value, 64);
       let bytes = 0;
       return Object.freeze(items.map((item) => {
-        const text = boundedText(item, 4096, "operation_string");
-        bytes += encoder.encode(text).length;
+        if (typeof item !== "string") fault("invalid_operation_string");
+        bytes += textBytes(item, 4096, "operation_string");
         if (bytes > 4096) fault("invalid_operation_string_list");
-        return text;
+        return item;
       }));
     }
   }
@@ -213,6 +212,7 @@ export function createOperationRegistry(operations: readonly OperationDefinition
     entries.set(item.schema.name, item);
   }
   const schemas = Object.freeze(Array.from(entries.values(), (item) => item.schema));
+  registrySchemas.add(schemas);
   return Object.freeze({
     describe: () => schemas,
     async dispatch(name: string, raw: unknown, authority: OperationAuthority) {

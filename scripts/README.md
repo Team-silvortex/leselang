@@ -26,12 +26,13 @@ the current platform. Listing performs no builds and creates no directories.
 commands and their full output remain visible; failures retain their exit code.
 
 Install the pinned Rust and npm dependencies as described in
-[the testing guide](../docs/testing.md) first. The runner never fetches or
-installs dependencies. Cargo checks use the repository's pinned toolchain,
+[the testing guide](../docs/testing.md) first. The runner expects those
+dependencies to be available offline. Package tests install local artifacts
+in temporary applications. Cargo checks use the repository's pinned toolchain,
 `--locked --offline --profile lean` and an explicit shared `target/` directory.
 This prevents environment target overrides from creating a second cache or
 causing offline plan checks to run a different executable.
-The optional registered GUI benchmark builds its native artifacts with `--release`.
+The optional benchmarks and portable task worker use `--release`.
 
 | Group | Coverage / prerequisite |
 | --- | --- |
@@ -45,8 +46,10 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 | `registered` | Standalone Rust host/worker, dependency boundary, strict Clippy and a separate Rust Consumer |
 | `registered-gui` | Exercise the [first GUI workflow](../docs/node-agent-host.md#first-gui-workflow), then compare Rust, Node and C# on the [shared registered GUI fixture](../fixtures/registered-gui/README.md). Requires the SDK and Node Consumer npm dependencies, pinned Cargo dependencies and .NET 10. Writes each Consumer's observations under `target/verification/gui-consumers.*`. |
 | `operation-evidence` | Compare selected receipts, host interruptions, retained writes and fresh read-only lookups across Rust, Node and C# using the [shared fixture](../fixtures/application-operations/operation-evidence.json). Requires the same dependencies as `registered-gui`. Writes each Consumer's observations under `target/verification/operation-evidence.*`. |
+| `portable-tasks` | Opt-in [qualification](../docs/acceptance/portable-tasks.md) outside `all`. Verify six archived sample sets, build the Release worker, install the packed Node SDK and resolve the Rust SDK by path in a temporary application. Check both endpoints, worker reuse and changed signatures. Requires Node 24.6+, npm, the JS SDK build dependencies and the registered worker and Consumer Cargo dependencies. Run the historical [0.4.0 caller matrix](../docs/acceptance/portable-tasks.md#run-040-callers) separately with both artifact sets. |
 | `benchmark-inventory` | Opt-in Release comparison of generated and manual Rust and TypeScript inventory bindings. Requires the Rust interface SDK, Consumer, registered worker and JavaScript SDK and Consumer dependencies. [Method and raw samples](../benchmarks/inventory/README.md). |
 | `benchmark-worker-reuse` | Compare fresh and sequential Release workers on the same generated Node inventory tasks. Requires registered worker, JavaScript SDK and Node Consumer dependencies. [Method and raw samples](../benchmarks/worker-reuse/README.md). |
+| `benchmark-effect-exchange` | Build a separate Release worker, test the timing hooks and measure inventory Effect exchanges in both sequential modes. Same prerequisites as `benchmark-worker-reuse`. [Timing boundaries and replay](../benchmarks/effect-exchange/README.md). |
 | `benchmark-registered-gui` | Opt-in Release timing of the same three Consumers, including successful, failed and cancelled tasks. Accepts `--warmup N --samples N`. Add `--worker-phases` for the Node and C# worker breakdown. Run separately from `all`. [Method and baselines](../benchmarks/README.md) · [Worker phase timings](../benchmarks/worker-phases.md) |
 | `javascript` | SDK, Node transport failure fixtures, packed JS/TS Consumer, browser isolation and Tauri frontend; install SDK and host npm dependencies |
 | `browser-consumer` | Opt-in headless Chrome/Chromium test of the independent web application and loopback relay with a real worker. Requires the SDK and Node Consumer npm dependencies. [Run the browser Consumer](../consumer/javascript/browser/README.md) |

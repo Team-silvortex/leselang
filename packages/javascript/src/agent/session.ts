@@ -1,7 +1,7 @@
 import { taskLog, type SessionLog } from "./log.js";
 import { sessionInterruption, type OperationInterruption } from "./interruption.js";
 import { consumePromiseRejection } from "../native-promise.js";
-import { boundedText, errorText, fault, json, proposal } from "./data.js";
+import { boundedText, errorText, fault, json, proposal, readCatalog } from "./data.js";
 import { settleVerificationResult, type VerificationDiagnostic, type VerificationResult } from "../verification.js";
 
 /** Application-owned planning and execution; this layer never polls a VM. */
@@ -102,8 +102,6 @@ interface Task {
   verificationFailure?: VerificationDiagnostic;
 }
 
-const CATALOG_LIMIT = 256 * 1024;
-
 /**
  * One explicit user submission at a time. Cancellation does not release the
  * slot until outstanding provider/host work settles; late work cannot overlap
@@ -180,7 +178,7 @@ export class AgentSession {
       this.#check(task);
       const described = await this.#host.describe(signal);
       this.#check(task);
-      const catalog = json(described, "catalog", CATALOG_LIMIT);
+      const catalog = readCatalog(described);
       this.#check(task);
       this.#emit(task, "planning");
       this.#check(task);

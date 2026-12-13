@@ -16,6 +16,7 @@ target/lean/leselang-dev tensor inspect embedding/compatibility/interface-v1
 target/lean/leselang-dev tensor inspect embedding/rust/interface-mapping
 target/lean/leselang-dev tensor inspect hosts/conformance/direct-task-parity
 target/lean/leselang-dev tensor inspect hosts/consumers/context-bound-tasks
+target/lean/leselang-dev tensor inspect project/verification/portable-task-release
 ```
 
 Both [TypeScript](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -23,8 +24,10 @@ and [Rust](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
 passed the [same cases](operation-interface.md#check-a-new-binding).
 The [paired run](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
 used one offline caller for both endpoints. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
-kept a generated GUI task tied to one visit. The next goal is
-[release qualification](roadmap-0.5.0.md#5-qualify-the-release-candidate).
+kept a generated GUI task tied to one visit. The [qualification run](acceptance/portable-tasks.md)
+closed the fifth goal on `e774755`. The planner reports `complete` for this
+mainline. Deferred contracts remain visible in the full inventory.
+
 For a planned goal, the
 listed validation command runs the existing baseline. Add the new cases to
 that group and record their results before promoting the goal to stable.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createNodeOperationHost } from "../dist/node/index.js";
+import * as transport from "../dist/node/transport.js";
 import { createOperationRegistry } from "../dist/operations/index.js";
 
 const peer = fileURLToPath(new URL("./fixtures/sequential-worker.mjs", import.meta.url));
@@ -24,12 +25,51 @@ function fixture(t, mode = "ok", overrides = {}) {
   return { run, writes: () => writes };
 }
 
+test("the exchange benchmark marks only request decoding, dispatch and reply submission", async t => {
+  const marks = [];
+  const { run, writes } = fixture(t, "ok", { workerReuse: "sequential-v2", [transport.exchangeProbe]: marks });
+  assert.equal(await run(), 1);
+  assert.deepEqual(marks, [], "ready and report frames are outside an Effect");
+  await assert.rejects(run("drop"), /node_worker_/);
+  assert.equal(writes(), 1);
+  assert.equal(marks.length, 1);
+  const [request] = marks;
+  assert.deepEqual(Object.keys(request), ["decode", "decoded", "dispatch", "encode", "encoded", "write"]);
+  const stamps = Object.values(request);
+  assert.ok(stamps.every((n, i) => typeof n === "bigint" && n > 0n && (!i || n >= stamps[i - 1])));
+  assert.equal(await run(), 1);
+  assert.deepEqual(marks, [], "the next task cannot inherit timing evidence from a failed task");
+});
+
 test("only an explicit scalar v4 opt-in may reuse a worker, rotating after 64 reports", async t => {
   const fresh = fixture(t, "ok", { workerReuse: undefined });
   assert.deepEqual([await fresh.run(), await fresh.run()], [1, 1]);
   const { run } = fixture(t);
   for (let i = 1; i <= 64; i++) assert.equal(await run(), i);
   assert.equal(await run(), 1);
+});
+
+test("sequential-v2 requires its own handshake and keeps compilation outside the operation report", async t => {
+  const options = { workerReuse: "sequential-v2" };
+  const { run } = fixture(t, "v2", options);
+  assert.deepEqual([await run(), await run()], [1, 2]);
+  for (const mode of ["previous", "future"]) {
+    await assert.rejects(fixture(t, mode, options).run(), /node_worker_missing_ready/);
+  }
+  for (const profile of [undefined, "javascript.operations"]) {
+    assert.throws(() => fixture(t, "ok", { ...options, profile }), /operation_invalid_host_options/);
+  }
+});
+
+test("sequential-v2 retires malformed reports and cannot claim reuse on a fresh worker", async t => {
+  const { run } = fixture(t, "v2", { workerReuse: "sequential-v2" });
+  await assert.rejects(run("cold-reuse"), /node_worker_invalid_frame/);
+  for (const source of ["missing-compilation", "invalid-compilation", "stale", "replay", "unscoped"]) {
+    assert.equal(await run(), 1);
+    await assert.rejects(run(source), /node_worker_/, source);
+  }
+  assert.equal(await run(), 1);
+  await assert.rejects(fixture(t).run("extra-compilation"), /node_worker_invalid_frame/);
 });
 
 test("unsupported reuse options and unsupported workers never fall back to execution", async t => {

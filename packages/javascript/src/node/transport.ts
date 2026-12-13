@@ -4,6 +4,8 @@ import { isAbsolute } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { isPromise } from "node:util/types";
 import { consumePromiseRejection } from "../native-promise.js";
+import { pinCatalog } from "../agent/data.js";
+import { registrySchemas } from "../operations/schema.js";
 import type { Reply, Scope } from "../bridge.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { OperationSchema } from "../operations/index.js";
@@ -49,9 +51,23 @@ interface WorkerTransport extends RegisteredAgentTransport {
   reply(reply: WorkerReply): Promise<void>;
 }
 
+export type WorkerReuse = "sequential-v1" | "sequential-v2";
+
+// Private to the paired benchmark. No subscriber runs inside the exchange.
+// One row per admitted request, cleared at the start of the next call.
+export const exchangeProbe = Symbol("exchangeProbe");
+interface ExchangeMarks {
+  decode: bigint;
+  decoded: bigint;
+  dispatch: bigint;
+  encode: bigint;
+  encoded: bigint;
+  write: bigint;
+}
+
 interface OperationMode {
   readonly profile: OperationProfile;
-  readonly workerReuse?: "sequential-v1";
+  readonly workerReuse?: WorkerReuse;
   readonly compileDiagnostics?: CompileDiagnosticsVersion;
   readonly operations: readonly OperationSchema[];
   grants(): readonly string[];
@@ -65,6 +81,8 @@ const STDERR_LIMIT = 128 * 1024;
 // The reference worker caps its structured observations at 96 KiB, plus terminal metadata.
 const LOG_LIMIT = 98 * 1024;
 const OUTPUT_LIMIT = 256 * REQUEST_LIMIT + FRAME_LIMIT;
+const sequentialReport = ["agent_worker_version", "kind", "scope", "report_json", "next_challenge"];
+const compiledReport = [...sequentialReport, "compilation"];
 const failure = (code: string): Error => new Error(code);
 function encodeStart(frame: object): Buffer {
   const bytes = Buffer.from(JSON.stringify(frame) + "\n");
@@ -93,7 +111,8 @@ export function createNodeAgentTransport(options: NodeAgentTransportOptions): Re
 
 /** Internal construction shared by the two public hosts. Each pins its own request vocabulary. */
 export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "catalog"> &
-  Partial<Pick<NodeAgentTransportOptions, "catalog">>, operationMode?: OperationMode): WorkerTransport {
+  Partial<Pick<NodeAgentTransportOptions, "catalog">> & { [exchangeProbe]?: ExchangeMarks[] },
+  operationMode?: OperationMode): WorkerTransport {
   if (!options || typeof options !== "object" || !validText(options.executable, 4096) || !isAbsolute(options.executable) || options.executable.includes("\0")
     || (!operationMode && typeof options.catalog !== "function")
     || (options.args !== undefined && (!Array.isArray(options.args)
@@ -111,6 +130,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 20 || timeoutMs > 60_000) throw failure("node_worker_invalid_timeout");
   const executable = options.executable, args = [...(options.args ?? [])];
   const catalog = options.catalog, onStderr = options.onStderr;
+  let fixedDescription: object | undefined;
   const allowedNames = new Set(operationMode ? operationMode.operations.map((op) => op.name)
     : ["gui.list", "gui.find", "gui.observe", "gui.set_text", "gui.click"]);
   let active: ActiveWorker | null = null;
@@ -137,7 +157,10 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     const version = run?.version ?? DEFAULT_WORKER_VERSION;
     const log = run?.log;
     // Logs and timing samples describe the entire lifetime of one child.
-    const sequential = operationMode?.workerReuse === "sequential-v1" && !onOperationProfile && !log;
+    const sequential = onOperationProfile || log ? undefined : operationMode?.workerReuse;
+    const marks = sequential && options[exchangeProbe];
+    if (marks) marks.length = 0;
+    const reuseVersion = sequential === "sequential-v2" ? 2 : 1;
     const first = start && !sequential ? encodeStart(start) : undefined;
     return new Promise<string>((resolve, reject) => {
       const profile = onProfile && mode === "--serve";
@@ -148,7 +171,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       if (profile) launchArgs.push("--profile-gui");
       if (onOperationProfile) launchArgs.push("--profile-operations=v1");
       if (log) launchArgs.push("--log-session", log.sessionId, "--log-level", log.minLevel);
-      launchArgs.push(sequential ? "--serve-operations=v1" : mode);
+      launchArgs.push(sequential ? `--serve-operations=v${reuseVersion}` : mode);
       const guiClock = profile ? new GuiWorkerClock() : undefined;
       const operationClock = onOperationProfile ? new OperationWorkerClock() : undefined;
       const clock = guiClock ?? operationClock;
@@ -162,7 +185,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       let timer: ReturnType<typeof setTimeout> | undefined;
       let terminal = false, report: string | undefined;
       let pending: { readonly challenge: string; readonly serial: number } | null = null;
-      let awaitingReady = sequential && !connection.nextChallenge;
+      let awaitingReady = !!sequential && !connection.nextChallenge;
       let operationRefused = false;
       let stdoutBytes = 0, stderrBytes = 0, lastSerial = 0;
       let buffer = Buffer.alloc(0), buffered = 0;
@@ -205,16 +228,22 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             throw failure("node_worker_foreign_reply");
           }
           operationClock?.reply();
+          const timing = marks?.[pending.serial - 1];
+          if (timing) timing.encode = process.hrtime.bigint();
           const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "reply",
             challenge: pending.challenge, reply }) + "\n");
+          if (timing) timing.encoded = process.hrtime.bigint();
           if (bytes.length > REQUEST_LIMIT) throw failure("node_worker_reply_limit");
           // Retire this delivery before callbacks or the next worker request.
           if (operationMode && reply.status !== "ok") operationRefused = true;
           pending = null;
-          return new Promise<void>((yes, no) => child.stdin.write(bytes, (writeError) => {
-            if (writeError) { current.fail(failure("node_worker_write_failed")); no(writeError); }
-            else yes();
-          }));
+          return new Promise<void>((yes, no) => {
+            if (timing) timing.write = process.hrtime.bigint();
+            child.stdin.write(bytes, (writeError) => {
+              if (writeError) { current.fail(failure("node_worker_write_failed")); no(writeError); }
+              else yes();
+            });
+          });
         },
       };
       active = current;
@@ -235,11 +264,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       timer = setTimeout(() => current.fail(failure("node_worker_deadline")), timeoutMs);
       const frame = (bytes: Uint8Array): void => {
         if (terminal) throw failure("node_worker_after_terminal");
+        const decode = marks ? process.hrtime.bigint() : 0n;
         const message = decodeWorkerJson(bytes, version, !!operationClock);
+        const decoded = marks ? process.hrtime.bigint() : 0n;
         if (!record(message) || message.agent_worker_version !== version) throw failure("node_worker_invalid_version");
         if (awaitingReady) {
           exact(message, ["agent_worker_version", "kind", "reuse_version", "challenge"]);
-          if (message.kind !== "operations_ready" || message.reuse_version !== 1) throw failure("node_worker_missing_ready");
+          if (message.kind !== "operations_ready" || message.reuse_version !== reuseVersion) throw failure("node_worker_missing_ready");
           connection.nextChallenge = admitWorkerChallenge(message.challenge, challenges);
           awaitingReady = false;
           sendStart();
@@ -275,6 +306,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           const delivery = { challenge, serial: lastSerial };
           pending = delivery;
           operationClock?.request();
+          if (marks) marks.push({ decode, decoded, dispatch: process.hrtime.bigint(), encode: 0n, encoded: 0n, write: 0n });
           let dispatched: unknown;
           try { dispatched = run.onRequest(request); }
           catch (reason) {
@@ -290,7 +322,9 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           }
         } else if (message.kind === "report") {
           if (sequential) {
-            exact(message, ["agent_worker_version", "kind", "scope", "report_json", "next_challenge"]);
+            exact(message, reuseVersion === 2 ? compiledReport : sequentialReport);
+            if (reuseVersion === 2 && message.compilation !== "compiled"
+              && !(resumed && message.compilation === "reused")) throw failure("node_worker_invalid_frame");
             exact(message.scope, ["window", "epoch", "session"]);
             if (!sameScope(message.scope, run?.scope)) throw failure("node_worker_foreign_report");
             connection.nextChallenge = admitWorkerChallenge(message.next_challenge, challenges);
@@ -454,7 +488,11 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     async describe(signal) {
       if (operationMode) {
         available(signal);
-        return Object.freeze({ schema_version: 1, profile: operationMode.profile, operations: operationMode.operations });
+        if (fixedDescription) return fixedDescription;
+        const { profile, operations } = operationMode;
+        const description = Object.freeze({ schema_version: 1, profile, operations });
+        if (registrySchemas.has(operations)) fixedDescription = pinCatalog(description);
+        return description;
       }
       const base = await launch("--describe", signal);
       if (closed || signal.aborted) throw failure("node_worker_cancelled");
