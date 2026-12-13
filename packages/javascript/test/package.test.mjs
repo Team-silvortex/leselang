@@ -311,6 +311,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
 import { createNodeAgentTransport, createNodeOperationHost, getOperationInterruption, NodeOperationCompileError, type OperationCompileDiagnostic, type OperationReceipt,
+  NodeOperationCompileReasonError, type OperationCompileReason,
   type NodeAgentTransportOptions, type NodeOperationHostOptions, type NodeOperationHost, type NodeOperationWorkerProfile } from "@leselang/bridge/node";
 import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
 import { defineOperation, type OperationContext, type OperationRegistry } from "@leselang/bridge/operations";
@@ -455,7 +456,17 @@ void wrapped; void profiledRun;
 function diagnosticParameter(error: unknown): string | undefined {
   if (!(error instanceof NodeOperationCompileError)) return undefined;
   const diagnostic: OperationCompileDiagnostic = error.diagnostic;
+  const operation: string = diagnostic.operation;
+  void operation;
   return diagnostic.code === "argument_type_mismatch" ? diagnostic.parameter : undefined;
+}
+createNodeOperationHost({ ...neutralOptions, compileDiagnostics: "v2" });
+function compileReason(error: unknown): "syntax_call_depth_exceeded" | "call_limit" | "node_limit" | "depth_limit" | undefined {
+  if (!(error instanceof NodeOperationCompileReasonError)) return undefined;
+  const diagnostic: OperationCompileReason = error.diagnostic;
+  // @ts-expect-error a reason does not identify a specific host call
+  void diagnostic.operation;
+  return diagnostic.code === "control_source_rejected" ? diagnostic.reason : diagnostic.code;
 }
 // @ts-expect-error diagnostic dialects require an explicit supported version
 createNodeOperationHost({ ...neutralOptions, compileDiagnostics: true });

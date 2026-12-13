@@ -7,6 +7,90 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Read-only review across worker versions
+
+Viento Studio 0.3.8 reported a scalar v4 integration pinned to
+`1122a926b1aa80973dc526dc17180d39ff1fa577` (LeseLang 0.2.3, worker and
+bridge package versions 0.1.0). On macOS 27.0.1 arm64 with Rust 1.98.0
+and Node 24.6.0, the local trial built that source and the released 0.4.0
+implementation `ec683971b77043b3c7cce6278f6706634a27108d` in isolation.
+The old Node and operations entry files matched both reported SHA-256
+digests. Both workers were local lean builds. The old executable differed
+from the application's recorded binary.
+
+The trial replayed the six submitted programs with synthetic in-memory
+handlers and no write port. Each row below used six fresh processes.
+
+| Node bridge | Worker | Diagnostic selection | Outcome |
+| --- | --- | --- | --- |
+| Old | Old | Omitted | Matched the reported carrier messages and read counts. Scalar discovery exited 1. |
+| Old | 0.4.0 | Omitted | Same outcomes. The callback failure prefix changed from `JavaScript uncertain` to `host uncertain`. |
+| 0.4.0 | 0.4.0 | Omitted | The three compile failures retained display text. |
+| 0.4.0 | 0.4.0 | `v1` | Both absent names yielded `unknown_operation`. The numeric `key` yielded `argument_type_mismatch` with expected `string`, actual `integer`, bytes `[44,45)`. |
+
+Only the unchanged review produced a verified result. All three compile
+errors stopped after the admission observation with zero handler calls.
+Replacements changed only the owner evidence, leaving status `busy` and
+revision `null`. A change at the second observation interrupted the sole
+handler. A change at the third withheld the completed result. Both bridge
+versions accepted separate synthetic registries of 32, 8, 2 and 4 operations
+and refused 33 in one registry. The 0.4.0 worker advertised scalar
+diagnostics v1. The GUI catalog query worked on both workers.
+
+Six [independent review cases](../../consumer/javascript/agent/scalar-review.test.mjs)
+and eight [directory cases](../../consumer/javascript/agent/report-directory.test.mjs)
+passed with both the released 0.4.0 pair and the development pair. The
+directory used a smaller synthetic JSON envelope than Studio's. Two
+700-character CJK paths took 4,308 bytes together and 2,179 and 2,182
+bytes on separate pages. A 1,400-character path and a 1,070-character
+path with 256 indices each failed as a single row. The reference reader
+kept every index intact and refused delivery after loss of the grant.
+
+Run `node --test consumer/javascript/agent/report-directory.test.mjs consumer/javascript/agent/scalar-review.test.mjs`
+with the built SDK and worker. The directory tests initially lacked a
+reader, then exposed a missing oversize reason, refusal of an empty
+directory and delivery after revocation during verification. All 14
+checks now pass. The comparison used no Studio checkout, real storage
+or model and did not rerun the application's own 59 tests.
+
+## 2026-12-13 — Scalar source nesting and compile limits
+
+On macOS 27.0.1 arm64 with Rust 1.98.0 and Node 24.6.0, the unmodified
+0.4.0 checkout at `bd02ba88a5efbd19d40e7a6f89a7c1acc7349f1e` reproduced
+all ten outcomes from the Suzaku Map 0.11.6 Linux meter report against
+0.3.7. Both 15-read variants passed. At 16, only the direct ending ran.
+Both 17-read nested programs failed. The one- and two-group programs ran
+17 and 32 times. The three- and four-group programs failed before dispatch.
+No rejected program received a v1 diagnostic.
+
+The development worker built from local changes on that checkout reproduced
+the same counts with v1 and v2. Only v2 identified the three parser depth
+failures and the two expanded call-site failures. The [shared source cases](../../fixtures/application-operations/scalar-nesting-v2.json)
+also compared typed and parameterless helpers. With 62 planned reads the
+former hit the control node budget and the latter hit the call-site budget.
+Every profiled compile rejection had zero exchanges, zero accepted Effects
+and `vm_local_ns: null`. Successful runs kept the original result and Fuel in all three
+modes. The Node Consumer returned a distinct integer at each request and
+verified that the two successful 16-read variants returned 16 and 1.
+
+Separately, the five-row source from the report ran against a synthetic
+catalog. The host returned revision 23 and a six-item list. The list read
+and all 15 field reads passed revision 23. After 17 Effects, the worker
+returned the original list with 9,506 Fuel left. This trial used no live
+input method, application draft or model.
+
+The [focused commands](../scalar-source-shape.md) first failed on a
+missing diagnostic for `bound-16`, then on the missing `call_limit` for
+`group-47` after the parser case passed. Both paths now pass all ten shared
+cases. A separate worker check used three functions with 11 nested choices
+each to trigger `depth_limit` after expansion. The Node SDK rejected a
+late compile diagnostic after dispatch and retained the single committed
+write.
+
+[Worker profile assertions](../../hosts/registered/tests/worker_operation_profile.rs)
+· [Independent Node checks](../../consumer/javascript/agent/operations-conformance.test.mjs)
+· [Diagnostic contract](../operations-host-protocol.md#identify-compile-limits-before-dispatch)
+
 ## 2026-12-12 — Cross-host operation evidence
 
 On macOS arm64, three independent Consumers ran the

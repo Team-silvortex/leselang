@@ -7,6 +7,10 @@ Current setup and contract instructions remain in the linked guides.
 
 The [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
 records the public source pin, artifact hashes and cross-platform observations.
+The [scalar nesting trial](agents.md#2026-12-13--scalar-source-nesting-and-compile-limits)
+records the subsequent development worker's opt-in diagnostics.
+The [read-only review trial](agents.md#2026-12-13--read-only-review-across-worker-versions)
+compares an older application pin with the released worker and bridge.
 The [candidate trial](#2026-12-13--leselang-040-source-candidate)
 records first use with empty caches and mixed-version Consumers. The
 [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)

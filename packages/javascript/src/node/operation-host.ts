@@ -1,5 +1,6 @@
 import type { SessionLog } from "../agent/log.js";
 import type { NodeOperationWorkerProfile } from "./worker-profile.js";
+import type { CompileDiagnosticsVersion } from "./compile-diagnostic.js";
 import { randomUUID } from "node:crypto";
 import { isPromise } from "node:util/types";
 import { json, proposal } from "../agent/data.js";
@@ -35,8 +36,8 @@ interface HostOptions<P extends OperationProfile> extends Pick<NodeAgentTranspor
   readonly registry: OperationRegistry;
   /** Trusted wire and report identity. Omission selects the original v4 profile. */
   readonly profile?: P;
-  /** Request bounded, source-located compile diagnostics from a supporting scalar worker. */
-  readonly compileDiagnostics?: "v1";
+  /** Request source-located call diagnostics. v2 also identifies parser and control limits. */
+  readonly compileDiagnostics?: CompileDiagnosticsVersion;
   /** Current application policy. Called at admission and at live handler boundaries. */
   readonly grants: () => readonly string[];
   /** Optional synchronous application snapshot captured before execution and again at verification. */
@@ -120,7 +121,8 @@ export function createNodeOperationHost(options: NodeOperationHostOptions): Prof
 function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): ProfiledNodeOperationHost {
   const { registry, grants, verify, observe, compileDiagnostics } = options;
   if (typeof grants !== "function" || typeof verify !== "function" || typeof registry?.dispatch !== "function"
-    || (observe !== undefined && typeof observe !== "function") || (compileDiagnostics !== undefined && compileDiagnostics !== "v1")) {
+    || (observe !== undefined && typeof observe !== "function")
+    || (compileDiagnostics !== undefined && compileDiagnostics !== "v1" && compileDiagnostics !== "v2")) {
     throw new Error("operation_invalid_host_options");
   }
   const operations = registry.describe();

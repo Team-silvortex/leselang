@@ -11,7 +11,8 @@ import type { OperationProfile } from "./operation-host.js";
 import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
   decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, OperationWorkerClock, type NodeGuiWorkerProfile, type NodeOperationWorkerProfile } from "./worker-profile.js";
-import { NodeOperationCompileError, readCompileDiagnostic } from "./compile-diagnostic.js";
+import { NodeOperationCompileError, NodeOperationCompileReasonError, readCompileDiagnostic,
+  type CompileDiagnosticsVersion } from "./compile-diagnostic.js";
 
 /** A trusted executable implementing the registered-agent worker protocol. */
 export interface NodeAgentTransportOptions {
@@ -48,7 +49,7 @@ interface WorkerTransport extends RegisteredAgentTransport {
 
 interface OperationMode {
   readonly profile: OperationProfile;
-  readonly compileDiagnostics?: "v1";
+  readonly compileDiagnostics?: CompileDiagnosticsVersion;
   readonly operations: readonly OperationSchema[];
   grants(): readonly string[];
   retire(): void;
@@ -267,17 +268,21 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           terminal = true;
           report = message.report_json;
         } else if (message.kind === "error") {
-          const detailed = Object.hasOwn(message, "diagnostic") && operationMode?.compileDiagnostics === "v1";
+          const detailed = Object.hasOwn(message, "diagnostic") && operationMode?.compileDiagnostics;
           const keys = ["agent_worker_version", "kind", "error"];
           if (detailed) keys.push("diagnostic");
           if (operationClock && Object.hasOwn(message, "worker_profile")) keys.push("worker_profile");
           exact(message, keys);
           if (!validText(message.error, 1024) || !message.error) throw failure("node_worker_invalid_error");
           terminal = true;
+          const failureMessage = `node_worker_failed: ${message.error}`;
           if (detailed) {
             if (lastSerial !== 0 || !run) throw failure("node_worker_invalid_diagnostic");
-            terminalFailure = new NodeOperationCompileError(`node_worker_failed: ${message.error}`, readCompileDiagnostic(message.diagnostic, run.source));
-          } else terminalFailure = failure(`node_worker_failed: ${message.error}`);
+            const diagnostic = readCompileDiagnostic(message.diagnostic, run.source, detailed);
+            terminalFailure = "operation" in diagnostic
+              ? new NodeOperationCompileError(failureMessage, diagnostic)
+              : new NodeOperationCompileReasonError(failureMessage, diagnostic);
+          } else terminalFailure = failure(failureMessage);
           if (!operationClock) throw terminalFailure;
           operationClock.terminal(message.worker_profile, lastSerial, false);
           // Fence outstanding work now. Keep observing the stream and process

@@ -521,7 +521,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "An application declares bounded scalar operations, supplies grants, serves Effects and verifies typed results against its own state. A shared data fixture specifies the meter result, Effect count and remaining Fuel. The lese.operations v4 binding carries this contract to a separately supplied evaluator.",
+      "contract": "An application declares bounded scalar operations, supplies grants, serves Effects and verifies typed results against its own state. A shared data fixture specifies the meter result, Effect count and remaining Fuel. The lese.operations v4 binding carries this contract to a separately supplied evaluator. Optional versioned compile diagnostics identify selected call errors and source limits before dispatch.",
       "dependencies": [],
       "blockers": [],
       "evidence": [
@@ -564,6 +564,29 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
           "anchor": "v4 reports source diagnostics only when requested and before any host call"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/scalar-nesting-v2.json",
+          "anchor": "\"id\": \"bound-16\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "anchor": "scalar nesting preserves the returned read or stops before the first exchange"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_operation_profile.rs",
+          "anchor": "fn scalar_nesting_diagnostics_preserve_v4_admission_and_effects()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Scalar source nesting and compile limits",
+          "date": "2026-12-13",
+          "version": "Post-0.4.0 development worker v4 with compile diagnostics v2",
+          "platform": "macOS 27.0.1 arm64, standalone worker and Node 24.6.0 Consumer with synthetic read-only operations"
         },
         {
           "kind": "consumer-test",
@@ -625,14 +648,15 @@
           "platform": "macOS arm64, Python, C and C++ scalar Consumers"
         }
       ],
-      "next_action": "Rerun the external-worker check and the independent Consumers when declaration fields, scalar encoding, scoped replies or report admission change.",
-      "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh consumer && sh scripts/check.sh scalar-consumers",
+      "next_action": "Rerun the nesting examples against the installed worker and compare v2 reasons, exchange counts and returned reads when compiler budgets or helper expansion change.",
+      "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh consumer && sh scripts/check.sh scalar-consumers",
       "expected_artifact": "docs/operations-host-protocol.md",
       "acceptance_criteria": [
         "A host using the shared fixture and an externally supplied executable handles meter.add and meter.read in order through the documented v4 messages.",
         "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel.",
         "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set.",
-        "With compile diagnostics v1 selected, an unknown qualified operation or a mismatched named scalar literal can be located in the submitted UTF-8 source before any host callback."
+        "With compile diagnostics v1 selected, an unknown qualified operation or a mismatched named scalar literal can be located in the submitted UTF-8 source before any host callback.",
+        "Only v2 adds content-free reasons for parser nesting and selected control call, node and depth limits. Rejections dispatch zero requests and successful tasks retain the same result, Effect count and Fuel."
       ]
     },
     {

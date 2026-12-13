@@ -75,6 +75,59 @@ export async function assembleReport(summary, readPage, signal) {
 const summarySource = "fn main() = reports.summary()";
 const pageSource = "fn main(id: string, index: string) = reports.page(id: id, index: index)";
 
+// The owner supplies an immutable directory with a unique snapshot ID and
+// validated JSON rows. A page carries the ID, cursor and whole rows together.
+export async function readDirectoryPage(current, id, offset, signal, {
+  grants = () => [], executable = process.platform === "win32" ? worker + ".exe" : worker,
+} = {}) {
+  const { registry, plan, verify } = prepareDirectoryRead(current, id, offset);
+  const host = createNodeOperationHost({ executable, profile: "lese.operations", registry, grants, verify });
+  try {
+    const raw = await host.execute(plan, signal);
+    if (!await host.verify(raw, plan, signal)) throw new Error("unverified_directory");
+    const allowed = grants();
+    signal.throwIfAborted();
+    if (!Array.isArray(allowed) || !allowed.includes("reports.read")) throw new Error("directory_read_withheld");
+    return JSON.parse(raw).result.value;
+  } finally { host.close(); }
+}
+
+export function prepareDirectoryRead(current, id, offset) {
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("invalid_directory_offset");
+  const encode = (rows, nextOffset) => JSON.stringify({ id, offset, rows, nextOffset });
+  if (typeof id !== "string" || !id || id.length > PAGE_BYTES || !id.isWellFormed() ||
+      Buffer.byteLength(encode([], null)) > PAGE_BYTES) throw new Error("invalid_directory_id");
+  const plan = { source: `fn main(id: string) = reports.directory(id: id, offset: ${offset})`,
+    arguments: { id }, summary: "Read a report directory page" };
+  let snapshot, text;
+  const registry = createOperationRegistry([{
+    name: "reports.directory", parameters: { id: "string", offset: "integer" }, result: "string", capability: "reports.read",
+    handle(actual, context) {
+      if (snapshot || actual.id !== id || actual.offset !== BigInt(offset)) context.interrupt("unexpected_page");
+      snapshot = current();
+      if (!snapshot || snapshot.id !== id) context.interrupt("snapshot_changed");
+      if (offset !== 0 && offset >= snapshot.rows.length) context.interrupt("invalid_offset");
+      const { rows } = snapshot;
+      // Count each row once, including separators and the actual next cursor.
+      // The empty array already accounts for the two brackets in every page.
+      let end = offset, rowBytes = 0;
+      while (end < rows.length) {
+        rowBytes += Buffer.byteLength(JSON.stringify(rows[end])) + (end === offset ? 0 : 1);
+        const next = end + 1 === rows.length ? null : end + 1;
+        if (rowBytes + Buffer.byteLength(encode([], next)) > PAGE_BYTES) break;
+        end++;
+      }
+      if (end === offset && rows.length) context.interrupt("row_too_large");
+      text = encode(rows.slice(offset, end), end === rows.length ? null : end);
+      return text;
+    },
+  }]);
+  return { registry, plan, verify({ report }) {
+    return !!snapshot && current() === snapshot && report.effects === 1 &&
+      report.result.type === "string" && report.result.value === text;
+  } };
+}
+
 // A manifest or a single page can return its owner value directly.
 export function prepareReportRead(store, args) {
   const { id, index } = args;

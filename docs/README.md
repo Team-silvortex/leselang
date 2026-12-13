@@ -26,6 +26,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
+| Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limits after 0.4.0](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |
 | Measure the cost of two host Effects | [VM benchmarks](../benchmarks/README.md#two-effect-vm-sessions) → [session grants and allocations](../benchmarks/second-poll/grants.md) or [individual calls and batch percentiles](../benchmarks/second-poll/tails.md) |
 | Expose a JS/TS application's objects | [JavaScript SDK](javascript-sdk.md) → [independent Node consumer](../consumer/README.md) or [Tauri host](typescript-host.md) |

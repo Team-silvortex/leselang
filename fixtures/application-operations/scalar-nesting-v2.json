@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "profile": "lese.operations",
+  "compile_diagnostics": "v2",
+  "operations": [
+    {"name":"meter.read","parameters":{},"result":"integer","capability":"meter.read"},
+    {"name":"meter.field","parameters":{"index":"integer","revision":"integer"},"result":"integer","capability":"meter.read"}
+  ],
+  "grants": ["meter.read"],
+  "cases": [
+    {
+      "id": "bound-16",
+      "source": "fn main() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: bind(x2: meter.read(), body: bind(x3: meter.read(), body: bind(x4: meter.read(), body: bind(x5: meter.read(), body: bind(x6: meter.read(), body: bind(x7: meter.read(), body: bind(x8: meter.read(), body: bind(x9: meter.read(), body: bind(x10: meter.read(), body: bind(x11: meter.read(), body: bind(x12: meter.read(), body: bind(x13: meter.read(), body: bind(x14: meter.read(), body: bind(x15: meter.read(), body: x0))))))))))))))))",
+      "effects": 0,
+      "diagnostic": {"phase":"compile","code":"syntax_call_depth_exceeded"}
+    },
+    {
+      "id": "direct-16",
+      "source": "fn main() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: bind(x2: meter.read(), body: bind(x3: meter.read(), body: bind(x4: meter.read(), body: bind(x5: meter.read(), body: bind(x6: meter.read(), body: bind(x7: meter.read(), body: bind(x8: meter.read(), body: bind(x9: meter.read(), body: bind(x10: meter.read(), body: bind(x11: meter.read(), body: bind(x12: meter.read(), body: bind(x13: meter.read(), body: bind(x14: meter.read(), body: meter.read())))))))))))))))",
+      "effects": 16,
+      "result_request": 16
+    },
+    {
+      "id": "keep-first-16",
+      "source": "fn row() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: meter.read()))\nfn five() = bind(x0: row(), body: bind(x1: row(), body: bind(x2: row(), body: bind(x3: row(), body: row()))))\nfn main() = bind(first: meter.read(), body: bind(rest: five(), body: first))",
+      "effects": 16,
+      "result_request": 1
+    },
+    {
+      "id": "typed-17",
+      "source": "fn row(pos: integer, rev: integer) = bind(x0: meter.field(index: pos, revision: rev), body: bind(x1: meter.field(index: pos, revision: rev), body: meter.field(index: pos, revision: rev)))\nfn five(rev: integer) = bind(r0: row(pos: 0, rev: rev), body: bind(r1: row(pos: 1, rev: rev), body: bind(r2: row(pos: 2, rev: rev), body: bind(r3: row(pos: 3, rev: rev), body: row(pos: 4, rev: rev)))))\nfn main() = bind(start: meter.read(), body: bind(listed: meter.read(), body: bind(b0: five(rev: start), body: listed)))",
+      "effects": 17,
+      "result_request": 2
+    },
+    {
+      "id": "typed-32",
+      "source": "fn row(pos: integer, rev: integer) = bind(x0: meter.field(index: pos, revision: rev), body: bind(x1: meter.field(index: pos, revision: rev), body: meter.field(index: pos, revision: rev)))\nfn five(rev: integer) = bind(r0: row(pos: 0, rev: rev), body: bind(r1: row(pos: 1, rev: rev), body: bind(r2: row(pos: 2, rev: rev), body: bind(r3: row(pos: 3, rev: rev), body: row(pos: 4, rev: rev)))))\nfn main() = bind(start: meter.read(), body: bind(listed: meter.read(), body: bind(b0: five(rev: start), body: bind(b1: five(rev: start), body: listed))))",
+      "effects": 32,
+      "result_request": 2
+    },
+    {
+      "id": "group-32",
+      "source": "fn row() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: meter.read()))\nfn five() = bind(x0: row(), body: bind(x1: row(), body: bind(x2: row(), body: bind(x3: row(), body: row()))))\nfn main() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: bind(y0: five(), body: bind(y1: five(), body: x1))))",
+      "effects": 32,
+      "result_request": 2
+    },
+    {
+      "id": "group-47",
+      "source": "fn row() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: meter.read()))\nfn five() = bind(x0: row(), body: bind(x1: row(), body: bind(x2: row(), body: bind(x3: row(), body: row()))))\nfn main() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: bind(y0: five(), body: bind(y1: five(), body: bind(y2: five(), body: x1)))))",
+      "effects": 0,
+      "diagnostic": {"phase":"compile","code":"control_source_rejected","reason":"call_limit"}
+    },
+    {
+      "id": "group-62",
+      "source": "fn row() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: meter.read()))\nfn five() = bind(x0: row(), body: bind(x1: row(), body: bind(x2: row(), body: bind(x3: row(), body: row()))))\nfn main() = bind(x0: meter.read(), body: bind(x1: meter.read(), body: bind(y0: five(), body: bind(y1: five(), body: bind(y2: five(), body: bind(y3: five(), body: x1))))))",
+      "effects": 0,
+      "diagnostic": {"phase":"compile","code":"control_source_rejected","reason":"call_limit"}
+    },
+    {
+      "id": "typed-47",
+      "source": "fn row(pos: integer, rev: integer) = bind(x0: meter.field(index: pos, revision: rev), body: bind(x1: meter.field(index: pos, revision: rev), body: meter.field(index: pos, revision: rev)))\nfn five(rev: integer) = bind(r0: row(pos: 0, rev: rev), body: bind(r1: row(pos: 1, rev: rev), body: bind(r2: row(pos: 2, rev: rev), body: bind(r3: row(pos: 3, rev: rev), body: row(pos: 4, rev: rev)))))\nfn main() = bind(start: meter.read(), body: bind(listed: meter.read(), body: bind(b0: five(rev: start), body: bind(b1: five(rev: start), body: bind(b2: five(rev: start), body: listed)))))",
+      "effects": 0,
+      "diagnostic": {"phase":"compile","code":"control_source_rejected","reason":"call_limit"}
+    },
+    {
+      "id": "typed-62",
+      "source": "fn row(pos: integer, rev: integer) = bind(x0: meter.field(index: pos, revision: rev), body: bind(x1: meter.field(index: pos, revision: rev), body: meter.field(index: pos, revision: rev)))\nfn five(rev: integer) = bind(r0: row(pos: 0, rev: rev), body: bind(r1: row(pos: 1, rev: rev), body: bind(r2: row(pos: 2, rev: rev), body: bind(r3: row(pos: 3, rev: rev), body: row(pos: 4, rev: rev)))))\nfn main() = bind(start: meter.read(), body: bind(listed: meter.read(), body: bind(b0: five(rev: start), body: bind(b1: five(rev: start), body: bind(b2: five(rev: start), body: bind(b3: five(rev: start), body: listed))))))",
+      "effects": 0,
+      "diagnostic": {"phase":"compile","code":"control_source_rejected","reason":"node_limit"}
+    }
+  ]
+}

@@ -18,6 +18,7 @@ use crate::{
     native::{
         core::{
             ArgumentTypeError, CalculationFailure, OperationCatalogError, ReplyAcceptanceError,
+            StructureError,
         },
         hir::{
             bound_projection_source::BoundProjectionSourceError,
@@ -25,7 +26,7 @@ use crate::{
             catalog_source::CatalogSourceError, choice_source::ChoiceSourceError,
             control_source::ControlSourceError, effect_evaluation::EffectEvaluationFault,
             effect_session::EffectSessionReplyError, effect_stack::EffectStackFault,
-            helper_declarations::HelperDeclarationError,
+            flow_typing::CallFlowTypeError, helper_declarations::HelperDeclarationError,
             helper_dependencies::HelperDependencyError, helper_hygiene::HelperHygieneError,
             helper_source::HelperSourceError, projection_source::ProjectionSourceError,
             pure_evaluation::PureEvaluationFault, scalar_source::ScalarSourceError,
@@ -40,6 +41,57 @@ const MAX_MESSAGE: usize = 512;
 
 mod operation;
 pub use operation::{OperationCallDiagnostic, operation_call};
+
+/// Selected compilation bounds. These categories carry no application data
+/// and do not prescribe a numeric budget for future compilers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum CompileLimit {
+    /// A call in the original source exceeds parser nesting.
+    SyntaxCallDepth,
+    /// Cold host call sites across declarations or in an expanded expression.
+    CallSites,
+    /// Physical nodes in the lowered control expression.
+    ControlNodes,
+    /// Physical depth of the lowered control expression.
+    ControlDepth,
+}
+
+/// Identify a supported limit from the primary compiler failure. This leaves
+/// the original diagnostic codes, messages and source locations untouched.
+pub fn compile_limit(error: &CompileError) -> Option<CompileLimit> {
+    match error {
+        CompileError::Syntax(notes) if notes.first().is_some_and(|note| note.code == "LSE1110") => {
+            Some(CompileLimit::SyntaxCallDepth)
+        }
+        CompileError::Source(error) => control_limit(error),
+        _ => None,
+    }
+}
+
+fn control_limit(mut error: &CatalogSourceError<Error>) -> Option<CompileLimit> {
+    // A control wrapper can also contain a denied grant or an invalid operand.
+    // Only a typed limit at the end of the chain is evidence of this failure.
+    for _ in 0..MAX_DEPTH {
+        match error {
+            CatalogSourceError::Type(CallFlowTypeError::CallLimit) => {
+                return Some(CompileLimit::CallSites);
+            }
+            CatalogSourceError::Control(control) => match control.as_ref() {
+                ControlSourceError::Native { error: inner, .. } => error = inner,
+                ControlSourceError::Output { error, .. } => {
+                    return Some(match error {
+                        StructureError::NodeLimit => CompileLimit::ControlNodes,
+                        StructureError::DepthLimit => CompileLimit::ControlDepth,
+                    });
+                }
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    None
+}
 
 /// A host-neutral category; further categories may be added without changing
 /// the original compiler or runtime error types.

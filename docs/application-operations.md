@@ -85,6 +85,11 @@ An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
+With the development SDK after 0.4.0 and a worker advertising `"v2"`,
+`compileDiagnostics: "v2"` also identifies selected parser and control
+limits before the first request. [Diagnostic fields and error types](operations-host-protocol.md#identify-compile-limits-before-dispatch)
+· [Generate bounded scalar tasks](scalar-source-shape.md)
+
 A counter provider can return `{summary: "Increment the counter", source:
 "fn main() = counter.increment()", arguments: {}}`. For several string inputs,
 set `plan.inputMode` to `"named_strings"` and pass them by name. Operation
@@ -133,6 +138,7 @@ This count includes the escaping of any JSON text nested inside the document.
 If a read can exceed the limit, the host can expose a summary and bounded
 pages tied to one revision. The host declares the page size and the outcome
 when that revision expires. [Revision-checked reads](guarded-jobs.md#read-related-fields-from-one-owner-revision)
+· [Whole JSON rows and oversized entries](guarded-jobs.md#read-a-directory-without-splitting-rows)
 
 For an integer result, check the report's result type and use
 `readOperationValue("integer", report.result.value)` to recover an exact `bigint`.
@@ -172,6 +178,29 @@ failure retains the completed report. Check `outcome.possiblePartialEffects`
 and reconcile against application state before submitting a new command.
 Call `session.cancel()` to cancel a submission and `host.close()` when disposing
 the host.
+
+### Review a record under one identity
+
+The [read-only review tests](../consumer/javascript/agent/scalar-review.test.mjs)
+use a busy record with no revision. A replacement can have exactly the
+same status, revision and generation. The owner supplies a separate
+identity for the pending action. Compare it at admission, again in the
+handler and once more in the verifier. When a handler detects a change,
+`context.interrupt("owner_changed")` keeps the reason on the host side.
+If the change happens after the callback, withhold the completed value
+when `host.verify` returns false. Keep the raw result private until then.
+
+Choose the catalog for the active scope first. An operation declared only
+in another catalog and a misspelling both give `unknown_operation` with
+v1 compile diagnostics. Only the application knows whether a different
+scope exists and whether the user may discover it. Avoid automatically
+merging catalogs or retrying under new grants.
+
+For an older integration, update the worker and the complete Node bridge
+together before requesting diagnostics. Confirm the installed executable
+advertises the selected version with `--describe-operations`. The separate
+`--describe` command lists registered GUI operations. Avoid matching display
+strings across builds. [Cross-version trial](acceptance/agents.md#2026-12-13--read-only-review-across-worker-versions)
 
 ### Verify identifiers from the current run
 

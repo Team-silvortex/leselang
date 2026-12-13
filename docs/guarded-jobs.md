@@ -193,6 +193,41 @@ Run the example with the locally built worker and Consumer dependencies.
 node --test consumer/javascript/agent/report-pages.test.mjs consumer/javascript/agent/report-page-batch.test.mjs
 ```
 
+## Read a directory without splitting rows
+
+Use [`readDirectoryPage`](../consumer/javascript/agent/report-pages.mjs)
+when a path and its complete list of indices must travel together. The
+reference host declares one read-only operation, `reports.directory`.
+It returns a JSON string containing `id`, `offset`, `rows` and
+`nextOffset`. These are application fields. The worker sees a normal
+scalar string.
+
+```js
+const page = JSON.parse(await readDirectoryPage(current, id, 0, signal, { grants }));
+```
+
+The application supplies `current()`, which returns the same immutable
+snapshot object until replacement. Give each snapshot a fresh ID and
+validate its rows as plain JSON before publication. The example uses
+`{ path, indices }` rows. Keep large integer identifiers as decimal strings.
+
+The reader budgets the entire UTF-8 serialization, including JSON escaping,
+separators and the cursor. If only a prefix fits, `nextOffset` points to
+the first unread row. A caller can request it explicitly with the same
+snapshot ID and a live `reports.read` grant. Only `null` marks completion.
+An empty directory has one terminal page at offset zero.
+
+| Observation | What the caller can conclude |
+| --- | --- |
+| `row_too_large` | The first requested row cannot fit intact. Repeating the offset with fewer rows cannot help. A host can expose a smaller summary or a separate index page under the same snapshot. |
+| `invalid_offset` | The requested position falls outside this snapshot. |
+| `snapshot_changed` | The owner retired the requested snapshot before the handler read its rows. Discard the unfinished assembly. |
+| Verification or delivery fails | The reader withholds this page. No replacement page is fetched. |
+
+The first three codes are local [host interruptions](application-operations.md#identify-a-host-interruption).
+Do not treat a refusal as an empty result. The complete [directory tests](../consumer/javascript/agent/report-directory.test.mjs)
+include exact 4,096- and 4,097-byte pages and revocation during verification.
+
 ## Run the reference
 
 With the [Consumer prerequisites](../scripts/README.md) installed, run

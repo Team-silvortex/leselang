@@ -20,7 +20,7 @@ const peer = `
       ...start.scope, transport_version: 1, request_id: 1, budget_ms: 5000, operation: "example.touch", arguments: {} } });
     await lines.next();
   }
-  emit("error", { error: ${JSON.stringify(message)}, ...(mode === "unsolicited" || start.compile_diagnostics === "v1"
+  emit("error", { error: ${JSON.stringify(message)}, ...(mode === "unsolicited" || start.compile_diagnostics === "v1" || start.compile_diagnostics === "v2"
     ? { diagnostic: JSON.parse(detail) } : {}) });
   process.stdin.destroy();
 `;
@@ -38,7 +38,7 @@ function fixture(t, compileDiagnostics, mode = "requested", detail = diagnostic)
 }
 
 test("scalar compile diagnostics preserve the ordinary error text and a typed source location on opt-in", async t => {
-  for (const option of ["v1", undefined]) {
+  for (const option of ["v1", "v2", undefined]) {
     const f = fixture(t, option);
     await assert.rejects(f.run(), error => {
       assert.equal(error.message, "node_worker_failed: " + message);
@@ -52,6 +52,42 @@ test("scalar compile diagnostics preserve the ordinary error text and a typed so
     assert.equal(f.writes(), 0);
   }
   assert.throws(() => fixture(t, "unsupported"), /invalid_host_options/);
+});
+
+test("v2 accepts reason-only compile failures before dispatch without inventing a call location", async t => {
+  for (const reason of [
+    { phase: "compile", code: "syntax_call_depth_exceeded" },
+    ...["call_limit", "node_limit", "depth_limit"].map(reason => ({ phase: "compile", code: "control_source_rejected", reason })),
+  ]) {
+    const f = fixture(t, "v2", "requested", reason);
+    await assert.rejects(f.run(), error => {
+      assert.equal(error.message, "node_worker_failed: " + message);
+      assert.ok(error instanceof bridge.NodeOperationCompileReasonError);
+      assert.ok(!(error instanceof bridge.NodeOperationCompileError));
+      assert.deepEqual(error.diagnostic, reason);
+      assert.ok(Object.isFrozen(error.diagnostic));
+      return true;
+    });
+    assert.equal(f.writes(), 0);
+  }
+});
+
+test("reason-only compile diagnostics require exact v2 fields and cannot hide a completed write", async t => {
+  const reason = { phase: "compile", code: "control_source_rejected", reason: "call_limit" };
+  for (const detail of [
+    { ...reason, phase: "runtime" }, { ...reason, code: "unknown_reason" },
+    { phase: "compile", code: reason.code }, { ...reason, reason: "private_data" },
+    { ...reason, code: "syntax_call_depth_exceeded" },
+    { ...reason, source }, { ...reason, operation, span: diagnostic.span },
+  ]) {
+    await assert.rejects(fixture(t, "v2", "requested", detail).run(), /node_worker_invalid_(diagnostic|frame)/);
+  }
+  for (const mode of [undefined, "v1"]) {
+    await assert.rejects(fixture(t, mode, "unsolicited", reason).run(), /node_worker_invalid_(diagnostic|frame)/);
+  }
+  const late = fixture(t, "v2", "after_dispatch", reason);
+  await assert.rejects(late.run(), /node_worker_invalid_diagnostic/);
+  assert.equal(late.writes(), 1);
 });
 
 test("the compiler's operation span can include whitespace between qualified-name segments", async t => {

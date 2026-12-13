@@ -407,6 +407,11 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
+- In development after 0.4.0, `compile_limit(&CompileError) -> Option<CompileLimit>`
+  identifies selected bounds without the source or a catalog. Match
+  `SyntaxCallDepth`, `CallSites`, `ControlNodes` or `ControlDepth` and allow
+  for future variants. `None` leaves the cause unclassified.
+  [Source nesting and expanded helpers](scalar-source-shape.md)
 - Version 0.3.6 adds `operation_call(&host, original_source, &error)`.
   It locates an unknown operation's
   name or a named literal argument with the wrong scalar type. Pass the same

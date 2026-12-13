@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { AgentSession } from "@leselang/bridge";
-import { createNodeOperationHost, NodeOperationCompileError } from "@leselang/bridge/node";
+import { createNodeOperationHost, NodeOperationCompileError, NodeOperationCompileReasonError } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
 import { worker } from "./operations.mjs";
 
@@ -25,6 +25,43 @@ test("a real scalar worker locates unknown operations and wrong argument types b
         return true;
       });
       assert.equal(calls, 0);
+    });
+  }
+});
+
+test("scalar nesting preserves the returned read or stops before the first exchange", async t => {
+  const fixture = JSON.parse(await readFile(new URL("../../../fixtures/application-operations/scalar-nesting-v2.json", import.meta.url), "utf8"));
+  for (const sample of fixture.cases) {
+    await t.test(sample.id, async t => {
+      let calls = 0;
+      const registry = createOperationRegistry(fixture.operations.map(schema => ({
+        ...schema, handle(args) {
+          if (schema.name === "meter.field") {
+            assert.equal(args.revision, 1n);
+            assert.equal(args.index, BigInt(Math.floor((calls - 2) / 3) % 5));
+          }
+          return BigInt(++calls);
+        },
+      })));
+      const host = createNodeOperationHost({ executable: worker, registry, profile: fixture.profile,
+        compileDiagnostics: fixture.compile_diagnostics, grants: () => fixture.grants,
+        verify: ({ report }) => report.result.type === "integer" && report.result.value === String(sample.result_request) });
+      t.after(() => host.close());
+      const plan = { source: sample.source, arguments: {}, summary: "Review meter readings" };
+      const signal = new AbortController().signal;
+      const run = host.execute(plan, signal);
+      if (sample.diagnostic) {
+        await assert.rejects(run, error => {
+          assert.ok(error instanceof NodeOperationCompileReasonError, error.message);
+          assert.deepEqual(error.diagnostic, sample.diagnostic);
+          return true;
+        });
+      } else {
+        const report = await run;
+        assert.equal(JSON.parse(report).effects, sample.effects);
+        assert.equal(await host.verify(report, plan, signal), true);
+      }
+      assert.equal(calls, sample.effects);
     });
   }
 });

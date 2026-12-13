@@ -111,6 +111,31 @@ fn cold_branches_and_unused_helpers_keep_the_original_operation_location() {
 }
 
 #[test]
+fn compile_limits_distinguish_cold_calls_from_denied_authority() {
+    let mut limits = leselang_vm::embedding::Limits::default();
+    limits.compilation.expression.max_calls = 1;
+    let mut builder = HostBuilder::with_limits(limits);
+    builder
+        .register(
+            "meter.read",
+            vec![],
+            ScalarType::Integer,
+            "meter.read",
+            |_, _| unreachable!("compilation must not dispatch"),
+        )
+        .unwrap();
+    let host = builder.build();
+    let source = "fn unused() = meter.read()\nfn main() = meter.read()";
+    let denied = host.compile(source, &[]).err().unwrap();
+    assert_eq!(diagnostics::compile_limit(&denied), None);
+    let limited = host.compile(source, &["meter.read"]).err().unwrap();
+    assert_eq!(
+        diagnostics::compile_limit(&limited),
+        Some(diagnostics::CompileLimit::CallSites)
+    );
+}
+
+#[test]
 fn syntax_diagnostics_preserve_codes_and_unicode_byte_spans() {
     let calls = Cell::new(0);
     let host = host(&calls);

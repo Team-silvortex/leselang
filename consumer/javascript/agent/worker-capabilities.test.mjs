@@ -64,7 +64,7 @@ test("scalar worker discovery describes the executable catalog limit and named e
   assert.equal(caps.entry.arguments, "named_strings");
   assert.equal(caps.catalog.min_operations, 1);
   assert.equal(caps.catalog.max_operations, 32);
-  assert.deepEqual(caps.compile_diagnostics, ["v1"]);
+  assert.deepEqual(caps.compile_diagnostics, ["v1", "v2"]);
 
   const operations = Array.from({ length: caps.catalog.max_operations }, (_, id) => ({
     name: `echo.op${id}`, parameters: { fragment: "string" }, result: "string", capability: "echo.read",
@@ -104,9 +104,11 @@ test("v4 reports source diagnostics only when requested and before any host call
     const { error } = legacy.frames[0];
     assert.equal(typeof error, "string");
     assert.deepEqual(legacy.frames[0], { agent_worker_version: 4, kind: "error", error });
-    const detailed = await runEcho({ ...start, source, compile_diagnostics: "v1" });
-    assert.notEqual(detailed.code, 0);
-    assert.deepEqual(detailed.frames, [{ ...legacy.frames[0], diagnostic }]);
+    for (const version of ["v1", "v2"]) {
+      const detailed = await runEcho({ ...start, source, compile_diagnostics: version });
+      assert.notEqual(detailed.code, 0);
+      assert.deepEqual(detailed.frames, [{ ...legacy.frames[0], diagnostic }]);
+    }
   }
   const valid = { ...start, source: "fn main() = 42" };
   const ordinary = await runEcho(valid);
@@ -116,9 +118,26 @@ test("v4 reports source diagnostics only when requested and before any host call
   const noGrant = await runEcho(denied);
   assert.notEqual(noGrant.code, 0);
   assert.deepEqual(await runEcho({ ...denied, compile_diagnostics: "v1" }), noGrant);
-  for (const marker of [null, "v2", true]) {
+  assert.deepEqual(await runEcho({ ...denied, compile_diagnostics: "v2" }), noGrant);
+  for (const source of ["fn main() = @", "fn main() = choose(when: 1, then: 1, otherwise: 2)"]) {
+    const plain = await runEcho({ ...start, source });
+    assert.notEqual(plain.code, 0);
+    assert.deepEqual(await runEcho({ ...start, source, compile_diagnostics: "v2" }), plain);
+  }
+  for (const marker of [null, "v3", true]) {
     const rejected = await runEcho({ ...valid, compile_diagnostics: marker });
     assert.notEqual(rejected.code, 0);
     assert.deepEqual(rejected.frames.map(frame => Object.keys(frame).sort()), [["agent_worker_version", "error", "kind"]]);
   }
+});
+
+test("v2 distinguishes lowered control depth from source nesting in the default profile", async () => {
+  const tower = tail => "choose(when: true, then: ".repeat(11) + tail + ", otherwise: 0)".repeat(11);
+  const source = `fn a() = ${tower("0")}\nfn b() = ${tower("a()")}\nfn main() = ${tower("b()")}`;
+  const { frames, code } = await runEcho({ agent_worker_version: 4, kind: "start", compile_diagnostics: "v2",
+    scope: { window: "editor", epoch: "buffer", session: "depth" }, source, arguments: {}, grants: [],
+    operations: [{ name: "meter.read", parameters: {}, result: "integer", capability: "meter.read" }] });
+  assert.notEqual(code, 0);
+  assert.deepEqual(frames.map(frame => frame.diagnostic),
+    [{ phase: "compile", code: "control_source_rejected", reason: "depth_limit" }]);
 });

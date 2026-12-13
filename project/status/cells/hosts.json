@@ -310,7 +310,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4. Applications may select per-run identifier results for verification and declare an interruption code without changing the worker reply.",
+      "contract": "Applications declare 1–32 typed operations and retain ownership of commits and grants. The Node operation host supports the original javascript.operations identity and explicit lese.operations profile over worker v4. Applications may select per-run identifier results for verification and declare an interruption code without changing the worker reply. Read-only Consumers demonstrate owner checks and delivery of complete directory rows within one scalar.",
       "dependencies": [
         "hosts/node/worker-transport",
         "embedding/compatibility/scalar-operations-profile"
@@ -376,6 +376,24 @@
           "anchor": "each page rechecks the live grant even after the first page was returned"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/scalar-review.test.mjs",
+          "anchor": "a read-only review checks the same owner at admission, callback and delivery"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/report-directory.test.mjs",
+          "anchor": "the complete encoded page fits at 4096 bytes and refuses one extra byte"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Read-only review across worker versions",
+          "date": "2026-12-13",
+          "version": "1122a92 and the 0.4.0 source baseline, scalar worker v4",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0 and locally built Rust workers"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "Bounded page reads in one scalar session",
@@ -392,13 +410,14 @@
           "platform": "macOS arm64, independent headless Node application"
         }
       ],
-      "next_action": "Recheck two identical reports against distinct identifier chains and reconcile a stopped write under a fresh read grant.",
+      "next_action": "Recheck delivery with unchanged status and revision after identity changes, and verify complete JSON pages and refusal of oversized rows when the scalar SDK changes.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
         "Only the matching verifier receives selected identifier results. An interrupted run stops before its next Effect and contributes no receipts to a later read.",
-        "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption."
+        "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption.",
+        "A read-only review withholds results after owner replacement. A directory page includes whole rows, an exact continuation and no value after failed verification or revoked delivery authority."
       ]
     },
     {

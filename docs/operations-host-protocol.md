@@ -156,6 +156,8 @@ requesting [editor diagnostics](#locate-scalar-call-errors-in-an-editor) or
 For example, a target that declares 21 operations has 11 slots left at the
 advertised limit of 32. Count only declarations the target actually serves.
 The application still supplies and authorizes its own catalog on each run.
+See [how to check an addition across three targets](scalar-catalog-capacity.md)
+and [how nesting affects a scalar task](scalar-source-shape.md).
 
 #### Discovery compatibility policy
 
@@ -209,7 +211,8 @@ with example scope labels.
 
 Each scope label has 1–64 ASCII letters, digits, hyphens or underscores.
 Choose a fresh execution scope to fence earlier runs. The worker compiles
-entry `main` with 10,000 Fuel. Source admits up to 16 KiB. Entry arguments are
+entry `main` before starting the VM with 10,000 Fuel. Source admits up to
+16 KiB. Entry arguments are
 zero to eight named **strings**, up to 4,096 UTF-8 bytes each and 16 KiB total.
 Source and entry arguments exclude NUL. Operation parameters and results use
 the declared scalar types below.
@@ -310,6 +313,36 @@ Hosts that need content-free telemetry can record that the worker failed
 and retain application receipts separately. Worker v4 defines no general
 redacted terminal reason or phase. The `rejected` and `uncertain` statuses
 belong to the host's reply to a specific Effect.
+
+### Identify compile limits before dispatch
+
+The development worker after 0.4.0 advertises `"compile_diagnostics":["v1","v2"]`.
+Check for `"v2"` in the installed worker's discovery list before sending
+`"compile_diagnostics":"v2"` in either scalar profile. The released 0.4.0
+worker advertises only `"v1"`. Omission keeps the ordinary v4 error envelope.
+Selecting v1 preserves its exact two [editor cases](#locate-scalar-call-errors-in-an-editor).
+Selecting v2 includes those cases unchanged and adds these exact diagnostic
+objects for selected compiler limits.
+
+| `diagnostic` | Meaning |
+| --- | --- |
+| `{"phase":"compile","code":"syntax_call_depth_exceeded"}` | The primary parser diagnostic is `LSE1110`. Inspect the deepest nested call in a function body. |
+| `{"phase":"compile","code":"control_source_rejected","reason":"call_limit"}` | The compiler counted too many host call sites across declarations or in an expanded expression. |
+| `{"phase":"compile","code":"control_source_rejected","reason":"node_limit"}` | The lowered control expression exceeded its node budget. |
+| `{"phase":"compile","code":"control_source_rejected","reason":"depth_limit"}` | The lowered control expression exceeded its depth budget. |
+
+These codes and reasons are part of the v2 contract. The new objects contain
+only the listed constants. For content-free telemetry, retain just these
+objects. The v1 editor cases still include identifiers and the outer
+`error` field remains display text. Other failures may have no diagnostic.
+Accept a compile diagnostic only on a terminal error before any request.
+Never infer zero effects from a missing reply, a timeout or a late diagnostic.
+
+The development Node SDK accepts `compileDiagnostics: "v2"` and exposes
+the additional cases as `NodeOperationCompileReasonError.diagnostic` from
+`@leselang/bridge/node`. The two editor cases still use `NodeOperationCompileError`.
+The SDK does not retry with another option. See the [sixteen-read examples
+and grouped tasks](scalar-source-shape.md) for results and budget boundaries.
 
 ### Optional per-execution performance summary
 

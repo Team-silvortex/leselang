@@ -4,7 +4,7 @@
   "agent_worker_version": 4,
   "profiles": ["lese.operations", "javascript.operations"],
   "default_profile": "javascript.operations",
-  "compile_diagnostics": ["v1"],
+  "compile_diagnostics": ["v1", "v2"],
   "execution_profile": ["v1"],
   "entry": {
     "name": "main",

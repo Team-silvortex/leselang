@@ -8,7 +8,7 @@ use crate::{
 };
 use leselang_vm::embedding::{
     Arguments, Error, Fuel, HostBuilder, HostFailure, Poll, ScalarType, ScalarValue,
-    diagnostics::{self, OperationCallDiagnostic},
+    diagnostics::{self, CompileLimit, OperationCallDiagnostic},
     parameter,
 };
 use leselang_vm::native::core::{MAX_SCALAR_STRING_BYTES, MAX_STRING_LIST_ITEMS};
@@ -87,7 +87,7 @@ pub(super) fn capabilities() -> Value {
     json!({
         "schema_version": 1, "kind": "scalar_worker_capabilities",
         "agent_worker_version": WORKER_VERSION, "profiles": PROFILES, "default_profile": LEGACY_PROFILE,
-        "compile_diagnostics": ["v1"], "execution_profile": ["v1"],
+        "compile_diagnostics": ["v1", "v2"], "execution_profile": ["v1"],
         "entry": {
             "name": ENTRY, "arguments": "named_strings", "max_arguments": task::MAX_NAMED_ARGUMENTS,
             "max_argument_bytes": task::MAX_ARGUMENT_BYTES, "max_total_argument_bytes": task::MAX_TOTAL_ARGUMENT_BYTES,
@@ -123,6 +123,25 @@ fn wire_type(ty: ScalarType) -> Result<&'static str, String> {
         .iter()
         .find_map(|&(label, scalar, _)| (scalar == ty).then_some(label))
         .ok_or_else(|| "unsupported v4 operation result type".into())
+}
+
+enum CompileDiagnostics {
+    Off,
+    V1,
+    V2,
+}
+
+fn wire_limit(limit: CompileLimit) -> Option<Value> {
+    let reason = match limit {
+        CompileLimit::SyntaxCallDepth => {
+            return Some(json!({"phase":"compile","code":"syntax_call_depth_exceeded"}));
+        }
+        CompileLimit::CallSites => "call_limit",
+        CompileLimit::ControlNodes => "node_limit",
+        CompileLimit::ControlDepth => "depth_limit",
+        _ => return None,
+    };
+    Some(json!({"phase":"compile","code":"control_source_rejected","reason":reason}))
 }
 
 fn wire_diagnostic(call: OperationCallDiagnostic) -> Option<Value> {
@@ -228,12 +247,13 @@ pub(super) fn execute(
     {
         return Err("invalid operation start record".into());
     }
-    let detailed = match initial
+    let diagnostics_mode = match initial
         .as_object_mut()
         .and_then(|fields| fields.remove("compile_diagnostics"))
     {
-        None => false,
-        Some(mode) if mode == "v1" => true,
+        None => CompileDiagnostics::Off,
+        Some(mode) if mode == "v1" => CompileDiagnostics::V1,
+        Some(mode) if mode == "v2" => CompileDiagnostics::V2,
         Some(_) => return Err("unsupported compile diagnostics".into()),
     };
     let start: Start =
@@ -292,13 +312,21 @@ pub(super) fn execute(
     let host = builder.build();
     let program = host
         .compile_task(&start.source, ENTRY, &grants)
-        .map_err(|error| WorkerFailure {
-            message: error.to_string(),
-            diagnostic: if detailed {
+        .map_err(|error| {
+            let call = || {
                 diagnostics::operation_call(&host, &start.source, &error).and_then(wire_diagnostic)
-            } else {
-                None
-            },
+            };
+            let diagnostic = match diagnostics_mode {
+                CompileDiagnostics::Off => None,
+                CompileDiagnostics::V1 => call(),
+                CompileDiagnostics::V2 => diagnostics::compile_limit(&error)
+                    .and_then(wire_limit)
+                    .or_else(call),
+            };
+            WorkerFailure {
+                message: error.to_string(),
+                diagnostic,
+            }
         })?;
     let arguments = arguments
         .into_iter()

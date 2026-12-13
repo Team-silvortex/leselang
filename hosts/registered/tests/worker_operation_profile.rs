@@ -62,7 +62,7 @@ fn run(flags: &[&str], start: &Value, reject_read: bool) -> (Value, u32) {
                 writes += 1;
                 false
             }
-            "meter.read" => reject_read,
+            "meter.read" | "meter.field" => reject_read,
             other => panic!("unexpected operation {other}"),
         };
         let reply = json!({"agent_worker_version":4,"kind":"reply","challenge":frame["challenge"],
@@ -143,6 +143,46 @@ fn profiling_preserves_compile_diagnostics_and_leaves_unentered_vm_unknown() {
     assert_eq!(writes, 0);
     remove_profile(&mut timed, 0, 0, true, false);
     assert_eq!(timed, ordinary);
+}
+
+#[test]
+fn scalar_nesting_diagnostics_preserve_v4_admission_and_effects() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/application-operations/scalar-nesting-v2.json"
+    ))
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut task = start();
+        for key in ["profile", "operations", "grants"] {
+            task[key] = fixture[key].clone();
+        }
+        task["source"] = case["source"].clone();
+        let effects = u32::try_from(case["effects"].as_u64().unwrap()).unwrap();
+        let (ordinary, writes) = run(&[], &task, false);
+        assert_eq!(writes, 0);
+        assert!(ordinary.get("diagnostic").is_none());
+        task["compile_diagnostics"] = json!("v1");
+        assert_eq!(run(&[], &task, false), (ordinary.clone(), 0));
+        task["compile_diagnostics"] = fixture["compile_diagnostics"].clone();
+        let (mut timed, writes) = run(&[FLAG], &task, false);
+        assert_eq!(writes, 0);
+        if let Some(expected) = case.get("diagnostic") {
+            assert_eq!(ordinary["kind"], "error");
+            assert_eq!(
+                timed.as_object_mut().unwrap().remove("diagnostic").as_ref(),
+                Some(expected),
+                "{}",
+                case["id"]
+            );
+        } else {
+            assert_eq!(ordinary["kind"], "report", "{}", case["id"]);
+            let report: Value =
+                serde_json::from_str(ordinary["report_json"].as_str().unwrap()).unwrap();
+            assert_eq!(report["effects"], effects);
+        }
+        remove_profile(&mut timed, effects, effects, true, effects > 0);
+        assert_eq!(timed, ordinary, "{}", case["id"]);
+    }
 }
 
 #[test]

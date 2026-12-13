@@ -391,6 +391,8 @@ inferred. Helpers have their own local scope, may call other helpers and may
 contain host operations. Recursive or mutually recursive helpers are rejected.
 The compiler checks unused helpers and unchosen branches too: unreachable code
 does not hide unknown operations or type errors.
+For generated tasks, compare [sixteen reads with different nesting and
+grouped helpers](scalar-source-shape.md).
 
 `bind` names a result for its `body`. The first argument's label is the new
 local name; `body` is reserved by this form. A binding can hold a pure result or
