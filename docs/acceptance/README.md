@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.3 source release](#2026-12-13--leselang-043-source-release)
+records the installed sequential worker tests and compatibility with 0.4.2.
 The [sequential worker trial](#2026-12-13--sequential-scalar-workers)
 measures how long a verified call takes when the same process can serve another task.
 The [inventory binding trial](#2026-12-13--inventory-binding-costs)
@@ -117,6 +119,59 @@ them. Do not replace a failed or partially completed run with a later success.
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
 
+## 2026-12-13 — LeseLang 0.4.3 source release
+
+The [release record](../../project/version.json) pins
+[`2d3a610c45fe3f8e29eb3d06607cefaa7cec0843`](https://github.com/Team-silvortex/leselang/commit/2d3a610c45fe3f8e29eb3d06607cefaa7cec0843).
+The `v0.4.3` tag includes the subsequent registration and
+[upgrade guide](../versioning.md#upgrade-from-042-to-043). On macOS 27.0.1
+arm64 we built the Release worker, packed JavaScript SDK and Wasm module
+from the clean source commit. The [candidate inventory](0.4.3-candidate-macos-arm64.json)
+and [registered inventory](0.4.3-macos-arm64.json) have identical artifact
+digests. The registered inventory passed `--require-baseline`. These
+digests identify the local acceptance build.
+
+We installed the 0.4.3 SDK offline and ran 59 tests against the 0.4.3
+worker on Node 24.6.0, with no skips. The tests covered generated inventory
+tasks, [process reuse](../application-operations.md#reuse-a-worker-for-sequential-tasks),
+the first GUI workflow and review tasks bound to one visit. The first GUI
+workflow also verified one completion with TypeScript loading disabled.
+The sequential tests covered worker rotation, fresh grants and receipts,
+idle exit, cancellation, revoked permissions and a lost reply after commit.
+
+For compatibility we used the [0.4.2 application sources](../versioning.md#development-snapshots).
+The 0.4.2 and 0.4.3 Release workers returned byte-identical output for both
+`--describe` and `--describe-operations`. The 0.4.3 worker lists the new
+command in `--help` and confirms it at run time with a ready frame.
+
+- The previous Node application passed all four installed SDK and worker
+  pairings. With the 0.4.3 SDK and 0.4.2 worker the default mode reserved
+  one item in two Effects with 9,988 Fuel left. Explicit reuse failed
+  during the handshake, with zero writes and no second launch.
+- On Rust 1.98.0 the previous embedded counter linked to the local 0.4.3
+  VM and returned 42 after two calls with 977 Fuel left.
+- On CPython 3.14.3 each of the four SDK and worker combinations passed
+  seven scalar probes. All five meter observations matched across pairings.
+- With .NET SDK 10.0.201 the previous C# application and SDK matched 15 GUI
+  cases and six operation cases on both workers. The initial isolated copy
+  lacked the host semantics fixtures. We restored them from the same 0.4.2
+  revision and repeated the checks.
+
+The local `sh scripts/check.sh all` run passed. It covered 2,437 language
+tests, 14 Rust interface SDK tests,
+1,018 independent Rust Consumer tests, 59 catalog agent tests and three
+inventory benchmark tests. The JavaScript SDK and Tauri frontend passed
+659 tests and the Node Consumer passed 300. Rust, Node and C# agreed
+on 15 GUI and six operation cases. Python, C and C++ agreed on five
+scalar cases. Both archived benchmark runs for each comparison verified
+against their recorded samples. The separate cleanup suite passed ten tests.
+The desktop checks ran without opening interactive WebViews.
+
+The [paired latency samples](#2026-12-13--sequential-scalar-workers) below
+come from the earlier development build. Sequential worker measurements
+cover the Node host on macOS. [0.5.0 qualification](../roadmap-0.5.0.md#5-qualify-the-release-candidate)
+remains open.
+
 ## 2026-12-13 — Sequential scalar workers
 
 The development tree based on `2dff98e43e11f817293e72fd4e41452b59ce7778`
@@ -220,7 +275,7 @@ The `consumer`, `javascript`, `node-consumer`, `tensor`, `versions` and
 
 ## 2026-12-13 — LeseLang 0.4.2 source release
 
-The [release record](../../project/version.json) pins
+The [release record](https://github.com/Team-silvortex/leselang/blob/v0.4.2/project/version.json) pins
 [`acb3a4faf6e9119248ab9237d622b46a845bf8f4`](https://github.com/Team-silvortex/leselang/commit/acb3a4faf6e9119248ab9237d622b46a845bf8f4).
 The `v0.4.2` tag includes the subsequent registration and upgrade guide.
 The [candidate inventory](0.4.2-candidate-macos-arm64.json) and

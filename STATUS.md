@@ -1,9 +1,9 @@
 # LeseLang development status
 
-The [0.4.2 project revision](README.md#leselang) binds the generated review
-task to a single visit. The original JavaScript GUI example still runs
-with TypeScript loading disabled. See the [upgrade guide](docs/versioning.md#upgrade-from-041-to-042)
-and [compatibility results](docs/acceptance/README.md#2026-12-13--leselang-042-source-release).
+The [0.4.3 project revision](README.md#leselang) adds optional worker reuse
+for sequential Node scalar calls. The default still waits for a fresh
+worker to exit successfully. See the [upgrade guide](docs/versioning.md#upgrade-from-042-to-043)
+and [compatibility results](docs/acceptance/README.md#2026-12-13--leselang-043-source-release).
 
 ## 0.5.0 roadmap
 
@@ -25,9 +25,8 @@ on the in-memory board refused stale writes after a return visit. After
 commit, the board retained one change and the caller received no stale result.
 Four goals have passed. [Release qualification](docs/roadmap-0.5.0.md#5-qualify-the-release-candidate)
 now has a [paired binding baseline](benchmarks/inventory/README.md).
-The development Node SDK also supports [optional sequential workers](docs/application-operations.md#reuse-a-worker-for-sequential-tasks)
-for scalar calls. The [paired inventory runs](benchmarks/worker-reuse/README.md)
-measure initial and repeated invocations separately.
+The [paired inventory runs](benchmarks/worker-reuse/README.md) measure initial
+and repeated invocations separately for [sequential workers](docs/application-operations.md#reuse-a-worker-for-sequential-tasks).
 Clean candidate installation, signature drift and 0.4.0 compatibility
 checks remain open.
 

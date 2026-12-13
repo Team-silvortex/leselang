@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.2 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-041-to-042) to move an
-existing application from 0.4.1. Earlier instructions cover
+These guides cover the [LeseLang 0.4.3 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-042-to-043) to move an
+existing application from 0.4.2. Earlier instructions cover
+[0.4.1](versioning.md#upgrade-from-041-to-042),
 [0.4.0](versioning.md#upgrade-from-040-to-041),
 [0.3.8](versioning.md#upgrade-from-038-to-040),
 [0.3.7](versioning.md#upgrade-from-037-to-038),
@@ -38,6 +39,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | Measure the cost of two host Effects | [VM benchmarks](../benchmarks/README.md#two-effect-vm-sessions) → [session grants and allocations](../benchmarks/second-poll/grants.md) or [individual calls and batch percentiles](../benchmarks/second-poll/tails.md) |
 | Expose a JS/TS application's objects | [JavaScript SDK](javascript-sdk.md) → [independent Node consumer](../consumer/README.md) or [Tauri host](typescript-host.md) |
 | Give an agent typed application commands and verify their effects | [JS/TS application operations](application-operations.md) → [stock Consumer](../consumer/javascript/agent/operations.mjs) |
+| Reduce repeated Node worker startup costs | [Opt in to sequential calls](application-operations.md#reuse-a-worker-for-sequential-tasks) → [first-call and sustained measurements](../benchmarks/worker-reuse/README.md) |
 | Connect a C# application to the VM | [.NET host](dotnet-host.md) → [independent C# Consumer](../consumer/dotnet/) |
 | Add an application-owned agent | [Agent entry](agent-entry.md) → [registered application host](registered-agent-host.md) → [JS sequential workflows](agent-workflows.md) → optional [model provider](model-provider.md) |
 | Implement a GUI or CLI adapter | [Host protocol](host-protocol.md) → [catalog discovery](host-discovery.md) → [host semantics](host-semantics.md) → [reference hosts](../hosts/README.md) |

@@ -5,7 +5,7 @@ connects. The agent reads the catalog and supplies a task ID and arguments.
 The host already knows which operations to run, which grants they require
 and how to verify the result.
 
-Source mapping is optional in LeseLang 0.4.2. The interface
+Source mapping is optional in LeseLang 0.4.3. The interface
 format is language independent. The [Rust mapper](../packages/rust/README.md)
 generates in-process bindings during compilation. The TypeScript mapper
 generates Node bindings for the existing [scalar host contract](operations-host-protocol.md)
@@ -214,8 +214,9 @@ prepares fixed Lese source for each task at host setup. The Node host checks
 the registered signatures. Each invocation copies the arguments as data.
 The host checks all required capabilities before observing application state
 or starting the worker. A missing grant at this point returns `failed` with
-`possiblePartialEffects: false`. An admitted invocation uses a fresh worker
-to compile and execute the prepared source. The existing
+`possiblePartialEffects: false`. By default each admitted invocation starts
+a fresh worker. With [sequential reuse](application-operations.md#reuse-a-worker-for-sequential-tasks),
+each call still compiles the prepared source and starts a new VM session. The
 `poll → authorize → dispatch → accept` cycle still runs for each Effect.
 
 The direct host checks the step sequence, arguments, Effect count and final
@@ -282,7 +283,7 @@ that attempt. The caller never repeats the reservation.
 
 ## Bind a review task to one visit
 
-The 0.4.2 Consumer uses the same [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
+The 0.4.3 Consumer uses the same [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
 on an in-memory [review board](../consumer/javascript/agent/review-board.mjs).
 The [first GUI workflow](node-agent-host.md#first-gui-workflow) uses the
 JavaScript board directly. For generated tasks, the TypeScript mapper reads

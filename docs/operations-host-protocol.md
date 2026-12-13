@@ -131,7 +131,7 @@ and reads the same framing on stdout. Flush each frame, reject duplicate
 fields throughout, keep stdin open until the worker exits and drain stderr
 separately. The application supplies its scalar catalog. The reference
 worker's separate `--describe` command describes its registered-object host.
-For repeated calls on one endpoint, this development tree also offers
+For repeated calls on one endpoint, worker 0.4.3 also offers
 [sequential workers](#sequential-workers). Select that protocol explicitly.
 
 ### Query the installed worker
@@ -286,7 +286,7 @@ and retain evidence of any application commits.
 
 ### Sequential workers
 
-The development worker supports a separate command, `--serve-operations=v1`.
+The 0.4.3 worker supports a separate command, `--serve-operations=v1`.
 It carries up to 64 sequential v4 starts for one endpoint. It supports only
 the explicit `lese.operations` profile. Use `--serve` for a fresh process per
 task, for runtime logs or for a per-execution performance summary. Existing
@@ -361,7 +361,7 @@ belong to the host's reply to a specific Effect.
 
 ### Identify compile limits before dispatch
 
-The 0.4.1 and 0.4.2 workers advertise `"compile_diagnostics":["v1","v2"]`.
+The 0.4.1, 0.4.2 and 0.4.3 workers advertise `"compile_diagnostics":["v1","v2"]`.
 Check for `"v2"` in the installed worker's discovery list before sending
 `"compile_diagnostics":"v2"` in either scalar profile. The released 0.4.0
 worker advertises only `"v1"`. Omission keeps the ordinary v4 error envelope.
