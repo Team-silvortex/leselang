@@ -171,6 +171,13 @@ callback captures the state before execution and again at verification. The
 [application operations guide](../../docs/application-operations.md) includes
 a typed example and an executable two-Effect Consumer.
 
+Both scalar hosts default to a fresh child per task. With a matching
+development worker, set `workerReuse: "sequential-v1"` on `createNodeTaskHost`
+or on `createNodeOperationHost` with `profile: "lese.operations"`. A scoped
+report then completes the exchange. The worker recompiles each call with
+fresh grants and Fuel. Call `close()` when finished. See
+[lifetime, limits and errors](../../docs/application-operations.md#reuse-a-worker-for-sequential-tasks).
+
 Set `receiptOperations` to pass selected identifier results to the verifier
 for one execution. Use a fresh signal per execution in this mode. A handler
 can call `context.interrupt(code)` to give a failed `AgentSession` a public
@@ -458,7 +465,7 @@ additional package subpaths:
 | Path under `src/` | Responsibility |
 | --- | --- |
 | `bridge.ts` | Registered-object protocol |
-| `node/transport.ts` | Optional Node child lifecycle and bounded worker delivery |
+| `node/transport.ts`, `node/worker-process.ts` | Optional Node child lifecycle and bounded worker delivery |
 | `dom/controls.ts` | Optional application-owned DOM text/button bindings and per-event action lifetime |
 | `agent/session.ts`, `agent/data.ts` | Single-task lifetime and owned bounded data |
 | `agent/registered-host.ts`, `agent/registered-evidence.ts` | Optional application host, transport lifecycle and independent observations |

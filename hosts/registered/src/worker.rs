@@ -1,7 +1,8 @@
-//! One bounded Rust VM execution driven by an independent host process.
+//! Bounded Rust VM executions driven by an independent host process.
 //! stdout is a carrier only; no Tauri runtime, child application or evaluator.
 mod json_lines;
 mod operations;
+mod reuse;
 
 use crate::{
     ExecutionFailure, ExecutionFailureCode, PreparedTask, Scope, Transport, describe_registered,
@@ -40,6 +41,7 @@ Usage: leselang-agent-worker COMMAND
   --version, -V          Print the worker package version.
   --describe             Print the registered GUI operation catalog as JSON.
   --describe-operations  Print scalar worker profiles, encodings and limits as JSON.
+  --serve-operations=v1  Serve sequential lese.operations tasks with fresh admission.
 
   [--profile-gui | --profile-operations=v1] [--log-session ID [--log-level LEVEL]] --serve
                          Serve one task over standard input and output.
@@ -189,17 +191,18 @@ fn encode_frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String>
 
 /// Dedicated bounded readers/writers keep both empty and blocked pipes inside
 /// the main thread's deadline. They are deliberately not joined on retirement:
-/// returning from main ends the one-task process even if an OS read is blocked.
+/// returning from main ends the process even if an OS read is blocked.
 struct StdioTransport {
     version: u32,
     outgoing: SyncSender<Outgoing>,
-    incoming: Receiver<Result<Value, String>>,
+    // Only a reusable idle process admits clean EOF between frames.
+    incoming: Receiver<Result<Option<Value>, String>>,
     live: Arc<AtomicBool>,
     pending: Arc<Mutex<Option<Pending>>>,
 }
 
 impl StdioTransport {
-    fn open() -> Self {
+    fn open(restart: Option<Arc<AtomicBool>>) -> Self {
         let (outgoing, writes) = sync_channel::<Outgoing>(1);
         let (replies, incoming) = sync_channel(1);
         let live = Arc::new(AtomicBool::new(true));
@@ -223,24 +226,27 @@ impl StdioTransport {
         let reader_pending = pending.clone();
         thread::spawn(move || {
             let mut reader = BufReader::new(std::io::stdin());
-            let initial = read_record(&mut reader, START_LIMIT);
-            if initial.is_err() {
-                reader_live.store(false, Ordering::Release);
-            }
-            let failed = initial.is_err();
-            if replies.try_send(initial).is_err() || failed {
-                reader_live.store(false, Ordering::Release);
-                return;
-            }
+            let mut first = true;
             while reader_live.load(Ordering::Acquire) {
-                let reply = read_record(&mut reader, WIRE_LIMIT)
-                    .and_then(|value| deliver(&reader_pending, value));
-                let failed = reply.is_err();
-                if failed {
+                let record = if first {
+                    first = false;
+                    read_record(&mut reader, START_LIMIT).map(Some)
+                } else if let Some(restart) = &restart {
+                    reuse::read_next(&mut reader, restart, &reader_pending)
+                } else {
+                    read_record(&mut reader, WIRE_LIMIT)
+                        .and_then(|value| deliver(&reader_pending, value))
+                        .map(Some)
+                };
+                let last = !matches!(record, Ok(Some(_)));
+                if record.is_err() {
                     reader_live.store(false, Ordering::Release);
                 }
-                if replies.try_send(reply).is_err() || failed {
+                if replies.try_send(record).is_err() {
                     reader_live.store(false, Ordering::Release);
+                    break;
+                }
+                if last {
                     break;
                 }
             }
@@ -264,7 +270,7 @@ impl StdioTransport {
             .map_err(|_| "worker write deadline exceeded")?
     }
 
-    fn initial(&self) -> Result<Value, String> {
+    fn initial(&self) -> Result<Option<Value>, String> {
         let value = self
             .incoming
             .recv_timeout(TIMEOUT)
@@ -280,6 +286,17 @@ impl StdioTransport {
         if let Ok(mut pending) = self.pending.lock() {
             pending.take();
         }
+    }
+
+    fn send_failure(&self, error: &WorkerFailure, profile: Option<&WorkerProfile>) {
+        let mut frame = json!({"agent_worker_version":self.version,"kind":"error","error":error_message(&error.message)});
+        if let Some(diagnostic) = &error.diagnostic {
+            frame["diagnostic"] = diagnostic.clone();
+        }
+        if let Some(WorkerProfile::Operations(timings)) = profile {
+            frame["worker_profile"] = timings.operations_report();
+        }
+        let _ = self.write(frame, TERMINAL_LIMIT);
     }
 
     fn serve(
@@ -300,7 +317,7 @@ impl StdioTransport {
             };
             self.write(ready, WIRE_LIMIT)?;
         }
-        let initial = self.initial()?;
+        let initial = self.initial()?.ok_or("missing worker start record")?;
         let version = initial["agent_worker_version"].as_u64();
         let gui_profile = match profile {
             Some(WorkerProfile::Gui(timings)) => {
@@ -370,7 +387,8 @@ impl Transport for StdioTransport {
             let reply = self
                 .incoming
                 .recv_timeout(remaining)
-                .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??;
+                .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??
+                .ok_or("worker connection closed before reply")?;
             if !self.is_live() {
                 return Err("worker connection retired before acceptance".into());
             }
@@ -506,7 +524,7 @@ pub fn run_registered_v3_logged(
 }
 
 fn serve(profile: Option<WorkerProfile>, log: Option<&SessionLog<'_>>) -> Result<(), String> {
-    let mut transport = StdioTransport::open();
+    let mut transport = StdioTransport::open(None);
     let mut terminal_started = false;
     let result = transport.serve(profile.as_ref(), log).and_then(|report| {
         let report_json = encode_report(&report)?;
@@ -534,14 +552,7 @@ fn serve(profile: Option<WorkerProfile>, log: Option<&SessionLog<'_>>) -> Result
         // Once report output begins, report failure through the exit status;
         // never follow a partial or complete report with a second terminal.
         if !terminal_started {
-            let mut frame = json!({"agent_worker_version":transport.version,"kind":"error","error":error_message(&error.message)});
-            if let Some(diagnostic) = &error.diagnostic {
-                frame["diagnostic"] = diagnostic.clone();
-            }
-            if let Some(WorkerProfile::Operations(timings)) = &profile {
-                frame["worker_profile"] = timings.operations_report();
-            }
-            let _ = transport.write(frame, TERMINAL_LIMIT);
+            transport.send_failure(error, profile.as_ref());
         }
     }
     transport.retire();
@@ -625,6 +636,7 @@ pub fn main() -> ExitCode {
             writeln!(std::io::stdout().lock(), "{}", operations::capabilities())
                 .map_err(|_| "cannot write scalar worker capabilities".into())
         }
+        ["--serve-operations=v1"] => reuse::serve(),
         [options @ .., "--serve"] => serve_options(options),
         _ => Err("invalid worker command; use --help".into()),
     };

@@ -24,7 +24,12 @@ The [generated review task](docs/acceptance/agents.md#2026-12-13--generated-revi
 on the in-memory board refused stale writes after a return visit. After
 commit, the board retained one change and the caller received no stale result.
 Four goals have passed. [Release qualification](docs/roadmap-0.5.0.md#5-qualify-the-release-candidate)
-remains open.
+now has a [paired binding baseline](benchmarks/inventory/README.md).
+The development Node SDK also supports [optional sequential workers](docs/application-operations.md#reuse-a-worker-for-sequential-tasks)
+for scalar calls. The [paired inventory runs](benchmarks/worker-reuse/README.md)
+measure initial and repeated invocations separately.
+Clean candidate installation, signature drift and 0.4.0 compatibility
+checks remain open.
 
 ## Integration experience for 0.4.0
 

@@ -25,6 +25,8 @@ Groups:
   registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
   operation-evidence  Compare receipt verification, host interruptions and fresh reads in Rust, Node and C#
   benchmark-registered-gui  Opt-in Release benchmark [--worker-phases] [--warmup N] [--samples N]
+  benchmark-inventory  Opt-in Release comparison of generated and manual Rust and TypeScript bindings
+  benchmark-worker-reuse  Opt-in Release comparison of one-shot and sequential Node inventory tasks
   node-consumer   Portable Node carrier, failure tests, real VM Consumer, Tauri plan
   dotnet-consumer C# application against the real worker and shared contract (.NET 10 SDK)
   appkit          AppKit declarations and non-interactive host checks
@@ -36,7 +38,7 @@ Groups:
 
 Install pinned dependencies first; Cargo uses --locked --offline. Checks use
 the lean profile. browser-consumer and browser-wasm use a local Chrome/Chromium
-and run separately from all. The optional Wasm artifact and benchmark use Release.
+and run separately from all. The optional Wasm artifact and benchmarks use Release.
 --list prints commands without running them or creating output directories;
 with no group it lists all checks applicable to this platform.
 smoke expects appkit and macos-ax builds; all runs these groups first.
@@ -132,6 +134,7 @@ check_group() {
             format --manifest-path consumer/Cargo.toml
             cargo_checked test --manifest-path consumer/Cargo.toml
             cargo_checked test --manifest-path consumer/Cargo.toml --example catalog_agent
+            cargo_checked test --manifest-path consumer/Cargo.toml --example inventory_bindings
             cargo_checked clippy --manifest-path consumer/Cargo.toml --all-targets -- -D warnings
             ;;
         scalar-consumers)
@@ -187,6 +190,17 @@ check_group() {
             run node --test scripts/operation-evidence.test.mjs
             run node scripts/compare-operation-evidence.mjs
             ;;
+        benchmark-inventory)
+            run cargo build --release --locked --offline --target-dir "$repo_dir/target" --manifest-path consumer/Cargo.toml --example inventory_bindings
+            run cargo build --release --locked --offline --target-dir "$repo_dir/target" --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run npm run build --prefix packages/javascript
+            run node benchmarks/inventory/run.mjs
+            ;;
+        benchmark-worker-reuse)
+            run cargo build --release --locked --offline --target-dir "$repo_dir/target" --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run npm run build --prefix packages/javascript
+            run node benchmarks/worker-reuse/run.mjs
+            ;;
         benchmark-registered-gui)
             shift
             run cargo build --release --locked --offline --target-dir "$repo_dir/target" --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
@@ -198,6 +212,7 @@ check_group() {
         node-consumer)
             run node --test scripts/operation-evidence.test.mjs benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs benchmarks/poll-tail-archive.test.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run node --test benchmarks/inventory/*.test.mjs benchmarks/worker-reuse/*.test.mjs
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path consumer/Cargo.toml --example inventory_endpoint
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host

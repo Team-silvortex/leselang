@@ -21,6 +21,14 @@ fn expansion_keeps_unmarked_methods_private_and_emits_both_public_documents() {
     };
     assert_eq!(original.items.len(), 2);
     assert!(original.attrs.is_empty());
+    let docs = documents(binding);
+    let operations = docs["INTERFACE_JSON"]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0]["name"], "labels.format");
+    assert_eq!(docs["CATALOG_JSON"]["tasks"][0]["id"], "format_label");
+}
+
+fn documents(binding: &ItemImpl) -> std::collections::BTreeMap<String, serde_json::Value> {
     let mut docs = std::collections::BTreeMap::new();
     for item in &binding.items {
         if let syn::ImplItem::Const(c) = item
@@ -35,10 +43,57 @@ fn expansion_keeps_unmarked_methods_private_and_emits_both_public_documents() {
             );
         }
     }
-    let operations = docs["INTERFACE_JSON"]["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 1);
-    assert_eq!(operations[0]["name"], "labels.format");
-    assert_eq!(docs["CATALOG_JSON"]["tasks"][0]["id"], "format_label");
+    docs
+}
+
+#[test]
+#[ignore = "build-time probe driven by benchmarks/inventory/build.mjs"]
+fn measure_inventory_expansion() {
+    use std::{env, fs, time::Instant};
+
+    let source = fs::read_to_string(env::var_os("LESE_BENCH_SOURCE").unwrap()).unwrap();
+    let pairs: usize = env::var("LESE_BENCH_PAIRS").unwrap().parse().unwrap();
+    let warmup: usize = env::var("LESE_BENCH_WARMUP").unwrap().parse().unwrap();
+    let mut file = syn::parse_file(&source).unwrap();
+    let block = file
+        .items
+        .iter_mut()
+        .find_map(|item| match item {
+            syn::Item::Impl(block)
+                if block.attrs.iter().any(|a| a.path().is_ident("lese_host")) =>
+            {
+                Some(block)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let marker = block.attrs.remove(0);
+    assert!(marker.path().is_ident("lese_host"));
+    let namespace: TokenStream = marker.parse_args().unwrap();
+    let tokens = quote!(#block);
+
+    // Simulate the token input supplied by rustc. Keep setup, output parsing
+    // and validation off the clock. syn parsing and expansion are timed.
+    let mut samples = Vec::new();
+    let mut reference = None;
+    for i in 0..warmup + pairs {
+        let (name, input) = (namespace.clone(), tokens.clone());
+        let start = Instant::now();
+        let output = expand(syn::parse2(name).unwrap(), syn::parse2(input).unwrap()).unwrap();
+        let elapsed = start.elapsed().as_nanos();
+        if i >= warmup {
+            samples.push(elapsed);
+        }
+        let generated: syn::File = syn::parse2(output).unwrap();
+        let [_, syn::Item::Impl(binding)] = generated.items.as_slice() else {
+            panic!("expected host and generated binding")
+        };
+        let docs = documents(binding);
+        assert_eq!(&docs, reference.get_or_insert_with(|| docs.clone()));
+    }
+    let row = serde_json::json!({"samples": samples, "docs": reference});
+    // Single-threaded libtest writes the test name without a trailing newline.
+    println!("\nINVENTORY_BUILD {row}");
 }
 
 #[test]

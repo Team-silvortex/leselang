@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "flag": "--serve-operations=v1",
+  "agent_worker_version": 4,
+  "profile": "lese.operations",
+  "reuse_version": 1,
+  "max_starts": 64,
+  "sequence": [
+    {
+      "task": "read_stock", "arguments": {}, "grants": ["stock.read"],
+      "outcome": "read", "ledger": "initial"
+    },
+    {
+      "task": "reserve_stock", "arguments": {"item":"Spare parts"}, "grants": ["stock.write","stock.read"],
+      "outcome": "reserved", "ledger": "reserved"
+    },
+    {
+      "task": "read_stock", "arguments": {}, "grants": ["stock.read"],
+      "outcome": "read_after_write", "ledger": "reserved"
+    },
+    {
+      "task": "reserve_stock", "arguments": {"item":"Spare parts"}, "grants": ["stock.read"],
+      "outcome": "denied", "ledger": "reserved"
+    }
+  ]
+}

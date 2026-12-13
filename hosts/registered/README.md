@@ -49,6 +49,10 @@ transport to drive that protocol from JavaScript. See the
 [Node host guide](../../docs/node-agent-host.md) for composition, installation,
 wire limits, cancellation and partial-effect semantics.
 
+The development binary also supports [sequential scalar tasks](../../docs/operations-host-protocol.md#sequential-workers)
+via `--serve-operations=v1`. Each start creates a new VM execution for the same
+application endpoint. This mode accepts only the explicit `lese.operations` profile.
+
 Rust applications may depend on this library directly and implement `Transport`.
 `prepare_task` compiles and validates zero or one named string input before any
 transport request. The opt-in `prepare_named_task` accepts zero to eight named

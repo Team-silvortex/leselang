@@ -36,6 +36,8 @@ interface HostOptions<P extends OperationProfile> extends Pick<NodeAgentTranspor
   readonly registry: OperationRegistry;
   /** Trusted wire and report identity. Omission selects the original v4 profile. */
   readonly profile?: P;
+  /** Reuse one child for consecutive unlogged, unprofiled scalar runs. Requires --serve-operations=v1. */
+  readonly workerReuse?: P extends "lese.operations" ? "sequential-v1" : never;
   /** Request source-located call diagnostics. v2 also identifies parser and control limits. */
   readonly compileDiagnostics?: CompileDiagnosticsVersion;
   /** Current application policy. Called at admission and at live handler boundaries. */
@@ -134,8 +136,9 @@ export function createNodeOperationHost(options: NodeOperationHostOptions): Prof
 }
 
 function operationHost<P extends OperationProfile>(profile: P, options: HostOptions<P>): ProfiledNodeOperationHost {
-  const { registry, grants, verify, observe, compileDiagnostics } = options;
+  const { registry, grants, verify, observe, compileDiagnostics, workerReuse } = options;
   if (typeof grants !== "function" || typeof verify !== "function" || typeof registry?.dispatch !== "function"
+    || (workerReuse !== undefined && (workerReuse !== "sequential-v1" || profile !== "lese.operations"))
     || (observe !== undefined && typeof observe !== "function")
     || (compileDiagnostics !== undefined && compileDiagnostics !== "v1" && compileDiagnostics !== "v2")) {
     throw new Error("operation_invalid_host_options");
@@ -154,6 +157,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
   let serial = 0;
   const carrier = createWorkerTransport(options, {
     profile,
+    workerReuse,
     compileDiagnostics,
     operations,
     grants: () => [...attempt!.grants],
@@ -238,6 +242,8 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       completion = { plan, raw, report, signal, before, receipts: receipts && Object.freeze(receipts) };
       return raw;
     } catch (error) {
+      // An invalid inner report must also invalidate the parked transport.
+      carrier.discardIdle();
       if (interruption && !signal.aborted && !lifetime.signal.aborted && error instanceof Error) {
         recordInterruption(error, signal, interruption);
       }

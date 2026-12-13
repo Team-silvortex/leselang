@@ -627,7 +627,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "An application declares bounded scalar operations, supplies grants, serves Effects and verifies typed results against its own state. A shared data fixture specifies the meter result, Effect count and remaining Fuel. The lese.operations v4 binding carries this contract to a separately supplied evaluator. Optional versioned compile diagnostics identify selected call errors and source limits before dispatch.",
+      "contract": "An application declares bounded scalar operations, supplies grants, serves Effects and verifies typed results against its own state. A shared data fixture specifies the meter result, Effect count and remaining Fuel. The lese.operations v4 binding carries this contract to a separately supplied evaluator. Optional versioned compile diagnostics identify selected call errors and source limits before dispatch. A separate sequential command permits up to 64 fresh starts on a single endpoint with scoped terminal reports.",
       "dependencies": [],
       "blockers": [],
       "evidence": [
@@ -645,6 +645,16 @@
           "kind": "compatibility-fixture",
           "path": "fixtures/application-operations/worker-capabilities-v1.json",
           "anchor": "\"kind\": \"scalar_worker_capabilities\""
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/worker-reuse-v1.json",
+          "anchor": "\"flag\": \"--serve-operations=v1\""
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse.rs",
+          "anchor": "fn reuse_pins_the_endpoint_and_forbids_session_replay()"
         },
         {
           "kind": "compatibility-fixture",
@@ -754,13 +764,14 @@
           "platform": "macOS arm64, Python, C and C++ scalar Consumers"
         }
       ],
-      "next_action": "Rerun the nesting examples against the installed worker and compare v2 reasons, exchange counts and returned reads when compiler budgets or helper expansion change.",
+      "next_action": "Recheck the installed worker with repeated and foreign scopes and run the default meter with older callers. Compare nesting diagnostics, exchange counts and returned reads when compiler budgets change.",
       "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh node-consumer && sh scripts/check.sh dotnet-consumer && sh scripts/check.sh consumer && sh scripts/check.sh scalar-consumers",
       "expected_artifact": "docs/operations-host-protocol.md",
       "acceptance_criteria": [
         "A host using the shared fixture and an externally supplied executable handles meter.add and meter.read in order through the documented v4 messages.",
         "The host observes one committed increment and accepts a clean run with integer 9007199254740993, two Effects and 9994 remaining Fuel.",
         "An offline query on the selected executable describes scalar worker v4. A Consumer can execute at the advertised catalog limit and count zero requests for an oversized declaration set.",
+        "The separate sequential command pins one endpoint, requires a fresh start challenge and session per run and rejects stale replies even when the next request number repeats.",
         "With compile diagnostics v1 selected, an unknown qualified operation or a mismatched named scalar literal can be located in the submitted UTF-8 source before any host callback.",
         "Only v2 adds content-free reasons for parser nesting and selected control call, node and depth limits. Rejections dispatch zero requests and successful tasks retain the same result, Effect count and Fuel."
       ]

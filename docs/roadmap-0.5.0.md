@@ -134,6 +134,13 @@ contains no live handles or grants.
 
 ## 5. Qualify the release candidate
 
+The [first paired cost measurements](../benchmarks/inventory/README.md)
+use the 0.4.2 development tree. Repeat them on the selected candidate
+alongside the installation and compatibility checks below.
+For the optional [sequential worker](operations-host-protocol.md#sequential-workers),
+repeat the [Node comparison](../benchmarks/worker-reuse/README.md) and check
+that the default path still works with an older worker.
+
 - **Build and install.** From a clean checkout, generate and check artifacts,
   install each binding in an independent Consumer and run the two endpoints.
   Document the smallest source annotation, build command and verification

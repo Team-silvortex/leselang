@@ -8,6 +8,7 @@ import type { Reply, Scope } from "../bridge.js";
 import type { RegisteredAgentEndpoint, RegisteredAgentRun, RegisteredAgentTransport } from "../agent/registered-host.js";
 import type { OperationSchema } from "../operations/index.js";
 import type { OperationProfile } from "./operation-host.js";
+import { WorkerProcess } from "./worker-process.js";
 import { DEFAULT_WORKER_VERSION, FRAME_LIMIT, REQUEST_LIMIT, admitWorkerChallenge, checkWorkerRequestSize,
   decodeWorkerJson, exact, validText, type WorkerVersion } from "./worker-protocol.js";
 import { GuiWorkerClock, OperationWorkerClock, type NodeGuiWorkerProfile, type NodeOperationWorkerProfile } from "./worker-profile.js";
@@ -43,12 +44,14 @@ type CapturedRun = Pick<RegisteredAgentRun, "scope" | "source" | "onRequest" | "
 type OperationProfileSink = (sample: NodeOperationWorkerProfile) => void;
 
 interface WorkerTransport extends RegisteredAgentTransport {
+  discardIdle(): void;
   execute(run: RegisteredAgentRun, signal: AbortSignal, onOperationProfile?: OperationProfileSink): Promise<string>;
   reply(reply: WorkerReply): Promise<void>;
 }
 
 interface OperationMode {
   readonly profile: OperationProfile;
+  readonly workerReuse?: "sequential-v1";
   readonly compileDiagnostics?: CompileDiagnosticsVersion;
   readonly operations: readonly OperationSchema[];
   grants(): readonly string[];
@@ -63,6 +66,12 @@ const STDERR_LIMIT = 128 * 1024;
 const LOG_LIMIT = 98 * 1024;
 const OUTPUT_LIMIT = 256 * REQUEST_LIMIT + FRAME_LIMIT;
 const failure = (code: string): Error => new Error(code);
+function encodeStart(frame: object): Buffer {
+  const bytes = Buffer.from(JSON.stringify(frame) + "\n");
+  if (bytes.length > START_LIMIT) throw failure("node_worker_start_limit");
+  return bytes;
+}
+
 const label = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -105,6 +114,11 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
   const allowedNames = new Set(operationMode ? operationMode.operations.map((op) => op.name)
     : ["gui.list", "gui.find", "gui.observe", "gui.set_text", "gui.click"]);
   let active: ActiveWorker | null = null;
+  let idle: WorkerProcess | undefined;
+  function discardIdle(): void {
+    idle?.discard();
+    idle = undefined;
+  }
   let closed = false;
   let endpoint: RegisteredAgentEndpoint | null = null;
 
@@ -117,30 +131,38 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
     if (active) throw failure("node_worker_busy");
   }
 
-  function launch(mode: "--describe" | "--serve", signal: AbortSignal, run?: CapturedRun, first?: Uint8Array,
+  function launch(mode: "--describe" | "--serve", signal: AbortSignal, run?: CapturedRun, start?: object,
     onOperationProfile?: OperationProfileSink): Promise<string> {
     available(signal);
     const version = run?.version ?? DEFAULT_WORKER_VERSION;
+    const log = run?.log;
+    // Logs and timing samples describe the entire lifetime of one child.
+    const sequential = operationMode?.workerReuse === "sequential-v1" && !onOperationProfile && !log;
+    const first = start && !sequential ? encodeStart(start) : undefined;
     return new Promise<string>((resolve, reject) => {
       const profile = onProfile && mode === "--serve";
-      const log = run?.log;
+      if (!sequential) discardIdle();
+      const resumed = idle?.resume() ? idle : undefined;
+      idle = undefined;
       const launchArgs = [...args];
       if (profile) launchArgs.push("--profile-gui");
       if (onOperationProfile) launchArgs.push("--profile-operations=v1");
       if (log) launchArgs.push("--log-session", log.sessionId, "--log-level", log.minLevel);
-      launchArgs.push(mode);
+      launchArgs.push(sequential ? "--serve-operations=v1" : mode);
       const guiClock = profile ? new GuiWorkerClock() : undefined;
       const operationClock = onOperationProfile ? new OperationWorkerClock() : undefined;
       const clock = guiClock ?? operationClock;
-      const child = spawn(executable, launchArgs, { shell: false, stdio: ["pipe", "pipe", "pipe"] });
+      const child = resumed?.child ?? spawn(executable, launchArgs, { shell: false });
       clock?.spawnReturned();
+      const connection = resumed ?? new WorkerProcess(child);
+      const { challenges } = connection;
       let error: Error | null = null;
       let terminalFailure: Error | undefined;
       let forceKill: ReturnType<typeof setTimeout> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let terminal = false, report: string | undefined;
       let pending: { readonly challenge: string; readonly serial: number } | null = null;
-      const challenges = new Set<string>();
+      let awaitingReady = sequential && !connection.nextChallenge;
       let operationRefused = false;
       let stdoutBytes = 0, stderrBytes = 0, lastSerial = 0;
       let buffer = Buffer.alloc(0), buffered = 0;
@@ -160,7 +182,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       const current: ActiveWorker = {
         scope: run?.scope,
         fail(reason) {
-          if (error) return;
+          if (error || active !== current) return;
           operationClock?.stop();
           error = reason instanceof Error ? reason : failure("node_worker_failed");
           pending = null;
@@ -201,9 +223,13 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         current.fail(failure("node_worker_cancelled"));
       };
       const sendStart = () => {
-        if (!error && first) child.stdin.write(first, (writeError) => {
-          if (writeError) current.fail(failure("node_worker_write_failed"));
-        });
+        if (error || !start) return;
+        try {
+          const bytes = first ?? encodeStart({ ...start, start_challenge: connection.nextChallenge });
+          child.stdin.write(bytes, (writeError) => {
+            if (writeError) current.fail(failure("node_worker_write_failed"));
+          });
+        } catch (caught) { current.fail(caught); }
       };
       signal.addEventListener("abort", abort, { once: true });
       timer = setTimeout(() => current.fail(failure("node_worker_deadline")), timeoutMs);
@@ -211,6 +237,14 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         if (terminal) throw failure("node_worker_after_terminal");
         const message = decodeWorkerJson(bytes, version, !!operationClock);
         if (!record(message) || message.agent_worker_version !== version) throw failure("node_worker_invalid_version");
+        if (awaitingReady) {
+          exact(message, ["agent_worker_version", "kind", "reuse_version", "challenge"]);
+          if (message.kind !== "operations_ready" || message.reuse_version !== 1) throw failure("node_worker_missing_ready");
+          connection.nextChallenge = admitWorkerChallenge(message.challenge, challenges);
+          awaitingReady = false;
+          sendStart();
+          return;
+        }
         if (clock && message.kind === "profile_ready") {
           if (operationClock) {
             exact(message, ["agent_worker_version", "kind", "profile_version"]);
@@ -255,7 +289,12 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             });
           }
         } else if (message.kind === "report") {
-          exact(message, (guiClock || (operationClock && Object.hasOwn(message, "worker_profile")))
+          if (sequential) {
+            exact(message, ["agent_worker_version", "kind", "scope", "report_json", "next_challenge"]);
+            exact(message.scope, ["window", "epoch", "session"]);
+            if (!sameScope(message.scope, run?.scope)) throw failure("node_worker_foreign_report");
+            connection.nextChallenge = admitWorkerChallenge(message.next_challenge, challenges);
+          } else exact(message, (guiClock || (operationClock && Object.hasOwn(message, "worker_profile")))
             ? ["agent_worker_version", "kind", "report_json", "worker_profile"]
             : ["agent_worker_version", "kind", "report_json"]);
           if (pending || !validText(message.report_json, REPORT_LIMIT) || !message.report_json) throw failure("node_worker_invalid_report");
@@ -291,7 +330,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           operationMode?.retire();
         } else throw failure("node_worker_unknown_frame");
       };
-      child.stdout.on("data", (chunk) => {
+      function stdout(chunk: Buffer): void {
         if (error) return;
         try {
           stdoutBytes += chunk.length;
@@ -314,14 +353,18 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             }
             start = end;
           }
+          if (sequential && terminal && !error) {
+            if (operationRefused) throw failure("operation_after_failure");
+            if (signal.aborted || closed) throw failure("node_worker_cancelled");
+            stderrDecoder.decode();
+            detach();
+            if (connection.park()) idle = connection;
+            resolve(report!);
+          }
         } catch (caught) { current.fail(caught); }
-      });
-      child.stdout.once("end", () => {
-        // No terminal frame can follow EOF, even if the process is still running.
-        if (mode === "--serve" && !terminal) current.fail(failure("node_worker_incomplete_result"));
-      });
+      }
       let partialLogLine = "", skippingLogLine = false, logBytes = 0;
-      child.stderr.on("data", (chunk) => {
+      function stderr(chunk: Buffer): void {
         if (error && !log && !onStderr) return;
         try {
           stderrBytes += chunk.length;
@@ -346,22 +389,16 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
           }
           notifyObserver(onStderr, text);
         } catch (caught) { current.fail(caught); }
-      });
-      child.stdin.on("error", () => current.fail(failure("node_worker_write_failed")));
-      child.stdout.on("error", () => current.fail(failure("node_worker_read_failed")));
-      child.stderr.on("error", () => current.fail(failure("node_worker_read_failed")));
-      child.on("error", () => current.fail(failure("node_worker_spawn_failed")));
-      child.once("exit", (code, exitSignal) => {
-        const expectedFailure = operationClock && terminalFailure && code !== null && code > 0;
-        if (exitSignal || (code !== 0 && !expectedFailure)) current.fail(failure("node_worker_exit_failed"));
-        else if (pending) current.fail(failure("node_worker_incomplete_result"));
-      });
-      child.on("close", (code, exitSignal) => {
-        const closeAt = clock && process.hrtime.bigint();
+      }
+      function detach(): void {
         clearTimeout(timer); clearTimeout(forceKill);
         signal.removeEventListener("abort", abort);
         if (active === current) active = null;
         operationMode?.retire();
+      }
+      function close(code: number | null, exitSignal: NodeJS.Signals | null): void {
+        const closeAt = clock && process.hrtime.bigint();
+        detach();
         let usableTerminal = false;
         try {
           if (error) {
@@ -394,13 +431,26 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
             notifyObserver(onOperationProfile, operationClock.summary(closeAt, lastSerial, usableTerminal));
           }
         }
-      });
+      }
+      connection.task = {
+        stdout, stderr, close, fail: current.fail,
+        end() {
+          // No terminal frame can follow EOF, even if the process is still running.
+          if (mode === "--serve" && !terminal) current.fail(failure("node_worker_incomplete_result"));
+        },
+        exit(code, exitSignal) {
+          const expectedFailure = operationClock && terminalFailure && code !== null && code > 0;
+          if (exitSignal || (code !== 0 && !expectedFailure)) current.fail(failure("node_worker_exit_failed"));
+          else if (pending) current.fail(failure("node_worker_incomplete_result"));
+        },
+      };
       if (signal.aborted) abort();
-      if (!clock) sendStart();
+      if (!clock && !awaitingReady) sendStart();
     });
   }
 
   return {
+    discardIdle,
     async describe(signal) {
       if (operationMode) {
         available(signal);
@@ -446,16 +496,15 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
         arguments_[name] = field.value;
       }
       const captured: CapturedRun = { scope, source, onRequest, onInterrupted, version, log: run.log };
-      const bytes = Buffer.from(JSON.stringify({ agent_worker_version: version, kind: "start",
+      const start = { agent_worker_version: version, kind: "start",
         scope, source, arguments: arguments_,
         ...(version === 3 ? { input_mode: namedInputs ? "named_strings" : "single_string" } : {}),
         // Omit the historical default so existing v4 workers still admit this frame.
         ...(operationMode?.profile === "lese.operations" ? { profile: operationMode.profile } : {}),
         ...(operationMode?.compileDiagnostics ? { compile_diagnostics: operationMode.compileDiagnostics } : {}),
-        ...(operationMode ? { operations: operationMode.operations, grants: operationMode.grants() } : {}) }) + "\n");
-      if (bytes.length > START_LIMIT) throw failure("node_worker_start_limit");
+        ...(operationMode ? { operations: operationMode.operations, grants: operationMode.grants() } : {}) };
       endpoint ??= Object.freeze({ window: scope.window, epoch: scope.epoch });
-      return launch("--serve", signal, captured, bytes, operationMode ? onOperationProfile : undefined);
+      return launch("--serve", signal, captured, start, operationMode ? onOperationProfile : undefined);
     },
     reply(reply) {
       // A late old reply must not retire the currently running new child.
@@ -471,6 +520,7 @@ export function createWorkerTransport(options: Omit<NodeAgentTransportOptions, "
       if (endpoint && !sameEndpoint(endpoint, selected)) return;
       if (closed) return;
       closed = true;
+      discardIdle();
       active?.fail(failure("node_worker_closed"));
     },
   };

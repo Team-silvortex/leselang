@@ -1,6 +1,6 @@
 [package]
 name = "leselang-runtime-core"
-version = "0.4.2"
+version = "0.4.3"
 publish = false
 edition = "2024"
 description = "Host-neutral scalar and lifecycle foundations for embedding Leselang"

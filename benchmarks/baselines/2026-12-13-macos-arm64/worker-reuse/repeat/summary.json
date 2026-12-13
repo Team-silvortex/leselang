@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-13T07:33:08.053Z",
+  "driver_checkout": "2dff98e43e11f817293e72fd4e41452b59ce7778",
+  "driver_checkout_dirty": true,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 100,
+    "warmup": 20
+  },
+  "sha256": {
+    "worker": "4635429896d7b0e63c44921ef9da1948eb174be6b0ce9eb5e0aa6d434d545d26",
+    "sdk_js": "5c1bb0a9703ebfe4b1d723ed0ecb0229138657a1af3d3d237f03ed751b45b682",
+    "driver": "3e5ba4f98182f26453041285c17611ff53bce449aef9c003a88f9f99a591168c",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "ad9c7d8a1b6c8e360406b9ab0d2caf02541fdc01bfbd1613ea76d0293e2ee32b",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "e3e32b007179626321b991cdb22d834b2fde316c1f78786e0cd435889b03880f",
+  "archive_sha256": "faa5bcbb069ab270afad64e179936bef8ef776988f01a2612aec116aed3302a8",
+  "results": {
+    "read_stock": {
+      "cold": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 100,
+        "default_ns": {
+          "p50": 2360500.5,
+          "p95": 2715833,
+          "mean": 2396829.23
+        },
+        "sequential_ns": {
+          "p50": 2099750,
+          "p95": 2342375,
+          "mean": 2140815.4
+        },
+        "paired_change_pct": -10.602437951330664
+      },
+      "sustained": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 2,
+        "default_ns": {
+          "p50": 2280437.5,
+          "p95": 2640459,
+          "mean": 2323910.43
+        },
+        "sequential_ns": {
+          "p50": 237166.5,
+          "p95": 308792,
+          "mean": 292164.54
+        },
+        "paired_change_pct": -89.60152887256271
+      },
+      "reused": {
+        "pairs": 98,
+        "default_spawns": 98,
+        "sequential_spawns": 0,
+        "default_ns": {
+          "p50": 2280437.5,
+          "p95": 2681917,
+          "mean": 2323508.0918367347
+        },
+        "sequential_ns": {
+          "p50": 236937.5,
+          "p95": 305583,
+          "mean": 256300.5612244898
+        },
+        "paired_change_pct": -89.64218832492529
+      }
+    },
+    "reserve_stock": {
+      "cold": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 100,
+        "default_ns": {
+          "p50": 2396979,
+          "p95": 2831833,
+          "mean": 2459851.21
+        },
+        "sequential_ns": {
+          "p50": 2160500,
+          "p95": 2508875,
+          "mean": 2202904.16
+        },
+        "paired_change_pct": -9.458099384331492
+      },
+      "sustained": {
+        "pairs": 100,
+        "default_spawns": 100,
+        "sequential_spawns": 2,
+        "default_ns": {
+          "p50": 2311729,
+          "p95": 2525334,
+          "mean": 2366563.77
+        },
+        "sequential_ns": {
+          "p50": 304187.5,
+          "p95": 364292,
+          "mean": 342682.11
+        },
+        "paired_change_pct": -87.07919468222146
+      },
+      "reused": {
+        "pairs": 98,
+        "default_spawns": 98,
+        "sequential_spawns": 0,
+        "default_ns": {
+          "p50": 2309645.5,
+          "p95": 2541958,
+          "mean": 2367558.2653061226
+        },
+        "sequential_ns": {
+          "p50": 302458,
+          "p95": 362000,
+          "mean": 307228.3367346939
+        },
+        "paired_change_pct": -87.09117695623672
+      }
+    }
+  }
+}

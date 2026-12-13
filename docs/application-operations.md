@@ -172,8 +172,9 @@ boolean or a promise. Check the submitted arguments and the transition in
 application-owned state. Without `observe`, both snapshot fields are
 `undefined` and the verifier can use its own evidence source. A successful VM
 report includes the typed result, accepted Effect count and remaining Fuel.
-`AgentSession` publishes `verified` only after clean worker exit and successful
-application verification.
+`AgentSession` requires both a completed execution and successful application
+verification to publish `verified`. By default the execution requires clean
+worker exit.
 
 A missing required grant prevents the first callback. A handler exception,
 invalid reply, cancellation or timeout stops the run. Already committed effects
@@ -182,6 +183,42 @@ failure retains the completed report. Check `outcome.possiblePartialEffects`
 and reconcile against application state before submitting a new command.
 Call `session.cancel()` to cancel a submission and `host.close()` when disposing
 the host.
+
+### Reuse a worker for sequential tasks
+
+For bursts of scalar calls on one application endpoint, the development
+SDK and worker offer an opt-in mode. Keep the task host open across calls.
+
+```js
+const tasks = createNodeTaskHost({ ...options, workerReuse: "sequential-v1" })
+try {
+  const first = await tasks.invoke("read_stock", {})
+  if (first.status === "verified") {
+    const next = await tasks.invoke("read_stock", {})
+    console.log(next.status)
+  }
+} finally {
+  tasks.close()
+}
+```
+
+Here `options` supplies the generated descriptor, bound registry, executable,
+grants and verifier from the [inventory example](../consumer/javascript/agent/stock-tasks.mjs).
+`createNodeOperationHost` accepts the same option with
+`profile: "lese.operations"`. Both entries allow one active task at a time.
+Each call takes fresh grants, compiles the program and starts a fresh VM.
+Receipts and handler authority belong to that call alone.
+
+The [sequential protocol](operations-host-protocol.md#sequential-workers)
+uses a scoped report as its completion boundary. Choose the default if each
+task needs process isolation or a clean exit before verification. The SDK
+releases a reusable process after 64 successful executions, one second of
+inactivity or `close()`. A logged execution or `executeProfiled` retires
+any idle worker and runs in a dedicated process. A failed handshake,
+interrupted exchange or invalid report ends reuse of that process. The
+SDK never retries a task or silently changes modes on a failed handshake.
+Use a matching development worker. The released 0.4.2 binary supports
+the default path only.
 
 ### Review a record under one identity
 

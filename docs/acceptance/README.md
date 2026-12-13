@@ -5,6 +5,10 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [sequential worker trial](#2026-12-13--sequential-scalar-workers)
+measures how long a verified call takes when the same process can serve another task.
+The [inventory binding trial](#2026-12-13--inventory-binding-costs)
+compares generated and manual bindings for the same two tasks in each host.
 The [0.4.2 source release](#2026-12-13--leselang-042-source-release)
 records the installed review workflow and compatibility with 0.4.1 callers.
 The [0.4.1 source release](#2026-12-13--leselang-041-source-release)
@@ -112,6 +116,107 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — Sequential scalar workers
+
+The development tree based on `2dff98e43e11f817293e72fd4e41452b59ce7778`
+ran the [shared sequence](../../fixtures/application-operations/worker-reuse-v1.json)
+on Apple M2, macOS 27.0.1 arm64, Rust 1.98.0 and Node 24.6.0. The registered
+worker and the generated Node inventory Consumer used the same sequence.
+One worker served a read, a reservation and a read of the updated ledger.
+The last read returned `9007199254740998`. Both reads accepted one Effect
+and retained 9,998 Fuel. The reservation accepted two Effects, retained
+9,988 Fuel and supplied its verifier with ticket `9007199254740993`.
+The next reservation lacked the write grant. The direct Node task host
+refused it at preflight and the Rust wire test separately demonstrated
+refusal at worker admission.
+
+In independent interruptions the ledger retained zero reservations on
+revocation or cancellation before commit and exactly one after commit.
+Killing a worker with a committed ticket still in the handler also left
+one reservation. The next read in a new process kept its own request 1
+when a late callback finished. Closing the host or leaving it idle for
+one second released the waiting worker with exit status zero.
+
+The [Release comparison](../../benchmarks/worker-reuse/README.md) used worker
+`4635429896d7b0e63c44921ef9da1948eb174be6b0ce9eb5e0aa6d434d545d26`
+(SHA-256). Two runs each measured 100 pairs per task for the first call
+and 100 for sustained use. With launches on calls 1 and 65, the sustained
+median paired time fell by 88.79% and 89.60% for reads and by 86.81% and
+87.08% for reservations. The first-call reductions were 9.46–10.60%.
+The sequential caller can proceed after the scoped report and application
+verification. The default caller waits for clean worker exit as well.
+
+A separate local run alternated 1,024 reservations with 1,024 reads on
+one persistent ledger. Every accepted ticket matched the corresponding
+ledger row. All 32 workers exited normally and the final balance was
+`9007199254739975`. This run checked retention across rotations and
+contributed no samples to the latency comparison.
+
+With the preserved 0.4.2 worker from the [binding trial](#2026-12-13--inventory-binding-costs),
+the updated SDK completed a default reservation. Explicit reuse failed
+the handshake with zero writes and no second launch. The task still
+reported `possiblePartialEffects: true` because execution had begun.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_reuse
+node --test packages/javascript/test/worker-reuse.test.mjs consumer/javascript/agent/worker-reuse.test.mjs benchmarks/worker-reuse/run.test.mjs
+```
+
+The old worker emitted no ready frame, and the old SDK launched three
+processes for the first three successful tasks. The first implementation
+also accepted repeated sessions and killed a healthy idle child. After
+correction, 8 Rust and 20 Node focused checks passed, including a stalled
+second call and refusal of a concurrent one. The `registered`,
+`consumer`, `javascript`, `node-consumer`, `dotnet-consumer`,
+`scalar-consumers`, `operation-evidence`, `registered-gui`, `tauri-portable`,
+`versions`, `docs` and `tensor` groups passed. Rust, Node and C# matched on
+all six operation cases and all 15 GUI cases using the default transports.
+Five Tauri desktop tests first failed to bind a loopback
+listener. The desktop group passed with local listening allowed. The
+separate interactive WebView test stayed disabled. Sequential reuse was
+measured only with the Node entry and a local in-memory inventory.
+
+## 2026-12-13 — Inventory binding costs
+
+Two local runs used a working tree based on the 0.4.2 registration
+`2dff98e43e11f817293e72fd4e41452b59ce7778` with the benchmark changes
+present. The machine was an Apple M2 running macOS 27.0.1 arm64, Rust 1.98.0,
+Node 24.6.0 and TypeScript 5.9.3. Both runs used the Release Rust example
+`70255feb83b88cb9ffd29fa0f872996befe0a4b0f67ec23f01118f73721eafe8`
+and worker `2ed9ff8e1a69c5da1770e9123a8cc650e47023ebb60bffc882e96fce7e89b551`
+(SHA-256). The [trial](../../benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/trial/summary.json)
+and [repeat](../../benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/repeat/summary.json)
+include the SDK, fixture, driver, generated binding and raw sample digests.
+
+Both bindings passed every measured read and reservation, including
+verification of the ledger, exact integer result, accepted Effect count and
+Fuel. Each run retained 100 pairs per task per host after 20 warmup pairs.
+Rust sampled means of 100 calls. Node sampled individual invocations and
+replayed the same programs separately to profile the worker. The eight
+median paired changes ranged from −0.61% to +0.54%. See the
+[timer boundaries, p95 and registration control](../../benchmarks/inventory/README.md).
+
+No measured case was skipped. This trial used in-memory inventories and
+local release builds. Clean candidate installation, signature drift and
+0.4.0 caller qualification remain open for [0.5.0](../roadmap-0.5.0.md).
+
+The focused regression checks were:
+
+```sh
+cargo test --manifest-path consumer/Cargo.toml --profile lean --target-dir target --locked --offline --example inventory_bindings
+node --test benchmarks/inventory/*.test.mjs
+```
+
+The Rust test first saw zero of four expected timing rows. A negative
+case then exposed acceptance of the wrong result type. The Node checks
+exposed missing worker timings, duplicate expansion reports and a worker
+phase total larger than its lifetime. All three Rust tests and six Node
+tests passed after the fixes. The expansion probe runs explicitly during
+measurement, including a separate two-sample check with
+`RUST_TEST_THREADS=1` after single-threaded test output hid the report.
+The `consumer`, `javascript`, `node-consumer`, `tensor`, `versions` and
+`docs` check groups passed.
 
 ## 2026-12-13 — LeseLang 0.4.2 source release
 

@@ -39,6 +39,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
       "dist/verification.d.ts", "dist/verification.js",
       "dist/node/index.d.ts", "dist/node/index.js", "dist/node/transport.d.ts", "dist/node/transport.js",
       "dist/node/worker-profile.d.ts", "dist/node/worker-profile.js",
+      "dist/node/worker-process.d.ts", "dist/node/worker-process.js",
       "dist/node/compile-diagnostic.d.ts", "dist/node/compile-diagnostic.js",
       "dist/node/worker-protocol.d.ts", "dist/node/worker-protocol.js",
       "dist/node/operation-host.d.ts", "dist/node/operation-host.js",
@@ -435,6 +436,9 @@ const tasks = createNodeTaskHost({ ...operationOptions, descriptor, verify({ rep
   return !!profile;
 } });
 const resultTask: Promise<NodeTaskOutcome> = tasks.invoke(taskCatalog.tasks[0]!.id, { item: "label" });
+createNodeTaskHost({ ...operationOptions, descriptor, workerReuse: "sequential-v1", verify: () => true });
+// @ts-expect-error the legacy profile has no sequential transport
+createNodeOperationHost({ ...operationOptions, profile: "javascript.operations", workerReuse: "sequential-v1", verify: () => true });
 // @ts-expect-error named entry arguments must remain strings
 tasks.invoke("invalid", { item: 17 });
 createNodeOperationHost({ ...operationOptions, verify({ report }) {

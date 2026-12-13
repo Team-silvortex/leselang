@@ -235,7 +235,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The shared Node transport starts the host-selected executable and fixed arguments for each task. It admits the selected mode's operation names, pins version, scope and challenge, preserves raw report bytes, and requires clean exit.",
+      "contract": "The Node transport pins the host-selected executable, operation names, version, scope and challenge. Default tasks require clean child exit. Explicit sequential scalar calls can reuse the process on one endpoint with a scoped report boundary, fresh grants, Fuel and receipts per execution.",
       "dependencies": [],
       "blockers": [],
       "evidence": [
@@ -243,6 +243,29 @@
           "kind": "source",
           "path": "packages/javascript/src/node/transport.ts",
           "anchor": "export function createWorkerTransport("
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "old scopes, repeated challenges and incomplete reports retire the process before the next task"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "anchor": "sequential tasks reuse one real worker with fresh Fuel, grants, request IDs and receipts"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/run.mjs",
+          "anchor": "export function summarize(raw, pairs)"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-13 — Sequential scalar workers",
+          "date": "2026-12-13",
+          "version": "Development checkout based on 2dff98e, worker v4 sequential mode v1",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "source",
@@ -298,11 +321,12 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Rerun the pipe-inheritance and installed-worker checks after changing process lifetime, request correlation or reply delivery.",
+      "next_action": "Recheck pipe inheritance, worker rotation and idle retirement with the installed SDK and worker on Windows and Linux. Repeat the paired benchmark on a clean candidate.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
-        "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit.",
+        "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit on the default path.",
+        "Explicit reuse rotates after 64 executions or one idle second. Revocation, cancellation and lost replies retain exactly the observed commits. The next task cannot accept an old receipt or replay a write.",
         "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]
     },

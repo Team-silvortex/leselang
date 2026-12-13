@@ -131,6 +131,8 @@ and reads the same framing on stdout. Flush each frame, reject duplicate
 fields throughout, keep stdin open until the worker exits and drain stderr
 separately. The application supplies its scalar catalog. The reference
 worker's separate `--describe` command describes its registered-object host.
+For repeated calls on one endpoint, this development tree also offers
+[sequential workers](#sequential-workers). Select that protocol explicitly.
 
 ### Query the installed worker
 
@@ -281,6 +283,44 @@ successfully. By default an error frame has exactly `agent_worker_version`,
 `kind: "error"` and a diagnostic `error` string of at most 1,024 UTF-8 bytes.
 Failure can also surface as EOF, timeout or nonzero exit. Stop dispatching
 and retain evidence of any application commits.
+
+### Sequential workers
+
+The development worker supports a separate command, `--serve-operations=v1`.
+It carries up to 64 sequential v4 starts for one endpoint. It supports only
+the explicit `lese.operations` profile. Use `--serve` for a fresh process per
+task, for runtime logs or for a per-execution performance summary. Existing
+v4 discovery and the one-shot completion rules above stay unchanged. Check
+the selected binary's help during installation and require the handshake at
+runtime. A package number or a v4 catalog alone cannot establish support.
+
+1. Wait for exactly `agent_worker_version: 4`, `kind: "operations_ready"`,
+   `reuse_version: 1` and `challenge` before sending any task. The worker
+   generates a fresh 32-byte random value as 64 lowercase hex characters.
+2. Send an ordinary v4 start with the extra field `start_challenge` set to
+   that value. Include it in the 128 KiB start limit. Pin `window` and
+   `epoch` to this endpoint and choose a new `session` for every start.
+   Supply the full declarations, arguments, source and current grants each
+   time. The worker compiles again with 10,000 Fuel. Effect request numbers
+   restart at 1 and the request and reply rules above apply independently.
+3. Require a complete LF-terminated success frame with exactly
+   `agent_worker_version: 4`, `kind: "report"`, `scope`, `report_json` and
+   `next_challenge`. Require the exact current scope, a fresh challenge in
+   the same encoding, no pending request and a valid inner report. This frame
+   ends the execution. Perform application verification separately. Only a
+   new call can use `next_challenge` to start another task. Never pipeline
+   starts. Ignore the final challenge at the 64-task limit.
+4. Close stdin between tasks to release the worker. The worker allows five
+   seconds for each start. The [Node SDK](application-operations.md#reuse-a-worker-for-sequential-tasks)
+   retires idle workers after one second. Output while idle invalidates the
+   process for further use. A later exit cannot retract a completed task.
+
+On an error frame, malformed output, cancellation, timeout or unexpected
+disconnect, retire the active exchange and its commit authority. Leave
+any committed changes in place and reconcile them before deciding what to
+do next. Never send the failed task again automatically. The
+[shared inventory sequence](../fixtures/application-operations/worker-reuse-v1.json)
+checks successive reads and writes, grant changes and retained state.
 
 ### Locate scalar call errors in an editor
 

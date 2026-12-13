@@ -282,8 +282,8 @@
       "module": "verification",
       "function": "portable-task-release",
       "lifecycle": "target",
-      "status": "early",
-      "progress": 0,
+      "status": "active",
+      "progress": 25,
       "priority": "active",
       "confidence": "high",
       "contract": "A reproducible release trial covers generation, installation, compatibility with existing Consumers, and the cost of direct invocation on each host.",
@@ -299,10 +299,28 @@
           "kind": "documentation-contract",
           "path": "docs/roadmap-0.5.0.md",
           "anchor": "## 5. Qualify the release candidate"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/inventory/run.mjs",
+          "anchor": "async function run() {"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/examples/inventory_bindings/tests.rs",
+          "anchor": "fn both_bindings_refuse_mismatched_fuel_or_committed_evidence()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-13 — Inventory binding costs",
+          "date": "2026-12-13",
+          "version": "0.4.2 registration 2dff98e with local benchmark changes",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
         }
       ],
-      "next_action": "Run clean generation and installation on the candidate, compare direct and existing calls under equivalent work, and record the exact builds and upgrade results.",
-      "validation_command": "sh scripts/check.sh docs && sh scripts/check.sh versions",
+      "next_action": "Generate and install both bindings from a clean candidate, reject a deliberately stale signature, then check 0.4.0 callers and repeat the inventory measurements.",
+      "validation_command": "sh scripts/check.sh docs && sh scripts/check.sh versions && node benchmarks/inventory/run.mjs --verify benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/trial && node benchmarks/inventory/run.mjs --verify benchmarks/baselines/2026-12-13-macos-arm64/inventory-bindings/repeat",
       "expected_artifact": "docs/acceptance/README.md",
       "acceptance_criteria": [
         "A dated candidate record identifies revisions, artifact digests, platforms and skipped cases. It links reproducible build, generation, drift and independent installation checks.",

@@ -1,5 +1,21 @@
 # LeseLang benchmarks
 
+## Generated and manual inventory bindings
+
+Run `sh scripts/check.sh benchmark-inventory` to compare a one-Effect
+stock read and a two-Effect reservation within Rust and within TypeScript.
+The [method and paired results](inventory/README.md) separate generation,
+binding, discovery, invocation, verification and the Node worker lifecycle.
+The command saves raw measurements and a verifiable summary under
+`target/benchmarks/`.
+
+## Sequential scalar workers
+
+Run `sh scripts/check.sh benchmark-worker-reuse` to compare the same generated
+Node tasks with and without process reuse. The [paired measurements](worker-reuse/README.md)
+separate the first call, an uninterrupted series including process rotation
+and the subset of calls that reused an existing worker.
+
 ## Reading a paged report
 
 From the repository root, build the Release worker and use the independent
