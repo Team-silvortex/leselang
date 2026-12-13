@@ -101,12 +101,12 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.4.3](docs/versioning.md#upgrade-from-042-to-043) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.4.4](docs/versioning.md#upgrade-from-043-to-044) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-从 0.4.3 起，Node 应用可以为连续的标量调用[显式开启 worker 复用](docs/application-operations.md#reuse-a-worker-for-sequential-tasks)。每次调用仍独立检查权限、分配 Fuel、核对回执。在[库存基准](benchmarks/worker-reuse/README.md)中，同一宿主连续调用 100 次只启动了 2 个 worker。默认仍为每个任务启动独立进程。
+在 0.4.4 中，Node 应用可以通过 `workerReuse: "sequential-v2"` 为重复的标量任务[复用上一次编译的程序](docs/operations-host-protocol.md#reuse-the-last-compiled-program)。每次调用仍独立绑定参数、检查权限、分配 Fuel 和核对回执。默认仍为每个任务启动独立进程。[库存基准](docs/acceptance/agents.md#2026-12-13--strict-node-json-decoding)分别测量了严格 JSON 解码和完整调用的耗时。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-**项目版本 0.4.3** · [源码提交 `2d3a610`](https://github.com/Team-silvortex/leselang/commit/2d3a610c45fe3f8e29eb3d06607cefaa7cec0843)
+**项目版本 0.4.4** · [源码提交 `d4cb820`](https://github.com/Team-silvortex/leselang/commit/d4cb8208bd2d32e6059a5331a549fbc64d6c5960)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

@@ -12,7 +12,8 @@ and [Rust binding](acceptance/agents.md#2026-12-13--independent-rust-source-mapp
 passed the shared cases independently. The [paired trial](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
 then exercised both endpoints with the same caller. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
 checked a generated task across visits. The [qualification trial](acceptance/portable-tasks.md)
-used the clean 0.4.3 tag. A new versioned build needs its own verification.
+used the clean 0.4.3 tag. The [0.4.4 release](acceptance/README.md#2026-12-13--leselang-044-source-release)
+repeated the installed task checks with compiled program reuse.
 
 ## The application contract
 

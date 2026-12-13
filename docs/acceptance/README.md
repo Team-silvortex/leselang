@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.4 source release](#2026-12-13--leselang-044-source-release)
+records compiled program reuse, installed task checks and mixed-version callers.
 The [strict Node JSON comparison](agents.md#2026-12-13--strict-node-json-decoding)
 measures decoding and complete inventory calls on two installed SDK builds.
 The [Effect exchange trial](agents.md#2026-12-13--inventory-effect-round-trips)
@@ -128,6 +130,60 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.4 source release
+
+The [release record](../../project/version.json) pins
+[`d4cb8208bd2d32e6059a5331a549fbc64d6c5960`](https://github.com/Team-silvortex/leselang/commit/d4cb8208bd2d32e6059a5331a549fbc64d6c5960).
+The `v0.4.4` tag includes the subsequent registration and
+[upgrade guide](../versioning.md#upgrade-from-043-to-044). We built the
+Release worker, JavaScript SDK archive and Wasm module from that clean
+implementation commit on macOS arm64. The [candidate inventory](0.4.4-candidate-macos-arm64.json)
+and [registered inventory](0.4.4-macos-arm64.json) contain identical artifact
+digests. The registered set passed `--require-baseline`. These hashes
+identify the local builds used for acceptance.
+
+On Node 24.6.0 the installed SDK and worker passed 67 tests with no skips.
+The plain JavaScript GUI test also verified exactly one completion with
+TypeScript loading disabled. The [portable task check](portable-tasks.md#install-and-change-one-signature)
+passed 35 tests with no skips, including 14 paired inventory cases.
+Both mappers detected a renamed parameter. The worker and SDK matched
+the registered digests. Repeated tasks covered fresh arguments, grants,
+Fuel and receipts, cancellation, revocation and a lost reply after commit.
+
+The 0.4.3 application used the [previous registered source](../versioning.md#development-snapshots).
+The 0.4.3 and 0.4.4 workers produced byte-identical output for both
+`--describe` and `--describe-operations`.
+
+- The four combinations of installed Node SDK and worker passed 60 tests
+  each with no skips. With the new SDK and old worker, a default or
+  `sequential-v1` reservation committed once, used two Effects and had
+  9,988 Fuel left. An explicit `sequential-v2` request failed the handshake
+  with one launch, zero dispatches and zero writes. The SDK conservatively
+  reported possible partial effects. There was no fallback. The new worker
+  completed the same reservation in all three modes.
+- The previous Rust embedded counter linked to the 0.4.4 VM on Rust 1.98.0
+  and returned 42 after two calls with 977 Fuel left.
+- On CPython 3.14.3 the four SDK and worker combinations passed seven scalar
+  probes each and agreed on all five meter observations. On .NET SDK 10.0.201
+  the previous C# application ran against both assemblies and both workers.
+  All four combinations agreed on 15 GUI and six operation evidence cases.
+- The [0.4.0 caller](portable-tasks.md#run-040-callers) also passed 84 Node
+  application and wire tests per combination with the 0.4.0 and 0.4.4 SDKs
+  and workers. Each worker's capability probes ran separately.
+
+The local `sh scripts/check.sh all` run passed, including 2,437 language
+tests and the independent Rust Consumer. Rust, Node and C# agreed on
+15 GUI and six operation evidence cases. Python, C and C++ agreed on
+five scalar cases. The optional exchange benchmark passed three worker
+tests and four Node checks. The separate cleanup suite passed ten tests.
+We built the offline Wasm pages. This run did not include a browser session.
+
+The [compiled program comparison](agents.md#2026-12-13--compiled-program-reuse),
+[Effect timings](agents.md#2026-12-13--inventory-effect-round-trips) and
+[strict JSON comparison](agents.md#2026-12-13--strict-node-json-decoding)
+refer to development builds. Replaying the archived data checks its
+integrity. Timing a new installation requires a fresh measurement.
 
 ## 2026-12-13 — Portable task qualification
 
