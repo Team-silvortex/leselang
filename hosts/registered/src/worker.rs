@@ -4,6 +4,7 @@
 mod exchange_bench;
 mod json_lines;
 mod operations;
+mod output;
 mod reuse;
 
 use crate::{
@@ -24,7 +25,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, SyncSender, sync_channel},
+        mpsc::{Receiver, sync_channel},
     },
     thread,
     time::{Duration, Instant},
@@ -158,11 +159,6 @@ fn deliver(pending: &Mutex<Option<Pending>>, mut value: Value) -> Result<Value, 
     }
 }
 
-struct Outgoing {
-    bytes: Vec<u8>,
-    receipt: SyncSender<Result<(), String>>,
-}
-
 // Field order matches the compact JSON previously emitted from a Value map.
 #[derive(Serialize)]
 struct RequestFrame<'a> {
@@ -192,14 +188,16 @@ fn encode_frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String>
     Ok(bytes)
 }
 
+type Incoming = Result<Option<Value>, String>;
+
 /// Dedicated bounded readers/writers keep both empty and blocked pipes inside
 /// the main thread's deadline. They are deliberately not joined on retirement:
 /// returning from main ends the process even if an OS read is blocked.
 struct StdioTransport {
     version: u32,
-    outgoing: SyncSender<Outgoing>,
+    outgoing: output::Output,
     // Only a reusable idle process admits clean EOF between frames.
-    incoming: Receiver<Result<Option<Value>, String>>,
+    incoming: Receiver<Incoming>,
     live: Arc<AtomicBool>,
     pending: Arc<Mutex<Option<Pending>>>,
     #[cfg(feature = "bench-exchange")]
@@ -209,34 +207,24 @@ struct StdioTransport {
 impl StdioTransport {
     fn open(
         restart: Option<Arc<AtomicBool>>,
-        #[cfg(feature = "bench-exchange")] measure: bool,
+        #[cfg(feature = "bench-exchange")] measure: Option<exchange_bench::Mode>,
     ) -> Self {
-        let (outgoing, writes) = sync_channel::<Outgoing>(1);
         let (replies, incoming) = sync_channel(1);
+        let replies = Arc::new(replies);
+        let (outgoing, writes) = output::channel(Arc::downgrade(&replies));
         let live = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(Mutex::new(None));
         #[cfg(feature = "bench-exchange")]
-        let probe = measure.then(exchange_bench::Probe::new);
+        let probe = measure.map(exchange_bench::Probe::new);
         #[cfg(feature = "bench-exchange")]
         let writer_clock = probe.as_ref().map(|p| p.clock.clone());
         thread::spawn(move || {
             let stdout = std::io::stdout();
-            let mut writer = stdout.lock();
-            while let Ok(outgoing) = writes.recv() {
+            writes.run(
+                stdout.lock(),
                 #[cfg(feature = "bench-exchange")]
-                if let Some(clock) = &writer_clock {
-                    clock.writing();
-                }
-                let result = writer
-                    .write_all(&outgoing.bytes)
-                    .and_then(|()| writer.flush())
-                    .map_err(|_| "worker stdout write failed".to_owned());
-                let failed = result.is_err();
-                let _ = outgoing.receipt.try_send(result);
-                if failed {
-                    break;
-                }
-            }
+                writer_clock.as_deref(),
+            );
         });
         let reader_live = live.clone();
         let reader_pending = pending.clone();
@@ -248,7 +236,12 @@ impl StdioTransport {
             while reader_live.load(Ordering::Acquire) {
                 let record = if first {
                     first = false;
-                    read_record(&mut reader, START_LIMIT).map(Some)
+                    reuse::read_start(
+                        &mut reader,
+                        #[cfg(feature = "bench-exchange")]
+                        reader_clock.as_deref(),
+                    )
+                    .map(Some)
                 } else if let Some(restart) = &restart {
                     reuse::read_next(
                         &mut reader,
@@ -291,19 +284,18 @@ impl StdioTransport {
     }
 
     fn write(&self, value: impl Serialize, limit: usize) -> Result<(), String> {
+        self.outgoing.write(encode_frame(&value, limit)?, TIMEOUT)
+    }
+
+    fn encode_request(&self, value: RequestFrame<'_>) -> Result<Vec<u8>, String> {
         #[cfg(feature = "bench-exchange")]
         let encoding = self.probe.as_ref().map(|_| Instant::now());
-        let bytes = encode_frame(&value, limit)?;
+        let bytes = encode_frame(&value, WIRE_LIMIT)?;
         #[cfg(feature = "bench-exchange")]
         if let (Some(probe), Some(started)) = (&self.probe, encoding) {
             probe.encoded(started);
         }
-        let (receipt, done) = sync_channel(1);
-        self.outgoing
-            .try_send(Outgoing { bytes, receipt })
-            .map_err(|_| "worker writer unavailable")?;
-        done.recv_timeout(TIMEOUT)
-            .map_err(|_| "worker write deadline exceeded")?
+        Ok(bytes)
     }
 
     fn initial(&self) -> Result<Option<Value>, String> {
@@ -425,18 +417,14 @@ impl Transport for &StdioTransport {
                     challenge: challenge.clone(),
                 });
             }
-            self.write(
-                RequestFrame::new(self.version, &challenge, &request),
-                WIRE_LIMIT,
-            )?;
-            let remaining = TIMEOUT
-                .checked_sub(began.elapsed())
-                .ok_or("worker request deadline exceeded")?;
-            let reply = self
-                .incoming
-                .recv_timeout(remaining)
-                .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??
-                .ok_or("worker connection closed before reply")?;
+            let bytes =
+                self.encode_request(RequestFrame::new(self.version, &challenge, &request))?;
+            let reply = self.outgoing.request(bytes, began, TIMEOUT, |remaining| {
+                self.incoming
+                    .recv_timeout(remaining)
+                    .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??
+                    .ok_or_else(|| "worker connection closed before reply".into())
+            })?;
             #[cfg(feature = "bench-exchange")]
             let received = self.probe.as_ref().map(|_| Instant::now());
             if !self.is_live() {
@@ -581,7 +569,7 @@ fn serve(profile: Option<WorkerProfile>, log: Option<&SessionLog<'_>>) -> Result
     let mut transport = StdioTransport::open(
         None,
         #[cfg(feature = "bench-exchange")]
-        false,
+        None,
     );
     let mut terminal_started = false;
     let result = transport.serve(profile.as_ref(), log).and_then(|report| {
@@ -697,17 +685,30 @@ pub fn main() -> ExitCode {
         ["--serve-operations=v1"] => reuse::serve(
             reuse::Mode::Fresh,
             #[cfg(feature = "bench-exchange")]
-            false,
+            None,
         ),
         ["--serve-operations=v2"] => reuse::serve(
             reuse::Mode::Compiled,
             #[cfg(feature = "bench-exchange")]
-            false,
+            None,
         ),
         #[cfg(feature = "bench-exchange")]
-        ["--bench-exchange", "--serve-operations=v1"] => reuse::serve(reuse::Mode::Fresh, true),
+        ["--bench-exchange", "--serve-operations=v1"] => {
+            reuse::serve(reuse::Mode::Fresh, Some(exchange_bench::Mode::Effects))
+        }
         #[cfg(feature = "bench-exchange")]
-        ["--bench-exchange", "--serve-operations=v2"] => reuse::serve(reuse::Mode::Compiled, true),
+        ["--bench-exchange", "--serve-operations=v2"] => {
+            reuse::serve(reuse::Mode::Compiled, Some(exchange_bench::Mode::Effects))
+        }
+        #[cfg(feature = "bench-exchange")]
+        ["--bench-invocation", "--serve-operations=v1"] => {
+            reuse::serve(reuse::Mode::Fresh, Some(exchange_bench::Mode::Invocations))
+        }
+        #[cfg(feature = "bench-exchange")]
+        ["--bench-invocation", "--serve-operations=v2"] => reuse::serve(
+            reuse::Mode::Compiled,
+            Some(exchange_bench::Mode::Invocations),
+        ),
         [options @ .., "--serve"] => serve_options(options),
         _ => Err("invalid worker command; use --help".into()),
     };

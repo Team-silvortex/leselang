@@ -5,6 +5,10 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [inventory tail analysis](agents.md#2026-12-13--inventory-tail-latency)
+repeats the handoff comparison and separates worker queues from IPC and local work.
+The [worker handoff trial](agents.md#2026-12-13--worker-write-confirmation)
+compares two worker builds with the same SDK and checks delayed and failed writes.
 The [0.4.4 source release](#2026-12-13--leselang-044-source-release)
 records compiled program reuse, installed task checks and mixed-version callers.
 The [strict Node JSON comparison](agents.md#2026-12-13--strict-node-json-decoding)

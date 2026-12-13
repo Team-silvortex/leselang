@@ -7,6 +7,208 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Inventory tail latency
+
+The v1 read p95 increase changed sign when the same two executables ran
+again. Both comparisons had a lower median paired duration with the
+handoff change. Neither established a consistent change at p95.
+The original timings recorded complete calls only, so they cannot
+identify the cause of an individual stall.
+
+The [recheck](../../benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/recheck/)
+matched both ordinary worker hashes and the SDK JavaScript tree in the
+[original trial](#2026-12-13--worker-write-confirmation). All trials used
+Apple M2, macOS arm64, Rust 1.98.0 and Node 24.6.0 with local changes
+based on `0819b12cb25e6a85d04601da86d8678435f894f6`. Each ordinary
+comparison used four runs per mode, 128 warmup pairs per task per run,
+then 4,096 pairs including 64 matched launches. Two runs reversed the
+worker arguments. The ranges below use 10,000 [matched process block
+resamples](../../benchmarks/worker-reuse/README.md#check-whether-a-p95-change-repeats).
+
+| v1 read | Original worker p95 (µs) | Handoff worker p95 (µs) | Difference (µs) | 95% resampling range (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| First trial, all | 343.25 | 359.54 | +16.29 | −8.42 to +45.50 |
+| First trial, warm | 291.08 | 298.29 | +7.21 | −11.58 to +27.17 |
+| Recheck, all | 194.17 | 188.38 | −5.79 | −10.96 to +0.67 |
+| Recheck, warm | 182.04 | 178.79 | −3.25 | −7.63 to +0.17 |
+
+The original warm calls also showed clustering across workers. After
+a call of at least 300 µs, 81 of 188 adjacent calls on the other worker
+also reached 300 µs. After a shorter call, only 121 of 3,844 did. The
+same-worker counts were 81 of 187 and 101 of 3,781. These observations
+are consistent with common sources of delay, including the shared Node
+process and machine load. They cannot distinguish those causes.
+
+### Where the slower calls spent time
+
+The [separate diagnostic](../../benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/diagnostic/)
+added [invocation clocks](../../benchmarks/effect-exchange/README.md#trace-the-whole-invocation)
+to the handoff implementation before the framing change. Its Release
+worker with `bench-exchange` had SHA-256
+`dcc2f03cd074c92c2b39089683eef2c009b4a75411c28d538cf2ac5aabac479e`.
+Two runs retained 2,048 pairs per task and mode. The v1 read median
+paired cost of enabling the clocks was +1.17%. Of 2,016 warm measured
+calls, 41 were in the middle band and 40 near p95. Each column averages
+the same calls for every phase.
+
+| v1 warm read | Ranks 49–51% (µs) | Ranks 94–96% (µs) | Added time (µs) |
+| --- | ---: | ---: | ---: |
+| Worker thread handoffs | 9.78 | 13.74 | 3.97 |
+| Start and report transfer | 13.92 | 17.68 | 3.76 |
+| Effect transfer | 13.86 | 18.64 | 4.78 |
+| Start decode | 3.90 | 6.41 | 2.51 |
+| Local worker work outside Effects | 17.86 | 27.80 | 9.95 |
+| Effect codecs, dispatch and other work | 22.23 | 30.97 | 8.74 |
+| Node before start and after report | 50.80 | 62.77 | 11.97 |
+| Complete call | 132.35 | 178.02 | 45.67 |
+
+Combined transfers contributed 8.54 µs of the 45.67 µs difference.
+They include buffering and scheduling on both sides. Worker handoffs
+include queue operations and wakeups. These are elapsed time boundaries,
+so the data cannot isolate pure kernel I/O or time on a CPU run queue.
+
+### Reducing frame work
+
+The [framing comparison](../../benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/framing/)
+kept the handoff build as its baseline. The candidate worker
+`f90b9213ea248833cb76a2b57691efaf5168c02c455dceb5db775da11625304a`
+parsed contiguous input in the existing buffer, checked each object
+key with one map lookup and serialized sequential report fields directly.
+The SDK, operation results, Fuel, tickets and retained stock matched.
+
+| Task including launches | Before p50 / p95 (µs) | After p50 / p95 (µs) | Median paired change | 95% range for p95 difference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| v1 read | 137.75 / 207.79 | 137.00 / 206.08 | −0.67% | −14.96 to +15.75 |
+| v1 reserve and read | 189.77 / 266.04 | 189.56 / 255.79 | −0.31% | −17.88 to −1.96 |
+| v2 read | 130.67 / 196.50 | 129.21 / 195.25 | −0.55% | −9.04 to +9.54 |
+| v2 reserve and read | 174.33 / 293.67 | 173.58 / 298.29 | −0.49% | −15.58 to +40.75 |
+
+The last row's p95 changed from 261.21 to 257.38 µs when launches
+were excluded. The run supports a small median saving. The v1 read
+tail still warrants follow-up. In a later exploratory comparison of
+0.4.4 against the combined changes, machine load rose sharply. Both
+v1 read p95s exceeded 1.9 ms. The final v2 block also overlapped a
+diagnostic run. Those local samples are outside the archived comparisons.
+
+### Both changes against 0.4.4
+
+After the other benchmarks and builds finished, a [fresh comparison](../../benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/combined/)
+ran the 0.4.4 executable and the candidate together. The one-minute
+machine load average fell from 8.84 to 7.03 on eight logical CPUs.
+Compare within rows only. Absolute timings moved between runs.
+
+| Task | Before p50 / p95 (µs) | After p50 / p95 (µs) | Median paired change | Warm p95 before / after (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| v1 read | 141.21 / 285.42 | 137.96 / 289.54 | −2.32% | 229.04 / 227.25 |
+| v1 reserve and read | 190.75 / 284.00 | 187.02 / 272.13 | −2.58% | 265.71 / 250.42 |
+| v2 read | 136.38 / 188.92 | 131.92 / 182.71 | −1.59% | 178.42 / 171.83 |
+| v2 reserve and read | 177.29 / 235.75 | 174.13 / 222.54 | −1.95% | 225.08 / 215.54 |
+
+The v1 read p95 difference was +4.13 µs including launches and −1.79 µs
+without launches. The respective resampling ranges were −32.71 to
++44.33 µs and −17.04 to +15.83 µs. Both include zero.
+
+### Verification
+
+Before implementation the worker rejected the new probe, the driver
+lacked the invocation collector, and the verifier rejected eight-field
+rows. The buffered input test detected a copy. The replay test failed
+until the samples were present. The following checks then passed,
+including split frames, interrupted reads, escaped duplicate keys,
+UTF-8 byte limits and byte-identical v1 and v2 report envelopes.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --lib worker::json_lines::framing_tests
+cargo test --locked --offline --release --target-dir target/benchmarks/exchange-build --manifest-path hosts/registered/Cargo.toml --features bench-exchange --test worker_reuse
+node --test benchmarks/effect-exchange/*.test.mjs benchmarks/worker-reuse/tail.test.mjs
+node --test --test-name-pattern='worker tail replay' scripts/qualification/portable-costs.test.mjs
+```
+
+An initial overlapping build put the feature worker in the ordinary
+test directory during the flag rejection check. Running the two builds
+separately passed both selections and strict Clippy. The `registered`,
+`consumer`, `javascript`, `node-consumer`, `tauri-portable`, `tauri-desktop`,
+`scalar-consumers`, `dotnet-consumer`, `operation-evidence` and
+`portable-tasks` groups passed. Rust, Node and C# agreed on all six
+operation cases. The installed portable tests passed 35 of 35.
+
+## 2026-12-13 — Worker write confirmation
+
+The [paired worker runs](../../benchmarks/baselines/2026-12-13-macos-arm64/worker-handoff/)
+used Apple M2, macOS arm64, Rust 1.98.0 and Node 24.6.0. Both ordinary
+Release workers ran against the same compiled JavaScript SDK, generated
+inventory binding, verifier and fixture. The baseline matched the
+[0.4.4 inventory](0.4.4-macos-arm64.json). The candidate and driver
+included local changes on `0819b12cb25e6a85d04601da86d8678435f894f6`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Baseline worker | `33e91b538a39a1585062a1f1a1cdbe456765208344281c2584a4f6c4922b6712` |
+| Candidate worker | `7168754a25866a240c9494b32bc0a7aec0b2e824e73dfd115b40e7b6e21cc370` |
+| SDK JavaScript tree | `f209b8006953c3802a4bb3975267f4120e1ee13c827a6deae29950aea2a43570` |
+
+Each row combines four [alternating runs](../../benchmarks/worker-reuse/README.md#compare-two-worker-builds),
+two with the executable arguments reversed. After 128 warmup pairs per
+run, each row retained 4,096 pairs including 64 matched process starts.
+Both v2 workers reported 64 compilations and 4,032 reuses per task.
+Every invocation checked the outcome, Fuel, Effects and independent
+ledger. A read left stock unchanged. Each reservation wrote once and
+read back using its own ticket.
+
+| Mode and task | Before p50 / p95 (µs) | After p50 / p95 (µs) | Median paired change |
+| --- | ---: | ---: | ---: |
+| v1 read | 137.83 / 343.25 | 135.29 / 359.54 | −1.22% |
+| v1 reserve and read | 192.79 / 543.96 | 187.77 / 499.21 | −2.48% |
+| v2 read | 128.50 / 282.50 | 125.83 / 258.96 | −1.21% |
+| v2 reserve and read | 180.04 / 571.25 | 175.40 / 551.67 | −1.86% |
+
+The last column uses the original worker as the denominator in every
+pair. Excluding launches gave −1.18%, −2.52%, −1.18% and −1.88% in row
+order. The v1 read p95 rose by 16.29 µs. It rose in three of four runs
+and the baseline p95 itself ranged from 196 to 418 µs. Excluding launches
+still left a rise from 291.08 to 298.29 µs. For the 63 warm calls in
+each matched process pair, 50 of 64 pairs improved at p50 and only 30
+improved at p95. Keep this tail open for retesting. These measurements
+cover local Node inventory calls and include scheduling variation.
+
+A separate local diagnostic used the [Effect clocks](../../benchmarks/effect-exchange/README.md)
+with 64-call blocks alternating between builds. In two runs of 1,024
+measured calls per task, the v2 median time from encoding completion
+to the writer starting fell from 2.50 to 2.38 µs for a read. The
+complete v2 round trip fell from 35.21 to 32.71 µs. The residual
+between processes includes scheduling and pipe work. These timings
+cannot isolate the cost of a wakeup. Only the ordinary worker trials
+above are included in the paired archive.
+
+The writer retains a bounded confirmation channel for serial frames.
+The VM can wait for a host reply while stdout flushes. Acceptance still
+requires both signals within one request budget and a live connection.
+A write failure wakes the VM even without a host reply. On write timeout,
+the retiring worker uses an isolated confirmation for its best-effort
+error frame. The original write may still have taken effect.
+
+The focused tests first counted 64 new channels for 64 frames. A
+controlled writer that started only on entry to the reply wait initially
+timed out. With the waits reordered, a failed flush initially left the
+reply queue empty. Two tests of the internal output module also exposed
+acceptance of a queued result after expiry and a second request after
+write timeout. All seven tests passed after the changes. The benchmark
+tests first rejected the new switch and lacked a comparison entry point.
+Both passed, and the offline check went from missing samples to verifying
+all eight archives.
+
+```sh
+cargo test --profile lean --target-dir "$PWD/target" --locked --offline --manifest-path hosts/registered/Cargo.toml --lib worker::output::
+node --test --test-name-pattern='worker comparisons' benchmarks/worker-reuse/run.test.mjs
+node --test --test-name-pattern='worker handoff' scripts/qualification/portable-costs.test.mjs
+```
+
+The `registered`, `consumer`, `javascript`, `node-consumer`, `tauri-portable`,
+`tauri-desktop`, `scalar-consumers`, `dotnet-consumer`, `operation-evidence`
+and `portable-tasks` groups passed. Rust, Node and C# agreed on all six
+operation cases. The installed portable check passed 35 tests. The
+registered tests and Clippy also passed with `bench-exchange` enabled.
+
 ## 2026-12-13 — Strict Node JSON decoding
 
 The [paired inventory trials](../../benchmarks/baselines/2026-12-13-macos-arm64/strict-json/)

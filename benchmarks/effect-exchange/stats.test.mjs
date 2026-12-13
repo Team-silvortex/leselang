@@ -74,3 +74,77 @@ test("offline verification recomputes phase shares and checks both digests", asy
   summary.results.v1.read_stock.exchange.json_ns.share_pct++;
   assert.throws(() => verify(summary, compressed));
 });
+
+function invocation() {
+  return { probe_ns: 4200, wire_ns: 3900, effects: [effect(), effect(2)],
+    task: { start: 1, start_decode_ns: 200, start_handoff_ns: 150, local_ns: 3100, report_handoff_ns: 50 } };
+}
+
+test("invocation accounts for both Effect transits, four handoff boundaries and work outside the wire", async () => {
+  const { invocationPhases } = await import("./stats.mjs");
+  const row = invocation();
+  const parts = invocationPhases(row);
+  assert.deepEqual(parts, { start_handoff_ns: 150, outbound_ns: 200, inbound_ns: 100, report_handoff_ns: 50,
+    envelope_pipe_ns: 400, effect_pipe_ns: 600, start_decode_ns: 200, local_work_ns: 1100,
+    effect_work_ns: 1100, outside_wire_ns: 300 });
+  assert.equal(Object.values(parts).reduce((a, b) => a + b), row.probe_ns);
+  for (const mutate of [
+    r => r.wire_ns = 4201, r => r.wire_ns = 3499, r => r.task.local_ns = 1999,
+    r => r.task.start_handoff_ns = -1, r => r.task.report_handoff_ns = 0.5,
+    r => r.task.start++, r => r.task.report = "unexpected", r => delete r.task.start_decode_ns,
+  ]) {
+    const changed = invocation();
+    mutate(changed);
+    assert.throws(() => invocationPhases(changed));
+  }
+});
+
+test("warm tail analysis ranks full calls and keeps the same rows for each phase", async () => {
+  const { warmTail } = await import("./stats.mjs");
+  const rows = Array.from({length: 100}, (_, i) => ({ ...invocation(), probe_ns: 4200 + i }));
+  rows.unshift({ ...invocation(), spawn: true, probe_ns: 1_000_000 });
+  // No unrelated upper-tail spike may enter the 94–96% band.
+  rows[100].wire_ns += 100;
+  rows.reverse();
+  const stats = warmTail(rows);
+  assert.equal(stats.calls, 100);
+  assert.deepEqual(stats.durations.total_ns, { p50: 4249.5, p95: 4294 });
+  assert.deepEqual(stats.durations.handoff_ns, { p50: 500, p95: 500 });
+  assert.deepEqual(stats.durations.pipe_ns, { p50: 1000, p95: 1000 });
+  assert.equal(stats.middle.total_ns, 4249.5);
+  assert.equal(stats.tail.total_ns, 4294.5);
+  assert.equal(stats.tail.envelope_pipe_ns, 400);
+  assert.equal(stats.tail.outside_wire_ns - stats.middle.outside_wire_ns, 45);
+});
+
+test("invocation archives check all starts including launches and recompute the warm bands", async () => {
+  const { archive, verify } = await import("./run.mjs");
+  const raw = fixture();
+  for (const version of Object.values(raw)) {
+    for (const rows of Object.values(version)) {
+      for (const [i, row] of rows.entries()) {
+        row.task = { ...invocation().task, start: i + 1 };
+        row.wire_ns = 3900;
+      }
+    }
+  }
+  const metadata = { configuration: { ...configuration, invocations: true } };
+  const { summary, compressed } = archive(raw, metadata);
+  assert.deepEqual(verify(summary, compressed), raw);
+  assert.equal(summary.results.v2.reserve_stock.warm.calls, 63);
+  summary.results.v1.read_stock.warm.tail.start_handoff_ns++;
+  assert.throws(() => verify(summary, compressed));
+  for (const change of [r => r.wire_ns = 100, r => r.task.start++, r => r.raw = "unexpected"]) {
+    const copy = structuredClone(raw);
+    change(copy.v1.read_stock[0]);
+    assert.throws(() => archive(copy, metadata));
+  }
+  assert.throws(() => archive(raw, { configuration }));
+});
+
+test("invocation clock is opt-in and cannot mix with exchange-only replay", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const run = (...args) => spawnSync(process.execPath, ["benchmarks/effect-exchange/run.mjs", ...args],
+    { encoding: "utf8" });
+  assert.match(run("--invocations", "--verify").stderr, /--invocations.*--reverse/);
+});

@@ -1,0 +1,121 @@
+// Offline analysis of four paired worker comparisons in each sequential mode.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { distribution } from "../registered-gui-stats.mjs";
+import { verify } from "./run.mjs";
+
+const runs = ["trial", "reverse", "repeat", "reverse-repeat"];
+const seed = 0x4c455345;
+
+// Sort once per arm. Walking down the upper tail by block multiplicity gives
+// the nearest-rank p95 without sorting thousands of resampled arrays.
+function interval(rows, resamples) {
+  const weights = new Uint8Array(64);
+  function quantile(arm) {
+    const sorted = rows.toSorted((a, b) => b[arm] - a[arm]);
+    return () => {
+      let skip = rows.length - Math.ceil(0.95 * rows.length);
+      for (const row of sorted) {
+        skip -= weights[row.block];
+        if (skip < 0) return row[arm];
+      }
+      assert.fail("incomplete process blocks");
+    };
+  }
+  const before = quantile("before"), after = quantile("after");
+  let state = seed;
+  const deltas = Array.from({ length: resamples }, () => {
+    weights.fill(0);
+    // Draw 16 matched lifetimes with replacement in each of four trials.
+    // Both arms and every call in a lifetime receive the same weight.
+    for (let start = 0; start < 64; start += 16) {
+      for (let i = 0; i < 16; i++) {
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        weights[start + (state >>> 28)]++;
+      }
+    }
+    return after() - before();
+  }).sort((a, b) => a - b);
+  return [0.025, 0.975].map(p => deltas[Math.ceil(p * resamples) - 1]);
+}
+
+function summarize(rows, resamples) {
+  const before_ns = distribution(rows.map(r => r.before));
+  const after_ns = distribution(rows.map(r => r.after));
+  return { pairs: rows.length, before_ns, after_ns,
+    paired_change_pct: distribution(rows.map(r => 100 * (r.after - r.before) / r.before)).p50,
+    p95_delta_ns: after_ns.p95 - before_ns.p95, p95_delta_ci95_ns: interval(rows, resamples) };
+}
+
+function readOrder(rows) {
+  const order = {};
+  for (const arm of ["before", "after"]) {
+    const half = rows.filter(r => r.first === arm);
+    order[arm + "_first"] = { pairs: half.length, before_p95_ns: distribution(half.map(r => r.before)).p95,
+      after_p95_ns: distribution(half.map(r => r.after)).p95 };
+  }
+  const counts = () => ({ prev_slow: 0, both_slow: 0, prev_fast: 0, only_next_slow: 0 });
+  const adjacent = { threshold_ns: 300000, same_worker: counts(), other_worker: counts() };
+  let prev;
+  for (const row of rows) {
+    for (const arm of [row.first, row.first === "before" ? "after" : "before"]) {
+      const slow = row[arm] >= adjacent.threshold_ns;
+      if (prev?.block === row.block) {
+        const c = prev.arm === arm ? adjacent.same_worker : adjacent.other_worker;
+        c[prev.slow ? "prev_slow" : "prev_fast"]++;
+        if (slow) c[prev.slow ? "both_slow" : "only_next_slow"]++;
+      }
+      prev = { block: row.block, arm, slow };
+    }
+  }
+  return { order, adjacent };
+}
+
+export function analyze(directory, resamples = 2000, load = readFileSync) {
+  assert.ok(Number.isSafeInteger(resamples) && resamples > 0 && resamples <= 10000,
+    "resamples must be an integer from 1 to 10000");
+  const result = { directory, resamples, seed, v1: {}, v2: {} };
+  const seen = new Set();
+  for (const version of ["v1", "v2"]) {
+    const trials = runs.map(name => {
+      const read = file => load(join(directory, version + "-" + name, file));
+      const summary = JSON.parse(read("summary.json"));
+      const comparison = version === "v1" ? "workers" : "workers-v2";
+      assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, comparison });
+      assert.ok(!seen.has(summary.samples_sha256), "duplicate sample set");
+      seen.add(summary.samples_sha256);
+      const arms = name.startsWith("reverse") ? ["after", "before"] : ["before", "after"];
+      const { before_worker, after_worker, ...shared } = summary.sha256;
+      for (const hash of [before_worker, after_worker, shared.sdk_js]) assert.match(hash, /^[0-9a-f]{64}$/);
+      assert.notEqual(before_worker, after_worker);
+      const workers = arms.map(arm => summary.sha256[arm + "_worker"]);
+      const identity = { workers, shared, machine: summary.machine, revision: summary.driver_checkout };
+      result.identity ??= identity;
+      assert.deepEqual(identity, result.identity);
+      return { arms, raw: verify(summary, read("samples.json.br")) };
+    });
+    for (const task of ["read_stock", "reserve_stock"]) {
+      const rows = trials.flatMap(({ arms: [a, b], raw }, t) => raw[task].map(row => ({
+        block: 16 * t + Math.floor(row.pair / 64), launch: row.before_spawns,
+        before: row[a + "_ns"], after: row[b + "_ns"], first: row.first === a ? "before" : "after",
+      })));
+      const warm = rows.filter(r => !r.launch);
+      const reused = summarize(warm, resamples);
+      if (version === "v1" && task === "read_stock") Object.assign(reused, readOrder(warm));
+      result[version][task] = { sustained: summarize(rows, resamples), reused };
+    }
+  }
+  return result;
+}
+
+if (import.meta.main) {
+  const dirs = process.argv.slice(2);
+  const resamples = dirs[0] === "--resamples" ? Number(dirs.splice(0, 2)[1]) : undefined;
+  if (!dirs.length || dirs.some(dir => dir.startsWith("--"))) {
+    throw new Error("Usage: node benchmarks/worker-reuse/tail.mjs [--resamples N] ROOT ...");
+  }
+  for (const dir of dirs) console.log(JSON.stringify(analyze(dir, resamples)));
+}

@@ -37,6 +37,47 @@ and artifact identity and refuses repeated samples. See the
 [measurements](../../docs/acceptance/agents.md#2026-12-13--inventory-effect-round-trips)
 for the observed costs and limits of this comparison.
 
+## Trace the whole invocation
+
+After building the feature worker above, run each command separately.
+Keep the feature build in its own target directory so the ordinary
+worker remains available for uninstrumented comparisons.
+
+```sh
+node benchmarks/effect-exchange/run.mjs --invocations
+node benchmarks/effect-exchange/run.mjs --invocations --reverse
+base=benchmarks/baselines/2026-12-13-macos-arm64/worker-tail/diagnostic
+node benchmarks/effect-exchange/run.mjs --verify "$base/trial" "$base/reverse"
+```
+
+Only the instrumented arm uses the private `--bench-invocation` flag.
+The worker emits durations and ordinals on stderr after successful
+retirement. The Node driver observes the first stdin write of each
+invocation and the last stdout chunk that completes its report. It
+checks one start write and one reply per Effect. Both versions still
+run ordinary SDK verification and the independent inventory checks.
+
+The driver checks every sample, then excludes launches for the tail
+breakdown. It ranks calls by total verified duration. The middle and
+tail columns are means over ranks 49–51% and 94–96%, respectively,
+using the same calls for every phase. The phase means add to the mean
+for that band. The individual phase p95s need not add to the call p95.
+
+| Aggregate | What the clock includes |
+| --- | --- |
+| `handoff_ns` | Reader to VM on start, VM to writer for each request, reader to VM for each reply, and VM to writer for the report. Includes queue operations, wakeups and any remaining wait for request flush. |
+| `pipe_ns` | `envelope_pipe_ns` for start and report plus `effect_pipe_ns` for all Effects. Includes I/O, frame assembly, scheduling across processes and Node event-loop delay. |
+| `start_decode_ns` | From a complete start record to its delivery to the VM queue. |
+| `local_work_ns` | From VM receipt of start through report encoding, excluding all Effect exchanges. Includes admission, compilation or reuse and VM work. |
+| `effect_work_ns` | Exchange time after subtracting handoffs and transport. Includes codec, validation and host work. |
+| `outside_wire_ns` | Node work before the start write and after report arrival through application verification. |
+
+The outer transport estimate subtracts the worker interval from start
+decode through the beginning of report output from Node's start-to-report
+duration. Each Effect uses the inner subtraction described below. These
+estimates use durations from each process. They cannot determine time
+spent exclusively in the OS scheduler or kernel pipe implementation.
+
 ## Pairing and timing
 
 Each task uses sequential v1 (compile every time) and v2 (reuse the last

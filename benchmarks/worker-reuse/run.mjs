@@ -36,12 +36,12 @@ function compare(rows, a, b, compilationFields, timeDecode) {
 }
 
 export function summarize(raw, pairs, comparison = "lifetime", reverse = false, timeDecode = false) {
-  assert.ok(["sdk", "sdk-v2", "lifetime", "compilation"].includes(comparison));
+  assert.ok(["sdk", "sdk-v2", "workers", "workers-v2", "lifetime", "compilation"].includes(comparison));
   assert.ok(typeof timeDecode === "boolean" && (!timeDecode || comparison.startsWith("sdk")));
   const lifetime = comparison === "lifetime";
   const compilation = comparison === "compilation";
   const compilationFields = compilation ? ["compilation"] :
-    comparison === "sdk-v2" ? ["before_compilation", "after_compilation"] : [];
+    comparison.endsWith("-v2") ? ["before_compilation", "after_compilation"] : [];
   assert.ok(typeof reverse === "boolean" && (!reverse || compilation));
   const [a, b] = lifetime ? ["default", "sequential"] : compilation ? ["v1", "v2"] : ["before", "after"];
   assert.ok(Number.isSafeInteger(pairs) && pairs >= 20 && pairs % 2 === 0);
@@ -118,6 +118,16 @@ async function compareInstalled(before, after, option, timeDecode = false) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+export async function compareWorkers(before, after, sequentialV2, pairs = 1024, warmup = 128) {
+  const workers = { before: resolve(before), after: resolve(after) };
+  const configuration = { pairs, warmup, comparison: sequentialV2 ? "workers-v2" : "workers" };
+  const metadata = inventoryMetadata(workers.before, configuration);
+  const { worker: before_worker, ...shared } = metadata.sha256;
+  metadata.sha256 = { before_worker, after_worker: sha(readFileSync(workers.after)), ...shared };
+  const { measureWorkers } = await import("./measure.mjs");
+  return archive(await measureWorkers(workers, pairs, warmup, sequentialV2), metadata);
+}
+
 async function run(sdks, hashes, reverse = false) {
   const { measure } = await import("./measure.mjs");
   const configuration = sdks ? { pairs: 1024, warmup: 128,
@@ -127,7 +137,10 @@ async function run(sdks, hashes, reverse = false) {
   const { worker } = runtimePaths(true);
   const metadata = inventoryMetadata(worker, configuration, hashes);
   const raw = await measure(worker, configuration.pairs, configuration.warmup, sdks, reverse);
-  const { summary, compressed } = archive(raw, metadata);
+  save(archive(raw, metadata));
+}
+
+function save({ summary, compressed }) {
   const parent = join(root, "target/benchmarks");
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, suite + "."));
@@ -143,10 +156,13 @@ if (import.meta.main) {
   if (timeDecode) args.pop();
   if (!args.length) await run();
   else if (args.length === 2 && args[0] === "--verify") verifyDirectory(args[1]);
-  else if (args[0] === "--compare-sdk" && (args.length === 3 || (args.length === 4 && args[3] === "--sequential-v2"))) {
-    await compareInstalled(args[1], args[2], args[3], timeDecode);
+  else if (["--compare-sdk", "--compare-workers"].includes(args[0]) &&
+    (args.length === 3 || (args.length === 4 && args[3] === "--sequential-v2"))) {
+    if (args[0] === "--compare-workers") save(await compareWorkers(args[1], args[2], args[3] === "--sequential-v2"));
+    else await compareInstalled(args[1], args[2], args[3], timeDecode);
   } else if (args[0] === "--compare-compilation" && (args.length === 2 || (args.length === 3 && args[2] === "--reverse"))) {
     await compareInstalled(args[1], undefined, args[2]);
   } else throw new Error("Usage: node benchmarks/worker-reuse/run.mjs " +
-    "[--verify DIRECTORY | --compare-sdk BEFORE.tgz AFTER.tgz [--sequential-v2] [--time-decode] | --compare-compilation SDK.tgz [--reverse]]");
+    "[--verify DIRECTORY | --compare-sdk BEFORE.tgz AFTER.tgz [--sequential-v2] [--time-decode] | " +
+    "--compare-workers BEFORE AFTER [--sequential-v2] | --compare-compilation SDK.tgz [--reverse]]");
 }

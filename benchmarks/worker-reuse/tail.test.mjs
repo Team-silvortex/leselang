@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/worker-handoff/", import.meta.url));
+
+test("worker tails normalize reversed builds and resample paired process lifetimes within runs", async () => {
+  const { analyze } = await import("./tail.mjs");
+  const { v1, v2 } = analyze(root, 100);
+  const { sustained, reused } = v1.read_stock;
+  assert.equal(sustained.pairs, 4096);
+  assert.deepEqual(sustained.before_ns, { p50: 137833, p95: 343250 });
+  assert.deepEqual(sustained.after_ns, { p50: 135292, p95: 359542 });
+  assert.equal(sustained.p95_delta_ns, 16292);
+  assert.deepEqual(sustained.p95_delta_ci95_ns, [-2041, 39750]);
+  assert.equal(reused.pairs, 4032);
+  assert.deepEqual(reused.p95_delta_ci95_ns, [-11083, 26709]);
+  assert.equal(reused.p95_delta_ns, 7209);
+  assert.equal(v1.reserve_stock.sustained.after_ns.p50, 187770.5);
+  assert.equal(v2.read_stock.reused.before_ns.p50, 127958);
+  assert.equal(v2.reserve_stock.sustained.paired_change_pct.toFixed(2), "-1.86");
+});
+
+test("warm v1 reads retain actual call order and never count neighbors across rotation", async () => {
+  const { analyze } = await import("./tail.mjs");
+  const { order, adjacent } = analyze(root, 50).v1.read_stock.reused;
+  assert.deepEqual(order.before_first, { pairs: 2016, before_p95_ns: 303916, after_p95_ns: 324875 });
+  assert.deepEqual(order.after_first, { pairs: 2016, before_p95_ns: 285125, after_p95_ns: 278375 });
+  assert.deepEqual(adjacent, { threshold_ns: 300000,
+    same_worker: { prev_slow: 187, both_slow: 81, prev_fast: 3781, only_next_slow: 101 },
+    other_worker: { prev_slow: 188, both_slow: 81, prev_fast: 3844, only_next_slow: 121 } });
+});
+
+test("worker tails reject duplicate samples, mixed identities and incorrect summaries", async () => {
+  const { analyze } = await import("./tail.mjs");
+  assert.throws(() => analyze(root, 50, path => readFileSync(path.replace("v1-repeat", "v1-trial"))));
+  for (const mutate of [
+    s => s.sha256.after_worker = "1".repeat(64), s => s.sha256.sdk_js = "2".repeat(64),
+    s => s.machine.cpu += "X", s => s.configuration.warmup++, s => s.results.read_stock.reused.pairs--,
+  ]) {
+    assert.throws(() => analyze(root, 50, path => {
+      const bytes = readFileSync(path);
+      if (!path.includes("v1-reverse") || !path.endsWith("summary.json")) return bytes;
+      const summary = JSON.parse(bytes);
+      mutate(summary);
+      return JSON.stringify(summary);
+    }));
+  }
+});
+
+test("worker tail CLI prints one deterministic JSON record per root and rejects invalid counts", () => {
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("./tail.mjs", import.meta.url)),
+    ...args], { encoding: "utf8" });
+  const { status, stdout, stderr } = run("--resamples", "50", root, root);
+  assert.equal(status, 0, stderr);
+  const records = stdout.trim().split("\n");
+  assert.equal(records.length, 2);
+  assert.equal(records[0], records[1]);
+  assert.equal(JSON.parse(records[0]).resamples, 50);
+  assert.match(run().stderr, /Usage:/);
+  assert.match(run("--resamples", "0", root).stderr, /resamples/);
+});

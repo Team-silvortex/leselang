@@ -60,7 +60,8 @@ export function summarizeTask(task, rows) {
   };
 }
 
-export function summarize(raw, { pairs, warmup, reverse }) {
+export function summarize(raw, { pairs, warmup, reverse, invocations = false }) {
+  assert.equal(typeof invocations, "boolean");
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   assert.equal(typeof reverse, "boolean");
   const results = { v1: {}, v2: {} };
@@ -71,7 +72,7 @@ export function summarize(raw, { pairs, warmup, reverse }) {
       const rows = raw[version][task];
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
-        assert.equal(Object.keys(row).length, 6);
+        assert.equal(Object.keys(row).length, invocations ? 8 : 6);
         assert.equal(row.first, (i + v + t + Number(reverse)) % 2 ? "probe" : "plain");
         assert.equal(row.spawn, i % 64 === 0);
         assert.equal(row.compilation, v ? row.spawn ? "compiled" : "reused" : null);
@@ -82,7 +83,46 @@ export function summarize(raw, { pairs, warmup, reverse }) {
         }
       }
       results[version][task] = summarizeTask(task, rows);
+      if (invocations) results[version][task].warm = warmTail(rows);
     }
   }
   return results;
+}
+
+// Both process clocks supply elapsed intervals only. The outer envelope
+// encloses all Effects, so subtract them once before attributing local work.
+export function invocationPhases({ probe_ns, wire_ns, task, effects }) {
+  const { start, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns } = task;
+  assert.equal(Object.keys(task).length, 5);
+  assert.ok([probe_ns, wire_ns, start_decode_ns, start_handoff_ns, local_ns, report_handoff_ns]
+    .every(ns => Number.isSafeInteger(ns) && ns >= 0));
+  assert.ok(effects.length > 0 && effects.every((e, i) => e.start === start && e.request === i + 1));
+  const values = effects.map(phases);
+  const outbound_ns = sum(values, "outbound_ns"), inbound_ns = sum(values, "inbound_ns");
+  const effect_pipe_ns = sum(values, "pipe_ns"), exchange = sum(values, "exchange_ns");
+  const parts = { start_handoff_ns, outbound_ns, inbound_ns, report_handoff_ns,
+    envelope_pipe_ns: wire_ns - start_decode_ns - start_handoff_ns - local_ns - report_handoff_ns,
+    effect_pipe_ns, start_decode_ns, local_work_ns: local_ns - exchange,
+    effect_work_ns: exchange - outbound_ns - inbound_ns - effect_pipe_ns, outside_wire_ns: probe_ns - wire_ns };
+  assert.ok(Object.values(parts).every(ns => ns >= 0), "overlapping invocation clocks");
+  return parts;
+}
+
+export function warmTail(rows) {
+  const ordered = rows.map(row => {
+    const p = invocationPhases(row);
+    return { ...p, total_ns: row.probe_ns, pipe_ns: p.effect_pipe_ns + p.envelope_pipe_ns,
+      handoff_ns: p.start_handoff_ns + p.outbound_ns + p.inbound_ns + p.report_handoff_ns };
+  }).filter((_, i) => !rows[i].spawn).sort((a, b) => a.total_ns - b.total_ns);
+  const n = ordered.length;
+  assert.ok(n >= 50);
+  const columns = fn => Object.fromEntries(Object.keys(ordered[0]).map(key => [key, fn(key)]));
+  // Average the same calls in every column. Summing marginal p95s would
+  // combine delays that may never have happened during the same invocation.
+  const band = q => {
+    const sample = ordered.slice(Math.floor(n * (q - 1) / 100), Math.floor(n * (q + 1) / 100));
+    return columns(key => sum(sample, key) / sample.length);
+  };
+  return { calls: n, durations: columns(key => distribution(ordered.map(row => row[key]))),
+    middle: band(50), tail: band(95) };
 }

@@ -352,6 +352,57 @@
           "anchor": "strict JSON comparisons pair both SDKs with clocks on and off in both worker modes"
         },
         {
+          "kind": "source",
+          "path": "hosts/registered/src/worker/output.rs",
+          "anchor": "pub(super) fn request<T>("
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/output/tests.rs",
+          "anchor": "fn late_request_flush_cannot_confirm_the_error_frame()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "worker handoff comparisons keep one SDK and verify both workers through every rotation"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Worker write confirmation",
+          "date": "2026-12-13",
+          "version": "0.4.4 and development worker based on 0819b12, same Node SDK in sequential modes v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/json_lines.rs",
+          "anchor": "fn contiguous_frame_is_decoded_in_place_and_consumed_even_on_error()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.mjs",
+          "anchor": "export function invocationPhases("
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/tail.mjs",
+          "anchor": "export function analyze(directory, resamples"
+        },
+        {
+          "kind": "unit-test",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "worker tail replay links the repeated binaries, framing change and timed task boundaries"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Inventory tail latency",
+          "date": "2026-12-13",
+          "version": "Repeated 0.4.4 comparison and a framing change based on 0819b12, both sequential modes",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "## 2026-12-13 — Strict Node JSON decoding",
@@ -398,7 +449,7 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Compare pipe and thread handoff costs with the same Effect trials on Linux and Windows. Recheck pipe inheritance, worker rotation and idle retirement in both modes. Repeat the paired compilation benchmark on a clean candidate, including alternating task types to measure replacement costs.",
+      "next_action": "Split Node work before the start write and after report arrival. Repeat warm and full p95 measurements under recorded machine load on clean candidates. Compare handoffs, pipe inheritance, rotation and idle retirement on Linux and Windows and check compilation with alternating task types.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
@@ -407,6 +458,8 @@
         "A detached plan and fixed operation catalog can be reused without reusing verification authority. Custom declarations are checked on each submission.",
         "Explicit sequential-v2 checks its own ready version and compilation status. On a repeated reservation, a delayed callback cannot commit after retirement or provide evidence for the next invocation.",
         "Optional Effect timing accounts for each request once across all 64 starts. Verify frame, transport, host and remaining durations against the measured total and check the same outcomes and ledger with timing disabled.",
+        "Serial frames reuse the output confirmation channel. A host reply needs a successful flush within the same request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
+        "Compare repeated process lifetimes with matched bootstrap draws. Account for each verified call once across handoffs, transport and local work. Contiguous and split records enforce the same UTF-8 limits, duplicate-key checks and report bytes.",
         "Short JSON tokens retain UTF-8, key uniqueness, number spelling, depth and node limits. Compare two installed SDKs in each sequential mode with request clocks enabled and complete call timing measured separately.",
         "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]

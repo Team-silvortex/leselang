@@ -12,6 +12,26 @@ use std::{
     time::Instant,
 };
 
+pub(super) enum Mode {
+    Effects,
+    Invocations,
+}
+
+#[derive(Serialize)]
+struct Task {
+    start: usize,
+    start_decode_ns: u64,
+    start_handoff_ns: u64,
+    local_ns: u64,
+    report_handoff_ns: u64,
+}
+
+#[derive(Serialize)]
+struct Invocations<'a> {
+    tasks: &'a [Task],
+    effects: &'a [Sample],
+}
+
 #[derive(Serialize)]
 struct Sample {
     start: usize,
@@ -28,6 +48,7 @@ struct Sample {
 // bytes, the reader before delivering the reply. The VM reads their stamps
 // after both channel receipts, before it can queue another write.
 pub(super) struct Clock {
+    pub(super) invocations: bool,
     origin: Instant,
     writing: AtomicU64,
     decoding: AtomicU64,
@@ -61,15 +82,19 @@ impl Clock {
 pub(super) struct Probe {
     pub(super) clock: Arc<Clock>,
     start: Cell<usize>,
+    admitted: Cell<(u64, u64, u64)>,
+    tasks: RefCell<Vec<Task>>,
     encoding: Cell<(Instant, Instant)>,
     samples: RefCell<Vec<Sample>>,
 }
 
 impl Probe {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(mode: Mode) -> Self {
+        let invocations = matches!(mode, Mode::Invocations);
         let origin = Instant::now();
         Self {
             clock: Arc::new(Clock {
+                invocations,
                 origin,
                 writing: AtomicU64::new(0),
                 decoding: AtomicU64::new(0),
@@ -77,14 +102,45 @@ impl Probe {
                 sending: AtomicU64::new(0),
             }),
             start: Cell::new(0),
+            admitted: Cell::new((0, 0, 0)),
+            tasks: RefCell::new(Vec::with_capacity(if invocations { 64 } else { 0 })),
             encoding: Cell::new((origin, origin)),
             // The two inventory workloads issue at most two requests per start.
             samples: RefCell::new(Vec::with_capacity(128)),
         }
     }
 
-    pub(super) fn start(&self) {
+    pub(super) fn start(&self) -> Result<(), String> {
         self.start.set(self.start.get() + 1);
+        if self.clock.invocations {
+            // Save these now. The next reply will reuse the reader stamps.
+            let c = &self.clock;
+            let admitted = c.stamp(Instant::now());
+            let decoding = c.decoding.load(Relaxed);
+            let sent = c.sending.load(Relaxed);
+            if !(decoding <= sent && sent <= admitted) {
+                return Err("inconsistent worker start clock".into());
+            }
+            self.admitted.set((decoding, sent, admitted));
+        }
+        Ok(())
+    }
+
+    pub(super) fn report(&self, queued: Instant) -> Result<(), String> {
+        let (decoding, sent, admitted) = self.admitted.get();
+        let queued = self.clock.stamp(queued);
+        let writing = self.clock.writing.load(Relaxed);
+        if !(admitted <= queued && queued <= writing) {
+            return Err("inconsistent worker report clock".into());
+        }
+        self.tasks.borrow_mut().push(Task {
+            start: self.start.get(),
+            start_decode_ns: sent - decoding,
+            start_handoff_ns: admitted - sent,
+            local_ns: queued - admitted,
+            report_handoff_ns: writing - queued,
+        });
+        Ok(())
     }
 
     pub(super) fn encoded(&self, at: Instant) {
@@ -127,9 +183,20 @@ impl Probe {
     }
 
     pub(super) fn emit(&self) -> Result<(), String> {
-        let json = serde_json::to_string(&*self.samples.borrow())
-            .map_err(|_| "exchange sample encoding failed")?;
-        writeln!(std::io::stderr().lock(), "LESE_EXCHANGE {json}")
+        let effects = self.samples.borrow();
+        let (label, payload) = if self.clock.invocations {
+            (
+                "LESE_INVOCATION",
+                serde_json::to_string(&Invocations {
+                    tasks: &self.tasks.borrow(),
+                    effects: &effects,
+                }),
+            )
+        } else {
+            ("LESE_EXCHANGE", serde_json::to_string(&*effects))
+        };
+        let json = payload.map_err(|_| "exchange sample encoding failed")?;
+        writeln!(std::io::stderr().lock(), "{label} {json}")
             .map_err(|_| "exchange sample output failed".into())
     }
 }

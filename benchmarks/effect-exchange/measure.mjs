@@ -8,11 +8,11 @@ import { inventoryHost } from "../worker-reuse/measure.mjs";
 const children = channel("child_process");
 const now = hrtime.bigint;
 
-function instrument(sdk, marks, callbacks) {
+function instrument(sdk, marks, callbacks, flag) {
   return {
     ...sdk,
     createNodeTaskHost: options => sdk.createNodeTaskHost({
-      ...options, args: ["--bench-exchange"], [exchangeProbe]: marks,
+      ...options, args: [flag], [exchangeProbe]: marks,
     }),
     bindOperations(target) {
       // Measure just the synchronous stock method within the generated handler.
@@ -42,25 +42,53 @@ function nodeTimes(marks, callback, expected) {
   };
 }
 
-// Capture both arms identically. Wait for child close even when the SDK has
+// The first stdin write is the challenged start, followed by one reply
+// per Effect. Capture entry to write, independent of asynchronous completion.
+// The latest chunk before invoke resolves completes the report, even if
+// the frame spans multiple chunks. No payload enters the timing sample.
+function wireClock(child) {
+  const writes = [];
+  let received;
+  const write = child.stdin.write;
+  child.stdin.write = function (...args) {
+    writes.push(now());
+    return write.apply(this, args);
+  };
+  child.stdout.prependListener("data", () => { received = now(); });
+  return marks => {
+    assert.equal(writes.length, marks.length + 1, "expected one start and one reply per Effect");
+    for (const [i, mark] of marks.entries()) {
+      assert.ok(writes[i] <= mark.decode && mark.write <= writes[i + 1], "misordered worker writes");
+    }
+    assert.ok(writes.at(-1) <= received, "report must follow the final reply");
+    const elapsed = Number(received - writes[0]);
+    writes.length = 0;
+    received = undefined;
+    return elapsed;
+  };
+}
+
+// Capture both arms' output. Wait for child close even when the SDK has
 // already retired the process at its 64th report. The Rust sample array is
 // emitted only after the final report.
 function observe(child) {
   const stdout = [], stderr = [];
-  const closed = once(child, "close");
+  const peer = { child, stdout, stderr, closed: once(child, "close") };
   child.once("spawn", () => {
+    if (child.spawnargs.includes("--bench-invocation")) peer.wire = wireClock(child);
     child.stdout.on("data", chunk => stdout.push(chunk));
     child.stderr.on("data", chunk => stderr.push(chunk));
   });
-  return { child, stdout, stderr, closed };
+  return peer;
 }
 
-async function batch(executable, id, version, reverse) {
+async function batch(executable, id, version, reverse, invocations) {
+  const flag = invocations ? "--bench-invocation" : "--bench-exchange";
   const methods = id === "read" ? ["available"] : ["reserve", "remaining"];
   const rows = [], marks = [], callbacks = [], peers = {};
   const hosts = {
     plain: inventoryHost(executable, id, version),
-    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks)),
+    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks, flag)),
   };
   const spawned = [];
   const capture = ({ process }) => spawned.push(observe(process));
@@ -75,7 +103,7 @@ async function batch(executable, id, version, reverse) {
         assert.equal(spawned.length, Number(i === 0), "unexpected worker launch count");
         if (!i) peers[arm] = spawned.pop();
         const { child, stdout } = peers[arm];
-        if (!i) assert.deepEqual(child.spawnargs, [executable, ...(arm === "probe" ? ["--bench-exchange"] : []),
+        if (!i) assert.deepEqual(child.spawnargs, [executable, ...(arm === "probe" ? [flag] : []),
           "--serve-operations=" + version]);
         const terminal = JSON.parse(Buffer.concat(stdout).toString("utf8").split("\n").at(-2));
         stdout.length = 0;
@@ -86,6 +114,10 @@ async function batch(executable, id, version, reverse) {
           assert.equal(marks.length, methods.length);
           assert.equal(callbacks.length, methods.length);
           row.effects = methods.map((method, j) => nodeTimes(marks[j], callbacks[j], method));
+          if (invocations) {
+            row.wire_ns = peers.probe.wire(marks);
+            assert.ok(row.wire_ns > 0 && row.wire_ns <= row.probe_ns, "wire time outside invocation");
+          }
         }
       }
       rows.push(row);
@@ -98,10 +130,16 @@ async function batch(executable, id, version, reverse) {
   }
   assert.equal(peers.plain.stderr.length, 0);
   const line = Buffer.concat(peers.probe.stderr).toString("utf8");
-  assert.match(line, /^LESE_EXCHANGE \[.*\]\r?\n$/);
-  const samples = JSON.parse(line.slice("LESE_EXCHANGE ".length));
+  assert.match(line, invocations ? /^LESE_INVOCATION \{.*\}\r?\n$/ : /^LESE_EXCHANGE \[.*\]\r?\n$/);
+  const payload = JSON.parse(line.slice(line.indexOf(" ") + 1));
+  const samples = invocations ? payload.effects : payload;
+  if (invocations) assert.equal(payload.tasks.length, rows.length);
   assert.equal(samples.length, rows.length * methods.length);
   for (const [i, row] of rows.entries()) {
+    if (invocations) {
+      row.task = payload.tasks[i];
+      assert.equal(row.task.start, i + 1);
+    }
     for (const [j, effect] of row.effects.entries()) {
       const sample = samples[i * methods.length + j];
       assert.equal(sample.start, i + 1);
@@ -112,7 +150,7 @@ async function batch(executable, id, version, reverse) {
   return rows;
 }
 
-export async function measure(executable, { pairs, warmup, reverse }) {
+async function collect(executable, { pairs, warmup, reverse }, invocations) {
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   const result = { v1: {}, v2: {} };
   // Interleave full child lifetimes so both versions see the same workload.
@@ -120,10 +158,18 @@ export async function measure(executable, { pairs, warmup, reverse }) {
     for (let n = -warmup; n < pairs; n += 64) {
       const order = (n / 64 + index + Number(reverse)) % 2 ? ["v2", "v1"] : ["v1", "v2"];
       for (const version of order) {
-        const rows = await batch(executable, id, version, index + Number(reverse) + Number(version === "v2"));
+        const rows = await batch(executable, id, version, index + Number(reverse) + Number(version === "v2"), invocations);
         if (n >= 0) (result[version][id + "_stock"] ??= []).push(...rows);
       }
     }
   }
   return result;
+}
+
+export async function measure(executable, configuration) {
+  return collect(executable, configuration, false);
+}
+
+export async function measureInvocations(executable, configuration) {
+  return collect(executable, configuration, true);
 }

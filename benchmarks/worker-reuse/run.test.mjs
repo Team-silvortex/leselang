@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { runtimePaths } from "../../scripts/consumer-observations.mjs";
 
@@ -181,6 +185,57 @@ test("SDK comparisons accept sequential-v2 only as an explicit option after both
     "--compare-sdk", "missing.tgz", "other.tgz", ...args], { encoding: "utf8" });
   assert.match(run("--sequential-v2").stderr, /ENOENT.*missing\.tgz/);
   assert.match(run("--other").stderr, /Usage:/);
+});
+
+test("worker comparisons take two binaries and only the optional sequential-v2 flag", () => {
+  const run = (...args) => spawnSync(process.execPath, ["benchmarks/worker-reuse/run.mjs",
+    "--compare-workers", "missing-worker", ...args], { encoding: "utf8" });
+  assert.match(run().stderr, /Usage:/);
+  assert.match(run("other-worker", "--time-decode").stderr, /Usage:/);
+  assert.match(run("other-worker").stderr, /ENOENT.*missing-worker/);
+  assert.match(run("other-worker", "--sequential-v2").stderr, /ENOENT.*missing-worker/);
+});
+
+test("worker comparisons launch each binary on the same SDK and verify both rotations", async t => {
+  const { compareWorkers, verify, archive } = await import("./run.mjs");
+  const { sha } = await import("./archive.mjs");
+  const { worker } = runtimePaths();
+  const dir = mkdtempSync(join(tmpdir(), "lese-worker-pair-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [before, after] = ["before", "after"].map(name => join(dir, name + "-" + basename(worker)));
+  for (const path of [before, after]) copyFileSync(worker, path);
+  const launches = [];
+  const capture = ({ process }) => launches.push(process);
+  const children = channel("child_process");
+  children.subscribe(capture);
+  t.after(() => children.unsubscribe(capture));
+  for (const sequentialV2 of [false, true]) {
+    launches.length = 0;
+    const { summary, compressed } = await compareWorkers(before, after, sequentialV2, 66, 1);
+    const raw = verify(summary, compressed);
+    assert.equal(summary.configuration.comparison, sequentialV2 ? "workers-v2" : "workers");
+    assert.equal(summary.sha256.before_worker, sha(readFileSync(before)));
+    assert.equal(summary.sha256.after_worker, sha(readFileSync(after)));
+    assert.match(summary.sha256.sdk_js, /^[a-f0-9]{64}$/);
+    const version = sequentialV2 ? "v2" : "v1";
+    assert.deepEqual(launches.map(p => p.spawnargs),
+      [before, after, before, after, before, after, after, before, after, before, after, before]
+        .map(path => [path, "--serve-operations=" + version]));
+    for (const task of tasks) {
+      const { sustained, reused } = summary.results[task];
+      assert.equal(reused.pairs, 64);
+      for (const arm of ["before", "after"]) {
+        assert.equal(sustained[arm + "_spawns"], 2);
+        const key = arm + "_compilation";
+        assert.deepEqual(sustained[key], sequentialV2 ? { compiled: 2, reused: 64 } : undefined);
+        if (sequentialV2) {
+          const changed = structuredClone(raw);
+          changed[task][64][key] = "reused";
+          assert.throws(() => archive(changed, summary));
+        }
+      }
+    }
+  }
 });
 
 test("SDK comparisons in sequential-v2 record and verify both real compilation statuses across rotation", async () => {

@@ -50,10 +50,10 @@ impl<'de> Deserialize<'de> for StrictValue {
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
                 let mut fields = Map::new();
                 while let Some(key) = a.next_key::<String>()? {
-                    if fields.contains_key(&key) {
+                    let serde_json::map::Entry::Vacant(field) = fields.entry(key) else {
                         return Err(de::Error::custom("duplicate JSON field"));
-                    }
-                    fields.insert(key, a.next_value::<StrictValue>()?.0);
+                    };
+                    field.insert(a.next_value::<StrictValue>()?.0);
                 }
                 Ok(StrictValue(Value::Object(fields)))
             }
@@ -69,10 +69,14 @@ pub(super) fn parse_record(bytes: &[u8]) -> Result<Value, String> {
 }
 
 pub fn read_record(reader: &mut impl BufRead, limit: usize) -> Result<Value, String> {
-    parse_record(&read_bytes(reader, limit)?)
+    read_with(reader, limit, parse_record)
 }
 
-pub(super) fn read_bytes(reader: &mut impl BufRead, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) fn read_with(
+    reader: &mut impl BufRead,
+    limit: usize,
+    decode: impl FnOnce(&[u8]) -> Result<Value, String>,
+) -> Result<Value, String> {
     let mut bytes = Vec::new();
     loop {
         let available = match reader.fill_buf() {
@@ -91,10 +95,17 @@ pub(super) fn read_bytes(reader: &mut impl BufRead, limit: usize) -> Result<Vec<
             return Err("JSON record exceeds wire limit".into());
         }
         let complete = available[length - 1] == b'\n';
+        if complete && bytes.is_empty() {
+            // Decode the complete line before releasing the reader's buffer.
+            // The next frame stays buffered even when this one is malformed.
+            let result = decode(&available[..length]);
+            reader.consume(length);
+            return result;
+        }
         bytes.extend_from_slice(&available[..length]);
         reader.consume(length);
         if complete {
-            return Ok(bytes);
+            return decode(&bytes);
         }
     }
 }
@@ -215,6 +226,44 @@ mod tests {
 mod framing_tests {
     use super::read_record;
     use std::io::{self, BufReader, Read};
+
+    #[test]
+    fn contiguous_frame_is_decoded_in_place_and_consumed_even_on_error() {
+        let mut input = b"{\"a\":1,\"\\u0061\":2}\ntrue\n".as_slice();
+        let first = input.as_ptr();
+        let result = super::read_with(&mut input, 19, |bytes| {
+            assert!(
+                std::ptr::eq(first, bytes.as_ptr()),
+                "copied a buffered frame"
+            );
+            assert_eq!(bytes, b"{\"a\":1,\"\\u0061\":2}\n");
+            super::parse_record(bytes)
+        });
+        assert_eq!(result.unwrap_err(), "malformed JSON record");
+        assert_eq!(input, b"true\n");
+        assert_eq!(read_record(&mut input, 5).unwrap(), true);
+        assert!(input.is_empty());
+    }
+
+    #[test]
+    fn every_buffer_size_preserves_byte_limits_and_duplicate_checks() {
+        let line = "{\"text\":\"中\"}\n";
+        let duplicate = "{\"nested\":{\"a\":0,\"\\u0061\":1}}\n";
+        for capacity in 1..=duplicate.len() + line.len() {
+            let mut short = BufReader::with_capacity(capacity, line.as_bytes());
+            assert_eq!(
+                read_record(&mut short, line.len() - 1).unwrap_err(),
+                "JSON record exceeds wire limit"
+            );
+            let input = format!("{duplicate}{line}");
+            let mut reader = BufReader::with_capacity(capacity, input.as_bytes());
+            assert_eq!(
+                read_record(&mut reader, duplicate.len()).unwrap_err(),
+                "malformed JSON record"
+            );
+            assert_eq!(read_record(&mut reader, line.len()).unwrap()["text"], "中");
+        }
+    }
 
     struct InterruptOnce(bool);
 

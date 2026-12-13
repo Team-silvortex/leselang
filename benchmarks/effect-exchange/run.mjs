@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "../../scripts/consumer-observations.mjs";
 import { inventoryMetadata, sampleArchive, sha } from "../worker-reuse/archive.mjs";
-import { summarize, summarizeTask } from "./stats.mjs";
+import { summarize, summarizeTask, warmTail } from "./stats.mjs";
 
 const suite = "effect-exchange";
 export const { archive, verify } = sampleArchive(suite, summarize);
@@ -21,11 +21,20 @@ function report(dirs) {
   for (const { summary } of trials) {
     assert.deepEqual(summary.sha256, trials[0].summary.sha256);
     assert.deepEqual(summary.machine, trials[0].summary.machine);
+    assert.equal(summary.configuration.invocations, trials[0].summary.configuration.invocations);
   }
-  const rows = [];
+  const rows = [], tails = [];
   for (const version of ["v1", "v2"]) {
     for (const task of ["read_stock", "reserve_stock"]) {
-      const result = summarizeTask(task, trials.flatMap(t => t.raw[version][task]));
+      const samples = trials.flatMap(t => t.raw[version][task]);
+      const result = summarizeTask(task, samples);
+      if (trials[0].summary.configuration.invocations) {
+        const { calls, durations, middle, tail } = warmTail(samples);
+        for (const [part, { p50, p95 }] of Object.entries(durations)) {
+          tails.push({ version, task, calls, part, p50, p95, middle_mean: Math.round(middle[part]),
+            tail_mean: Math.round(tail[part]), delta: Math.round(tail[part] - middle[part]) });
+        }
+      }
       const { exchange: e } = result;
       rows.push({ version, task, pairs: result.pairs, plain_ns: result.plain_ns.p50,
         probe_delta_pct: result.paired_change_pct.toFixed(2),
@@ -35,16 +44,18 @@ function report(dirs) {
     }
   }
   console.table(rows);
+  if (tails.length) console.table(tails);
 }
 
-async function run(reverse) {
-  const { measure } = await import("./measure.mjs");
-  const configuration = { pairs: 1024, warmup: 128, reverse };
+async function run(reverse, invocations) {
+  const { measure, measureInvocations } = await import("./measure.mjs");
+  const configuration = { pairs: 1024, warmup: 128, reverse, ...(invocations ? { invocations } : {}) };
   const metadata = inventoryMetadata(worker, configuration, undefined, "benchmarks/effect-exchange");
   for (const file of ["measure", "archive"]) {
     metadata.sha256["shared_" + file] = sha(readFileSync(new URL("../worker-reuse/" + file + ".mjs", import.meta.url)));
   }
-  const { summary, compressed } = archive(await measure(worker, configuration), metadata);
+  const collect = invocations ? measureInvocations : measure;
+  const { summary, compressed } = archive(await collect(worker, configuration), metadata);
   const parent = join(root, "target/benchmarks");
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, suite + "."));
@@ -55,7 +66,9 @@ async function run(reverse) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (!args.length || (args.length === 1 && args[0] === "--reverse")) await run(Boolean(args.length));
-  else if (args[0] === "--verify" && args.length > 1) report(args.slice(1));
-  else throw new Error("Usage: node benchmarks/effect-exchange/run.mjs [--reverse | --verify DIR ...]");
+  const invocations = args[0] === "--invocations";
+  if (invocations) args.shift();
+  if (!args.length || (args.length === 1 && args[0] === "--reverse")) await run(Boolean(args.length), invocations);
+  else if (!invocations && args[0] === "--verify" && args.length > 1) report(args.slice(1));
+  else throw new Error("Usage: node benchmarks/effect-exchange/run.mjs [--invocations] [--reverse] | --verify DIR ...");
 }

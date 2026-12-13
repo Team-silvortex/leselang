@@ -55,7 +55,7 @@ function createHost(executable, spec, version, sdk, marks) {
   };
 }
 
-async function series(executable, spec, index, count, cold, sdks) {
+async function series(executables, spec, index, count, cold, sdks) {
   const compilation = Boolean(sdks?.v2);
   const inspectReports = compilation || sdks?.sequentialV2;
   const [a, b] = compilation ? ["v1", "v2"] : sdks ? ["before", "after"] : ["default", "sequential"];
@@ -86,6 +86,7 @@ async function series(executable, spec, index, count, cold, sdks) {
       const order = (pair + index) % 2 ? [b, a] : [a, b];
       const row = { pair, first: order[0] };
       for (const mode of order) {
+        const executable = typeof executables === "string" ? executables : executables[mode];
         const version = mode === "default" ? undefined : mode === "v2" || sdks?.sequentialV2 ? "v2" : "v1";
         if (cold || !pair) hosts[mode] = createHost(executable, spec, version, sdks ? sdks[mode] : local, marks?.[mode]);
         assert.equal(spawned.length, 0);
@@ -121,6 +122,10 @@ async function series(executable, spec, index, count, cold, sdks) {
     children.unsubscribe(capture);
     await close();
   }
+}
+
+export function measureWorkers(workers, pairs, warmup, sequentialV2) {
+  return measure(workers, pairs, warmup, { before: local, after: local, sequentialV2 });
 }
 
 export async function measure(executable, pairs, warmup, sdks, reverse = false) {

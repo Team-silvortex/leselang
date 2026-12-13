@@ -137,40 +137,130 @@ test("Effect exchange trials match both arms and retain every ordered round trip
   }
 });
 
-test("strict JSON comparisons pair both SDKs with clocks on and off in both worker modes", t => {
-  const base = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/strict-json/", import.meta.url);
+function pairedTrials(suite, artifact) {
+  const base = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/" + suite + "/", import.meta.url);
   const seen = new Set();
   let fixed;
+  return (version, comparison, timed = false) => ["trial", "reverse", "repeat", "reverse-repeat"].map(run => {
+    const dir = version + "-" + run + (timed ? "-decode/" : "/");
+    const read = file => readFileSync(new URL(dir + file, base));
+    const summary = JSON.parse(read("summary.json"));
+    assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, comparison,
+      ...(timed ? { timeDecode: true } : {}) });
+    assert.ok(!seen.has(summary.samples_sha256));
+    seen.add(summary.samples_sha256);
+    const reverse = run.startsWith("reverse");
+    const { ["before_" + artifact]: before, ["after_" + artifact]: after, ...shared } = summary.sha256;
+    const builds = reverse ? [after, before] : [before, after];
+    assert.notEqual(builds[0], builds[1]);
+    const identity = { shared, builds, machine: summary.machine };
+    fixed ??= identity;
+    assert.deepEqual(identity, fixed);
+    return { summary, raw: reuse(summary, read("samples.json.br")),
+      arms: reverse ? ["after", "before"] : ["before", "after"] };
+  });
+}
+
+function reportPairs(t, labels, pairs) {
+  const change = distribution(pairs.map(([a, b]) => 100 * (b - a) / a));
+  t.diagnostic(JSON.stringify({ ...labels, pairs: pairs.length,
+    before: distribution(pairs.map(r => r[0])), after: distribution(pairs.map(r => r[1])),
+    paired_change_pct: change.p50, ...(labels.group ? { paired_change_p95_pct: change.p95 } : {}) }));
+}
+
+test("strict JSON comparisons pair both SDKs with clocks on and off in both worker modes", t => {
+  const trials = pairedTrials("strict-json", "tgz");
   for (const version of ["v1", "v2"]) {
     const comparison = version === "v1" ? "sdk" : "sdk-v2";
     for (const timed of [false, true]) {
-      const runs = ["trial", "reverse", "repeat", "reverse-repeat"].map(run => {
-        const dir = version + "-" + run + (timed ? "-decode/" : "/");
-        const read = file => readFileSync(new URL(dir + file, base));
-        const summary = JSON.parse(read("summary.json"));
-        assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, comparison,
-          ...(timed ? { timeDecode: true } : {}) });
-        assert.ok(!seen.has(summary.samples_sha256));
-        seen.add(summary.samples_sha256);
-        const reverse = run.startsWith("reverse");
-        const { before_tgz, after_tgz, ...shared } = summary.sha256;
-        const packages = reverse ? [after_tgz, before_tgz] : [before_tgz, after_tgz];
-        assert.notEqual(packages[0], packages[1]);
-        const identity = { shared, packages, machine: summary.machine };
-        fixed ??= identity;
-        assert.deepEqual(identity, fixed);
-        return { reverse, raw: reuse(summary, read("samples.json.br")) };
-      });
+      const runs = trials(version, comparison, timed);
       for (const task of ["read_stock", "reserve_stock"]) {
         const duration = (row, arm) => timed ? row[arm + "_decode_ns"].reduce((a, b) => a + b) : row[arm + "_ns"];
-        const pairs = runs.flatMap(({ raw, reverse }) => raw[task].map(row => {
-          const pair = [duration(row, "before"), duration(row, "after")];
-          return reverse ? pair.reverse() : pair;
-        }));
-        t.diagnostic(JSON.stringify({ version, task, clock: timed ? "decode" : "invoke", pairs: pairs.length,
-          before: distribution(pairs.map(r => r[0])), after: distribution(pairs.map(r => r[1])),
-          paired_change_pct: distribution(pairs.map(([a, b]) => 100 * (b - a) / a)).p50 }));
+        const pairs = runs.flatMap(({ raw, arms }) => raw[task].map(row => arms.map(arm => duration(row, arm))));
+        reportPairs(t, { version, task, clock: timed ? "decode" : "invoke" }, pairs);
       }
+    }
+  }
+});
+
+test("worker handoff comparisons keep one SDK and verify both workers through every rotation", t => {
+  const trials = pairedTrials("worker-handoff", "worker");
+  const baseline = JSON.parse(readFileSync(new URL("../../docs/acceptance/0.4.4-macos-arm64.json", import.meta.url)));
+  for (const version of ["v1", "v2"]) {
+    const runs = trials(version, version === "v1" ? "workers" : "workers-v2");
+    for (const { summary, arms } of runs) {
+      for (const key of ["before_worker", "after_worker", "sdk_js"]) assert.match(summary.sha256[key], /^[a-f0-9]{64}$/);
+      assert.equal(summary.sha256[arms[0] + "_worker"], baseline.artifacts.worker.sha256);
+    }
+    for (const task of ["read_stock", "reserve_stock"]) {
+      for (const { summary } of runs) {
+        const { sustained } = summary.results[task];
+        for (const arm of ["before", "after"]) {
+          assert.equal(sustained[arm + "_spawns"], 16);
+          if (version === "v2") assert.deepEqual(sustained[arm + "_compilation"], { compiled: 16, reused: 1008 });
+        }
+      }
+      for (const group of ["sustained", "reused"]) {
+        const pairs = runs.flatMap(({ raw, arms }) => raw[task]
+          .filter(row => group === "sustained" || !row.before_spawns)
+          .map(row => arms.map(arm => row[arm + "_ns"])));
+        assert.equal(pairs.length, group === "sustained" ? 4096 : 4032);
+        reportPairs(t, { version, task, group }, pairs);
+        if (group === "reused") {
+          // Each matched process pair contributes 63 warm calls after its launch.
+          const faster = { p50: 0, p95: 0 };
+          for (let i = 0; i < pairs.length; i += 63) {
+            const block = pairs.slice(i, i + 63);
+            const [before, after] = [0, 1].map(arm => distribution(block.map(pair => pair[arm])));
+            for (const key of Object.keys(faster)) if (after[key] < before[key]) faster[key]++;
+          }
+          t.diagnostic(JSON.stringify({ version, task, process_pairs: pairs.length / 63, faster }));
+        }
+      }
+    }
+  }
+});
+
+test("worker tail replay links the repeated binaries, framing change and timed task boundaries", async t => {
+  const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
+  const { verify } = await import("../../benchmarks/effect-exchange/run.mjs");
+  const { warmTail } = await import("../../benchmarks/effect-exchange/stats.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const root = new URL("../../benchmarks/baselines/2026-12-13-macos-arm64/", import.meta.url);
+  const original = analyze(fileURLToPath(new URL("worker-handoff/", root)), 100);
+  const repeat = analyze(fileURLToPath(new URL("worker-tail/recheck/", root)), 100);
+  const frames = analyze(fileURLToPath(new URL("worker-tail/framing/", root)), 100);
+  const combined = analyze(fileURLToPath(new URL("worker-tail/combined/", root)), 100);
+  assert.deepEqual(repeat.identity.workers, original.identity.workers);
+  assert.equal(frames.identity.workers[0], repeat.identity.workers[1]);
+  assert.deepEqual(repeat.identity.shared, frames.identity.shared);
+  assert.deepEqual(combined.identity.workers, [original.identity.workers[0], frames.identity.workers[1]]);
+  assert.deepEqual(combined.identity.shared, frames.identity.shared);
+  const records = ["trial", "reverse"].map(name => {
+    const read = file => readFileSync(new URL("worker-tail/diagnostic/" + name + "/" + file, root));
+    const summary = JSON.parse(read("summary.json"));
+    assert.deepEqual(summary.configuration, { pairs: 1024, warmup: 128, reverse: name === "reverse", invocations: true });
+    return { summary, raw: verify(summary, read("samples.json.br")) };
+  });
+  const [a, b] = records.map(r => r.summary);
+  assert.deepEqual(a.sha256, b.sha256);
+  assert.notEqual(a.samples_sha256, b.samples_sha256);
+  for (const identity of [original.identity, repeat.identity, frames.identity, combined.identity]) {
+    for (const key of ["sdk_js", "bindings", "stock", "verifier", "cases", "catalog"]) {
+      assert.equal(identity.shared[key], a.sha256[key]);
+    }
+    assert.deepEqual(identity.machine, a.machine);
+    assert.deepEqual(identity.machine, b.machine);
+  }
+  for (const version of ["v1", "v2"]) {
+    for (const task of ["read_stock", "reserve_stock"]) {
+      const { calls, middle, tail } = warmTail(records.flatMap(r => r.raw[version][task]));
+      assert.equal(calls, 2016);
+      const parts = ["handoff_ns", "pipe_ns", "start_decode_ns", "local_work_ns", "effect_work_ns", "outside_wire_ns"];
+      for (const band of [middle, tail]) {
+        assert.ok(Math.abs(parts.reduce((sum, key) => sum + band[key], 0) - band.total_ns) < 1e-6);
+      }
+      t.diagnostic(JSON.stringify({ version, task, calls, middle, tail }));
     }
   }
 });

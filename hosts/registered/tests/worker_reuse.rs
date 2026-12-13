@@ -86,7 +86,12 @@ impl Worker {
             self.output.read_line(&mut line).unwrap() > 0,
             "missing sequential worker frame"
         );
-        serde_json::from_str(&line).unwrap()
+        let frame: Value = serde_json::from_str(&line).unwrap();
+        if frame["kind"] == "report" {
+            // Preserve the compact, sorted Value envelope byte for byte.
+            assert_eq!(line, format!("{frame}\n"));
+        }
+        frame
     }
 
     fn start(&self, session: usize, step: &Value) -> Value {
@@ -149,12 +154,11 @@ fn exchange_benchmark_requires_explicit_selection() {
         modes.extend(["--serve-operations=v1", "--serve-operations=v2"]);
     }
     for flag in modes {
-        let output = Command::new(WORKER)
-            .args(["--bench-exchange", flag])
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(output.stdout.is_empty());
+        for probe in ["--bench-exchange", "--bench-invocation"] {
+            let output = Command::new(WORKER).args([probe, flag]).output().unwrap();
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+        }
     }
 }
 
@@ -559,4 +563,65 @@ fn a_reused_start_retains_the_larger_limit_without_extending_the_reply_budget() 
     worker.padded(&reply(&req, json!("42")), 64 * 1024 + 1);
     assert_eq!(worker.read()["kind"], "error");
     worker.closed(false);
+}
+
+#[cfg(feature = "bench-exchange")]
+#[test]
+fn exchange_benchmark_invocation_covers_both_handoffs_and_omits_failed_runs() {
+    for contract in [CONTRACT, COMPILED] {
+        for fail in [false, true] {
+            let mut worker = Worker::launch(
+                contract,
+                Command::new(WORKER)
+                    .arg("--bench-invocation")
+                    .stderr(Stdio::piped()),
+            );
+            for step in 1..=3 {
+                let start = worker.start(step, &worker.contract["sequence"][0]);
+                worker.send(&start);
+                let request = worker.read();
+                if fail && step == 2 {
+                    worker.send(&reply(&request, json!(42)));
+                    assert_eq!(worker.read()["kind"], "error");
+                    break;
+                }
+                worker.send(&reply(&request, json!("42")));
+                let status = if contract == CONTRACT {
+                    Value::Null
+                } else if step == 1 {
+                    json!("compiled")
+                } else {
+                    json!("reused")
+                };
+                assert_eq!(worker.completion(&start["scope"], &status)["effects"], 1);
+            }
+            let output = worker.child.wait_with_output().unwrap();
+            assert_eq!(output.status.success(), !fail);
+            let stderr = std::str::from_utf8(&output.stderr).unwrap();
+            if fail {
+                assert!(!stderr.contains("LESE_INVOCATION"));
+                continue;
+            }
+            let sample: Value =
+                serde_json::from_str(stderr.strip_prefix("LESE_INVOCATION ").unwrap()).unwrap();
+            assert_eq!(sample.as_object().unwrap().len(), 2);
+            for key in ["tasks", "effects"] {
+                assert_eq!(sample[key].as_array().unwrap().len(), 3);
+            }
+            for i in 0..3 {
+                let task = &sample["tasks"][i];
+                let effect = &sample["effects"][i];
+                assert_eq!(task.as_object().unwrap().len(), 5);
+                assert_eq!(task["start"], i + 1);
+                assert_eq!(effect["start"], task["start"]);
+                assert_eq!(effect.as_object().unwrap().len(), 8);
+                for key in ["start_decode_ns", "start_handoff_ns", "report_handoff_ns"] {
+                    assert!(task[key].is_u64());
+                }
+                assert!(
+                    task["local_ns"].as_u64().unwrap() >= effect["exchange_ns"].as_u64().unwrap()
+                );
+            }
+        }
+    }
 }

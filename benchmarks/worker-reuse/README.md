@@ -33,6 +33,71 @@ The verifier checks the compressed and decompressed sample digests,
 pair count, order, spawn counts, positive integer nanoseconds and the
 summary recalculated from `samples.json.br`.
 
+## Compare two worker builds
+
+Use two local Release executables built with the same toolchain and
+features. Set `BEFORE` and `AFTER` to their paths. Build the JavaScript SDK
+once and keep it unchanged. Repeat the four Node commands once to obtain
+four trials per mode.
+
+```sh
+npm run build --prefix packages/javascript
+node benchmarks/worker-reuse/run.mjs --compare-workers "$BEFORE" "$AFTER"
+node benchmarks/worker-reuse/run.mjs --compare-workers "$BEFORE" "$AFTER" --sequential-v2
+node benchmarks/worker-reuse/run.mjs --compare-workers "$AFTER" "$BEFORE"
+node benchmarks/worker-reuse/run.mjs --compare-workers "$AFTER" "$BEFORE" --sequential-v2
+```
+
+Each pair uses the same generated binding and local SDK with a separate
+host per executable. After 128 warmup pairs per task, the driver retains
+1,024 pairs, alternating which worker goes first. Both workers launch on
+the same 16 pairs. In v2, the driver also checks the compilation status in
+every report from both processes. The summary identifies both binaries
+and the compiled SDK by SHA-256.
+
+Each directory labels the first path `before`. To pool the
+[archived handoff trials](../../docs/acceptance/agents.md#2026-12-13--worker-write-confirmation),
+put the original binary back in the denominator for the reversed runs.
+The offline check does this for all calls and for calls that reused a process.
+
+```sh
+node --test --test-name-pattern='worker handoff' scripts/qualification/portable-costs.test.mjs
+```
+
+### Check whether a p95 change repeats
+
+The [tail analysis](../../docs/acceptance/agents.md#2026-12-13--inventory-tail-latency)
+keeps each comparison separate. Replay the original handoff trial, the
+same binaries measured again, the frame optimization and both changes together.
+
+```sh
+base=benchmarks/baselines/2026-12-13-macos-arm64
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 \
+  "$base/worker-handoff" "$base/worker-tail/recheck" \
+  "$base/worker-tail/framing" "$base/worker-tail/combined"
+```
+
+For a new run, collect the eight directories from the commands above
+under one root. Name each directory `v1-` or `v2-` followed by `trial`,
+`reverse`, `repeat` or `reverse-repeat`. Both reversed runs take the
+candidate executable first. The tool checks the ordered calls, worker
+digests, SDK, fixtures, machine and driver identity before pooling.
+
+Each bootstrap draw takes 16 matched process lifetimes with replacement
+from each run. Keep both workers and their 64 calls together. For the
+warm view drop the first call of every lifetime. Compute each arm's
+nearest-rank p95 and subtract the baseline from the candidate. The
+reported range spans the 2.5th to 97.5th percentiles of these differences
+with a fixed seed. It describes sensitivity to the observed lifetimes.
+Shared machine conditions can persist across multiple lifetimes.
+
+The v1 warm read analysis also reports p95 by first worker. For adjacent
+calls, the tool reconstructs execution order, stops at rotation and counts
+how often a call took at least 300 µs given the previous call's duration.
+This threshold describes the original samples and has no effect on tests.
+For time spent in each part of a call, use the
+[invocation clocks](../effect-exchange/README.md#trace-the-whole-invocation).
+
 ## Compare compilation on repeated tasks
 
 Build the current Release worker and SDK as above. Supply one trusted local
