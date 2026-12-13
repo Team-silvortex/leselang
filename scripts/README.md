@@ -3,7 +3,10 @@
 Use `python3 scripts/clean-desktop-cache.py` to preview Tauri-only dependencies.
 For whole compiler caches, `python3 -B scripts/clean-build-cache.py` previews
 the local lean, release and Wasm profiles while preserving named outputs
-(macOS or Linux, Python 3.11+). Test both tools on temporary directories
+(macOS or Linux, Python 3.11+). Add `--include-example-cache` to include
+hashed copies of example executables with matching dep-info. Review the
+preview before repeating the same command with `--apply`.
+Test both tools on temporary directories
 with `python3 -B -m unittest discover -s scripts/tests -p 'test_clean_*.py'`.
 [Build output and cleanup](../CONTRIBUTING.md#build-output-and-cleanup)
 

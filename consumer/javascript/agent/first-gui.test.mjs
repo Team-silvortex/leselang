@@ -11,7 +11,8 @@ import { runGuardedProgram } from "./guarded-submit-worker.mjs";
 const command = fileURLToPath(new URL("../first-gui.mjs", import.meta.url));
 
 function run(args) {
-  const result = spawnSync(process.execPath, [command, ...args], {
+  // The original JavaScript entry point should run without TypeScript support.
+  const result = spawnSync(process.execPath, ["--no-experimental-strip-types", command, ...args], {
     cwd: tmpdir(), encoding: "utf8", timeout: 20_000,
   });
   assert.ifError(result.error);

@@ -329,6 +329,22 @@ fn missing_proof_criteria_and_incoherent_status_cannot_validate() {
 }
 
 #[test]
+fn typescript_module_source_can_anchor_a_generated_host() {
+    let mut f = Fixture::new();
+    fs::write(f.root.join("review.mts"), "/** @leseHost review */").unwrap();
+    let source = &mut f.tensor.cells[0].evidence[0];
+    source.kind = "source".into();
+    source.path = "review.mts".into();
+    source.anchor = "@leseHost review".into();
+    let issues = validate(&f.root, &f.tensor);
+    assert!(issues.is_empty(), "{issues:?}");
+    f.rejected(
+        |t| t.cells[0].evidence[0].anchor = "@leseHost missing".into(),
+        "anchor missing",
+    );
+}
+
+#[test]
 fn receipts_require_identity_date_version_platform_and_local_anchors() {
     let mut f = Fixture::new();
     fs::create_dir_all(f.root.join("docs/acceptance")).unwrap();

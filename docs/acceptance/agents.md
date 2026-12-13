@@ -7,6 +7,60 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Generated review tasks across visits
+
+The [fourth 0.5.0 goal](../roadmap-0.5.0.md#4-keep-a-gui-task-tied-to-the-original-visit)
+ran from a working tree based on `d75e273ac0f348b5f205ca197b140d26cb192f3e`
+on macOS 27.0.1 arm64, Node 24.6.0 and TypeScript 5.9.3.
+The lean worker SHA-256 was
+`bcd95d09f17009b3c3a6e64bc54c5d5614f974bf546ece7295672325a8ee3746`.
+The test used an in-memory registered button, a backing record, the real Rust
+VM and an offline caller. There was no installed GUI, browser or model service.
+
+The [same caller](../../consumer/javascript/agent/direct-tasks.mjs) used
+the [generated review catalog](../../consumer/javascript/agent/generated/review/catalog.json)
+to select a read or a write. From pending, the three scalar Effects returned
+`done` and committed once. A separate registered GUI program found and
+observed the disabled button with one click. In the opposite direction,
+a registered GUI click completed the record and the generated one-Effect
+read verified it without another click. A simulated display that stayed
+pending after a real write failed application verification.
+
+The [controlled pauses](../../consumer/javascript/agent/context-bound-tasks.test.mjs)
+held an actual dispatch, handler reply or successful verification. At each
+pause the test left the inbox for Tools and returned to the same owner,
+ID and record. Counts include the operation waiting to commit.
+
+| Held at navigation | Operations attempted | Retained writes | Outcome of the original call |
+| --- | ---: | ---: | --- |
+| After discovery, before invocation | 0 | 0 | Admission failed |
+| Initial inspection reply | 1 | 0 | No write dispatched |
+| Before mutation | 2 | 0 | Commit refused |
+| Write reply | 2 | 1 | No confirmation dispatched |
+| Confirmation reply | 3 | 1 | No result delivered |
+| Successful verification | 3 | 1 | `task_delivery_withheld` |
+
+No old call returned a result or retried. A fresh binding without grants
+could not read. A new read-only binding observed the single retained write
+while the old reply was still blocked. The former binding remained unusable.
+A same-ID replacement kept its own pending record and zero clicks.
+A draft survived byte-for-byte. Editing and undoing also retired the old
+revision, including a pending registered GUI click.
+
+Before the visit check, the two pre-commit pauses each allowed one write
+and an old verified result reached the caller. Checking only the visit
+still allowed a write after edit and undo. Moving the last button read
+ahead of the generated commit check also fixed a synchronous revoke or
+cancel during that read. A separate preflight test detected one control
+read after navigation or loss of read authority. Both now sample zero.
+
+After the [build and generation checks](../operation-interface.md#bind-a-review-task-to-one-visit),
+`node --test consumer/javascript/agent/context-bound-tasks.test.mjs` passed
+28 cases. The `javascript`, `node-consumer` and `registered-gui` groups passed.
+The Node Consumer ran 290 tests including the 28 above. The separate
+15-case registered GUI comparison still matched Rust, Node and C#.
+The generated review binding itself ran on Node only.
+
 ## 2026-12-13 — One offline caller on two inventory hosts
 
 The [third 0.5.0 goal](../roadmap-0.5.0.md#3-switch-hosts-without-changing-the-caller)

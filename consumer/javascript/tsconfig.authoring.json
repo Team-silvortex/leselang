@@ -11,6 +11,6 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true
   },
-  "files": ["semantic-contract.mjs", "agent/catalog.mjs", "agent/application.mjs", "agent/stock.mts",
+  "files": ["semantic-contract.mjs", "agent/catalog.mjs", "agent/application.mjs", "agent/stock.mts", "agent/review.mts",
     "agent/multi-input-catalog.mjs", "agent/multi-input-application.mjs"]
 }

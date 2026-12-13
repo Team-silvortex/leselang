@@ -1376,12 +1376,12 @@
       "architecture": "hosts",
       "module": "consumers",
       "function": "context-bound-tasks",
-      "lifecycle": "target",
-      "status": "early",
-      "progress": 0,
-      "priority": "active",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
       "confidence": "high",
-      "contract": "A generated application task checks the intended view, object, revision and visit through commit and delivery while the host retains ownership of context.",
+      "contract": "The generated Node review task on the in-memory registered board checks the intended view, object, revision and visit through commit and delivery while the host retains ownership of context.",
       "dependencies": [
         "hosts/javascript/interface-mapping",
         "hosts/consumers/first-gui-workflow",
@@ -1393,9 +1393,37 @@
           "kind": "documentation-contract",
           "path": "docs/roadmap-0.5.0.md",
           "anchor": "## 4. Keep a GUI task tied to the original visit"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/review.mts",
+          "anchor": "@leseTask complete_review inspect|complete|confirm"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/review-tasks.mjs",
+          "anchor": "const sameVisit = () => this.#visit === visit && board.id === visit.objectId"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+          "anchor": "same item on a new visit rejects the old"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+          "anchor": "a new visit requires fresh grants and can read a committed change before the old reply drains"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Generated review tasks across visits",
+          "date": "2026-12-13",
+          "version": "Development checkout based on d75e273, TypeScript 5.9.3 and worker v4",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0, in-memory registered review board with the Rust VM"
         }
       ],
-      "next_action": "Drive a mapped task on the registered review board. Hold the check open, leave the view, return to the same object and release the old response.",
+      "next_action": "Rerun the deterministic visit, replacement and draft cases when changing mapped task grants, commit or delivery checks. Qualify installed frontends separately.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/context-bound-tasks.test.mjs",
       "acceptance_criteria": [

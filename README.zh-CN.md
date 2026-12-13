@@ -103,7 +103,7 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 [升级至 0.4.1](docs/versioning.md#upgrade-from-040-to-041) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.4.1 已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。下一步会验证用户离开又回到同一页面后，旧请求能否及时停下。
+0.4.1 已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。开发版还验证了[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)。离开再返回同一条记录，旧请求无法继续写入。已经写入的改动会保留，迟到的结果不会交给新页面。
 
 **项目版本 0.4.1** · [源码提交 `719e7c0`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1)
 

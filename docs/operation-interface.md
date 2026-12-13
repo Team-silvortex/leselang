@@ -279,3 +279,73 @@ that attempt. The caller never repeats the reservation.
 
 [Expected outcomes](../fixtures/application-operations/direct-task-outcomes.json)
 · [Observed results](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
+
+## Bind a review task to one visit
+
+The development Consumer after 0.4.1 uses the same [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
+on an in-memory [review board](../consumer/javascript/agent/review-board.mjs).
+The [first GUI workflow](node-agent-host.md#first-gui-workflow) uses the
+JavaScript board directly. For generated tasks, the TypeScript mapper reads
+the [annotated commands](../consumer/javascript/agent/review.mts) and
+generates `read_review` and `complete_review`.
+The [catalog](../consumer/javascript/agent/generated/review/catalog.json)
+contains the required capability names. The host supplies the selected
+record, the current visit and actual grants.
+
+After [building the SDK and worker](node-agent-host.md#build-and-run),
+check the generated artifacts and run the trial from the repository root.
+
+```sh
+node packages/javascript/tools/generate-interface.mjs --check consumer/javascript/agent/review.mts consumer/javascript/agent/generated/review
+node --test consumer/javascript/agent/context-bound-tasks.test.mjs
+```
+
+In a module alongside the Consumer, bind the host before discovery.
+
+```js
+import { createNodeTaskHost } from "@leselang/bridge/node";
+import { ReviewBoard } from "./review-board.mjs";
+import { ReviewPage } from "./review-tasks.mjs";
+
+const board = new ReviewBoard("item-7");
+const page = new ReviewPage(board);
+let grants = ["review.read", "review.click"]; // supplied by the application
+const agent = createNodeTaskHost(page.bind(() => grants));
+try {
+  const task = agent.discover().tasks.find(t => t.id === "complete_review");
+  const pending = agent.invoke(task.id, {});
+  page.visit("tools");
+  page.visit("inbox", board);
+  const stale = await pending;
+  // The old binding cannot deliver a result, even if grants still match.
+  console.log(stale.status, board.record());
+} finally {
+  agent.close();
+}
+```
+
+Call `visit` on navigation and explicit owner replacement, including a
+replacement with the same ID. A repaint leaves the visit alone. The
+[page binding](../consumer/javascript/agent/review-tasks.mjs) captures the
+visit object as a generation token and the selected board's ID and revision.
+An edit followed by undo still advances the revision. Only the binding that
+committed the review advances its expected revision with that write.
+
+- With `review.read`, invoke `read_review` to inspect the registered button.
+  An existing `done` needs no click. A live draft returns `draft_conflict`
+  without exposing the draft text. The caller chooses what to do next.
+- With both grants, `complete_review` inspects the button, marks the pending
+  record and reads the button again. The generated write uses the same
+  synchronous mutation as the GUI. Verification checks the returned item
+  ID, the button and the backing record. The ID alone cannot prove a write.
+- If the visit changes, an in-flight Effect can fail with
+  `task_execution_failed`. Even after successful verification, the host can
+  still return `task_delivery_withheld`. Neither outcome carries the result.
+  A possible partial effect requires checking application state.
+
+For a new visit, create a new binding with explicit current grants. A fresh
+read can establish the present status. It cannot acknowledge an old attempt.
+Check the recipient again before rendering a delivered result. The example
+uses scalar worker v4 for the generated steps. Its independent GUI probe
+runs `gui.find` and `gui.observe` through the registered protocol.
+[Observed results](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)

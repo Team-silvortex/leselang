@@ -155,7 +155,9 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 In 0.4.1, [one offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
 ran inventory tasks on Rust and TypeScript hosts. Their outcomes and retained
-writes matched in 14 paired cases.
+writes matched in 14 paired cases. In the development checkout, a
+[generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
+also stops when the user leaves and returns to the same item.
 
 **Project version 0.4.1** · [Source revision `719e7c0`](https://github.com/Team-silvortex/leselang/commit/719e7c02dfdadea95ed5f6897b96d00fba62bed1)
 

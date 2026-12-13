@@ -180,10 +180,27 @@ python3 -B scripts/clean-build-cache.py --apply
 
 The tool checks Cargo tags, locks every selected profile and inspects the
 trees before removing whole `deps/`, `build/`, `.fingerprint/` and
-`incremental/` directories. Named outputs, `examples/`, bundles, offline
-pages and `target/verification/` stay in place. The estimate counts file
+`incremental/` directories. Named outputs, bundles, offline pages and
+`target/verification/` stay in place. The estimate counts file
 blocks and may include hard links. The next build recompiles dependencies.
 If the tool refuses a layout or lock, inspect the preview error first.
+
+The default also keeps all of `examples/`. To include cached copies of
+example executables in the same cleanup, preview the extra files first.
+
+```sh
+python3 -B scripts/clean-build-cache.py --profile lean --include-example-cache
+python3 -B scripts/clean-build-cache.py --profile lean --include-example-cache --apply
+```
+
+The option requires a named executable and its Cargo dep-info in the
+same profile. For a binary ending in a 16-digit hexadecimal hash, the
+corresponding `.d` must refer to both the dep-info file and the binary
+at their current paths. Only that pair is added to the cleanup. The
+named executable, its dep-info, hard-linked binaries and unmatched files
+remain available. The option also clears the regular compiler caches
+for the selected profiles. Recheck the worker paths used by downstream
+applications before running another build.
 
 After a paired benchmark, verify the committed sample archive against the
 uncompressed samples by SHA-256 before discarding duplicate NDJSON. Keep

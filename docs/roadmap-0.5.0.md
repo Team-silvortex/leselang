@@ -7,12 +7,12 @@ same input and receive the same verified result. Then put a task on a GUI
 where the user can leave and return while it runs.
 
 The [0.4.1 source release](versioning.md#upgrade-from-040-to-041) includes
-the first three milestones. GUI intent lifetime and release qualification remain open.
+the first three milestones. The development checkout also passes the fourth.
 The [TypeScript binding](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
 and [Rust binding](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
 passed the shared cases independently. The [paired trial](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
-then exercised both endpoints with the same caller. Next, bind a generated
-GUI task to the lifetime of the user's visit.
+then exercised both endpoints with the same caller. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
+checked a generated task across visits. Release qualification remains open.
 
 ## The application contract
 
@@ -126,7 +126,8 @@ as a draft conflict without forcing the agent to retry, wait or ask a user.
    withhold the stale result and leave the new view untouched. A later
    invocation must observe the current object with fresh authority.
 
-Use deterministic pauses in `consumer/javascript/agent/context-bound-tasks.test.mjs`.
+Use [deterministic pauses](../consumer/javascript/agent/context-bound-tasks.test.mjs)
+on the [generated binding](operation-interface.md#bind-a-review-task-to-one-visit).
 Record whether each trial used an in-memory board, a real frontend or an
 installed application. The host owns context lifetime. The static descriptor
 contains no live handles or grants.

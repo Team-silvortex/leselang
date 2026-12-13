@@ -23,6 +23,8 @@ The [Rust mapping trial](agents.md#2026-12-13--independent-rust-source-mapping)
 checks offline compilation without Node and compares the inventory outcome.
 The [paired run](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
 checks one offline caller on both hosts across 14 cases, including a lost reply.
+The [review task trial](agents.md#2026-12-13--generated-review-tasks-across-visits)
+checks a generated task before and after commit across visits to the same item.
 The [candidate trial](#2026-12-13--leselang-040-source-candidate)
 records first use with empty caches and mixed-version Consumers. The
 [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)

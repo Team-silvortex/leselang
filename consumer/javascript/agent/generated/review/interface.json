@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "profile": "lese.interface",
+  "operations": [
+    {
+      "name": "review.inspect",
+      "parameters": {},
+      "result": "string",
+      "capability": "review.read",
+      "effect": "read"
+    },
+    {
+      "name": "review.complete",
+      "parameters": {
+        "observed": "string"
+      },
+      "result": "string",
+      "capability": "review.click",
+      "effect": "write"
+    },
+    {
+      "name": "review.confirm",
+      "parameters": {
+        "id": "string"
+      },
+      "result": "string",
+      "capability": "review.read",
+      "effect": "read"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "read_review",
+      "summary": "Read the selected report's review status.",
+      "steps": [
+        "review.inspect"
+      ]
+    },
+    {
+      "id": "complete_review",
+      "summary": "Mark the selected report once and check the review button.",
+      "steps": [
+        "review.inspect",
+        "review.complete",
+        "review.confirm"
+      ]
+    }
+  ]
+}

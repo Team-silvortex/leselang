@@ -199,6 +199,7 @@ fn admissible_path(kind: &str, path: &str) -> bool {
                 | "mjs"
                 | "cjs"
                 | "ts"
+                | "mts"
                 | "cs"
                 | "sh"
                 | "py"

@@ -107,6 +107,73 @@ class BuildCacheTests(unittest.TestCase):
     def test_apply_must_be_spelled_out(self):
         self.run_tool("--app", refuse=True)
 
+    def example(self, profile, name="agent_worker"):
+        directory = profile / "examples"
+        directory.mkdir(exist_ok=True)
+        named = directory / name
+        scratch = directory / (name + "-0123456789abcdef")
+        for binary in (named, scratch):
+            binary.write_text("binary")
+            binary.chmod(0o755)
+        named.with_suffix(".d").write_text(f"{named}: /src/main.rs\n")
+        info = scratch.with_suffix(".d")
+        info.write_text(f"{info}: examples/main.rs\n\n{scratch}: examples/main.rs\n")
+        return named, scratch, info
+
+    def test_hashed_example_pair_requires_opt_in_and_respects_profile(self):
+        named, scratch, info = self.example(self.lean)
+        _, other, _ = self.example(self.release)
+        self.run_tool("--apply")
+        self.assertTrue(scratch.exists() and info.exists())
+        args = ("--profile", "lean", "--include-example-cache")
+        preview = self.run_tool(*args)
+        self.assertIn(str(scratch.relative_to(self.root)), preview)
+        self.assertNotIn(str(other.relative_to(self.root)), preview)
+        self.assertTrue(scratch.exists() and info.exists())
+        self.run_tool(*args, "--apply")
+        self.assertFalse(scratch.exists() or info.exists())
+        self.assertEqual(named.read_text(), "binary")
+        self.assertTrue(named.with_suffix(".d").exists() and other.exists())
+        self.run_tool(*args, "--apply")
+
+    def test_example_lookalikes_and_shared_binaries_are_kept(self):
+        kept = []
+        for case in ("moved", "mismatched", "no_owner", "hard_link", "not_executable", "no_info"):
+            named, binary, dep = self.example(self.lean, case)
+            if case == "moved":
+                named.with_suffix(".d").write_text("/another/checkout: main.rs\n")
+            elif case == "mismatched":
+                dep.write_text(f"{dep}: main.rs\n\n{named}: main.rs\n")
+            elif case == "no_owner":
+                named.unlink()
+            elif case == "hard_link":
+                os.link(binary, self.root / "other")
+            elif case == "not_executable":
+                binary.chmod(0o644)
+            elif case == "no_info":
+                dep.unlink()
+            kept.extend(p for p in (binary, dep) if p.exists())
+        self.run_tool("--include-example-cache", "--apply")
+        for path in kept:
+            self.assertTrue(path.is_file(), path)
+
+    def test_example_preflight_refuses_redirects_and_nested_projects_before_cleanup(self):
+        _, scratch, dep = self.example(self.release)
+        args = ("--include-example-cache", "--apply")
+        for path in (dep, self.release / "examples"):
+            external = self.root / "external"
+            path.rename(external)
+            path.symlink_to(external)
+            try:
+                self.run_tool(*args, refuse=True)
+                self.assertTrue(scratch.exists())
+            finally:
+                path.unlink()
+                external.rename(path)
+        (scratch.parent / "Cargo.toml").touch()
+        self.run_tool(*args, refuse=True)
+        self.assertTrue(scratch.exists())
+
     def test_all_cargo_locks_are_checked_before_any_cleanup(self):
         for lock in LOCKS:
             with self.subTest(lock=lock), (self.wasm / lock).open("r+b") as handle:

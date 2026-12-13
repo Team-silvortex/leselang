@@ -126,7 +126,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "Build the pinned Rust toolchain and locked workspace closure with the shared lean profile and target directory.",
+      "contract": "Build the locked workspaces with the pinned Rust toolchain and a shared target directory. Keep named host binaries usable when clearing compiler caches.",
       "dependencies": [],
       "blockers": [],
       "evidence": [
@@ -144,13 +144,24 @@
           "kind": "consumer-test",
           "path": "consumer/tests/repository_boundary.rs",
           "anchor": "fn metadata(manifest: &Path)"
+        },
+        {
+          "kind": "source",
+          "path": "scripts/clean-build-cache.py",
+          "anchor": "def example_cache(stack, parent, profile):"
+        },
+        {
+          "kind": "unit-test",
+          "path": "scripts/tests/test_clean_build_cache.py",
+          "anchor": "def test_hashed_example_pair_requires_opt_in_and_respects_profile(self):"
         }
       ],
-      "next_action": "Verify CLI and embedding binaries against pre-fetched lockfiles.",
-      "validation_command": "sh scripts/check.sh language",
+      "next_action": "Recheck Cargo layout, locks, dep-info and named worker entry points when changing the toolchain or output paths.",
+      "validation_command": "sh scripts/check.sh language && python3 -B -m unittest discover -s scripts/tests -p 'test_clean_*.py'",
       "expected_artifact": "Locked, offline language build and test log.",
       "acceptance_criteria": [
-        "Workspace tests and strict Clippy complete using the pinned toolchain."
+        "Workspace tests and strict Clippy complete using the pinned toolchain.",
+        "Cleanup previews leave files intact. Removing compiler caches preserves named executables and selects matching example pairs only by explicit request."
       ]
     },
     {

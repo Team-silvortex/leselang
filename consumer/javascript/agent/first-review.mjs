@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { createRegisteredApplication, prepareSemanticCatalog } from "@leselang/bridge";
+import { ReviewBoard } from "./review-board.mjs";
+import { prepareSemanticCatalog } from "@leselang/bridge";
 import { runGuardedProgram } from "./guarded-submit-worker.mjs";
 
 /** The read-only connection and the action handler share the caller's original intent. */
@@ -70,21 +71,9 @@ export async function firstReview({ allowReview, failAfterCommit }, run = runGua
     ["tauri-board-complete-review.lese", "tauri-board-read-review.lese"].map(
       name => readFile(new URL(name, programs), "utf8")));
 
-  const application = { status: "pending", completions: 0 };
-  function read() {
-    return { role: "button", title: "核对示例报告", value: application.status,
-      enabled: application.status === "pending", editable: false, clicks: application.completions };
-  }
-  function click(context) {
-    context.commit(() => {
-      application.status = "done";
-      application.completions++;
-    });
-    if (failAfterCommit) throw new Error("Review acknowledgement failed");
-  }
-
-  const readOnly = createRegisteredApplication({ review: { read } });
-  const primary = allowReview ? createRegisteredApplication({ review: { read, click } }) : readOnly;
+  const board = new ReviewBoard("item-7", failAfterCommit);
+  const readOnly = board.readOnly;
+  const primary = allowReview ? board.controls : readOnly;
   const errors = {};
   async function runStage(stage, connection, source, options) {
     try {
@@ -125,5 +114,5 @@ export async function firstReview({ allowReview, failAfterCommit }, run = runGua
     && isDeepStrictEqual(probe.objects_before, probe.objects_after) && observed.value === readback.value
     && observed.clicks === readback.clicks && readback.value === "done" && readback.clicks === 1;
   return { control, grant: allowReview ? "review.click" : null, click: clickReply, execution,
-    verified, readback, readbackMatchesApplication, application, errors };
+    verified, readback, readbackMatchesApplication, application: board.record(), errors };
 }

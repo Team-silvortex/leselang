@@ -114,7 +114,8 @@ when the fresh read confirms the desired state.
 
 ### When the user leaves and comes back
 
-The 0.4.1 Consumer includes this example.
+The 0.4.1 Consumer includes this example. The development checkout also
+[binds a generated task to the same review board](operation-interface.md#bind-a-review-task-to-one-visit).
 The application owns the generation and the `stale_intent` reason.
 
 The board checks whether item 7 is pending. While the reply is in flight,
