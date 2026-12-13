@@ -15,7 +15,10 @@ checked a generated task across visits. The [qualification trial](acceptance/por
 used the clean 0.4.3 tag. The [0.4.4 release](acceptance/README.md#2026-12-13--leselang-044-source-release)
 repeated the installed task checks with compiled program reuse. The
 [0.4.5 release](acceptance/README.md#2026-12-13--leselang-045-source-release)
-repeated them after changes to worker scheduling and JSON framing.
+repeated them after changes to worker scheduling and JSON framing. The
+[0.4.6 release](acceptance/README.md#2026-12-13--leselang-046-source-release)
+tested the same interruption cases through both the full signal path and
+the smaller context used by generated methods.
 
 ## The application contract
 

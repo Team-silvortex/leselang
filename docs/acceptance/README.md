@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.6 source release](#2026-12-13--leselang-046-source-release)
+checks the new Node handler context and compatibility with older callers.
 The [Node cancellation trial](agents.md#2026-12-13--node-cancellation-costs)
 measures abort reason creation and delivery, then compares generated bindings with both installed SDKs.
 The [Node report trial](agents.md#2026-12-13--node-report-processing)
@@ -142,6 +144,60 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.6 source release
+
+The [implementation](https://github.com/Team-silvortex/leselang/commit/f2eaeea0e777c517de8215689e172a9e25bd8a23)
+is pinned at `f2eaeea0e777c517de8215689e172a9e25bd8a23`. The `v0.4.6`
+tag includes the subsequent registration and [upgrade guide](../versioning.md#upgrade-from-045-to-046).
+On macOS arm64 we built the Release worker, packed JavaScript SDK and Wasm
+module from that clean commit. The [candidate](0.4.6-candidate-macos-arm64.json)
+and [registered](0.4.6-macos-arm64.json) inventories identify the same
+artifacts. The registered set passed verification with `--require-baseline`.
+
+On Node 24.6.0 the installed SDK passed 79 tests with no skips. With TypeScript
+loading disabled, the JavaScript review example verified one completion.
+The [installed task checks](portable-tasks.md#install-and-change-one-signature)
+passed 47 tests with no skips. The Rust and TypeScript inventory tasks
+agreed on readback and retained writes. Both mappers detected a renamed
+argument. In both sequential modes, handlers with full cancellation signals
+and those with only a commit gate agreed on cancellations, revoked grants
+and lost replies. The worker and SDK digests matched the registered set.
+
+The 0.4.5 and 0.4.6 workers returned byte-identical output for `--describe`
+and `--describe-operations`. We kept the 0.4.5 callers fixed at
+[`d75e82e`](https://github.com/Team-silvortex/leselang/commit/d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a)
+and tested them against the new components.
+
+- Each of the four Node SDK and worker combinations passed 68 tests with
+  no skips. The [0.4.0 caller](portable-tasks.md#run-040-callers) also
+  passed 84 tests per combination with the 0.4.0 and 0.4.6 SDKs and workers.
+- With either VM, the Rust counter returned 42 after two calls with
+  977 Fuel remaining on Rust 1.98.0.
+- All four SDK and worker combinations on CPython 3.14.3 agreed on seven
+  scalar probes and five meter cases. The same compiled C# application on
+  .NET SDK 10.0.201 produced identical reports across four assembly and
+  worker combinations for 15 GUI and six operation cases.
+
+In headless Chrome 158.0.8127.108 the installed SDK and Release worker
+agreed with the offline Wasm pages. Both saved the draft once in ten
+Effects. A confirmed save verified with 9,535 Fuel left. A pending
+acknowledgement failed verification with 9,525 Fuel left and kept the one
+write. Refreshing or closing the draft tab before the write prevented
+the save. Closing it after the write preserved it. The replacement tab
+received zero input or click events in all three cases.
+
+The local `sh scripts/check.sh all` run passed, including 2,437 language
+tests and 1,080 independent Rust Consumer and example checks. Rust, Node
+and C# agreed on 15 GUI and six operation cases. Python, C and C++ agreed
+on five scalar cases. The separate Wasm and cleanup suites passed 47 and
+ten tests respectively. This run did not open native Tauri WebViews.
+
+The [report](agents.md#2026-12-13--node-report-processing) and
+[cancellation](agents.md#2026-12-13--node-cancellation-costs) measurements
+used development SDKs with a fixed 0.4.5 worker. The latter recorded
+9.14–10.13% lower median paired call durations on four inventory cases.
+The benchmark build passed 17 worker tests and strict Clippy.
 
 ## 2026-12-13 — LeseLang 0.4.5 source release
 

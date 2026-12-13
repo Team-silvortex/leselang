@@ -151,12 +151,14 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.5](docs/versioning.md#upgrade-from-044-to-045) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.6](docs/versioning.md#upgrade-from-045-to-046) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-The 0.4.5 worker reduces copying when reading JSON frames and overlaps
-output flushing with waiting for a host reply. In [paired inventory trials](docs/acceptance/agents.md#both-changes-against-044),
-median call times improved across all four cases. The v1 read p95 varied
-between runs. A fresh process per task remains the default. Node applications
+The 0.4.6 Node SDK reduces report processing overhead. Regenerate
+[TypeScript bindings](docs/operation-interface.md) to use a smaller handler
+context that retains the live commit check. Handlers that need cancellation
+signals can keep using the ordinary registry. See the
+[inventory measurements](docs/acceptance/agents.md#2026-12-13--node-cancellation-costs).
+A fresh process per task remains the default. Node applications
 can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 with `workerReuse: "sequential-v2"`.
 
@@ -165,7 +167,7 @@ ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.5** · [Source revision `d75e82e`](https://github.com/Team-silvortex/leselang/commit/d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a)
+**Project version 0.4.6** · [Source revision `f2eaeea`](https://github.com/Team-silvortex/leselang/commit/f2eaeea0e777c517de8215689e172a9e25bd8a23)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

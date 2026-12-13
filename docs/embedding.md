@@ -6,8 +6,8 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
-The registration and two-Effect loop below work on 0.3.0, 0.3.6, 0.3.7, 0.3.8, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4 and 0.4.5.
-Use [the 0.4.5 Cargo pin](#dependency-setup) for the scoped compiler,
+The registration and two-Effect loop below work on 0.3.0, 0.3.6, 0.3.7, 0.3.8, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6.
+Use [the 0.4.6 Cargo pin](#dependency-setup) for the scoped compiler,
 operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
@@ -362,7 +362,7 @@ values it already consumed. [Cleanup tests](acceptance/README.md#2026-12-12--unp
 
 ### Select verification receipts
 
-In leselang-vm 0.4.5, call
+In leselang-vm 0.4.6, call
 `session.enable_receipts(&["documents.save", "jobs.submit"])` before the
 first poll. Drive the same explicit loop. After `Poll::Value`,
 `session.take_receipts()` transfers the selected results to the verifier
@@ -407,7 +407,7 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
-- In 0.4.1, 0.4.2, 0.4.3, 0.4.4 and 0.4.5, `compile_limit(&CompileError) -> Option<CompileLimit>`
+- In 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6, `compile_limit(&CompileError) -> Option<CompileLimit>`
   identifies selected bounds without the source or a catalog. Match
   `SyntaxCallDepth`, `CallSites`, `ControlNodes` or `ControlDepth` and allow
   for future variants. `None` leaves the cause unclassified.
@@ -653,14 +653,14 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.4.5 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.4.6 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "f2eaeea0e777c517de8215689e172a9e25bd8a23" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.4.5` in the consuming application's lockfile.
+manifest version as `0.4.6` in the consuming application's lockfile.
 For earlier pins and compatibility checks, see the
 [source revision table](versioning.md#development-snapshots).

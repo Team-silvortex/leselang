@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "kind": "leselang.build-inventory",
+  "baseline": {
+    "project_version": "0.4.5",
+    "source_revision": "d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a"
+  },
+  "checkout": {
+    "revision": "f2eaeea0e777c517de8215689e172a9e25bd8a23",
+    "dirty": false
+  },
+  "artifacts": {
+    "bridge": {
+      "name": "@leselang/bridge",
+      "version": "0.4.6",
+      "bytes": 102828,
+      "sha256": "d3a3399583c1128452718b7345e4a7db97677bb382f6ad44853b5e6d63589c9d"
+    },
+    "worker": {
+      "bytes": 2135136,
+      "sha256": "cb2c5aa64d2aa4a2fd4c9fd5540575d4c65f587724b105d3c04e9e108694bb2a"
+    },
+    "wasm": {
+      "bytes": 391132,
+      "sha256": "78931c1e9841cceedaca1d7fc9fac24db77381d76efce6917a928ef6c6f667e2"
+    }
+  }
+}
