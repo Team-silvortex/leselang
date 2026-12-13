@@ -65,39 +65,66 @@ export function fields(value: unknown, expected?: readonly string[]): Record<str
 // provider object can still have accessors or refer to mutable arguments.
 const ownedPlans = new WeakSet<WorkflowPlan>();
 
+function ownPlan(plan: WorkflowPlan): WorkflowPlan {
+  ownedPlans.add(plan);
+  return Object.freeze(plan);
+}
+
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 64 && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(value)
+    && !["fn", "true", "false", "none", "body"].includes(value) && !value.startsWith("_lese_");
+}
+
+function checkNames(names: readonly string[], named: boolean): void {
+  if (names.length > (named ? 8 : 1) || names.some(name => !identifier(name))) fault("invalid_plan_arguments");
+}
+
+// fields() has already detached these data properties into a null-prototype record.
+function freezeArguments(values: Record<string, unknown>, names: readonly string[], named: boolean) {
+  let bytes = 0;
+  for (const name of names) {
+    const value = values[name];
+    if (typeof value !== "string") fault("invalid_plan_text");
+    bytes += textBytes(value, 4096, "plan_text");
+    if (named && value.includes("\0")) fault("invalid_plan_text");
+  }
+  if (named && bytes > 16 * 1024) fault("invalid_plan_arguments");
+  return Object.freeze(values) as Readonly<Record<string, string>>;
+}
+
+/** Capture only static task data. Every invocation owns a new plan and arguments. */
+export function prepareNamedPlan(task: string, summary: string, source: string, inputs: readonly string[]) {
+  if (!identifier(task)) fault("invalid_plan_task");
+  boundedText(summary, 1024, "plan_summary", true);
+  boundedText(source, 16 * 1024, "plan_source", true);
+  const names = [...inputs];
+  checkNames(names, true);
+  return (args: unknown) => ownPlan({
+    summary, source, task, inputMode: "named_strings",
+    arguments: freezeArguments(fields(args, names), names, true),
+  });
+}
+
 export function proposal(value: unknown): WorkflowPlan {
   if (ownedPlans.has(value as WorkflowPlan)) return value as WorkflowPlan;
   const plan = fields(value);
   const expected = ["summary", "source", "arguments", "task", "inputMode"];
   if (["summary", "source", "arguments"].some((key) => !(key in plan)) ||
       Object.keys(plan).some((key) => !expected.includes(key))) fault("invalid_agent_record");
-  const identifier = (value: unknown): value is string => typeof value === "string"
-    && value.length <= 64 && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(value)
-    && !["fn", "true", "false", "none", "body"].includes(value) && !value.startsWith("_lese_");
   if ("task" in plan && !identifier(plan.task)) fault("invalid_plan_task");
   if ("inputMode" in plan && plan.inputMode !== "named_strings") fault("invalid_plan_input_mode");
   const named = plan.inputMode === "named_strings";
   const arguments_ = fields(plan.arguments);
-  const entries = Object.entries(arguments_);
-  if (entries.length > (named ? 8 : 1) || entries.some(([name]) => !identifier(name))) fault("invalid_plan_arguments");
-  const owned: Record<string, string> = Object.create(null);
-  let bytes = 0;
-  for (const [name, value] of entries) {
-    if (typeof value !== "string") fault("invalid_plan_text");
-    bytes += textBytes(value, 4096, "plan_text");
-    if (named && value.includes("\0")) fault("invalid_plan_text");
-    owned[name] = value;
-  }
-  if (named && bytes > 16 * 1024) fault("invalid_plan_arguments");
-  const result = Object.freeze({
+  const names = Object.keys(arguments_);
+  checkNames(names, named);
+  const owned = freezeArguments(arguments_, names, named);
+  return ownPlan({
     summary: boundedText(plan.summary, 1024, "plan_summary", true),
     source: boundedText(plan.source, 16 * 1024, "plan_source", true),
     ...("task" in plan ? { task: plan.task as string } : {}),
     ...(named ? { inputMode: "named_strings" as const } : {}),
-    arguments: Object.freeze(owned),
+    arguments: owned,
   });
-  ownedPlans.add(result);
-  return result;
 }
 
 /** Own and freeze bounded JSON, rejecting coercions, accessors and cycles. */

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:handoff:v1",
+  "title": "LeseLang cross-host object handoff v1",
+  "description": "Bind one verified string to one task input. Before decoding, enforce a 32,768-byte UTF-8 limit and reject duplicate keys at every depth. Match the complete envelope against independently verified evidence. Each host checks its own live authorization separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile", "id", "source", "target", "source_task", "target_task", "input", "value"],
+  "properties": {
+    "schema_version": {
+      "description": "Require the literal integer token 1 on the wire.",
+      "type": "integer",
+      "const": 1
+    },
+    "profile": { "const": "lese.handoff" },
+    "id": {
+      "description": "A one-use identifier for this transfer attempt.",
+      "$ref": "#/$defs/identifier"
+    },
+    "source": { "$ref": "#/$defs/objectReference" },
+    "target": { "$ref": "#/$defs/objectReference" },
+    "source_task": { "$ref": "#/$defs/identifier" },
+    "target_task": { "$ref": "#/$defs/identifier" },
+    "input": { "$ref": "#/$defs/identifier" },
+    "value": {
+      "description": "A sequence of Unicode scalar values without NUL. Enforce the 4,096-byte UTF-8 limit separately after decoding JSON escapes.",
+      "type": "string",
+      "maxLength": 4096,
+      "not": { "pattern": "\\u0000" }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "not": { "pattern": "[^A-Za-z0-9_-]" }
+    },
+    "objectReference": {
+      "description": "The host identifies a local object in one live instance and visit. Compare all five opaque fields exactly. The host changes the visit on re-entry and the revision when the relevant state changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "instance", "object", "visit", "revision"],
+      "properties": {
+        "host": { "$ref": "#/$defs/identifier" },
+        "instance": { "$ref": "#/$defs/identifier" },
+        "object": { "$ref": "#/$defs/identifier" },
+        "visit": { "$ref": "#/$defs/identifier" },
+        "revision": { "$ref": "#/$defs/identifier" }
+      }
+    }
+  }
+}

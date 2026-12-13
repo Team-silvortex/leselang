@@ -11,6 +11,7 @@ import { bindOperations, descriptor } from "../../consumer/javascript/agent/gene
 const fixture = name => JSON.parse(readFileSync(new URL("../../fixtures/" + name, import.meta.url)));
 const cases = fixture("application-operations/direct-task-outcomes.json");
 const catalog = fixture("host-semantics/" + cases.catalog);
+const tasks = ["read", "reserve"].map(id => cases.cases.find(entry => entry.id === id));
 const children = channel("child_process");
 const local = { createNodeTaskHost, bindOperations, descriptor };
 
@@ -20,11 +21,9 @@ export function inventoryHost(executable, id, version, instrument = sdk => sdk) 
 }
 
 function createHost(executable, spec, version, sdk, marks) {
-  const { expected, grants } = spec;
-  const args = cases.intents[spec.intent].arguments;
-  let stock;
-  // Registration captures the methods once. Reset only the fixture ledger
-  // before each invocation, including on the default one-shot path.
+  let stock, grants = spec.grants;
+  // Registration captures the methods once. Each call gets the fixture's
+  // grants and a fresh ledger before the invocation clock starts.
   const host = sdk.createNodeTaskHost({
     descriptor: sdk.descriptor, executable, grants: () => grants, observe: () => stock.observe(),
     registry: sdk.bindOperations({
@@ -38,10 +37,13 @@ function createHost(executable, spec, version, sdk, marks) {
   });
   const discovered = host.discover();
   assert.deepEqual(JSON.parse(JSON.stringify(discovered)), catalog);
-  const { id } = discovered.tasks.find(t => t.id === expected.task);
   return {
     close: host.close,
-    async invoke(bounds) {
+    async invoke(bounds, current = spec) {
+      const { expected } = current;
+      const { id } = discovered.tasks.find(t => t.id === expected.task);
+      const args = cases.intents[current.intent].arguments;
+      grants = current.grants;
       stock = new Stock();
       const start = hrtime.bigint();
       const outcome = await host.invoke(id, args);
@@ -56,7 +58,7 @@ function createHost(executable, spec, version, sdk, marks) {
   };
 }
 
-async function series(executables, spec, index, count, cold, sdks) {
+async function series(executables, fixed, index, count, cold, sdks) {
   const compilation = Boolean(sdks?.v2);
   const inspectReports = compilation || sdks?.sequentialV2;
   const [a, b] = compilation ? ["v1", "v2"] : sdks ? ["before", "after"] : ["default", "sequential"];
@@ -84,14 +86,17 @@ async function series(executables, spec, index, count, cold, sdks) {
   children.subscribe(capture);
   try {
     for (let pair = 0; pair < count; pair++) {
-      const order = (pair + index) % 2 ? [b, a] : [a, b];
+      // Alternate the first mode within each task, not just across tasks.
+      const spec = fixed ?? tasks[(pair + index) % 2];
+      const turn = fixed ? pair + index : Math.floor(pair / 2) + tasks.indexOf(spec);
+      const order = turn % 2 ? [b, a] : [a, b];
       const row = { pair, first: order[0] };
       for (const mode of order) {
         const executable = typeof executables === "string" ? executables : executables[mode];
         const version = mode === "default" ? undefined : mode === "v2" || sdks?.sequentialV2 ? "v2" : "v1";
         if (cold || !pair) hosts[mode] = createHost(executable, spec, version, sdks ? sdks[mode] : local, marks?.[mode]);
         assert.equal(spawned.length, 0);
-        row[mode + "_ns"] = await hosts[mode].invoke();
+        row[mode + "_ns"] = await hosts[mode].invoke(undefined, spec);
         if (marks) {
           assert.equal(marks[mode].length, spec.id === "read" ? 1 : 2);
           row[mode + "_decode_ns"] = marks[mode].map(({ decode, decoded }) => Number(decoded - decode));
@@ -110,7 +115,7 @@ async function series(executables, spec, index, count, cold, sdks) {
           chunks.length = 0;
           assert.equal(frame.kind, "report");
           if (version === "v2") {
-            assert.equal(frame.compilation, pair % 64 ? "reused" : "compiled");
+            assert.equal(frame.compilation, fixed && pair % 64 ? "reused" : "compiled");
             row[compilation ? "compilation" : mode + "_compilation"] = frame.compilation;
           } else assert.equal(frame.compilation, undefined);
         }
@@ -131,9 +136,17 @@ export function measureWorkers(workers, pairs, warmup, sequentialV2) {
 
 export async function measure(executable, pairs, warmup, sdks, reverse = false) {
   const samples = {};
-  for (const [offset, id] of ["read", "reserve"].entries()) {
+  if (sdks?.alternating) {
+    const index = Number(reverse);
+    await series(executable, undefined, index, warmup * 2, false, sdks);
+    const rows = await series(executable, undefined, index, pairs * 2, false, sdks);
+    for (const [offset, spec] of tasks.entries()) {
+      samples[spec.expected.task] = rows.filter(row => (row.pair + index) % 2 === offset);
+    }
+    return samples;
+  }
+  for (const [offset, spec] of tasks.entries()) {
     const index = offset + Number(reverse);
-    const spec = cases.cases.find(entry => entry.id === id);
     await series(executable, spec, index, warmup, false, sdks);
     samples[spec.expected.task] = sdks ? await series(executable, spec, index, pairs, false, sdks) : {
       cold: await series(executable, spec, index, pairs, true),

@@ -164,7 +164,7 @@ check_group() {
         browser-wasm)
             check_group browser-wasm-build
             run node --experimental-wasm-jspi --test consumer/javascript/browser/wasm-transport.test.mjs \
-                consumer/javascript/browser/workflow/page-link.test.mjs consumer/javascript/browser/workflow/tab-grant.test.mjs \
+                consumer/javascript/browser/workflow/*.test.mjs \
                 packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             run node consumer/javascript/browser/acceptance.mjs --wasm

@@ -1,0 +1,56 @@
+{
+  "envelope": {
+    "schema_version": 1,
+    "profile": "lese.handoff",
+    "id": "transfer-1",
+    "source": {
+      "host": "queue",
+      "instance": "queue-instance",
+      "object": "display",
+      "visit": "queue-visit",
+      "revision": "1"
+    },
+    "target": {
+      "host": "draft",
+      "instance": "draft-instance",
+      "object": "title",
+      "visit": "draft-visit",
+      "revision": "0"
+    },
+    "source_task": "call_ticket",
+    "target_task": "save_draft",
+    "input": "title",
+    "value": "A001"
+  },
+  "interruptions": [
+    { "scenario": "edit-and-undo", "boundary": "request", "status": "failed", "calls": 1, "saves": 0 },
+    { "scenario": "wrong-source", "boundary": "request", "status": "failed", "calls": 1, "saves": 0 },
+    { "scenario": "missing", "boundary": "request", "status": "failed", "calls": 1, "saves": 0 },
+    { "scenario": "new-ticket", "boundary": "request", "status": "failed", "calls": 2, "saves": 0 },
+    { "scenario": "source-revoked", "boundary": "request", "status": "cancelled", "calls": 1, "saves": 0 },
+    { "scenario": "revoke-after-save", "boundary": "reply", "status": "cancelled", "calls": 1, "saves": 1 }
+  ],
+  "cases": [
+    { "name": "verified binding", "change": {}, "accepted": true },
+    { "name": "different transfer", "change": { "id": "transfer-2" }, "accepted": false },
+    { "name": "different source host", "change": { "source": { "host": "other" } }, "accepted": false },
+    { "name": "reopened source", "change": { "source": { "instance": "queue-new" } }, "accepted": false },
+    { "name": "different source object", "change": { "source": { "object": "advance" } }, "accepted": false },
+    { "name": "source revisited", "change": { "source": { "visit": "queue-next" } }, "accepted": false },
+    { "name": "superseded read", "change": { "source": { "revision": "0" } }, "accepted": false },
+    { "name": "different target host", "change": { "target": { "host": "other" } }, "accepted": false },
+    { "name": "reopened target", "change": { "target": { "instance": "draft-new" } }, "accepted": false },
+    { "name": "different target object", "change": { "target": { "object": "receipt" } }, "accepted": false },
+    { "name": "target revisited", "change": { "target": { "visit": "draft-next" } }, "accepted": false },
+    { "name": "edited draft", "change": { "target": { "revision": "2" } }, "accepted": false },
+    { "name": "different source task", "change": { "source_task": "other" }, "accepted": false },
+    { "name": "different target task", "change": { "target_task": "other" }, "accepted": false },
+    { "name": "different argument", "change": { "input": "body" }, "accepted": false },
+    { "name": "substituted value", "change": { "value": "A002" }, "accepted": false },
+    { "name": "unknown profile", "change": { "profile": "other" }, "accepted": false },
+    { "name": "unknown version", "change": { "schema_version": 2 }, "accepted": false },
+    { "name": "embedded authority", "change": { "grant": true }, "accepted": false },
+    { "name": "embedded object handle", "change": { "target": { "handle": "local" } }, "accepted": false },
+    { "name": "self-asserted verification", "change": { "verified": true }, "accepted": false }
+  ]
+}

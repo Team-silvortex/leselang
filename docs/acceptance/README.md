@@ -5,8 +5,12 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [cross-host handoff trial](javascript.md#2026-12-13--cross-host-object-handoff)
+checks single-use transfers, local grants and retained changes across two independent tabs.
 The [0.4.6 source release](#2026-12-13--leselang-046-source-release)
 checks the new Node handler context and compatibility with older callers.
+The [prepared task trial](agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
+measures the 0.4.6 packages, repeated input checks and alternating tasks on one endpoint.
 The [Node cancellation trial](agents.md#2026-12-13--node-cancellation-costs)
 measures abort reason creation and delivery, then compares generated bindings with both installed SDKs.
 The [Node report trial](agents.md#2026-12-13--node-report-processing)

@@ -2,6 +2,7 @@ import { createRegisteredApplication } from "@leselang/bridge";
 import { createDomButtonControl } from "@leselang/bridge/dom";
 import { loadPageWasm, mountAgentForm } from "../agent-form.mjs";
 import { queueSemantics } from "./catalog.mjs";
+import { bindQueue } from "../workflow/ticket-handoff.mjs";
 
 const button = document.getElementById("advance");
 const counter = document.getElementById("served-count");
@@ -48,7 +49,11 @@ const application = createRegisteredApplication({
 await mountAgentForm({
   window: "browser-queue",
   application,
-  tabGrant: { page: "queue", task: "call_ticket", label: "允许打开此页的本地工作流叫号，并读取和验证屏显号码？" },
+  tabGrant: {
+    page: "queue", task: "call_ticket",
+    label: "允许本地工作流叫号、核对屏显，并将本次号码交给已授权的草稿页？",
+    bind: (host, scope) => bindQueue(host, scope, () => ({ value: display.textContent, revision: String(callCount()) })),
+  },
   transport: (_runtime, grantedTask) => loadPageWasm(queueSemantics, grantedTask),
   dispose: () => advance.dispose(),
 });

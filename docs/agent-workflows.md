@@ -56,7 +56,10 @@ router waits for the verifier to settle and returns `verification_interrupted`
 to a still-active verification caller.
 
 The offline browser Consumer uses this router in a launcher tab. The queue
-and draft each grant one task to a document-owned port. When either document
+and draft each grant one task to a document-owned port. The optional
+[cross-host handoff](cross-host-handoff.md) pins the receiving draft before
+the call and confirms the displayed ticket over a separate channel before
+the save. The router still sees the ordinary workflow plan. When either document
 leaves, the launcher cancels the current submission and discards its router.
 The surviving grant can participate in a new submission once the user grants
 the replacement document. [Try the independent tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)

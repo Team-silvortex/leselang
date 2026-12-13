@@ -214,3 +214,25 @@ test("either side of a pending RPC retires on peer port close without a final me
     }
   }
 });
+
+test("a cancellation observed before a delayed call keeps it out of the application", async () => {
+  const { port1, port2 } = new MessageChannel();
+  let writes = 0;
+  globalThis.window = new EventTarget();
+  const close = servePagePort({ execute() { writes++; return "{}"; }, close() {} }, port1);
+  delete globalThis.window;
+  try {
+    const result = once(port2, "message");
+    port2.postMessage({ kind: "cancel", id: 1 });
+    port2.postMessage({ kind: "call", method: "execute", id: 1,
+      deadline: performance.timeOrigin + performance.now() + 10_000, plan: "{}" });
+    const [reply] = await result;
+    assert.equal(writes, 0);
+    assert.equal(reply.kind, "error");
+    const next = once(port2, "message");
+    port2.postMessage({ kind: "call", method: "execute", id: 2,
+      deadline: performance.timeOrigin + performance.now() + 10_000, plan: "{}" });
+    assert.equal((await next)[0].kind, "result");
+    assert.equal(writes, 1);
+  } finally { close(); port2.close(); }
+});

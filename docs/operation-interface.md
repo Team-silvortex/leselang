@@ -220,13 +220,16 @@ try {
 
 `prepareOperationInterface` from `@leselang/bridge/operations` validates the
 [descriptor](../consumer/javascript/agent/generated/interface.json) and
-prepares fixed Lese source for each task at host setup. The Node host checks
-the registered signatures. Each invocation copies the arguments as data.
+prepares fixed Lese source for each task at host setup. Keep the host alive
+to reuse this work. The Node host checks the registered signatures. Every
+invocation checks the exact input names and byte limits, then freezes a
+fresh plan with its own copy of the arguments.
 The host checks all required capabilities before observing application state
 or starting the worker. A missing grant at this point returns `failed` with
 `possiblePartialEffects: false`. By default each admitted invocation starts
 a fresh worker. With [sequential reuse](application-operations.md#reuse-a-worker-for-sequential-tasks),
-each call still compiles the prepared source and starts a new VM session. The
+v1 compiles every call and v2 can reuse the last matching compiled program.
+Both start a new VM session on every call. The
 `poll → authorize → dispatch → accept` cycle still runs for each Effect.
 
 The direct host checks the step sequence, arguments, Effect count and final

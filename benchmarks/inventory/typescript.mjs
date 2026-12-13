@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hrtime } from "node:process";
 import { createNodeOperationHost, createNodeTaskHost } from "../../packages/javascript/dist/node/index.js";
-import { createOperationRegistry, prepareOperationInterface } from "../../packages/javascript/dist/operations/index.js";
+import { createCommitOnlyRegistry, prepareOperationInterface } from "../../packages/javascript/dist/operations/index.js";
 import { Stock } from "../../consumer/javascript/agent/stock.mts";
 import { verifyStockTask } from "../../consumer/javascript/agent/stock-tasks.mjs";
 import { bindOperations, descriptor } from "../../consumer/javascript/agent/generated/bindings.mjs";
@@ -16,7 +16,7 @@ const tasks = ["read", "reserve"].map(id => cases.cases.find(row => row.id === i
 // Only the binding changes. Both paths keep the typed registry, live authority,
 // receipt selection, prepared Lese programs and application verifier.
 export function manualBindings(stock) {
-  return createOperationRegistry([
+  return createCommitOnlyRegistry([
     { name: "stock.available", parameters: {}, result: "integer", capability: "stock.read",
       handle: () => stock.available() },
     { name: "stock.reserve", parameters: { item: "string" }, result: "integer", capability: "stock.write",

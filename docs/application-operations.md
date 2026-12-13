@@ -229,6 +229,10 @@ application and observes the current balance. Consecutive reservations can
 pass different `item` values to the same program. Each submission can
 commit a new write, so reconcile a missing receipt before submitting again.
 Changing source, declarations or the set of grants triggers compilation.
+For example, alternating `read_stock` and `reserve_stock` on one host
+keeps the worker alive but replaces the program on every call. In the
+[inventory comparison](acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls),
+v2 saved time on repeated tasks and had no consistent advantage when switching.
 Each call starts a fresh VM with current permissions, Fuel and its own
 receipts. See the [matching rules](operations-host-protocol.md#reuse-the-last-compiled-program)
 and [paired measurements](../benchmarks/worker-reuse/README.md#compare-compilation-on-repeated-tasks).

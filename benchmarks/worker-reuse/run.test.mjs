@@ -180,6 +180,66 @@ test("compilation pairs observe the real worker after warmup using one SDK and t
   }
 });
 
+test("alternating compilation pairs switch tasks and grants on one endpoint per mode through rotation", async t => {
+  const { measure } = await import("./measure.mjs");
+  const { createNodeTaskHost } = await import("../../packages/javascript/dist/node/index.js");
+  const generated = await import("../../consumer/javascript/agent/generated/bindings.mjs");
+  const timer = t.mock.method(AbortSignal, "timeout");
+  const combine = t.mock.method(AbortSignal, "any");
+  for (const reverse of [false, true]) {
+    const endpoints = [];
+    const sdk = { ...generated, createNodeTaskHost(options) {
+      const host = createNodeTaskHost(options);
+      const calls = [];
+      endpoints.push(calls);
+      return { ...host, invoke(id, args) {
+        calls.push(id);
+        assert.deepEqual(options.grants(), id === "read_stock" ? ["stock.read"] : ["stock.write", "stock.read"]);
+        return host.invoke(id, args);
+      } };
+    } };
+    const raw = await measure(runtimePaths().worker, 34, 1, { v1: sdk, v2: sdk, alternating: true }, reverse);
+    const sequence = Array.from({ length: 68 }, (_, i) => tasks[(i + Number(reverse)) % 2]);
+    assert.deepEqual(endpoints.map(row => row.length), [2, 2, 68, 68]);
+    // No per-Effect timer or composite. Only verification combines signals.
+    assert.equal(timer.mock.callCount(), 0);
+    assert.equal(combine.mock.callCount(), endpoints.flat().length);
+    combine.mock.resetCalls();
+    assert.deepEqual(endpoints.slice(2), [sequence, sequence]);
+    for (const [position, id] of sequence.entries()) {
+      const row = raw[id][Math.floor(position / 2)];
+      assert.equal(row.pair, position);
+      assert.equal(row.compilation, "compiled");
+      assert.equal(row.v1_spawns, Number(position % 64 === 0));
+      assert.equal(row.v2_spawns, row.v1_spawns);
+    }
+    for (const id of tasks) assert.equal(raw[id].filter(row => row.first === "v1").length, 17);
+    const { archive, verify } = await import("./run.mjs");
+    const metadata = { configuration: { pairs: 34, comparison: "alternating", reverse } };
+    const { summary, compressed } = archive(raw, metadata);
+    assert.deepEqual(verify(summary, compressed), raw);
+    const first = sequence[0], second = sequence[1];
+    assert.deepEqual(summary.results[first].reused.compilation, { compiled: 32, reused: 0 });
+    assert.deepEqual(summary.results[second].reused.compilation, { compiled: 34, reused: 0 });
+    for (const change of [{ pair: 1 }, { first: raw[first][1].first }, { v2_spawns: 0 }]) {
+      const changed = structuredClone(raw);
+      Object.assign(changed[first][0], change);
+      assert.throws(() => archive(changed, metadata));
+    }
+    raw[second][2].compilation = "reused";
+    assert.throws(() => archive(raw, metadata));
+  }
+});
+
+test("alternating compilation accepts one installed SDK and optional reverse order", () => {
+  const run = (...args) => spawnSync(process.execPath, ["benchmarks/worker-reuse/run.mjs",
+    "--compare-alternating", ...args], { encoding: "utf8" });
+  assert.match(run().stderr, /Usage:/);
+  assert.match(run("missing.tgz", "--other").stderr, /Usage:/);
+  assert.match(run("missing.tgz").stderr, /ENOENT.*missing\.tgz/);
+  assert.match(run("missing.tgz", "--reverse").stderr, /ENOENT.*missing\.tgz/);
+});
+
 test("SDK comparisons accept sequential-v2 only as an explicit option after both packages", () => {
   const run = (...args) => spawnSync(process.execPath, ["benchmarks/worker-reuse/run.mjs",
     "--compare-sdk", "missing.tgz", "other.tgz", ...args], { encoding: "utf8" });

@@ -36,10 +36,11 @@ function compare(rows, a, b, compilationFields, timeDecode) {
 }
 
 export function summarize(raw, pairs, comparison = "lifetime", reverse = false, timeDecode = false) {
-  assert.ok(["sdk", "sdk-v2", "workers", "workers-v2", "lifetime", "compilation"].includes(comparison));
+  assert.ok(["sdk", "sdk-v2", "workers", "workers-v2", "lifetime", "compilation", "alternating"].includes(comparison));
   assert.ok(typeof timeDecode === "boolean" && (!timeDecode || comparison.startsWith("sdk")));
   const lifetime = comparison === "lifetime";
-  const compilation = comparison === "compilation";
+  const alternating = comparison === "alternating";
+  const compilation = comparison === "compilation" || alternating;
   const compilationFields = compilation ? ["compilation"] :
     comparison.endsWith("-v2") ? ["before_compilation", "after_compilation"] : [];
   assert.ok(typeof reverse === "boolean" && (!reverse || compilation));
@@ -51,10 +52,14 @@ export function summarize(raw, pairs, comparison = "lifetime", reverse = false, 
     for (const rows of lifetime ? [cold, sustained] : [sustained]) {
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
-        assert.equal(row.pair, i);
-        assert.equal(row.first, (i + index + Number(reverse)) % 2 ? b : a);
+        // Alternating tasks share one rotation counter. Reverse swaps their
+        // positions, so each task gets the launch in one of the two runs.
+        const position = alternating ? 2 * i + (index + Number(reverse)) % 2 : i;
+        assert.equal(row.pair, position);
+        const turn = alternating ? i + index : i + index + Number(reverse);
+        assert.equal(row.first, turn % 2 ? b : a);
         assert.ok([row[a + "_ns"], row[b + "_ns"]].every(ns => Number.isSafeInteger(ns) && ns > 0));
-        const launch = Number(rows === cold || i % 64 === 0);
+        const launch = Number(rows === cold || position % 64 === 0);
         assert.equal(row[a + "_spawns"], lifetime ? 1 : launch);
         assert.equal(row[b + "_spawns"], launch);
         if (timeDecode) {
@@ -65,7 +70,7 @@ export function summarize(raw, pairs, comparison = "lifetime", reverse = false, 
             assert.ok(sum(durations) <= row[key + "_ns"]);
           }
         }
-        for (const key of compilationFields) assert.equal(row[key], launch ? "compiled" : "reused");
+        for (const key of compilationFields) assert.equal(row[key], launch || alternating ? "compiled" : "reused");
       }
     }
     const report = rows => compare(rows, a, b, compilationFields, timeDecode);
@@ -103,13 +108,13 @@ async function install(dir, tarball, timeDecode) {
   return import(pathToFileURL(entry));
 }
 
-async function compareInstalled(before, after, option, timeDecode = false) {
+async function compareInstalled(before, after, option, { timeDecode = false, alternating = false }) {
   const dir = mkdtempSync(join(tmpdir(), "lese-sdk-pair-"));
   try {
     const digest = sha(readFileSync(before));
     const sdk = await install(join(dir, "before"), before, timeDecode);
     if (after === undefined) {
-      await run({ v1: sdk, v2: sdk }, { sdk_tgz: digest }, option === "--reverse");
+      await run({ v1: sdk, v2: sdk, alternating }, { sdk_tgz: digest }, option === "--reverse");
     } else {
       const hashes = { before_tgz: digest, after_tgz: sha(readFileSync(after)) };
       await run({ before: sdk, after: await install(join(dir, "after"), after, timeDecode),
@@ -132,7 +137,8 @@ async function run(sdks, hashes, reverse = false) {
   const { measure } = await import("./measure.mjs");
   const configuration = sdks ? { pairs: 1024, warmup: 128,
     ...(sdks.timeDecode ? { timeDecode: true } : {}),
-    ...(sdks.v2 ? { comparison: "compilation", reverse } : { comparison: sdks.sequentialV2 ? "sdk-v2" : "sdk" })
+    ...(sdks.v2 ? { comparison: sdks.alternating ? "alternating" : "compilation", reverse }
+      : { comparison: sdks.sequentialV2 ? "sdk-v2" : "sdk" })
   } : { pairs: 100, warmup: 20 };
   const { worker } = runtimePaths(true);
   const metadata = inventoryMetadata(worker, configuration, hashes);
@@ -159,10 +165,12 @@ if (import.meta.main) {
   else if (["--compare-sdk", "--compare-workers"].includes(args[0]) &&
     (args.length === 3 || (args.length === 4 && args[3] === "--sequential-v2"))) {
     if (args[0] === "--compare-workers") save(await compareWorkers(args[1], args[2], args[3] === "--sequential-v2"));
-    else await compareInstalled(args[1], args[2], args[3], timeDecode);
-  } else if (args[0] === "--compare-compilation" && (args.length === 2 || (args.length === 3 && args[2] === "--reverse"))) {
-    await compareInstalled(args[1], undefined, args[2]);
+    else await compareInstalled(args[1], args[2], args[3], { timeDecode });
+  } else if (["--compare-compilation", "--compare-alternating"].includes(args[0]) &&
+    (args.length === 2 || (args.length === 3 && args[2] === "--reverse"))) {
+    await compareInstalled(args[1], undefined, args[2], { alternating: args[0] === "--compare-alternating" });
   } else throw new Error("Usage: node benchmarks/worker-reuse/run.mjs " +
     "[--verify DIRECTORY | --compare-sdk BEFORE.tgz AFTER.tgz [--sequential-v2] [--time-decode] | " +
-    "--compare-workers BEFORE AFTER [--sequential-v2] | --compare-compilation SDK.tgz [--reverse]]");
+    "--compare-workers BEFORE AFTER [--sequential-v2] | --compare-compilation SDK.tgz [--reverse] | " +
+    "--compare-alternating SDK.tgz [--reverse]]");
 }

@@ -3,9 +3,17 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { Stock } from "../../consumer/javascript/agent/stock.mts";
 import { bindOperations } from "../../consumer/javascript/agent/generated/bindings.mjs";
+import { commitOnlyRegistries } from "../../packages/javascript/dist/operations/schema.js";
 
 const worker = resolve("target/lean/leselang-agent-worker" + (process.platform === "win32" ? ".exe" : ""));
 const subject = () => import("./typescript.mjs");
+
+test("both inventory bindings select the Node host's commit-only dispatch path", async () => {
+  const { manualBindings } = await subject();
+  for (const bind of [bindOperations, manualBindings]) {
+    assert.equal(commitOnlyRegistries.has(bind(new Stock())), true, bind.name);
+  }
+});
 
 test("manual bindings expose the stock signatures and recheck authority inside the commit", async () => {
   const { manualBindings } = await subject();

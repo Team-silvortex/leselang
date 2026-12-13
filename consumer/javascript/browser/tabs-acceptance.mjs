@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { withOfflineTabs } from "./chrome-tabs.mjs";
 
+const fixture = JSON.parse(readFileSync(new URL("../../../fixtures/handoff/v1.json", import.meta.url)));
 const queueState = `({
   calls: Number(document.querySelector("#served-count").textContent),
   ticket: document.querySelector("#serving-ticket").textContent
@@ -38,7 +40,15 @@ function holdSave(phase) {
         MessagePort.prototype.postMessage = send;
         gate.ticket = executeCall ? data.arguments.title : data.result.value;
         gate.held = true;
-        gate.release = () => send.apply(this, args);
+        gate.release = (change) => {
+          if (change === "missing") delete packet.handoff;
+          if (change === "wrong-source") {
+            const envelope = JSON.parse(packet.handoff);
+            envelope.source.object = "other";
+            packet.handoff = JSON.stringify(envelope);
+          }
+          send.apply(this, args);
+        };
         return;
       }
     }
@@ -74,6 +84,108 @@ async function runVerified(launcher, queue, draft, count) {
   const effects = [call.effects, save.effects];
   assert.deepEqual(effects, [6, 10]);
   return { ticket: expected, effects };
+}
+
+async function checkHandoffs(launcher, queue, draft, open) {
+  const prior = await launcher.read(readReport);
+  const results = [];
+  for (const expected of fixture.interruptions) {
+    const { scenario, boundary } = expected;
+    const committed = boundary === "reply";
+    const gate = committed ? draft : launcher;
+    const before = await draft.read(editorState);
+    const events = await draft.events();
+    const calls = (await queue.read(queueState)).calls + 1;
+    const ticket = `A${String(calls).padStart(3, "0")}`;
+    await gate.read(`(${holdSave})("${boundary}")`);
+    await launcher.click("#run-workflow");
+    await gate.wait("globalThis.testDelivery.held", scenario);
+    assert.equal(await gate.read("testDelivery.ticket"), ticket);
+    assert.deepEqual(await queue.read(queueState), { calls, ticket });
+    if (scenario === "edit-and-undo") {
+      await draft.click("#draft-title");
+      for (const text of ["manual", before.input]) {
+        await draft.read('document.querySelector("#draft-title").select()');
+        await draft.send("Input.insertText", { text });
+        assert.equal((await draft.read(editorState)).input, text);
+      }
+      events.input += 2;
+    } else if (scenario === "new-ticket") {
+      await queue.click("#advance");
+    } else if (scenario === "source-revoked") {
+      await queue.click("#revoke-tab");
+      await launcher.wait('document.querySelector("#queue-state").textContent === "已撤销授权"', scenario);
+      await draft.read(`(${postedMessageTurn})()`);
+    } else if (committed) {
+      await draft.click("#revoke-tab");
+      await launcher.wait(terminal, "stop before the delayed save acknowledgement");
+    }
+    await gate.read(`testDelivery.release(${JSON.stringify(scenario)})`);
+    await launcher.wait(terminal, scenario, 5000);
+    const result = await launcher.read(readReport);
+    const after = await draft.read(editorState);
+    assert.deepEqual(after, committed
+      ? { input: ticket, saved: ticket, saves: before.saves + 1, receipt: "confirmed" } : before, scenario);
+    assert.deepEqual(await draft.events(), { input: events.input + expected.saves, click: events.click + expected.saves }, scenario);
+    const count = calls - 1 + expected.calls;
+    assert.deepEqual(await queue.read(queueState), { calls: count, ticket: `A${String(count).padStart(3, "0")}` });
+    assert.equal(result.status, expected.status, JSON.stringify(result));
+    assert.equal(result.possiblePartialEffects, true);
+    assert.equal(result.steps[0].status, "verified");
+    assert.notEqual(result.steps[1]?.status, "verified");
+    assert.equal(after.saves - before.saves, expected.saves);
+    results.push({ scenario, status: result.status, ticket, savesAdded: after.saves - before.saves });
+    if (scenario === "source-revoked") {
+      queue = await open("queue");
+      await queue.click("#grant-tab");
+      await launcher.wait(ready, "new queue grant");
+    } else if (scenario === "edit-and-undo") {
+      // The editor still owns an unfinished manual edit. A fresh submission
+      // cannot advance the queue while the destination refuses the reservation.
+      await launcher.click("#run-workflow");
+      await launcher.wait(terminal, "dirty draft before the first call");
+      assert.equal((await launcher.read(readReport)).status, "failed");
+      assert.deepEqual(await queue.read(queueState), { calls, ticket });
+      assert.deepEqual(await draft.read(editorState), before);
+      assert.deepEqual(await draft.events(), events);
+      // Keep the manually edited document intact. Subsequent checks use a clean editor.
+      await draft.click("#revoke-tab");
+      await launcher.wait('!!document.querySelector("#open-draft:enabled")', "retire the edited document");
+      draft = await open("draft");
+      await draft.click("#grant-tab");
+      await launcher.wait(ready, "new draft grant");
+      await queue.read(`(${replaceVisit})()`);
+      await launcher.click("#run-workflow");
+      await launcher.wait(terminal, "source reply from a different visit");
+      const refused = await launcher.read(readReport);
+      assert.equal(refused.status, "failed");
+      assert.equal(refused.possiblePartialEffects, true);
+      assert.equal(Object.hasOwn(refused, "handoff"), false, "do not publish rejected evidence");
+      assert.equal((await queue.read(queueState)).calls, calls + 1);
+      await assertEmpty(draft);
+    }
+  }
+  const { source, target, id, ...binding } = prior.handoff;
+  assert.deepEqual(binding, { schema_version: 1, profile: "lese.handoff", source_task: "call_ticket",
+    target_task: "save_draft", input: "title", value: prior.steps[1].plan.arguments.title });
+  assert.deepEqual([source.host, source.object, source.revision, target.host, target.object],
+    ["queue", "display", "5", "draft", "title"]);
+  for (const token of [id, source.instance, source.visit, target.instance, target.visit, target.revision]) {
+    assert.ok(typeof token === "string" && token.length > 0);
+  }
+  return results;
+}
+
+function replaceVisit() {
+  const send = MessagePort.prototype.postMessage;
+  MessagePort.prototype.postMessage = function (...args) {
+    const { handoff } = args[0]?.value ?? {};
+    if (handoff) {
+      MessagePort.prototype.postMessage = send;
+      args[0].value.handoff = { ...handoff, source: { ...handoff.source, visit: "another-visit" } };
+    }
+    return send.apply(this, args);
+  };
 }
 
 export async function runIndependentTabs(browser, url) {
@@ -157,6 +269,7 @@ export async function runIndependentTabs(browser, url) {
     }
 
     const recovered = await runVerified(launcher, queue, draft, 5);
-    return { first, interruptions, recovered };
+    const handoffs = await checkHandoffs(launcher, queue, draft, open);
+    return { first, interruptions, recovered, handoffs };
   });
 }

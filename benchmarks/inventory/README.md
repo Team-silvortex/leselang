@@ -43,7 +43,9 @@ a handwritten `MappedHost::dispatch` with the implementation emitted by
 [Node harness](typescript.mjs) compares handwritten registry handlers with
 the [generated ones](../../consumer/javascript/agent/generated/bindings.mjs).
 Both use `createNodeTaskHost`, the same TypeScript class and a real worker.
-The manual handler also uses `context.commit`. The generated binder captures
+Both use `createCommitOnlyRegistry` and reserve stock through `context.commit`.
+This keeps cancellation handling identical during ordinary invocation.
+The generated binder captures
 the three methods at registration. The manual closures look them up at
 invocation. The application methods stay unchanged throughout the experiment.
 
@@ -88,7 +90,10 @@ The two columns of independent medians can move in a different direction.
 - **Worker diagnostics** replay each prepared program separately on a fresh
   ledger through `executeProfiled` and `verify`. This isolates the optional
   ready handshake from ordinary task invocation and bypasses the high-level
-  task wrapper. The probe checks accepted Effects, operation order, result,
+  task wrapper. Wrapping `dispatch` to time the registry makes the host
+  supply timed cancellation signals to the wrapper on both sides. Ordinary
+  invocations pass each registry directly and skip those per-Effect signals.
+  The probe checks accepted Effects, operation order, result,
   Fuel and ledger again. Startup includes spawn. Exchange includes the handler,
   which contains registry dispatch. The worker wall clock includes transport
   and unassigned time. `probe_verify_ns` covers the subsequent host check.
@@ -104,6 +109,8 @@ Apple M2, macOS 27.0.1 arm64, rustc 1.98.0, Node 24.6.0, TypeScript 5.9.3.
 See the [acceptance record](../../docs/acceptance/README.md#2026-12-13--inventory-binding-costs),
 [trial](../baselines/2026-12-13-macos-arm64/inventory-bindings/trial/summary.json)
 and [repeat](../baselines/2026-12-13-macos-arm64/inventory-bindings/repeat/summary.json).
+These archived runs predate the 0.4.6 registry change. Both Node bindings
+used the full handler context then. Compare bindings within each run.
 
 | Host and task | Run | Manual p50 / p95 | Generated p50 / p95 | Paired change | Generated faster |
 | --- | --- | ---: | ---: | ---: | ---: |

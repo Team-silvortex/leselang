@@ -3,9 +3,21 @@ import { mountAgentForm, loadPageWasm } from "./agent-form.mjs";
 import { createDomButtonControl, createDomTextControl } from "@leselang/bridge/dom";
 import { draftSemantics, draftTaskId } from "./catalog.mjs";
 import { createBrowserTransport } from "./transport.mjs";
+import { bindDraft } from "./workflow/ticket-handoff.mjs";
 
 const element = (id) => document.getElementById(id);
-const change = (...names) => application.changed(...names);
+// Only manual DOM actions use this callback. Registered actions carry their
+// own context, so a title assignment cannot invalidate its own save.
+let edits = 0n, dirty = false, checkCommit;
+function change(...names) {
+  edits++;
+  dirty = names.includes("title");
+  application.changed(...names);
+}
+function guarded(context) {
+  if (!checkCommit) return context;
+  return { ...context, commit: write => context.commit(() => { checkCommit(); return write(); }) };
+}
 const query = new URLSearchParams(location.search);
 const pendingReceipt = query.get("scenario") === "verification-failure";
 
@@ -50,8 +62,8 @@ const save = createDomButtonControl({
 });
 
 const application = createRegisteredApplication({
-  title: title.control,
-  save: save.control,
+  title: { read: title.control.read, setText: (value, context) => title.control.setText(value, guarded(context)) },
+  save: { read: save.control.read, click: context => save.control.click(guarded(context)) },
   receipt: { read() {
     return { role: "text_field", title: "保存回执", value: element("acknowledgement").textContent,
       enabled: true, editable: false, clicks: 0 };
@@ -60,7 +72,15 @@ const application = createRegisteredApplication({
 
 await mountAgentForm({
   window: "browser-draft", application, aliases: { 保存: draftTaskId },
-  tabGrant: { page: "draft", task: draftTaskId, label: "允许打开此页的本地工作流填写草稿标题、保存并读取回执？" },
+  tabGrant: {
+    page: "draft", task: draftTaskId,
+    label: "允许本地工作流将叫号台核对过的号码填入草稿标题、保存并读取回执？手动编辑会中止本次交接。",
+    bind(host, scope) {
+      const draft = bindDraft(host, { ...scope, authorized: () => scope.authorized() && !dirty }, () => String(edits));
+      checkCommit = draft.checkCommit;
+      return draft;
+    },
+  },
   transport(runtime, grantedTask) {
     if (runtime === "wasm") return loadPageWasm(draftSemantics, grantedTask);
     if (runtime === "native") return createBrowserTransport();

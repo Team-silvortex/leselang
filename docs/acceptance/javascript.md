@@ -7,6 +7,44 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Cross-host object handoff
+
+The [v1 contract](../cross-host-handoff.md) ran in a local development build
+after `b2fa5b7` on macOS arm64 with Chrome 158.0.8127.108. The
+[independent tabs](../../consumer/javascript/browser/tabs-acceptance.mjs)
+loaded only the launcher, queue and editor files, with network access disabled.
+Both applications used their own Wasm VM, registered DOM controls, verifier
+and explicit grant. A deterministic local provider ran the two-step workflow.
+
+Before the change, delaying delivery while the user edited and restored
+`A005` let the old request save `A006`, increasing the save count from one
+to two. A separate case delivered cancellation before the held request.
+Initially the workflow missed its five-second stop bound. The same checks
+passed after binding the destination edit revision and remembering the
+cancellation for that request.
+
+| Observation | Independent application state | Workflow |
+| --- | --- | --- |
+| Both grants, fresh documents | Queue displayed `A001` in 6 Effects. Draft saved it once and confirmed it in 10 Effects. | Verified |
+| Refresh or close before delivery | The source call remained. Replacement editor saw zero input and click events. | Stopped |
+| Close after save | One save on the original document, no writes on its replacement. | Possible partial effects |
+| Fresh grant and new submission | Queue reached `A005`. New document saved once. | Verified |
+| User edited and restored `A005` | Queue reached `A006`. Editor kept `A005` and its single save. A fresh request while dirty made no call. | Failed |
+| Wrong source visit, substituted object or missing envelope | Each call remained. No draft edits or saves. The wrong visit produced no accepted envelope. | Failed |
+| User called the next ticket before delivery | Queue moved from `A010` to `A011`. No draft writes. | Failed |
+| Source revoked before delivery | Queue kept `A012`. No draft writes. | Cancelled |
+| Draft revoked after save, reply delayed | A newly granted queue produced `A001`. One save remained and the late reply could not verify it. | Cancelled |
+
+The SDK and the [Consumer port tests](../../consumer/javascript/browser/workflow/ticket-handoff.test.mjs)
+both applied the [21 envelope cases](../../fixtures/handoff/v1.json).
+An independent local check with Ajv 8.17.1 in Draft 2020-12 mode rejected
+five cases by shape or version. Fifteen more passed the schema but failed
+the binding check. Only the unchanged envelope was accepted. Replaying it
+added no save. Run
+`sh scripts/check.sh javascript` and `sh scripts/check.sh browser-wasm` to
+repeat the checks. This evidence covers the two web applications under a
+trusted local launcher. Native inter-application transport remains untested.
+
 ## 2026-12-12 — DOM events and action completion
 
 On macOS arm64, Chrome 158.0.8127.108 loaded two independently bundled

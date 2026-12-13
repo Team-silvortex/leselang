@@ -477,6 +477,24 @@
           "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-interface.test.mjs",
+          "anchor": "repeated task preparation scans only fresh inputs and owns them once"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/run.test.mjs",
+          "anchor": "alternating compilation pairs switch tasks and grants on one endpoint per mode through rotation"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Prepared tasks and alternating calls",
+          "date": "2026-12-13",
+          "version": "0.4.6 worker with the released SDK and a development SDK on b2fa5b7, sequential modes v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/agents.md",
           "anchor": "## 2026-12-13 — Strict Node JSON decoding",
@@ -523,13 +541,14 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Measure alternating reads and reservations on one endpoint, including compilation misses, signal setup, worker rotation and p95. Compare with repeated calls on the same programs. Recheck retirement on Linux and Windows.",
+      "next_action": "Measure short runs of two or more identical tasks between switches to find when v2 recovers its compilation cost. Keep process rotation and program hits separate. Recheck retirement on Linux and Windows.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
         "Verify a real installed-worker task and reject a premature reply, mismatched envelope and nonzero exit on the default path.",
         "Explicit reuse rotates after 64 executions or one idle second. Revocation, cancellation and lost replies retain exactly the observed commits. The next task cannot accept an old receipt or replay a write.",
         "A detached plan and fixed operation catalog can be reused without reusing verification authority. Custom declarations are checked on each submission.",
+        "Validate static task plans once and detach fresh input data on every call. Alternating reads and reservations on one endpoint must retain independent grants and report every v2 compilation across process rotations.",
         "Explicit sequential-v2 checks its own ready version and compilation status. On a repeated reservation, a delayed callback cannot commit after retirement or provide evidence for the next invocation.",
         "Optional Effect timing accounts for each request once across all 64 starts. Verify frame, transport, host and remaining durations against the measured total and check the same outcomes and ledger with timing disabled.",
         "Serial frames reuse the output confirmation channel. A host reply needs a successful flush within the same request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
@@ -876,7 +895,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "In the offline Chrome Consumer, the queue and draft each grant one task to the launcher for the lifetime of their current document. An interrupted submission cannot dispatch a save to a replacement document.",
+      "contract": "In the offline Chrome Consumer, the queue and draft independently grant one task per document. A single-use handoff binds the verified display to the reserved title, visits and edit revision. An interrupted submission cannot dispatch a save to a replacement document.",
       "dependencies": [
         "hosts/wasm/registered-transport",
         "agent/workflow/routed-execution"
@@ -899,6 +918,34 @@
           "anchor": "export async function runIndependentTabs("
         },
         {
+          "kind": "documentation-contract",
+          "path": "docs/cross-host-handoff.md",
+          "anchor": "## Transfer and authority"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/handoff/v1.json",
+          "anchor": "\"profile\": \"lese.handoff\""
+        },
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/agent/handoff.ts",
+          "anchor": "export function createHandoffReceiver("
+        },
+        {
+          "kind": "integration-test",
+          "path": "consumer/javascript/browser/workflow/ticket-handoff.test.mjs",
+          "anchor": "the independent draft consumes one confirmed handoff"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-13 — Cross-host object handoff",
+          "date": "2026-12-13",
+          "version": "Chrome 158.0.8127.108, handoff v1, development build after 0.4.6",
+          "platform": "macOS arm64, offline headless Chrome, separate queue and editor Wasm instances"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/javascript.md",
           "anchor": "## 2026-12-02 — Explicit grants across independent tabs",
@@ -907,11 +954,12 @@
           "platform": "macOS arm64, offline headless Chrome, three top-level tabs"
         }
       ],
-      "next_action": "Repeat the refresh, close and lost-reply cases when changing invitation handling, page ports or the workflow runner.",
+      "next_action": "Compare the same handoff fixture and retained writes on a second transport before claiming cross-runtime interoperability.",
       "validation_command": "sh scripts/check.sh browser-wasm",
       "expected_artifact": "consumer/javascript/browser/tabs-acceptance.mjs",
       "acceptance_criteria": [
         "The workflow runs only when both documents explicitly grant their task and saves the verified queue value exactly once.",
+        "A missing, changed or replayed envelope, a superseded display, a restored edit or source revocation observed before delivery produces no additional save. Local grant and context checks guard each commit and readback.",
         "Refreshing or closing the draft stops the old submission within the browser acceptance bound. Delayed calls on its port produce zero input and save events in a replacement document.",
         "Loss of a reply after a committed save reports possible partial effects. A newly granted draft saves the next ticket only on a fresh submission."
       ]

@@ -7,6 +7,116 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Prepared tasks and alternating calls
+
+The Node SDK now checks a generated task's fixed source, summary and
+parameter names at setup. Each call still snapshots and validates its own
+inputs. The caller, grants, VM session and verification evidence remain
+specific to that invocation. A general provider still goes through full
+proposal validation.
+
+### What preparation saves
+
+We compared the [0.4.6 release](0.4.6-macos-arm64.json) with a development
+SDK built on [`b2fa5b7`](https://github.com/Team-silvortex/leselang/commit/b2fa5b7d220d628f7819e4ddcf5ae0f473f2a59e).
+Both packages identify as 0.4.6. The development tarball had SHA-256
+`b72ce1b4697c30efb32c6f860ec9f9a9e2093af8d28b5614136f3d716e12005f`.
+All runs used Apple M2, macOS arm64, Rust 1.98.0 and Node 24.6.0.
+
+The [invocation clocks](../../benchmarks/effect-exchange/README.md#trace-the-whole-invocation)
+used a separate feature worker. Each [before](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/before/)
+and [after](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/after/) result pools 2,016 warm calls from two orders.
+The first timing column includes all work from entry to the first host
+observation, including session setup. The full calls below use a different
+experiment with the ordinary 0.4.6 Release worker and the clocks off.
+
+| Task | To first observation, p50 µs | Full call p50 µs, first | Full call p50 µs, repeat | Paired change, first / repeat |
+| --- | ---: | ---: | ---: | ---: |
+| v1 read | 4.67 → 2.71 | 121.73 → 118.83 | 114.50 → 113.00 | −2.15% / −1.75% |
+| v1 reserve and read | 5.63 → 3.25 | 166.96 → 164.06 | 159.79 → 157.90 | −1.73% / −1.65% |
+| v2 read | 5.00 → 2.75 | 120.38 → 119.31 | 118.42 → 117.04 | −0.88% / −1.34% |
+| v2 reserve and read | 5.58 → 3.17 | 159.90 → 158.04 | 154.83 → 153.23 | −0.96% / −1.16% |
+
+The [first](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/installed/) and [repeat](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/repeat/)
+sets each used four processes per mode with reversed package order. Each
+process discarded 128 warmup pairs per task and retained 1,024. The table
+includes 64 matched launches in 4,096 pairs per row and set. Percentages
+are medians of individual paired changes. The full p95 was less consistent.
+For example, the repeated v2 read rose from 175.04 to 182.25 µs. Seven
+of eight 95% ranges for p95 differences included zero in 10,000 matched
+process resamples. These trials support a median improvement only.
+
+### Repetition versus switching
+
+On the same development package, the [switching trials](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/switching/)
+compared v2 against v1 in each workload. Four runs per workload balanced
+the starting order. Each row includes 4,096 pairs with 64 matched launches.
+The v2 report on every invocation supplied the actual compilation status.
+The counts exclude warmup. A process can execute 64 calls even when every
+call needs a new compilation.
+
+| Workload | Task | v2 program hits | v1 p50 / p95 µs | v2 p50 / p95 µs | Paired change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Repeat | Read | 4,032 | 111.17 / 191.29 | 109.25 / 205.92 | −2.25% |
+| Repeat | Reserve and read | 4,032 | 156.42 / 249.96 | 147.42 / 216.42 | −5.90% |
+| Alternate | Read | 0 | 109.63 / 147.46 | 110.83 / 149.21 | +0.86% |
+| Alternate | Reserve and read | 0 | 167.08 / 219.67 | 168.13 / 219.54 | +0.64% |
+
+The alternating caller kept one endpoint per mode and changed both the
+program and the fixture grants every call. The worker retains only the
+last matching program. Neither workload shared a ledger across calls.
+Every read verified one Effect, 9,998 Fuel left and zero writes. Every
+reservation verified two Effects, 9,988 Fuel left, one retained item and
+the exact ticket. The [separate signal check](../../benchmarks/worker-reuse/run.test.mjs)
+observed one composite signal for verification per call and zero per-Effect
+timers through rotation. Signal setup is included in the invocation timings.
+
+### Release controls
+
+The [installed release comparison](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/release/) used the registered
+[0.4.5](0.4.5-macos-arm64.json) and [0.4.6](0.4.6-macos-arm64.json) SDKs,
+one 0.4.6 worker and identical generated bindings. The older SDK used the
+ordinary registry fallback. Across 4,096 pairs per row, median paired
+durations fell by 14.83% and 13.29% on v1 reads and reservations and
+15.24% and 14.21% on v2. These estimates isolate the SDK upgrade with
+the worker fixed.
+
+In three [binding comparisons](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/fair/) the handwritten and
+generated Node bindings both used the commit-only registry. Only the
+benchmark driver had local changes. The SDK repacked byte for byte and
+the worker matched the release inventory. Across the two tasks and both
+languages, median paired changes ranged from −1.08% to +0.50%.
+The [worker lifetime comparison](../../benchmarks/baselines/2026-12-13-macos-arm64/node-plan/lifetime/) used the clean
+0.4.6 tag. In the three sustained series, median paired durations fell
+by 89.71–92.26% with sequential v1 versus a fresh process. Each control
+discarded 20 warmup pairs and retained 100 pairs per task per run.
+Rust timings are means of 100 calls. Node timings are individual calls.
+
+### Reproduce and verify
+
+Follow the [binding comparison](../../benchmarks/inventory/README.md),
+[installed SDK comparison](../../benchmarks/worker-reuse/README.md#compare-two-installed-sdk-builds)
+and [alternating calls](../../benchmarks/worker-reuse/README.md#alternate-tasks-on-one-endpoint).
+Replay the checked-in samples with the following commands.
+
+```sh
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-plan
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/release" "$base/installed" "$base/repeat"
+node --test --test-name-pattern='Node plan trials|alternating and repeated' scripts/qualification/portable-costs.test.mjs
+```
+
+The first focused checks counted two input record traversals and 156
+static character reads on a second preparation. The new path counted one
+and zero. The binding check first exposed different registries. The
+alternating test first observed separate hosts for each task. The archive
+checks initially rejected the new worker digest and alternating schedule.
+All focused checks now pass. The `javascript`, `node-consumer`, `portable-tasks`,
+`operation-evidence`, `tauri-portable`, `tauri-desktop` and `browser-wasm`
+groups passed. The installed task suite passed 47 tests with no skips,
+including interruption and lost reply cases. Chrome 158 verified one
+draft save on both paths and withheld verification on a pending receipt
+without repeating the write. Native Tauri WebViews remained opt-in.
+
 ## 2026-12-13 — Node cancellation costs
 
 Creating the default cancellation reason took most of the time spent in

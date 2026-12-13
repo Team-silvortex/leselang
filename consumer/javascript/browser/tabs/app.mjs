@@ -1,5 +1,6 @@
 import { openTabGrant } from "../workflow/tab-grant.mjs";
-import { createTicketWorkflow, ticketOutcomeText } from "../workflow/ticket-workflow.mjs";
+import { createTicketTransfer } from "./transfer.mjs";
+import { ticketOutcomeText } from "../workflow/ticket-workflow.mjs";
 
 const get = (id) => document.getElementById(id);
 const run = get("run-workflow");
@@ -74,7 +75,7 @@ function invite(page) {
 for (const page of pages) get("open-" + page.page).addEventListener("click", () => invite(page));
 run.addEventListener("click", async () => {
   if (closed || active || !pages.every((page) => page.invitation?.host)) return;
-  session ??= createTicketWorkflow(pages.map((page) => page.invitation.host));
+  session ??= createTicketTransfer(...pages.map((page) => page.invitation.host));
   const current = { session };
   active = current;
   buttons();

@@ -81,6 +81,18 @@ Closing or reloading a participating document retires its port.
    draft's saved title and receipt, and the launcher's **工作流执行报告**.
    Another submission uses the same two grants and advances the queue again.
 
+The report's `handoff` shows the source display, destination title, both
+visits, revisions and a fresh attempt ID. The [launcher](tabs/transfer.mjs)
+reserves the destination before calling the next number. The [draft asks
+the queue directly](workflow/ticket-handoff.mjs) to confirm that number on
+a separate channel before it writes. The [v1 contract](../../../docs/cross-host-handoff.md)
+describes how to implement this exchange with other transports.
+
+Try typing a title manually before the next submission. The editor refuses
+the reservation and the queue stays put. Click **保存草稿** yourself to finish
+the edit before starting a new workflow. Editing during a transfer invalidates
+that transfer even when you restore the same text.
+
 Each invitation opens a fresh top-level tab. The two pages have 20 seconds to
 pair. Once the grant button is enabled, the user can take as long as needed
 to decide while both documents remain open. The granted document exposes
@@ -154,6 +166,8 @@ the composite workflow, runs two consecutive transfers and a stalled display,
 and counts actual input and click events in the isolated draft document.
 The independent-tab test then grants each page in its own top-level browsing
 context, interrupts pending saves with a real refresh or close, and checks
-the replacement documents for input events and save clicks. The launcher
+the replacement documents for input events and save clicks. The
+[handoff cases](../../../fixtures/handoff/v1.json) also interrupt the request
+or reply and compare the outcome with actual queue calls and draft saves. The launcher
 opens only its local sibling applications. All offline tests disable networking.
 [Browser acceptance records](../../../docs/acceptance/javascript.md)

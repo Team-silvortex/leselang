@@ -70,7 +70,7 @@ export function openTabGrant({ url, page, task, onRetired = () => {} }) {
         retire(tab.closed ? "closed" : cause === "page_link_timeout" ? "timeout" :
           cause === "document_left" || cause === "revoked" ? cause : "link_lost");
       });
-      resolve(endpoint);
+      resolve(Object.freeze({ ...endpoint, visit: hello.epoch }));
     };
     // The window message proves the local sender origin to the child. Only
     // the original document's port receives the issuer's secret.
@@ -95,7 +95,7 @@ export function takeTabInvitation() {
   return { childKey: keys[0], issuerKey: keys[1] };
 }
 
-export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey }) {
+export function mountTabGrant(host, { page, task, label, bind, instance }, { childKey, issuerKey }) {
   const owner = window;
   const opener = owner.opener;
   const epoch = crypto.randomUUID();
@@ -182,7 +182,8 @@ export function mountTabGrant(host, { page, task, label }, { childKey, issuerKey
     port.postMessage({ kind: "granted", epoch });
     // Until this transition the port handler only admits an invitation proof.
     port.removeEventListener("close", leave);
-    closeRpc = servePagePort(host, port, cleanup);
+    const scoped = bind ? bind(host, { instance, visit: epoch, authorized: () => !closed && !opener.closed }) : host;
+    closeRpc = servePagePort(scoped, port, cleanup);
   });
   owner.addEventListener("message", identify);
   owner.addEventListener("pagehide", leave, { once: true });

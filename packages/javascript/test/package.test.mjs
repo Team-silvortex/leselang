@@ -24,6 +24,7 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
     assert.deepEqual(packed.files.map((entry) => entry.path).sort(), [
       "LICENSE", "README.md",
       "dist/agent/log.d.ts", "dist/agent/log.js",
+      "dist/agent/handoff.d.ts", "dist/agent/handoff.js",
       "dist/agent/interruption.d.ts", "dist/agent/interruption.js",
       "dist/agent/data.d.ts", "dist/agent/data.js", "dist/agent/session.d.ts", "dist/agent/session.js",
       "dist/agent/routed-workflow-host.d.ts", "dist/agent/routed-workflow-host.js",
@@ -73,6 +74,10 @@ import { Bridge, AgentSession, AgentWorkflowSession, createSessionLog, createRou
 assert.equal(typeof createNodeAgentTransport, "function");
 assert.equal(typeof createWasmTransport, "function");
 assert.equal(typeof createRoutedWorkflowHost, "function");
+const { createHandoffReceiver, readObjectReference, readHandoff } = await import("@leselang/bridge");
+assert.equal(typeof createHandoffReceiver, "function");
+assert.equal(typeof readObjectReference, "function");
+assert.equal(typeof readHandoff, "function");
 assert.equal(Object.hasOwn(await import("@leselang/bridge"), "createWasmTransport"), false);
 assert.equal(typeof createDomButtonControl, "function");
 assert.equal(typeof createDomTextControl, "function");
@@ -306,6 +311,7 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   prepareSemanticCatalog, createSemanticProvider, type SemanticCatalog, type SemanticTaskInfo,
   type PreparedSemanticTask, type SemanticProviderOptions, type SemanticReportOptions, createModelProvider,
   type ModelProviderOptions, type ModelRequest, AgentWorkflowSession, createModelWorkflowProvider, createRoutedWorkflowHost,
+  type ObjectReference, type Handoff, type HandoffReceiver, createHandoffReceiver, readObjectReference, readHandoff,
   type AgentWorkflowProvider, type AgentWorkflowPlan, type AgentWorkflowOutcome, type AgentWorkflowState, type AgentWorkflowSessionOptions, prepareSemanticWorkflow, type SemanticWorkflowStep,
   type WorkflowResultReference, type WorkflowResultFormat, type AgentWorkflowBinding, type ModelWorkflowProviderOptions,
   type WorkflowResultRequirement, type AgentWorkflowRequirement, type AgentWorkflowRequirementOutcome,
@@ -411,6 +417,16 @@ void nodeTransport;
 declare const endpointHosts: readonly AgentHost[];
 const routedHost: AgentHost = createRoutedWorkflowHost(endpointHosts);
 void routedHost;
+declare const transferPlan: WorkflowPlan, wire: string, evidence: string, localSnapshot: string;
+const destination: ObjectReference = readObjectReference(localSnapshot);
+const received: Handoff = readHandoff(wire);
+const receiver: HandoffReceiver = createHandoffReceiver({
+  id: "local-attempt", currentTarget: () => destination, authorized: () => true,
+});
+const checkCommit: () => void = receiver.accept(received, evidence, transferPlan);
+void checkCommit;
+// @ts-expect-error received snapshots are immutable
+received.target.visit = "later";
 declare const wasmModule: WebAssembly.Module;
 declare const registeredSemantics: SemanticDescription;
 const wasmOptions: WasmTransportOptions = { semantics: registeredSemantics };

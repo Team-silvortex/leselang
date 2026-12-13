@@ -340,6 +340,19 @@
           "date": "2026-12-13",
           "version": "0.4.3 candidate e77475556cc9fd0c54bf5754615451613d75642f with 0.4.0 callers ec683971b77043b3c7cce6278f6706634a27108d",
           "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3, .NET SDK 10.0.201, CPython 3.14.3 and Apple Clang 21.0.0"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "Node plan trials connect the released SDKs, binding controls and prepared calls"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Prepared tasks and alternating calls",
+          "date": "2026-12-13",
+          "version": "0.4.6 release b2fa5b7 with matched Node registry contexts in the local inventory harness",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         }
       ],
       "next_action": "Repeat installed parity, the 0.4.0 caller matrix and both paired measurements on the exact artifacts of any new release build before distribution.",

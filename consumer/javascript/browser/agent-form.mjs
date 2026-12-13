@@ -51,7 +51,7 @@ export async function mountAgentForm({ window: windowName, application, transpor
   });
 
   if (invitation) {
-    invitation.mount(host, tabGrant, invitation.key);
+    invitation.mount(host, { ...tabGrant, instance: epoch }, invitation.key);
     window.addEventListener("pagehide", dispose, { once: true });
     return;
   }

@@ -1,4 +1,4 @@
-import { fields, proposal } from "../agent/data.js";
+import { prepareNamedPlan } from "../agent/data.js";
 import type { WorkflowPlan } from "../agent/session.js";
 import { decode, list, record, text, type Json } from "../semantics/json.js";
 import type { OperationSchema } from "./index.js";
@@ -69,7 +69,7 @@ export function prepareOperationInterface(value: unknown): PreparedOperationInte
   const operations = Object.freeze(list(root.operations, 32, true).map(operation));
   const byName = new Map(operations.map(op => [op.name, op]));
   check(byName.size === operations.length, "duplicate operation");
-  const plans = new Map<string, { source: string; summary: string; inputs: string[] }>();
+  const plans = new Map<string, (args: unknown) => WorkflowPlan>();
   const tasks = list(root.tasks, 32, true).map((raw): OperationTaskInfo => {
     const row = record(raw, ["id", "summary", "steps"]);
     const { id } = row;
@@ -89,7 +89,7 @@ export function prepareOperationInterface(value: unknown): PreparedOperationInte
       const types = Object.values(sequence[i]!.parameters);
       check(types.length === 1 && types[0] === sequence[i - 1]!.result, "step type mismatch");
     }
-    plans.set(id, { source: program(sequence, inputs), summary, inputs });
+    plans.set(id, prepareNamedPlan(id, summary, program(sequence, inputs), inputs));
     return Object.freeze({ id, summary, parameters: first.parameters as OperationTaskInfo["parameters"],
       steps: Object.freeze(sequence.map(op => op.name)), result: sequence.at(-1)!.result,
       capabilities: Object.freeze([...new Set(sequence.map(op => op.capability))]),
@@ -98,10 +98,9 @@ export function prepareOperationInterface(value: unknown): PreparedOperationInte
   const catalog: OperationTaskCatalog = Object.freeze({ schema_version: 1, profile: "lese.tasks", tasks: Object.freeze(tasks) });
   return Object.freeze({ operations, catalog,
     prepare(task: string, args: unknown) {
-      const plan = plans.get(task);
-      check(plan, "unknown task");
-      return proposal({ task, summary: plan.summary, source: plan.source, inputMode: "named_strings",
-        arguments: fields(args, plan.inputs) });
+      const bind = plans.get(task);
+      check(bind, "unknown task");
+      return bind(args);
     },
   });
 }

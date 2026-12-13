@@ -1,4 +1,6 @@
 /** Public package entry. Implementation modules are not package subpath APIs. */
+export { createHandoffReceiver, readHandoff, readObjectReference } from "./agent/handoff.js";
+export type { Handoff, HandoffReceiver, ObjectReference } from "./agent/handoff.js";
 export type { VerificationFailureCode, VerificationDiagnostic, VerificationResult } from "./verification.js";
 export { createSessionLog } from "./agent/log.js";
 export type { LogLevel, SessionLog, SessionLogOptions, SessionLogRecord } from "./agent/log.js";

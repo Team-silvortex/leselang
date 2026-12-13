@@ -27,6 +27,7 @@ export function servePagePort(host, port, onClose = () => {}) {
   let closed = false;
   let active;
   let lastId = 0;
+  let cancelledId;
   function close(reason = "document_left") {
     if (closed) return;
     closed = true;
@@ -43,11 +44,18 @@ export function servePagePort(host, port, onClose = () => {}) {
   }
   port.onmessageerror = close;
   port.addEventListener("close", close, { once: true });
-  port.onmessage = async ({ data }) => {
+  port.onmessage = async ({ data, ports }) => {
     if (closed) return;
     if (data?.kind === "close") return close();
+    if (data?.kind === "discard") {
+      if (!active && typeof data.id === "string") host.discardHandoff?.(data.id);
+      return;
+    }
     if (data?.kind === "cancel") {
       if (active && active.id === data.id) active.controller.abort();
+      // A delayed delivery can follow its cancellation. Only one RPC is
+      // outstanding, so no history of past or future calls is necessary.
+      else if (!active && data.id === lastId + 1) cancelledId = data.id;
       return;
     }
     if (data?.kind !== "call" || active || data.id !== lastId + 1 || !Number.isSafeInteger(data.id)) return close();
@@ -57,15 +65,26 @@ export function servePagePort(host, port, onClose = () => {}) {
     const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - clock()));
     active = { id, controller, timer };
     try {
+      if (cancelledId === id) throw new Error("page_link_cancelled");
       if (!Number.isFinite(deadline) || clock() >= deadline) throw new Error("page_link_timeout");
       let value;
       switch (data.method) {
         case "describe":
           value = boundedText(await host.describe(controller.signal), catalogLimit);
           break;
-        case "execute":
-          value = boundedText(await host.execute(JSON.parse(boundedText(data.plan, runLimit)), controller.signal), runLimit);
+        case "reserve":
+          if (!host.reserveHandoff || ports.length !== 1) throw new Error("invalid_handoff_port");
+          value = host.reserveHandoff(data.handoff, ports[0]);
           break;
+        case "execute": {
+          const plan = JSON.parse(boundedText(data.plan, runLimit));
+          // The document chooses the admission path. Omitting the envelope
+          // cannot fall back to a plain execute on a handoff-only grant.
+          value = boundedText(await (host.executeHandoff
+            ? host.executeHandoff(plan, controller.signal, data.handoff, ports)
+            : host.execute(plan, controller.signal)), runLimit);
+          break;
+        }
         case "verify":
           value = await host.verifyDetailed(boundedText(data.report, runLimit),
             JSON.parse(boundedText(data.plan, runLimit)), controller.signal);
@@ -77,6 +96,7 @@ export function servePagePort(host, port, onClose = () => {}) {
       if (clock() >= deadline) throw new Error("page_link_timeout");
       if (!closed) port.postMessage({ kind: "result", id, value });
     } catch (error) {
+      for (const peer of ports) peer.close();
       if (!closed) port.postMessage({ kind: "error", id, message: String(error?.message ?? "page_host_failed").slice(0, 512) });
     } finally {
       clearTimeout(timer);
@@ -129,7 +149,7 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     else retired();
   };
 
-  async function call(method, plan, report, signal) {
+  async function call(method, plan, report, signal, handoff, peer) {
     signal.throwIfAborted();
     if (closed || !isLive() || serial === Number.MAX_SAFE_INTEGER) throw new Error("page_link_closed");
     if (pending) throw new Error("page_link_busy");
@@ -148,7 +168,9 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     try {
       const result = new Promise((resolve, reject) => { pending = { id, deadline, resolve, reject }; });
       lifetime.addEventListener("abort", cancel, { once: true });
-      port.postMessage({ kind: "call", id, method, deadline, plan, report });
+      const packet = { kind: "call", id, method, deadline, plan, report };
+      if (handoff !== undefined) packet.handoff = handoff;
+      port.postMessage(packet, peer ? [peer] : []);
       let value;
       try { value = await result; }
       catch (error) { if (!execution?.aborted || closed) throw error; }
@@ -171,6 +193,9 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     executionReports: "v1",
     describe: (signal) => call("describe", undefined, undefined, signal),
     execute: (plan, signal) => call("execute", planText(plan), undefined, signal),
+    reserveHandoff: (visit, peer, signal) => call("reserve", undefined, undefined, signal, visit, peer),
+    discardHandoff(id) { if (!closed) port.postMessage({ kind: "discard", id }); },
+    executeHandoff: (plan, signal, handoff, peer) => call("execute", planText(plan), undefined, signal, handoff, peer),
     verifyDetailed,
     verify: async (report, plan, signal) => (await verifyDetailed(report, plan, signal)).verified === true,
     close: retired,

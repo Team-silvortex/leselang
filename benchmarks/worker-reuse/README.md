@@ -187,6 +187,29 @@ The [compiled program trial](../../docs/acceptance/agents.md#2026-12-13--compile
 records four runs. Verify their raw pairs and print pooled results with
 `node --test scripts/qualification/portable-costs.test.mjs`.
 
+### Alternate tasks on one endpoint
+
+Use the same local package and worker as above. Run once more in each
+order for four trials per comparison. The [task switching trial](../../docs/acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
+used both commands alongside `--compare-compilation`.
+
+```sh
+node benchmarks/worker-reuse/run.mjs --compare-alternating "$pack_dir/$archive"
+node benchmarks/worker-reuse/run.mjs --compare-alternating "$pack_dir/$archive" --reverse
+node --test --test-name-pattern='alternating and repeated' scripts/qualification/portable-costs.test.mjs
+```
+
+Each mode keeps one task host across 2,048 measured calls after a separate
+warmup of 128 pairs per task. Every call selects the task's fixture grants,
+starts with a fresh ledger and checks the verified result, Fuel and retained
+reservations. The caller order alternates within each task. The reverse run
+starts with a reservation, so each task pays for rotation in half the runs.
+
+The archive stores the shared call position in `pair`. Both workers rotate
+every 64 calls. The `reused` group excludes launches and can still have
+zero program hits. Check `compilation` for the worker's actual decision.
+An alternating v2 call must report `compiled` even when its worker is warm.
+
 ## Compare two installed SDK builds
 
 Use two trusted local npm archives with `sequential-v1` support and the same

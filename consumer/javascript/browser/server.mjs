@@ -9,7 +9,8 @@ import { createDraftCatalog, draftTaskId } from "./catalog.mjs";
 const workerName = process.platform === "win32" ? "leselang-agent-worker.exe" : "leselang-agent-worker";
 const defaultWorker = fileURLToPath(new URL(`../../../target/lean/${workerName}`, import.meta.url));
 const sdkRoot = new URL(".", import.meta.resolve("@leselang/bridge"));
-const pageFiles = new Set(["/index.html", "/style.css", "/app.mjs", "/agent-form.mjs", "/transport.mjs", "/catalog.mjs"]);
+const pageFiles = new Set(["/index.html", "/style.css", "/app.mjs", "/agent-form.mjs", "/transport.mjs", "/catalog.mjs",
+  "/workflow/ticket-handoff.mjs"]);
 const sdkFile = /^\/sdk\/(?:index|bridge|verification|native-promise|(?:agent|providers|semantics|dom)\/[a-z-]+)\.js$/;
 const label = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
 const sameScope = (a, b) => a?.window === b.window && a?.epoch === b.epoch && a?.session === b.session;
