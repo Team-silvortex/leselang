@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.authoring.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "typeRoots": ["../../packages/javascript/node_modules/@types"],
+    "types": ["node"]
+  },
+  "files": ["agent/ticket-process.mts", "browser/native/draft.mts"]
+}

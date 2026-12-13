@@ -7,6 +7,57 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — Native Rust queue and TypeScript editor
+
+Development checkout after `c9fa77e` on macOS arm64, Rust 1.98.0,
+Node 24.6.0 and Chrome 158.0.8127.108. The [native queue](../../consumer/examples/ticket_endpoint/main.rs)
+ran its generated task in process. A trusted Node launcher paired its private
+pipe with one [TypeScript document](../../consumer/javascript/browser/native/draft.mts)
+over IPv4 loopback. The editor used its own Wasm compiler and VM. This trial
+used a headless queue with an in-memory display, a real browser editor and
+a fixed two-task route. It required no model service or native desktop window.
+
+The [browser check](../../consumer/javascript/browser/native/acceptance.mjs)
+started each row fresh. It counted actual input events and save clicks in an
+isolated browser world, checked the saved title and acknowledgement, and read
+the Rust state independently over the launcher's private pipe. Scripted clicks
+could not grant the task. The six shared interruptions use the same
+[fixture](../../fixtures/handoff/v1.json) as the two-tab run below.
+
+| Scenario | Calls | Saves | Observation |
+| --- | ---: | ---: | --- |
+| Authorized once | 1 | 1 | Verified `A001`. Native queue used 2 Effects, editor used 10. |
+| Edit and undo before delivery | 1 | 0 | Failed. Both input events were manual. |
+| Substituted source object | 1 | 0 | Failed. No editor input. |
+| Missing envelope | 1 | 0 | Failed. The source discarded the offer. |
+| Manual call before delivery | 2 | 0 | Failed. The display retained `A002`. |
+| Source revoked before claim | 1 | 0 | Cancelled. No editor input. |
+| Editor revoked after save | 1 | 1 | Cancelled. The saved title and confirmed local receipt remained. The late reply could not verify the workflow. |
+| Dirty editor before consent | 0 | 0 | Cancelled before pairing. Manual input remained intact. |
+| Source process exits before claim | 1 before exit | 0 | Failed. No restart or second call. |
+| Reload before claim | 1 | 0 | The invitation was spent. The source refused a subsequent claim. |
+| Editor revoked while the source reply was held | 1 | 0 | Cancelled. The relay discarded the outstanding evidence, and a fresh claim returned `handoff_spent`. |
+
+The [Rust schema tests](../../packages/rust/schema/tests/handoff.rs) applied
+the same 21 envelope variants as the JavaScript SDK. Five failed decoding,
+15 more differed from the trusted evidence and one matched. The Rust source
+and Node pipe tests also checked single-use pairing, rejected or stale
+claims, malformed frames, timeouts and child exit.
+
+The first browser run failed waiting for native consent on the standalone
+draft. After connecting the paired entry, a command trace detected a fourth
+request on success. A completed claim now ends the exchange after `pair`,
+`call_ticket` and `claim`. Separately, withholding the Rust reply while
+revoking the editor initially left the call without a discard. The same
+ordering now observes one discard and preserves the one committed call.
+
+After the [build prerequisites](../../consumer/javascript/browser/README.md#open-the-standalone-file-offline),
+run `sh scripts/check.sh consumer`, `sh scripts/check.sh javascript`,
+`sh scripts/check.sh node-consumer` and `sh scripts/check.sh browser-wasm`.
+For the focused browser rerun, use `node consumer/javascript/browser/acceptance.mjs --wasm`
+after building the artifacts. The results above cover local handoff in one
+direction. They make no guarantee about durable state after a process exit.
+
 ## 2026-12-13 — Cross-host object handoff
 
 The [v1 contract](../cross-host-handoff.md) ran in a local development build

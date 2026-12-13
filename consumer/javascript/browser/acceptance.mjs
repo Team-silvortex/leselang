@@ -108,6 +108,8 @@ try {
       }
     } finally { await browser.command("Target.disposeBrowserContext", { browserContextId }); }
     output.tabs = await runIndependentTabs(browser, new URL("tab-workflow.html", artifact));
+    const { runNativeDraft } = await import("./native/acceptance.mjs");
+    output.nativeHandoff = await runNativeDraft(browser);
   }
   console.log(JSON.stringify(output, null, 2));
 } finally {

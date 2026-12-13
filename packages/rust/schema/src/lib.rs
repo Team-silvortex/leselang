@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod handoff;
 mod wire;
 
 const DOCUMENT_LIMIT: usize = 256 * 1024;

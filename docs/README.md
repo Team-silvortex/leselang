@@ -37,7 +37,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
 | Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) |
-| Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md) and [offline queue and draft](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) |
+| Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md), [offline tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) and [Rust to TypeScript](cross-host-handoff.md#native-rust-source) (development) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
 | Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limit diagnostics](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |

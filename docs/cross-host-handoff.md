@@ -8,6 +8,7 @@ This optional host contract carries one verified string between two explicitly
 paired tasks. It is independent of the language, GUI toolkit, VM and transport.
 LeseLang 0.4.7 provides a JavaScript implementation and an
 [offline two-application workflow](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs).
+The development tree also pairs a [native Rust queue with a TypeScript editor](#native-rust-source).
 The VM, Effect protocol and ordinary workflow plan remain unchanged.
 
 ## Data contract
@@ -145,3 +146,32 @@ For another implementation, recursively merge each fixture `change` into
 the baseline envelope and compare against the unchanged trusted copy. Check
 the separate interruption cases against actual call and save deltas, including
 the manual call in `new-ticket`. See the [acceptance record](acceptance/javascript.md#2026-12-13--cross-host-object-handoff).
+
+## Native Rust source
+
+The [Rust schema](../packages/rust/schema/src/handoff.rs) implements the same
+wire rules. Use `ObjectReference::from_json` and `Handoff::from_json` on the
+original JSON to enforce the byte limit and catch duplicate fields. Use
+`Handoff::to_json` for a locally constructed value. Structural equality can
+compare a delivery with independently obtained evidence. The receiving
+application still checks the active grant, route and live object.
+
+In the [local walkthrough](../consumer/javascript/browser/README.md#pair-a-native-rust-queue-with-the-editor),
+the operator starts a [Rust process](../consumer/examples/ticket_endpoint/main.rs).
+The [TypeScript editor](../consumer/javascript/browser/native/draft.mts) waits for
+a separate user click, reserves the title and discovers the generated
+`call_ticket` task. The queue runs the task in its native VM and verifies the
+display against the call counter. The editor prepares `save_draft` from its
+own catalog and asks the queue to confirm the attempt ID before any mutation.
+The same receiver and commit guards protect both the tab and process examples.
+
+The trusted [local relay](../consumer/javascript/browser/native/server.mjs)
+serves one document and forwards one call on a private child process pipe.
+Confirmation travels over the same trusted relay in a separate request.
+The relay never accepts a caller-supplied envelope as confirmation. It keeps
+inspection, manual advance and grant changes off the browser route. A completed
+claim consumes the evidence. If the caller disconnects while the call is still
+outstanding, the relay discards the late result without undoing the call.
+This [trial](acceptance/javascript.md#2026-12-13--native-rust-queue-and-typescript-editor)
+covers a local, in-memory source and a browser destination. Remote peer
+authentication, durable recovery and reverse transfers remain outside its scope.

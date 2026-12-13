@@ -24,6 +24,15 @@ in process. It reserves `Spare parts`, checks the ticket against the ledger
 and verifies a remaining balance of `9007199254740998`. No step requires
 Node, the JavaScript SDK, a worker executable or a model service.
 
+## Hand a verified result to another application
+
+The development tree exposes `ObjectReference` and `Handoff` under
+`leselang_interface::schema::handoff`. The [queue Consumer](../../consumer/examples/ticket_endpoint/main.rs)
+uses a generated task to advance and read a ticket, then supplies independent
+confirmation once to a paired editor. The types encode the [portable data
+contract](../../docs/cross-host-handoff.md#native-rust-source). Applications
+own pairing, live authorization, revision checks and transport.
+
 ## Mark the application methods
 
 ```rust

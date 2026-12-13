@@ -19,8 +19,8 @@ Groups:
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
   browser-consumer  Draft workflow and guarded job tracking across headless Chromium windows with a local Rust worker
-  browser-wasm-build  Build the offline draft, ticket queue, embedded and independent-tab workflow pages
-  browser-wasm      Check Wasm/native parity, cross-page workflows and tab grant lifetimes in Chromium
+  browser-wasm-build  Build the offline pages and the separate Rust queue / TypeScript draft demo
+  browser-wasm      Check Wasm/native parity, tab grant lifetimes and Rust-to-browser handoff in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
   operation-evidence  Compare receipt verification, host interruptions and fresh reads in Rust, Node and C#
@@ -157,12 +157,14 @@ check_group() {
             run node consumer/javascript/browser/receipt-job-acceptance.mjs
             ;;
         browser-wasm-build)
+            cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
             run cargo build --locked --offline --release --target wasm32-unknown-unknown --target-dir "$repo_dir/target" --manifest-path hosts/wasm/Cargo.toml
             run npm run build --prefix packages/javascript
             run node consumer/javascript/browser/offline/build.mjs
             ;;
         browser-wasm)
             check_group browser-wasm-build
+            run node --test consumer/javascript/browser/native/server.test.mjs
             run node --experimental-wasm-jspi --test consumer/javascript/browser/wasm-transport.test.mjs \
                 consumer/javascript/browser/workflow/*.test.mjs \
                 packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
@@ -232,6 +234,7 @@ check_group() {
             run node --test benchmarks/inventory/*.test.mjs benchmarks/worker-reuse/*.test.mjs benchmarks/effect-exchange/stats.test.mjs scripts/qualification/portable-costs.test.mjs
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path consumer/Cargo.toml --example inventory_endpoint
+            cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked test --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example agent_worker

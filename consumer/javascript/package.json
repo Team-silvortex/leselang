@@ -6,7 +6,8 @@
   "license": "MIT",
   "scripts": {
     "check:catalogs": "node ../../packages/javascript/node_modules/typescript/bin/tsc --project tsconfig.authoring.json",
-    "test": "npm run check:catalogs && node --test test.mjs agent/*.test.mjs",
+    "check:handoff": "node ../../packages/javascript/node_modules/typescript/bin/tsc --project tsconfig.handoff.json",
+    "test": "npm run check:catalogs && npm run check:handoff && node --test test.mjs agent/*.test.mjs",
     "agent-demo": "node agent.mjs"
   },
   "dependencies": {

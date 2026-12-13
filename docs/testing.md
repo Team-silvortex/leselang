@@ -58,7 +58,11 @@ stalled display the test checks the failed queue step and counts zero draft
 input events and zero save clicks. The independent-tab cases grant both
 documents explicitly, interrupt a save by refreshing or closing the draft, and
 check for stale writes in a fresh document. A separate case closes a draft
-after it saved but before its reply arrived. [Build prerequisites and offline
+after it saved but before its reply arrived. The final cases launch a native
+Rust queue and a TypeScript editor on loopback, replay the same interruption
+fixture and check both the queue state and the rendered draft. They also
+interrupt the queue process and revoke the editor during a delayed queue call.
+[Build prerequisites and offline
 examples](../consumer/javascript/browser/README.md#open-the-standalone-file-offline)
 
 ## Commands And Scope

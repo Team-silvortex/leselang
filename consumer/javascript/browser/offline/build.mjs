@@ -66,3 +66,7 @@ await writeArtifact("workflow.html", workflow);
 await writeArtifact("tab-workflow.html", await renderPage(new URL("tabs/", browser), ""));
 // Only the Chromium acceptance fixture loads the separate decision harness over the draft markup.
 await writeArtifact("draft-decision.acceptance.html", await renderPage(browser, moduleTag, policy, "draft-decision-page.mjs"));
+// The native queue bridge serves this separate template once over loopback.
+// All standalone files keep connect-src 'none'.
+const pairedPolicy = policy.replace("connect-src 'none'", "connect-src 'self'");
+await writeArtifact("native-draft.html", await renderPage(browser, "<!--native-pair-->" + moduleTag, pairedPolicy, "native/draft.mts"));

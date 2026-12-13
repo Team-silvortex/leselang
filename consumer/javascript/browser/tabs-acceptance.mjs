@@ -26,7 +26,7 @@ async function assertEmpty(tab) {
 
 // Delay exactly one real message on its original port. No specialized pause
 // or test-only route is needed in either application or in the production SDK.
-function holdSave(phase) {
+export function holdSave(phase) {
   const send = MessagePort.prototype.postMessage;
   const gate = globalThis.testDelivery = { held: false };
   MessagePort.prototype.postMessage = function (...args) {

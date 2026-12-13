@@ -895,7 +895,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "In the offline Chrome Consumer, the queue and draft independently grant one task per document. A single-use handoff binds the verified display to the reserved title, visits and edit revision. An interrupted submission cannot dispatch a save to a replacement document.",
+      "contract": "In the Chrome Consumer, the editor accepts a single-use handoff from an independently granted offline queue tab or a local Rust queue process. The verified display is bound to the reserved title, visits and edit revision. An interrupted submission cannot dispatch a save to a replacement document.",
       "dependencies": [
         "hosts/wasm/registered-transport",
         "agent/workflow/routed-execution"
@@ -938,6 +938,34 @@
           "anchor": "the independent draft consumes one confirmed handoff"
         },
         {
+          "kind": "source",
+          "path": "packages/rust/schema/src/handoff.rs",
+          "anchor": "pub struct Handoff"
+        },
+        {
+          "kind": "integration-test",
+          "path": "packages/rust/schema/tests/handoff.rs",
+          "anchor": "fn shared_handoffs_distinguish_invalid_wire_data_from_changed_evidence()"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/examples/ticket_endpoint/main.rs",
+          "anchor": "Command::Claim { id }"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/native/acceptance.mjs",
+          "anchor": "export async function runNativeDraft("
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-13 — Native Rust queue and TypeScript editor",
+          "date": "2026-12-13",
+          "version": "Chrome 158.0.8127.108, Node 24.6.0, handoff v1, development build after 0.4.7",
+          "platform": "macOS arm64, native Rust queue process, loopback relay, TypeScript editor in headless Chrome with Wasm"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/javascript.md",
           "anchor": "## 2026-12-13 — Cross-host object handoff",
@@ -954,11 +982,12 @@
           "platform": "macOS arm64, offline headless Chrome, three top-level tabs"
         }
       ],
-      "next_action": "Compare the same handoff fixture and retained writes on a second transport before claiming cross-runtime interoperability.",
+      "next_action": "Reverse the direction with a native Rust destination. Compare its commit guards, retained writes and late replies with the browser destination before claiming bidirectional support.",
       "validation_command": "sh scripts/check.sh browser-wasm",
       "expected_artifact": "consumer/javascript/browser/tabs-acceptance.mjs",
       "acceptance_criteria": [
-        "The workflow runs only when both documents explicitly grant their task and saves the verified queue value exactly once.",
+        "The workflow runs only when both endpoints explicitly grant their task and saves the verified queue value exactly once.",
+        "The Rust source and TypeScript editor reproduce the shared interruption cases. A disconnected editor cannot use a delayed queue reply after the relay discards the evidence. A source exit before claim produces no draft save or automatic restart.",
         "A missing, changed or replayed envelope, a superseded display, a restored edit or source revocation observed before delivery produces no additional save. Local grant and context checks guard each commit and readback.",
         "Refreshing or closing the draft stops the old submission within the browser acceptance bound. Delayed calls on its port produce zero input and save events in a replacement document.",
         "Loss of a reply after a committed save reports possible partial effects. A newly granted draft saves the next ticket only on a fresh submission."

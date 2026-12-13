@@ -10,6 +10,8 @@ records the installed task and mixed-version checks for the new handoff and
 named task preparation.
 The [cross-host handoff trial](javascript.md#2026-12-13--cross-host-object-handoff)
 checks single-use transfers, local grants and retained changes across two independent tabs.
+The [native Rust queue trial](javascript.md#2026-12-13--native-rust-queue-and-typescript-editor)
+repeats those interruptions across a process pipe and a TypeScript editor on loopback.
 The [0.4.6 source release](#2026-12-13--leselang-046-source-release)
 checks the new Node handler context and compatibility with older callers.
 The [prepared task trial](agents.md#2026-12-13--prepared-tasks-and-alternating-calls)

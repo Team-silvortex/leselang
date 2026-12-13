@@ -37,6 +37,10 @@ test = true
 name = "inventory_endpoint"
 test = true
 
+[[example]]
+name = "ticket_endpoint"
+test = true
+
 [[test]]
 name = "repository_boundary"
 path = "tests/repository_boundary.rs"

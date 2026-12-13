@@ -13,13 +13,14 @@ once. Subsequent builds need only the final command.
 ```sh
 rustup target add --toolchain 1.98.0 wasm32-unknown-unknown
 cargo fetch --manifest-path hosts/wasm/Cargo.toml --locked
+cargo fetch --manifest-path consumer/Cargo.toml --locked
 npm ci --prefix packages/javascript --ignore-scripts
 npm ci --prefix consumer/javascript --ignore-scripts
 npm ci --prefix consumer/javascript/browser/offline --ignore-scripts
 sh scripts/check.sh browser-wasm-build
 ```
 
-The build writes four files under `target/browser-wasm/`. Open them in a
+The build writes four offline examples under `target/browser-wasm/`. Open them in a
 browser with WebAssembly JS Promise Integration (JSPI). The draft, queue
 and embedded workflow each fit in a single file. The independent-tab
 launcher opens the adjacent `queue.html` and `draft.html`. Keep these two
@@ -103,6 +104,36 @@ was lost, the report records possible partial effects. To resume, use the
 launcher to invite a fresh document, approve there, and submit a new
 workflow. The surviving tab keeps its grant and state. [Tab launcher](tabs/app.mjs)
 
+## Pair a native Rust queue with the editor
+
+After the [build above](#open-the-standalone-file-offline), run the following
+command from the repository root with Node 24.6.0. The flag grants the
+launcher permission to call one ticket in a new, in-memory Rust process.
+
+```sh
+node consumer/javascript/browser/native/server.mjs --allow-queue
+```
+
+Open the printed one-use localhost URL in a JSPI-capable browser. Keep the URL
+private. The launcher fills in the pairing details in `native-draft.html`, so
+open the URL directly. Loading the page leaves the queue idle.
+
+1. Click **允许叫号并保存一次** to authorize this editor. The process advances
+   the queue and reads its display through the native Lese VM. The page checks
+   the result with the source before letting its Wasm VM edit the title.
+2. Check **已保存标题** for `A001`, **保存次数** for `1` and **保存回执** for
+   `confirmed`. Expand **执行报告** to see the two object references and the
+   Effect counts for the queue and editor. The queue runs without a desktop
+   window. Only the draft has a browser UI in this example.
+3. Stop the launcher with Ctrl+C. To try another transfer, start a fresh
+   process and grant a new invitation. A reload cannot reuse the first URL.
+   Try editing the title before granting the transfer. A dirty draft blocks
+   the reservation before the queue acts.
+
+The [local relay](native/server.mjs) listens only on IPv4 loopback. This
+separate entry allows same-origin requests. The four offline examples retain
+their network restrictions. [Contract and trust boundaries](../../../docs/cross-host-handoff.md#native-rust-source)
+
 ## Run the page with a native worker
 
 From the repository root, with the Rust and npm dependencies installed as in
@@ -170,4 +201,7 @@ the replacement documents for input events and save clicks. The
 [handoff cases](../../../fixtures/handoff/v1.json) also interrupt the request
 or reply and compare the outcome with actual queue calls and draft saves. The launcher
 opens only its local sibling applications. All offline tests disable networking.
+Finally, the [Rust-to-browser cases](native/acceptance.mjs) use a fresh loopback
+invitation and child process for each run. They repeat the shared interruptions
+and cover a source exit, a reload and revocation during the source call.
 [Browser acceptance records](../../../docs/acceptance/javascript.md)
