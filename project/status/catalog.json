@@ -34,7 +34,8 @@
           "owner": "scripts/check.sh, CI jobs and independent Consumer maintainers",
           "functions": [
             "check-groups",
-            "independent-consumers"
+            "independent-consumers",
+            "portable-task-release"
           ]
         },
         {
@@ -156,9 +157,10 @@
         },
         {
           "id": "rust",
-          "owner": "crates/leselang-vm embedding",
+          "owner": "crates/leselang-vm embedding and packages/rust",
           "functions": [
-            "native-embedding"
+            "native-embedding",
+            "interface-mapping"
           ]
         },
         {
@@ -181,6 +183,7 @@
           "id": "compatibility",
           "owner": "Host protocol fixtures and runtime contract maintainers",
           "functions": [
+            "interface-v1",
             "local-protocol",
             "scalar-operations-profile"
           ]
@@ -210,7 +213,8 @@
           "owner": "packages/javascript",
           "functions": [
             "registered-sdk",
-            "scalar-operations"
+            "scalar-operations",
+            "interface-mapping"
           ]
         },
         {
@@ -294,6 +298,7 @@
           "id": "consumers",
           "owner": "consumer/ and installed JS/TS and .NET applications",
           "functions": [
+            "context-bound-tasks",
             "first-gui-workflow",
             "independent-applications"
           ]
@@ -302,6 +307,7 @@
           "id": "conformance",
           "owner": "fixtures/application-operations and the three independent Consumer suites",
           "functions": [
+            "direct-task-parity",
             "shared-failure-vectors",
             "shared-programs",
             "write-reconciliation"

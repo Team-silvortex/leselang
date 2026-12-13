@@ -1,0 +1,21 @@
+[workspace]
+members = ["macros", "schema"]
+resolver = "3"
+
+[profile.lean]
+inherits = "dev"
+debug = 0
+incremental = false
+
+[package]
+name = "leselang-interface"
+version = "0.4.1"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Optional generated host bindings for LeseLang interface v1"
+
+[dependencies]
+leselang-interface-macros = { path = "macros" }
+leselang-interface-schema = { path = "schema" }
+leselang-vm = { path = "../../crates/leselang-vm", default-features = false }

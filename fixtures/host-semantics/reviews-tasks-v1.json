@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profile": "lese.tasks",
+  "tasks": [
+    {
+      "id": "mark_review",
+      "summary": "Mark a report and check its receipt.",
+      "parameters": {"title":"string"},
+      "result": "boolean",
+      "steps": ["reviews.find","reviews.mark","reviews.confirm"],
+      "capabilities": ["reviews.view","reviews.edit"],
+      "effect": "write"
+    }
+  ]
+}

@@ -36,7 +36,7 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 | `versions` | Check the published source pin, component manifests and locks, and exercise the build inventory CLI. See [release lines and upgrade checks](../docs/versioning.md). |
 | `tensor` | Standalone Rust development tool, checked catalog and evidence identities, hierarchy and task selection |
 | `language` | Main workspace and shared Rust fixture formatting, all-feature tests and strict Clippy |
-| `consumer` | Independent Rust suite, catalog-agent example tests and Clippy |
+| `consumer` | Check formatting, tests and strict Clippy for the Rust interface SDK workspace and independent Rust Consumer, including catalog-agent example tests. Fetch the locked dependencies for both workspaces first. This group runs without Node. |
 | `scalar-consumers` | Check the Python scalar SDK from a separate application and compile the public wire codec for C11 and C++17. Run all three meter hosts against the real worker, including grant refusal, failure after a write and the `u64` balance boundary. Requires Python 3.8+, C and C++ compilers, pkg-config and cJSON development files. [Setup and scope](../docs/operations-host-protocol.md#python-c-and-c-consumers) |
 | `dotnet-consumer` | Worker challenge and reply checks, native .NET 10 Consumer, shared two-Effect fixture and failure paths. Windows uses Git Bash, MSVC and native `.exe` files. Restore uses the installed .NET reference packs and a local source. |
 | `registered` | Standalone Rust host/worker, dependency boundary, strict Clippy and a separate Rust Consumer |
@@ -47,7 +47,7 @@ The optional registered GUI benchmark builds its native artifacts with `--releas
 | `browser-consumer` | Opt-in headless Chrome/Chromium test of the independent web application and loopback relay with a real worker. Requires the SDK and Node Consumer npm dependencies. [Run the browser Consumer](../consumer/javascript/browser/README.md) |
 | `browser-wasm-build` | Build the Rust Wasm module, the draft and queue pages, and both the embedded and independent-tab launchers under `target/browser-wasm/`. Requires the Wasm Rust target and optional bundler. [Build the offline pages](../consumer/javascript/browser/README.md#open-the-standalone-file-offline) |
 | `browser-wasm` | Check the Wasm transport, page ports and task grants, compare native and offline drafts, and exercise both workflow launchers in offline headless Chrome. Includes a stalled display, draft refresh, close and lost save reply. Requires Node and Chrome with JSPI. |
-| `node-consumer` | Benchmark archive integrity, both portable Rust carriers, checked application declarations, real Node application, packed external Consumer with real VM, and an offline Tauri agent plan. Requires SDK build/development tools and Node Consumer npm dependencies. |
+| `node-consumer` | Benchmark archive integrity, both portable Rust carriers, checked application declarations, [paired inventory hosts](../docs/operation-interface.md#compare-two-inventory-hosts), real Node application, packed external Consumer with real VM, and an offline Tauri agent plan. Requires SDK build/development tools and Node Consumer npm dependencies. |
 | `appkit` | Formatting, non-interactive package tests, Clippy and host executable |
 | `macos-ax` | Formatting, fake-backend tests, Clippy and host executable; native bridge boundaries also run on macOS |
 | `tauri-portable` | Formatting, tests and Clippy without desktop features |

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { AgentSession } from "@leselang/bridge";
 import { createNodeOperationHost } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const { sources } = JSON.parse(await readFile(
   new URL("../../../fixtures/application-operations/receipt-jobs.json", import.meta.url), "utf8"));

@@ -47,9 +47,14 @@ function cargoIdentity(section, path) {
 function checkRust(read, candidate) {
   const crates = readdirSync(new URL("crates/", root), { withFileTypes: true })
     .filter(entry => entry.isDirectory()).map(entry => `crates/${entry.name}`);
-  const workspaces = ["tools/leselang-dev", ...referenceWorkspaces];
+  // A workspace lock covers all its local members, including nested SDK crates.
+  const workspaces = [
+    ["", crates],
+    ["packages/rust", ["packages/rust", "packages/rust/macros", "packages/rust/schema"]],
+    ...["tools/leselang-dev", ...referenceWorkspaces].map(dir => [dir, [dir]]),
+  ];
   const packages = new Map(), names = new Map();
-  for (const dir of [...crates, ...workspaces]) {
+  for (const dir of workspaces.flatMap(([, members]) => members)) {
     const path = `${dir}/Cargo.toml`;
     const section = read(path).split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0] ?? "";
     const { name, version } = cargoIdentity(section, path);
@@ -63,7 +68,7 @@ function checkRust(read, candidate) {
   for (const dir of [...crates, ...referenceWorkspaces]) {
     assert.equal(packages.get(names.get(dir)), rustVersion, `${dir}/Cargo.toml: Rust package version drift`);
   }
-  for (const dir of ["", ...workspaces]) {
+  for (const [dir, members] of workspaces) {
     const path = dir ? `${dir}/Cargo.lock` : "Cargo.lock";
     const contents = read(path);
     const locked = new Set();
@@ -74,7 +79,6 @@ function checkRust(read, candidate) {
       assert.ok(!locked.has(name), `${path}: duplicate local package ${name}`);
       locked.add(name);
     }
-    const members = dir ? [dir] : crates;
     for (const member of members) assert.ok(locked.has(names.get(member)), `${path}: missing ${member}`);
     for (const [, dep] of contents.matchAll(/^ "(leselang-[^ "\n]+)(?: [^"\n]+)?",?$/gm)) {
       if (packages.has(dep)) assert.ok(locked.has(dep), `${path}: missing local dependency ${dep}`);

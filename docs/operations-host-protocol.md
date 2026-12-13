@@ -8,6 +8,11 @@ compiles the submitted Lese source against those declarations and drives each
 Effect through `poll → authorize → dispatch → accept`. The host and evaluator
 can share a process or exchange messages.
 
+The optional [interface v1 description](operation-interface.md) defines
+operations and callable tasks at build time. A binding translates these
+declarations into existing operation signatures and Lese programs. No new
+worker messages are required.
+
 Nuis is LeseLang's only planned native host. A new language binding can
 implement this contract using its own types, state and event loop. Start with
 the shared meter program and compare the returned value, remaining Fuel and

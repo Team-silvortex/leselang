@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "profile": "lese.interface",
+  "operations": [
+    {
+      "name": "stock.available",
+      "parameters": {},
+      "result": "integer",
+      "capability": "stock.read",
+      "effect": "read"
+    },
+    {
+      "name": "stock.reserve",
+      "parameters": {
+        "item": "string"
+      },
+      "result": "integer",
+      "capability": "stock.write",
+      "effect": "write"
+    },
+    {
+      "name": "stock.remaining",
+      "parameters": {
+        "ticket": "integer"
+      },
+      "result": "integer",
+      "capability": "stock.read",
+      "effect": "read"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "read_stock",
+      "summary": "Read available units without reserving an item.",
+      "steps": [
+        "stock.available"
+      ]
+    },
+    {
+      "id": "reserve_stock",
+      "summary": "Reserve one item and return remaining units.",
+      "steps": [
+        "stock.reserve",
+        "stock.remaining"
+      ]
+    }
+  ]
+}

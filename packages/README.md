@@ -5,7 +5,7 @@ public entry point and the scope an independent Consumer exercises.
 
 | Language | Public entry | Supported integration |
 | --- | --- | --- |
-| Rust | [`leselang_vm::embedding`](../docs/embedding.md) | Embed the reference compiler and VM in process. Register handlers with `HostBuilder` and drive `poll → authorize → dispatch → accept`. The lower-level `native` API exposes the catalog and VM directly. |
+| Rust | [`leselang_vm::embedding`](../docs/embedding.md) · [Optional source mapper](rust/README.md) | Register handlers with `HostBuilder` or generate bindings and tasks from an annotated `impl` in a development checkout. Both use the in-process VM and explicit `poll → authorize → dispatch → accept`. |
 | JavaScript / TypeScript | [`@leselang/bridge`](javascript/README.md) | The root exports the portable bridge and agent interfaces. The `/operations`, `/node`, `/dom` and `/wasm` entries cover scalar commands, Node workers, DOM controls and browser execution. The Node Consumer installs the packed SDK. |
 | C# | [`LeseLang.Operations`](../docs/dotnet-host.md) | Reference the .NET project or its built assembly. The scalar host uses worker v4. The independent GUI v3 peer uses the assembly's public framing interface. |
 | Python | [`leselang_operations`](python/README.md) | The scalar host calls synchronous application handlers and exchanges worker v4 frames. Applications provide declarations, grants and their own readback checks. |

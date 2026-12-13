@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "valid": [
+    {
+      "id": "stock",
+      "descriptor": {
+        "profile": "lese.interface",
+        "schema_version": 1,
+        "operations": [
+          {"name":"stock.available","parameters":{},"result":"integer","capability":"stock.read","effect":"read"},
+          {"name":"stock.reserve","parameters":{"item":"string"},"result":"integer","capability":"stock.write","effect":"write"},
+          {"name":"stock.remaining","parameters":{"ticket":"integer"},"result":"integer","capability":"stock.read","effect":"read"}
+        ],
+        "tasks": [
+          {"id":"read_stock","summary":"Read available units without reserving an item.","steps":["stock.available"]},
+          {"id":"reserve_stock","summary":"Reserve one item and return remaining units.","steps":["stock.reserve","stock.remaining"]}
+        ]
+      },
+      "catalog": "stock-tasks-v1.json",
+      "call": {
+        "task": "reserve_stock",
+        "arguments": {"item":"Spare parts"},
+        "effects": 2,
+        "result": {"type":"integer","value":"9007199254740998"}
+      }
+    },
+    {
+      "id": "label",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"labels.format","parameters":{"code":"string","zone":"string"},"result":"string","capability":"labels.read","effect":"read"}
+        ],
+        "tasks": [
+          {"id":"format_label","summary":"Format a shelf label.","steps":["labels.format"]}
+        ]
+      },
+      "catalog": "labels-tasks-v1.json",
+      "call": {
+        "task": "format_label",
+        "arguments": {"code":"A1","zone":"东区"},
+        "effects": 1,
+        "result": {"type":"string","value":"东区 / A1"}
+      }
+    },
+    {
+      "id": "review",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"reviews.find","parameters":{"title":"string"},"result":"optional_string","capability":"reviews.view","effect":"read"},
+          {"name":"reviews.mark","parameters":{"target":"optional_string"},"result":"integer","capability":"reviews.edit","effect":"write"},
+          {"name":"reviews.confirm","parameters":{"receipt":"integer"},"result":"boolean","capability":"reviews.view","effect":"read"}
+        ],
+        "tasks": [
+          {"id":"mark_review","summary":"Mark a report and check its receipt.","steps":["reviews.find","reviews.mark","reviews.confirm"]}
+        ]
+      },
+      "catalog": "reviews-tasks-v1.json",
+      "call": {
+        "task": "mark_review",
+        "arguments": {"title":"First report"},
+        "effects": 3,
+        "result": {"type":"boolean","value":true}
+      }
+    }
+  ],
+  "utf8_limits": {"document":262144,"summary":1024,"argument":4096},
+  "invalid": [
+    {
+      "id": "duplicate-profile",
+      "raw": "{\"schema_version\":1,\"profile\":\"wrong\",\"profile\":\"lese.interface\",\"operations\":[{\"name\":\"items.get\",\"parameters\":{\"item\":\"string\"},\"result\":\"string\",\"capability\":\"items.read\",\"effect\":\"read\"}],\"tasks\":[{\"id\":\"view\",\"summary\":\"View item.\",\"steps\":[\"items.get\"]}]}"
+    },
+    {
+      "id": "duplicate-escaped-parameter",
+      "raw": "{\"schema_version\":1,\"profile\":\"lese.interface\",\"operations\":[{\"name\":\"items.get\",\"parameters\":{\"item\":\"integer\",\"\\u0069tem\":\"string\"},\"result\":\"string\",\"capability\":\"items.read\",\"effect\":\"read\"}],\"tasks\":[{\"id\":\"view\",\"summary\":\"View item.\",\"steps\":[\"items.get\"]}]}"
+    },
+    {
+      "id": "fractional-version-token",
+      "raw": "{\"schema_version\":1.0,\"profile\":\"lese.interface\",\"operations\":[{\"name\":\"items.get\",\"parameters\":{\"item\":\"string\"},\"result\":\"string\",\"capability\":\"items.read\",\"effect\":\"read\"}],\"tasks\":[{\"id\":\"view\",\"summary\":\"View item.\",\"steps\":[\"items.get\"]}]}"
+    },
+    {
+      "id": "exponent-version-token",
+      "raw": "{\"schema_version\":1e0,\"profile\":\"lese.interface\",\"operations\":[{\"name\":\"items.get\",\"parameters\":{\"item\":\"string\"},\"result\":\"string\",\"capability\":\"items.read\",\"effect\":\"read\"}],\"tasks\":[{\"id\":\"view\",\"summary\":\"View item.\",\"steps\":[\"items.get\"]}]}"
+    },
+    {
+      "id": "invalid-unicode",
+      "raw": "{\"schema_version\":1,\"profile\":\"lese.interface\",\"operations\":[{\"name\":\"items.get\",\"parameters\":{\"item\":\"string\"},\"result\":\"string\",\"capability\":\"items.read\",\"effect\":\"read\"}],\"tasks\":[{\"id\":\"view\",\"summary\":\"\\ud800\",\"steps\":[\"items.get\"]}]}"
+    },
+    {
+      "id": "unsupported-version",
+      "descriptor": {
+        "schema_version": 2,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "wrong-profile",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.tasks",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "extra-field",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}],
+        "grants": ["items.read"]
+      }
+    },
+    {
+      "id": "reserved-segment",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.fn","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.fn"]}]
+      }
+    },
+    {
+      "id": "reserved-parameter",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"_lese_0":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "unknown-effect",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"auto"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "unknown-scalar",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"number","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "duplicate-operation",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"},
+          {"name":"items.get","parameters":{"item":"string"},"result":"integer","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "duplicate-task",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]},{"id":"view","summary":"A second view.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "blank-summary",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":" \t","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "missing-step",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.missing"]}]
+      }
+    },
+    {
+      "id": "repeated-step",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get","items.get"]}]
+      }
+    },
+    {
+      "id": "non-string-entry",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"integer"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get"]}]
+      }
+    },
+    {
+      "id": "incompatible-receipt",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"},
+          {"name":"items.read","parameters":{"ticket":"integer"},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get","items.read"]}]
+      }
+    },
+    {
+      "id": "wrong-arity",
+      "descriptor": {
+        "schema_version": 1,
+        "profile": "lese.interface",
+        "operations": [
+          {"name":"items.get","parameters":{"item":"string"},"result":"string","capability":"items.read","effect":"read"},
+          {"name":"items.read","parameters":{},"result":"string","capability":"items.read","effect":"read"}
+        ],
+        "tasks": [{"id":"view","summary":"View item.","steps":["items.get","items.read"]}]
+      }
+    }
+  ],
+  "mismatched_bindings": [
+    {
+      "id": "capability",
+      "base": "label",
+      "operations": [{"name":"labels.format","parameters":{"zone":"string","code":"string"},"result":"string","capability":"labels.write"}]
+    },
+    {
+      "id": "result",
+      "base": "label",
+      "operations": [{"name":"labels.format","parameters":{"zone":"string","code":"string"},"result":"boolean","capability":"labels.read"}]
+    },
+    {
+      "id": "parameter-type",
+      "base": "label",
+      "operations": [{"name":"labels.format","parameters":{"code":"string","zone":"boolean"},"result":"string","capability":"labels.read"}]
+    },
+    {
+      "id": "parameter-name",
+      "base": "label",
+      "operations": [{"name":"labels.format","parameters":{"code":"string","area":"string"},"result":"string","capability":"labels.read"}]
+    }
+  ]
+}

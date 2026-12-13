@@ -22,12 +22,13 @@ jobs:
       - run: cargo +1.98.0 fetch --manifest-path tools/leselang-dev/Cargo.toml --locked
       - name: Validate development tensor and task selection
         run: sh scripts/check.sh tensor
+      - run: cargo +1.98.0 fetch --manifest-path packages/rust/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path hosts/appkit/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path hosts/macos-ax/Cargo.toml --locked
       - name: Check language workspace
         run: sh scripts/check.sh language
-      - name: Check independent Rust Consumer and catalog agent
+      - name: Check Rust interface SDK, independent Consumer and catalog agent
         run: sh scripts/check.sh consumer
       - name: Install cJSON development files on Linux
         if: runner.os == 'Linux'

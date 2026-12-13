@@ -218,6 +218,66 @@
       ]
     },
     {
+      "id": "embedding/rust/interface-mapping",
+      "architecture": "embedding",
+      "module": "rust",
+      "function": "interface-mapping",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "An independent Rust application maps explicitly selected methods into interface v1 declarations and callable bindings, using the public embedding API.",
+      "dependencies": [
+        "embedding/compatibility/interface-v1",
+        "embedding/rust/native-embedding"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "packages/rust/macros/src/lib.rs",
+          "anchor": "pub fn lese_host("
+        },
+        {
+          "kind": "source",
+          "path": "packages/rust/src/task.rs",
+          "anchor": "pub struct TaskHost<'a>"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/rust/macros/src/tests.rs",
+          "anchor": "fn annotated_receivers_match_the_declared_effect()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/interface_mapping.rs",
+          "anchor": "fn read_and_reserve_verify_the_real_ledger_and_exact_ticket()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/interface_mapping.rs",
+          "anchor": "fn revoke_before_dispatch_and_cancel_before_accept_never_replay()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Independent Rust source mapping",
+          "date": "2026-12-13",
+          "version": "Development checkout based on 8489bfa6",
+          "platform": "macOS arm64, Rust 1.98.0 offline without Node"
+        }
+      ],
+      "next_action": "Keep the Rust mapper independent of Node and compare both inventory hosts under one offline caller, including interruptions and retained writes.",
+      "validation_command": "sh scripts/check.sh consumer",
+      "expected_artifact": "consumer/tests/interface_mapping.rs",
+      "acceptance_criteria": [
+        "Generation requires no JavaScript process, generated Node artifact or execution of application methods. Unmarked methods stay private and invalid signatures fail before registration.",
+        "The generated bindings match the shared cases, including native argument order and exact unsigned integers. The Rust Consumer runs both tasks through the real VM and verifies the ledger.",
+        "Authorization, commit, cancellation and verification stay under application control. The existing manual embedding API and its tests continue to work."
+      ]
+    },
+    {
       "id": "embedding/catalog/host-discovery",
       "architecture": "embedding",
       "module": "catalog",
@@ -469,6 +529,52 @@
       "expected_artifact": "hosts/registered/tests/consumer/src/main.rs",
       "acceptance_criteria": [
         "The independent registered-host Consumer builds and exercises task execution without a desktop framework."
+      ]
+    },
+    {
+      "id": "embedding/compatibility/interface-v1",
+      "architecture": "embedding",
+      "module": "compatibility",
+      "function": "interface-v1",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "An independent set of interface v1 examples defines valid declarations, the public task catalog and refusals for every binding.",
+      "dependencies": [
+        "embedding/compatibility/scalar-operations-profile"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.5.0.md",
+          "anchor": "## 1. Define the shared interface cases"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/interface-v1.json",
+          "anchor": "\"mismatched_bindings\": ["
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/interface-v1.test.mjs",
+          "anchor": "invalid interface vectors stop before registration, grants or dispatch"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/interface-v1.test.mjs",
+          "anchor": "generated label bindings preserve native positions across descriptor and caller key orders"
+        }
+      ],
+      "next_action": "Run the same shared cases on each new binding. Review contract changes independently of generated output.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
+      "expected_artifact": "fixtures/application-operations/interface-v1.json",
+      "acceptance_criteria": [
+        "The shared cases define read_stock and reserve_stock independently of generated SDK output. A named two-input case checks that map order cannot change argument meaning.",
+        "Tests cover UTF-8 limits, duplicate keys before decoding, unknown profiles, reserved names, missing operations, incompatible step types and mismatched capabilities.",
+        "Valid cases yield the expected task order, inputs, result, steps, effect and capability order. Invalid cases expose no callable task and perform no dispatch."
       ]
     },
     {

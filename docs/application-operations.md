@@ -7,6 +7,10 @@ application chooses the grants, executes the handlers and verifies the outcome.
 The [scalar application host contract](operations-host-protocol.md) describes
 the same roles and data for other host languages.
 
+For a fixed task, see [generate bindings and invoke a task by ID](operation-interface.md).
+The development example and the pipeline below share the same
+[ledger](../consumer/javascript/agent/stock.mts) and generated registry.
+
 ## Run the independent example
 
 With the repository's [pinned dependencies](../scripts/README.md) installed, run

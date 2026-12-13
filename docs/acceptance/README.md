@@ -13,6 +13,14 @@ The [read-only review trial](agents.md#2026-12-13--read-only-review-across-worke
 compares an older application pin with the released worker and bridge.
 The [return-to-view trial](agents.md#2026-12-13--returning-to-a-view-and-reading-its-report)
 checks late GUI replies and records session counts for pinned 64 KiB reports.
+The [interface v1 trial](agents.md#2026-12-13--source-mapping-and-direct-inventory-calls)
+checks generated bindings, task discovery and independent ledger verification.
+The [shared interface cases](agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
+compare three mapped catalogs, rejection cases and real worker calls.
+The [Rust mapping trial](agents.md#2026-12-13--independent-rust-source-mapping)
+checks offline compilation without Node and compares the inventory outcome.
+The [paired run](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
+checks one offline caller on both hosts across 14 cases, including a lost reply.
 The [candidate trial](#2026-12-13--leselang-040-source-candidate)
 records first use with empty caches and mixed-version Consumers. The
 [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)

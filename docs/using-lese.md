@@ -10,10 +10,15 @@ marker. If the first read shows that the report is already marked,
 
 Lese gives an agent a way to use a graphical application much like a CLI
 tool. The application describes available operations through its host
-interface. The agent reads the catalog, chooses a task and generates a LeseLang
-program. The host connects the program to real objects, runs it within
+interface. The agent reads the catalog, chooses a task and supplies its
+inputs. The host connects the LeseLang program to real objects, runs it within
 the granted scope and checks the result.
 People can keep working in the same interface.
+
+If your app already knows the steps, publish a named task. The development
+checkout can [generate bindings and a catalog from Rust or TypeScript](operation-interface.md).
+On Node, the agent calls `agent.invoke("reserve_stock", { item: "Spare parts" })`.
+An agent can also [compose a program from operation signatures](application-operations.md).
 
 To try this first, [run three commands](#try-a-failure-after-a-write).
 To integrate your own application, start with one action whose effect

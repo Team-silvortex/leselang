@@ -5,6 +5,8 @@ import { isOperationScalarType, operationIdentifier, qualifiedOperationName, typ
 
 /** Application-owned scalar operations shared by GUI and CLI hosts. */
 export type { OperationScalarType } from "./schema.js";
+export { prepareOperationInterface, type OperationTaskCatalog, type OperationTaskInfo,
+  type PreparedOperationInterface } from "./interface.js";
 type ScalarValues = {
   string: string;
   integer: bigint;

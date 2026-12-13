@@ -1,5 +1,23 @@
 # LeseLang development status
 
+## 0.5.0 roadmap
+
+The [five goals for 0.5.0](docs/roadmap-0.5.0.md) cover a common interface,
+independent Rust generation, one caller on both hosts, GUI intent lifetime
+and release qualification. The [mainline manifest](project/status/milestones.json)
+sets their order. Use [the task selector](docs/development-mainline.md) for
+the next open prerequisite. [0.4.0 remains the registered release](docs/versioning.md#development-snapshots).
+
+[Interface v1](docs/operation-interface.md) now has independent
+[TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
+and [Rust](docs/acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
+source mappers. Both passed the shared cases. The Rust inventory ran
+without Node. Its descriptor, catalog and verified outcome matched the
+Node run. A [single offline caller](docs/acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
+then matched results, grants and retained writes in 14 paired cases.
+Next, check whether a generated GUI task stays bound to the original visit
+when the user leaves and returns.
+
 ## Integration experience for 0.4.0
 
 The 0.4.0 integration goal is to help an application developer inspect a
@@ -10,10 +28,8 @@ Both goals were complete at the 0.3.8 source release (`7a2cc85`), when
 adds an installed wheel trial on CPython 3.8.20. Together with the
 [Linux scalar evidence](docs/acceptance/README.md#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
 this closes the two remaining Python and C/C++ checks. The inventory
-now records 93 closed contracts and 11 future targets. Those counts
+at that release recorded 93 closed contracts and 11 future targets. Those counts
 describe the scope of testing. They do not measure release readiness.
-[Mainline manifest](project/status/milestones.json) ·
-[Development snapshots](docs/versioning.md#development-snapshots)
 
 - **Inspect the worker.** A shell or application can query the executable's
   package version and discover the commands for GUI and scalar capabilities

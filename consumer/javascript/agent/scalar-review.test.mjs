@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createNodeOperationHost, getOperationInterruption, NodeOperationCompileError } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const executable = process.platform === "win32" ? worker + ".exe" : worker;
 const capability = "records.read";

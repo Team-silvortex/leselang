@@ -1,12 +1,12 @@
 // This composition imports the public SDK and application-owned modules only.
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { worker as defaultWorker } from "./worker.mjs";
 import { AgentSession, createRegisteredAgentHost, createSemanticProvider } from "@leselang/bridge";
 import { createNodeAgentTransport } from "@leselang/bridge/node";
 import { createPublicationApplication } from "./application.mjs";
 import { createPublicationAgentCatalog } from "./catalog.mjs";
 
-export const defaultWorker = fileURLToPath(new URL("../../../target/lean/leselang-agent-worker", import.meta.url));
+export { defaultWorker };
 
 /** The model survives each worker; each execution gets a fresh Rust VM. */
 export function createPublicationAgent({

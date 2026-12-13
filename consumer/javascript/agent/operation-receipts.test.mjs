@@ -3,7 +3,7 @@ import test from "node:test";
 import { AgentSession, createSessionLog } from "@leselang/bridge";
 import { createNodeOperationHost } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const source = `fn main(key: string) =
   bind(version: documents.save(key: key), body:

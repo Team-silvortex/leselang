@@ -152,6 +152,15 @@ elements. The root and Node entries do not import it automatically.
 
 ## Optional Node Worker Transport
 
+For predefined tasks, `prepareOperationInterface` from
+`@leselang/bridge/operations` validates an interface v1 descriptor and derives
+its task catalog. `createNodeTaskHost` from `@leselang/bridge/node` takes the
+descriptor, registry, worker executable, live grants and required verifier.
+Its `discover()` and `invoke(id, args)` methods give the agent access to the
+declared tasks. The [source mapping guide](../../docs/operation-interface.md)
+covers the development tool in this checkout and the generated inventory
+bindings. TypeScript is needed only at build time.
+
 Applications exposing their own commands can import `defineOperation` and
 `createOperationRegistry` from `@leselang/bridge/operations`. Each signature
 declares named parameters, a Lese scalar result and a required capability.

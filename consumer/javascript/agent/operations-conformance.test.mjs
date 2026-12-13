@@ -4,7 +4,7 @@ import test from "node:test";
 import { AgentSession } from "@leselang/bridge";
 import { createNodeOperationHost, NodeOperationCompileError, NodeOperationCompileReasonError } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 test("a real scalar worker locates unknown operations and wrong argument types before calling the application", async (t) => {
   const fixture = JSON.parse(await readFile(new URL("../../../fixtures/application-operations/compile-diagnostics-v1.json", import.meta.url), "utf8"));

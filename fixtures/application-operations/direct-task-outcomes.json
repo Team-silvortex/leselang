@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "catalog": "stock-tasks-v1.json",
+  "intents": {
+    "read": {"effect":"read","arguments":{}},
+    "reserve": {"effect":"write","arguments":{"item":"Spare parts"}},
+    "extra_input": {"effect":"write","arguments":{"item":"Spare parts","previous":"obsolete"}},
+    "undeclared": {"task":"stock.reserve","arguments":{"item":"Spare parts"}}
+  },
+  "ledgers": {
+    "initial": {"available":"9007199254740999","reservations":[]},
+    "reserved": {"available":"9007199254740998","reservations":[["9007199254740993","Spare parts"]]}
+  },
+  "outcomes": {
+    "read": {"status":"verified","possiblePartialEffects":false,"result":{"type":"integer","value":"9007199254740999"},"effects":1,"fuel_remaining":9998},
+    "reserved": {"status":"verified","possiblePartialEffects":false,"result":{"type":"integer","value":"9007199254740998"},"effects":2,"fuel_remaining":9988},
+    "read_after_write": {"status":"verified","possiblePartialEffects":false,"result":{"type":"integer","value":"9007199254740998"},"effects":1,"fuel_remaining":9998},
+    "rejected": {"status":"rejected","possiblePartialEffects":false,"error":"invalid_task"},
+    "denied": {"status":"failed","possiblePartialEffects":false,"error":"task_execution_failed"},
+    "failed": {"status":"failed","possiblePartialEffects":true,"error":"task_execution_failed"},
+    "cancelled": {"status":"cancelled","possiblePartialEffects":true,"error":"agent_task_cancelled"},
+    "unverified": {"status":"failed","possiblePartialEffects":true,"error":"application_verification_failed"},
+    "withheld": {"status":"failed","possiblePartialEffects":true,"error":"task_delivery_withheld"}
+  },
+  "cases": [
+    {
+      "id":"read", "intent":"read", "grants":["stock.read"], "fault":"none",
+      "expected":{"task":"read_stock","outcome":"read","attempts":["stock.available"],"events":[],"ledger":"initial"}
+    },
+    {
+      "id":"reserve", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"none",
+      "expected":{"task":"reserve_stock","outcome":"reserved","attempts":["stock.reserve","stock.remaining"],"events":[],"ledger":"reserved"}
+    },
+    {
+      "id":"missing_read", "intent":"reserve", "grants":["stock.write"], "fault":"none",
+      "expected":{"task":"reserve_stock","outcome":"denied","attempts":[],"events":[],"ledger":"initial"}
+    },
+    {
+      "id":"missing_write", "intent":"reserve", "grants":["stock.read"], "fault":"none",
+      "expected":{"task":"reserve_stock","outcome":"denied","attempts":[],"events":[],"ledger":"initial"}
+    },
+    {
+      "id":"undeclared", "intent":"undeclared", "grants":["stock.write","stock.read"], "fault":"none",
+      "expected":{"task":"stock.reserve","outcome":"rejected","attempts":[],"events":[],"ledger":"initial"}
+    },
+    {
+      "id":"extra_input", "intent":"extra_input", "grants":["stock.write","stock.read"], "fault":"none",
+      "expected":{"task":"reserve_stock","outcome":"rejected","attempts":[],"events":[],"ledger":"initial"}
+    },
+    {
+      "id":"revoke_before_commit", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"revoke_before_commit",
+      "expected":{"task":"reserve_stock","outcome":"failed","attempts":["stock.reserve"],"events":["revoke_before_commit"],"remaining_grants":["stock.read"],"ledger":"initial","fresh_read":"read"}
+    },
+    {
+      "id":"cancel_before_commit", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"cancel_before_commit",
+      "expected":{"task":"reserve_stock","outcome":"cancelled","attempts":["stock.reserve"],"events":["cancel_before_commit"],"ledger":"initial","fresh_read":"read"}
+    },
+    {
+      "id":"revoke_after_commit", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"revoke_after_commit",
+      "expected":{"task":"reserve_stock","outcome":"failed","attempts":["stock.reserve"],"events":["revoke_after_commit","late_reply_rejected"],"remaining_grants":["stock.read"],"ledger":"reserved","fresh_read":"read_after_write"}
+    },
+    {
+      "id":"cancel_after_commit", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"cancel_after_commit",
+      "expected":{"task":"reserve_stock","outcome":"cancelled","attempts":["stock.reserve"],"events":["cancel_after_commit","late_reply_rejected"],"ledger":"reserved","fresh_read":"read_after_write"}
+    },
+    {
+      "id":"lost_reply", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"lost_reply",
+      "expected":{"task":"reserve_stock","outcome":"failed","attempts":["stock.reserve"],"events":["lost_reply"],"ledger":"reserved","fresh_read":"read_after_write"}
+    },
+    {
+      "id":"wrong_balance", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"wrong_balance",
+      "expected":{"task":"reserve_stock","outcome":"unverified","attempts":["stock.reserve","stock.remaining"],"events":["wrong_balance"],"ledger":"reserved","fresh_read":"read_after_write"}
+    },
+    {
+      "id":"revoke_during_verify", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"revoke_during_verify",
+      "expected":{"task":"reserve_stock","outcome":"withheld","attempts":["stock.reserve","stock.remaining"],"events":["revoke_during_verify"],"remaining_grants":["stock.read"],"ledger":"reserved","fresh_read":"read_after_write"}
+    },
+    {
+      "id":"cancel_during_verify", "intent":"reserve", "grants":["stock.write","stock.read"], "fault":"cancel_during_verify",
+      "expected":{"task":"reserve_stock","outcome":"cancelled","attempts":["stock.reserve","stock.remaining"],"events":["cancel_during_verify"],"ledger":"reserved","fresh_read":"read_after_write"}
+    }
+  ]
+}

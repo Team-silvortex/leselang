@@ -18,6 +18,10 @@ upgrade scope and what to check after a missing acknowledgement.
 Follow one review request from the user's intent to a verified result.
 Try the success, refusal and lost-confirmation cases before choosing an SDK.
 
+The [0.5.0 roadmap](roadmap-0.5.0.md) defines the tests for calling the
+same task on two independently generated bindings and keeping a GUI task
+within the original user's intent.
+
 Use [project status](../STATUS.md) for current capability state, the
 [tensor protocol](development-tensor.md) for evidence and scoring rules, and the
 [development mainline](development-mainline.md) to check goal completion or find a ready task.
@@ -25,6 +29,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | Goal | Recommended route |
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
+| Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) (development checkout) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
 | Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limits after 0.4.0](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |

@@ -1,5 +1,9 @@
 # Selecting development work
 
+The [0.5.0 roadmap](roadmap-0.5.0.md) asks one agent to use applications
+through generated interfaces. The earlier [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
+are retained as completed contracts in the inventory.
+
 The ordered goals and objective are maintained in
 [the mainline manifest](../project/status/milestones.json). View the current
 task from the repository root after building the [status tool](../STATUS.md).
@@ -8,8 +12,19 @@ task from the repository root after building the [status tool](../STATUS.md).
 target/lean/leselang-dev tensor next
 target/lean/leselang-dev tensor next --json
 target/lean/leselang-dev tensor blocked
-target/lean/leselang-dev tensor inspect hosts/conformance/shared-programs
+target/lean/leselang-dev tensor inspect embedding/compatibility/interface-v1
+target/lean/leselang-dev tensor inspect embedding/rust/interface-mapping
+target/lean/leselang-dev tensor inspect hosts/conformance/direct-task-parity
 ```
+
+Both [TypeScript](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
+and [Rust](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
+passed the [same cases](operation-interface.md#check-a-new-binding).
+The [paired run](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
+used one offline caller for both endpoints. The release trial also requires
+[GUI context checks](roadmap-0.5.0.md#4-keep-a-gui-task-tied-to-the-original-visit). For a planned goal, the
+listed validation command runs the existing baseline. Add the new cases to
+that group and record their results before promoting the goal to stable.
 
 For each open goal in order, the planner considers that goal and its transitive
 prerequisites. Candidates need an eligible priority and lifecycle, no explicit

@@ -441,6 +441,81 @@
       ]
     },
     {
+      "id": "hosts/javascript/interface-mapping",
+      "architecture": "hosts",
+      "module": "javascript",
+      "function": "interface-mapping",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "Derive a portable scalar interface, Node bindings and a task catalog from explicit source annotations. Agents can invoke declared tasks with data while the application retains live authority and independent verification.",
+      "dependencies": ["hosts/javascript/scalar-operations", "embedding/compatibility/interface-v1"],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/operation-interface.md",
+          "anchor": "# Lese interface v1 and direct task invocation"
+        },
+        {
+          "kind": "source",
+          "path": "packages/javascript/src/operations/interface.ts",
+          "anchor": "export function prepareOperationInterface("
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/generate-interface.test.mjs",
+          "anchor": "source mapping generates a working binding and catalog without executing the host"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "revoking the live grant during verification withholds a committed result"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/stock-tasks.test.mjs",
+          "anchor": "an agent discovers and invokes a generated inventory task with two verified VM Effects"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Source mapping and direct inventory calls",
+          "date": "2026-12-13",
+          "version": "Development checkout based on 8489bfa, Node 24.6.0, scalar worker v4",
+          "platform": "macOS 27.0.1 arm64, local Rust worker and independent Node Consumer"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/generate-interface.test.mjs",
+          "anchor": "generated bindings reject changed JSON tokens even when ordinary parsing hides the change"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/package.test.mjs",
+          "anchor": "acceptance.direct = { catalog, task: task.id"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — Shared interface cases and TypeScript binding",
+          "date": "2026-12-13",
+          "version": "Development checkout based on 8489bfa, Node 24.6.0, TypeScript 5.9.3, scalar worker v4",
+          "platform": "macOS 27.0.1 arm64, offline npm install and independent Node Consumer"
+        }
+      ],
+      "next_action": "Keep the shared interface cases, byte checks and isolated SDK installation green as the TypeScript mapper changes. Cross-language results are tracked in hosts/conformance/direct-task-parity.",
+      "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
+      "expected_artifact": "consumer/javascript/agent/generated/interface.json",
+      "acceptance_criteria": [
+        "Regeneration is deterministic and rejects unknown or incompatible steps before invoking a handler.",
+        "The direct task invokes two authorized Effects, verifies a single reservation and withholds an incorrect balance without replay.",
+        "The mapped inventory matches the independent interface and catalog fixtures. A packed SDK install can invoke the generated tasks without the source mapper at runtime."
+      ]
+    },
+    {
       "id": "hosts/wasm/registered-transport",
       "architecture": "hosts",
       "module": "wasm",
@@ -1297,6 +1372,39 @@
       ]
     },
     {
+      "id": "hosts/consumers/context-bound-tasks",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "context-bound-tasks",
+      "lifecycle": "target",
+      "status": "early",
+      "progress": 0,
+      "priority": "active",
+      "confidence": "high",
+      "contract": "A generated application task checks the intended view, object, revision and visit through commit and delivery while the host retains ownership of context.",
+      "dependencies": [
+        "hosts/javascript/interface-mapping",
+        "hosts/consumers/first-gui-workflow",
+        "embedding/objects/observe-act-verify"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.5.0.md",
+          "anchor": "## 4. Keep a GUI task tied to the original visit"
+        }
+      ],
+      "next_action": "Drive a mapped task on the registered review board. Hold the check open, leave the view, return to the same object and release the old response.",
+      "validation_command": "sh scripts/check.sh node-consumer",
+      "expected_artifact": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+      "acceptance_criteria": [
+        "An already completed review needs zero writes. A fresh authorized review changes one intended object once and verifies both the control and application state.",
+        "Leaving and returning, replacing the owner or changing the revision before commit leaves the user's state intact. A late reply cannot trigger another action.",
+        "Changing context after commit retains one write but withholds stale delivery. Re-entry requires a fresh observation and current authority."
+      ]
+    },
+    {
       "id": "hosts/consumers/independent-applications",
       "architecture": "hosts",
       "module": "consumers",
@@ -1340,6 +1448,67 @@
       "expected_artifact": "consumer/dotnet/Program.cs",
       "acceptance_criteria": [
         "Each independent application constructs its own host and checks an observable operation through the public API."
+      ]
+    },
+    {
+      "id": "hosts/conformance/direct-task-parity",
+      "architecture": "hosts",
+      "module": "conformance",
+      "function": "direct-task-parity",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "One offline agent can discover and invoke tasks on either generated inventory host and obtain the same verified data and independently measured side effects.",
+      "dependencies": [
+        "embedding/rust/interface-mapping",
+        "hosts/javascript/interface-mapping",
+        "hosts/conformance/shared-failure-vectors"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/direct-tasks.mjs",
+          "anchor": "export async function invokeByEffect("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/examples/inventory_endpoint/main.rs",
+          "anchor": "fn execute("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/stock-endpoint.mjs",
+          "anchor": "const generated = bindOperations(stock)"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/direct-task-parity.test.mjs",
+          "anchor": "const b = await observe(typescript, row)"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/examples/inventory_endpoint/tests.rs",
+          "anchor": "fn lost_reply_never_replays_the_committed_write()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-13 — One offline caller on two inventory hosts",
+          "date": "2026-12-13",
+          "version": "Development checkout based on 8489bfa6",
+          "platform": "macOS arm64, Rust 1.98.0 embedded and Node 24.6.0 with worker v4"
+        }
+      ],
+      "next_action": "Recheck both real endpoints against the shared cases when permissions, commit checks, task delivery or transport change. Keep read-only recovery separate from the original receipt.",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer",
+      "expected_artifact": "fixtures/application-operations/direct-task-outcomes.json",
+      "acceptance_criteria": [
+        "Only the endpoint changes. Catalogs, selections, typed values, ordered Effects and actual ledger mutations agree on both real VM paths.",
+        "Missing grants, stale arguments, cancellation, revocation and late replies produce the expected write counts and no unverified value. A committed write with a lost reply is never replayed.",
+        "A fresh authorized read recovers the balance without turning it into a receipt. A skipped or simulated endpoint cannot satisfy the paired acceptance."
       ]
     },
     {

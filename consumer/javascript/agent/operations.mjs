@@ -1,9 +1,10 @@
-import { fileURLToPath } from "node:url";
+import { worker } from "./worker.mjs";
 import { AgentSession } from "@leselang/bridge";
 import { createNodeOperationHost } from "@leselang/bridge/node";
-import { createOperationRegistry } from "@leselang/bridge/operations";
+import { Stock } from "./stock.mts";
+import { bindOperations } from "./generated/bindings.mjs";
 
-export const worker = fileURLToPath(new URL("../../../target/lean/leselang-agent-worker", import.meta.url));
+export { worker };
 
 // Offline command: select two unary operations, then supply the first one's
 // string argument on the next line. Operation and parameter names in the Lese
@@ -31,41 +32,23 @@ export const pipelineProvider = {
   },
 };
 
-// The ledger stays in the application. Its receipt ids and stock values
-// intentionally exceed Number.MAX_SAFE_INTEGER to exercise the u64 boundary.
+export function verifyReservation(before, after, report, item) {
+  return report.effects === 2 && report.result.type === "integer" &&
+    report.result.value === after.available && after.count === before.count + 1 &&
+    BigInt(after.available) === BigInt(before.available) - 1n && after.lastItem === item;
+}
+
 export function createStockAgent(executable = worker) {
-  const firstTicket = 9_007_199_254_740_993n;
-  let available = 9_007_199_254_740_999n;
-  const reservations = new Map();
-  const registry = createOperationRegistry([
-    { name: "stock.reserve", parameters: { item: "string" }, result: "integer", capability: "stock.write",
-      handle({ item }, context) {
-        if (available === 0n) throw new Error("Stock exhausted");
-        const ticket = firstTicket + BigInt(reservations.size);
-        context.commit(() => { reservations.set(ticket, item); available--; });
-        return ticket;
-      } },
-    { name: "stock.remaining", parameters: { ticket: "integer" }, result: "integer", capability: "stock.read",
-      handle({ ticket }) {
-        if (!reservations.has(ticket)) throw new Error("Unknown reservation");
-        return available;
-      } },
-  ]);
+  const stock = new Stock();
   const host = createNodeOperationHost({
-    executable, registry, grants: () => ["stock.read", "stock.write"],
-    observe() {
-      const count = reservations.size;
-      return { count, available: available.toString(), lastItem: reservations.get(firstTicket + BigInt(count) - 1n) ?? null };
-    },
+    executable, registry: bindOperations(stock), grants: () => ["stock.read", "stock.write"],
+    observe: () => stock.observe(),
     verify({ before, after, plan, report }) {
-      return report.effects === 2 && report.result.type === "integer" &&
-        report.result.value === after.available && after.count === before.count + 1 &&
-        BigInt(after.available) === BigInt(before.available) - 1n &&
-        after.lastItem === plan.arguments.input;
+      return verifyReservation(before, after, report, plan.arguments.input);
     },
   });
   return { session: new AgentSession({ host, provider: pipelineProvider }), close: () => host.close(),
-    snapshot: () => ({ available, reservations: [...reservations] }) };
+    snapshot: () => stock.snapshot() };
 }
 
 if (import.meta.main) {

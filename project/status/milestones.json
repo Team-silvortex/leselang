@@ -1,9 +1,12 @@
 {
   "schema_version": 1,
-  "id": "host-integration-experience",
-  "objective": "Let a new host integrator identify the installed worker and run a first explicitly granted GUI workflow with observable results on success and failure.",
+  "id": "portable-application-tasks-0-5-0",
+  "objective": "Let one agent discover and invoke the same application tasks on independently generated TypeScript and Rust bindings. Verify the resulting state and reject work that outlives the user's intent.",
   "goals": [
-    "embedding/registered/worker-inspection",
-    "hosts/consumers/first-gui-workflow"
+    "embedding/compatibility/interface-v1",
+    "embedding/rust/interface-mapping",
+    "hosts/conformance/direct-task-parity",
+    "hosts/consumers/context-bound-tasks",
+    "project/verification/portable-task-release"
   ]
 }

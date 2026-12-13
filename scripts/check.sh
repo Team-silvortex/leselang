@@ -15,7 +15,7 @@ Groups:
   versions        Published source pin, package locks and build-inventory checks
   tensor          Development tensor validation, query tests and strict Clippy
   language        Language workspace: format, all-feature tests, strict Clippy
-  consumer        Independent Rust Consumer and catalog agent
+  consumer        Rust interface SDK, independent Consumer and catalog agent
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
   browser-consumer  Draft workflow and guarded job tracking across headless Chromium windows with a local Rust worker
@@ -126,6 +126,9 @@ check_group() {
             cargo_checked clippy --workspace --all-features --all-targets -- -D warnings
             ;;
         consumer)
+            format --manifest-path packages/rust/Cargo.toml
+            cargo_checked test --manifest-path packages/rust/Cargo.toml --workspace
+            cargo_checked clippy --manifest-path packages/rust/Cargo.toml --workspace --all-targets -- -D warnings
             format --manifest-path consumer/Cargo.toml
             cargo_checked test --manifest-path consumer/Cargo.toml
             cargo_checked test --manifest-path consumer/Cargo.toml --example catalog_agent
@@ -196,6 +199,7 @@ check_group() {
             run node --test scripts/operation-evidence.test.mjs benchmarks/registered-gui.test.mjs benchmarks/compare-registered-gui.test.mjs benchmarks/worker-phases.test.mjs benchmarks/compare-dotnet-startup.test.mjs benchmarks/poll-tail-stats.test.mjs benchmarks/poll-tail-archive.test.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
+            cargo_checked build --manifest-path consumer/Cargo.toml --example inventory_endpoint
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked test --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example agent_worker

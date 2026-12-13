@@ -42,7 +42,9 @@ test("packed public ESM and declarations work in an external JavaScript/TypeScri
       "dist/node/compile-diagnostic.d.ts", "dist/node/compile-diagnostic.js",
       "dist/node/worker-protocol.d.ts", "dist/node/worker-protocol.js",
       "dist/node/operation-host.d.ts", "dist/node/operation-host.js",
+      "dist/node/task-host.d.ts", "dist/node/task-host.js",
       "dist/operations/index.d.ts", "dist/operations/index.js",
+      "dist/operations/interface.d.ts", "dist/operations/interface.js",
       "dist/operations/schema.d.ts", "dist/operations/schema.js",
       "dist/providers/model.d.ts", "dist/providers/model.js", "dist/providers/semantic.d.ts", "dist/providers/semantic.js",
       "dist/semantics/catalog.d.ts", "dist/semantics/catalog.js", "dist/semantics/index.d.ts", "dist/semantics/index.js",
@@ -310,11 +312,11 @@ import { Bridge, AgentSession, type Scope, type Adapter, type ActionContext, typ
   createRegisteredAgentHost, createRegisteredApplication, createDynamicRegisteredApplication, type RegisteredApplication, type DynamicRegisteredApplication,
   type RegisteredControl, type RegisteredActionContext, type RegisteredApplicationConnection, type RegisteredAgentTransport,
   type RegisteredAgentRun, type RegisteredAgentEndpoint, type RegisteredAgentHostOptions, type RegisteredAgentHost } from "@leselang/bridge";
-import { createNodeAgentTransport, createNodeOperationHost, getOperationInterruption, NodeOperationCompileError, type OperationCompileDiagnostic, type OperationReceipt,
+import { createNodeAgentTransport, createNodeOperationHost, createNodeTaskHost, type NodeTaskOutcome, getOperationInterruption, NodeOperationCompileError, type OperationCompileDiagnostic, type OperationReceipt,
   NodeOperationCompileReasonError, type OperationCompileReason,
   type NodeAgentTransportOptions, type NodeOperationHostOptions, type NodeOperationHost, type NodeOperationWorkerProfile } from "@leselang/bridge/node";
 import { createWasmTransport, type WasmTransportOptions } from "@leselang/bridge/wasm";
-import { defineOperation, type OperationContext, type OperationRegistry } from "@leselang/bridge/operations";
+import { defineOperation, prepareOperationInterface, type OperationTaskCatalog, type OperationContext, type OperationRegistry } from "@leselang/bridge/operations";
 import { defineSemanticCatalog, defineRegisteredTask, defineRegisteredTaskV3, type RegisteredTaskDefinition, type RegisteredTaskDefinitionV3, type RegisteredTaskStep,
   type SemanticDescription, type SemanticDescriptionV1, type SemanticDescriptionV2, type SemanticDescriptionV3,
   type SemanticTaskDescriptionV1, type SemanticTaskDescriptionV2, type SemanticLiteral,
@@ -426,6 +428,15 @@ declare const failed: AgentOutcome;
 const reason: OperationInterruption | undefined = failed.interruption ?? getOperationInterruption(new Error());
 void existingContext; void guarded; void reason;
 const operationOptions = { executable: "/trusted/worker", registry, grants: () => [] };
+declare const descriptor: unknown;
+const taskCatalog: OperationTaskCatalog = prepareOperationInterface(descriptor).catalog;
+const tasks = createNodeTaskHost({ ...operationOptions, descriptor, verify({ report }) {
+  const profile: "lese.operations" = report.profile;
+  return !!profile;
+} });
+const resultTask: Promise<NodeTaskOutcome> = tasks.invoke(taskCatalog.tasks[0]!.id, { item: "label" });
+// @ts-expect-error named entry arguments must remain strings
+tasks.invoke("invalid", { item: 17 });
 createNodeOperationHost({ ...operationOptions, verify({ report }) {
   const profile: "javascript.operations" = report.profile;
   return !!profile;

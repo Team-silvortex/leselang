@@ -12,8 +12,8 @@
 
 LeseLang is a typed language you can embed in a GUI or CLI application.
 Your app declares the operations it supports. An agent reads that catalog,
-chooses what to do and generates a Lese program. The host authorizes each
-call and checks what actually changed.
+chooses a task and supplies its inputs. The host authorizes each call in
+the Lese program and checks what actually changed.
 
 ## One button, three outcomes
 
@@ -98,6 +98,7 @@ its own [catalog](docs/host-discovery.md) and can describe
 | A Lese program | [Language and CLI](docs/language.md) · [Examples](examples) |
 | An embedded Rust host | [Embedding guide](docs/embedding.md) · [Two-Effect counter](crates/leselang-vm/examples/embedded_counter.rs) |
 | A JavaScript or TypeScript app | [JS SDK](docs/javascript-sdk.md) · [GUI controls](docs/registered-tasks.md) · [Typed commands](docs/application-operations.md) |
+| An agent calling a predefined task | [Generate bindings and a task catalog from Rust or TypeScript](docs/operation-interface.md) (development checkout) |
 | A C#, Python, C or C++ host | [.NET](docs/dotnet-host.md) · [Python](packages/python/README.md) · [C11 and C++17](packages/native/README.md) |
 | An agent workflow | [Offline catalog agent](docs/agent-workflow.md) · [In-app entry](docs/agent-entry.md) · [Verified steps](docs/agent-workflows.md) |
 | A new language binding | [Host SDKs](packages/README.md) · [Scalar operations](docs/operations-host-protocol.md) · [GUI objects](docs/host-protocol.md) |
@@ -150,7 +151,11 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[0.4.0 Developer Preview](docs/preview-0.4.0.md) · [Registered releases](docs/versioning.md)
+[0.4.0 Developer Preview](docs/preview-0.4.0.md) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+
+On the 0.5.0 development line, [one offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
+ran inventory tasks on Rust and TypeScript hosts. Their outcomes and retained
+writes matched in 14 paired cases.
 
 **Project version 0.4.0** · [Source revision `ec68397`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d)
 

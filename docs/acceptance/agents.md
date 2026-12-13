@@ -7,6 +7,220 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-13 — One offline caller on two inventory hosts
+
+The [third 0.5.0 goal](../roadmap-0.5.0.md#3-switch-hosts-without-changing-the-caller)
+ran on macOS 27.0.1 arm64, Rust 1.98.0 and Node 24.6.0. The working tree
+contained local changes based on `8489bfa6e3878538889c2fc7ddb3d9fe58a3e07b`.
+The Rust endpoint embedded the VM. TypeScript used the generated stock
+bindings and the real v4 worker with SHA-256
+`32b07464dec4faca848266088bb0767a82e22ded2b21c89eafbe7430d61c4e95`.
+The two applications used separate in-memory ledgers. No model service,
+installed GUI, durable restart or performance measurement was involved.
+
+The [caller](../../consumer/javascript/agent/direct-tasks.mjs) selected
+the unique task with the requested effect. The [test driver](../../consumer/javascript/agent/direct-task-parity.test.mjs)
+changed only the launch command, compared the two records and checked the
+[expected values](../../fixtures/application-operations/direct-task-outcomes.json).
+It also sent an undeclared operation ID directly to test host rejection.
+All 14 pairs matched, including the generated catalogs, named selections,
+ordered attempts, live grants, caller results and retained reservations.
+
+| Case | Caller outcome | Attempts before recovery | Writes |
+| --- | --- | ---: | ---: |
+| Read | Verified, 9,998 Fuel left | 1 | 0 |
+| Reserve and read back | Verified, 9,988 Fuel left | 2 | 1 |
+| Missing read or write grant | Failed before execution | 0 | 0 |
+| Undeclared task or extra input | Rejected by host | 0 | 0 |
+| Revoke or cancel before commit | Failed or cancelled | 1 | 0 |
+| Revoke or cancel after commit | Failed or cancelled, late reply rejected | 1 | 1 |
+| Lose the successful write reply | Failed, no balance delivered | 1 | 1 |
+| Incorrect balance | Application verification failed | 2 | 1 |
+| Revoke or cancel during verification | Delivery withheld or cancelled | 2 | 1 |
+
+Rust dropped an actual dispatched receipt before acceptance. On Node, the
+[relay](../../consumer/tests/support/lost_reply_relay.rs) correlated the
+successful reply with the worker request and cut the connection before
+forwarding it. Both paths stopped before `stock.remaining`. A late receipt
+after revocation or cancellation failed at Rust acceptance or the generated
+Node registry's final authority check. During verification the application
+controlled delivery after VM completion.
+
+For each of the eight injected interruptions or incorrect results, the
+driver reauthorized only `stock.read` on the same ledger. One new read
+returned `9007199254740999` for zero writes or `9007199254740998` for one.
+Every retained row contained `Spare parts` under ticket `9007199254740993`.
+The original failure remained unchanged. No reservation was replayed.
+
+Focused checks after [building the endpoints](../operation-interface.md#compare-two-inventory-hosts)
+were run from the repository root.
+
+```sh
+node --test --test-name-pattern='missing task grants' packages/javascript/test/task-host.test.mjs
+cargo test --manifest-path consumer/Cargo.toml --locked --offline --profile lean --target-dir target --example inventory_endpoint
+node --test consumer/javascript/agent/direct-task-parity.test.mjs
+```
+
+Initially the Rust endpoint lacked its command loop and the relay refused
+the inventory workflow. The missing-grant test also exposed a conservative
+`possiblePartialEffects: true` before any dispatch. Node now checks the
+whole task before entering execution and retains live authority checks.
+Adding grant observations exposed a difference in fault setup. Rust had
+cleared both grants during verification. Both tests now revoke only
+`stock.write`, so retaining read access cannot authorize delivery.
+The focused SDK test, nine Rust endpoint tests and 17 paired-suite tests
+passed. The latter include three checks of the caller, matrix and process
+handling. With Node absent from PATH, `sh scripts/check.sh consumer` passed
+1,091 tests across SDK and Consumer invocations, plus strict Clippy checks.
+The `javascript`, `node-consumer` and `dotnet-consumer` groups
+passed, including 262 Node application tests. The .NET group exercises the
+existing relay clients separately.
+
+## 2026-12-13 — Independent Rust source mapping
+
+The [second 0.5.0 goal](../roadmap-0.5.0.md#2-generate-rust-bindings-from-an-independent-implementation)
+ran from local changes on `8489bfa6e3878538889c2fc7ddb3d9fe58a3e07b`
+on macOS 27.0.1 arm64, Rust 1.98.0. With Cargo dependencies already cached,
+an empty temporary target directory and no `node`, `npm` or `npx` on PATH,
+the [Rust Consumer](../../consumer/tests/interface_mapping.rs) built and ran
+offline. The Rust SDK generated calls and JSON from an annotated `impl`.
+It used no Node artifacts. The TypeScript comparison ran separately with
+Node 24.6.0 and the same worker build as the shared TypeScript trial below.
+
+| Shared case | Verified result | Independent state check |
+| --- | --- | --- |
+| Inventory | Read `9007199254740999` in one Effect. Reserve and read back `9007199254740998` in two. | Zero writes for the read. Exactly one `Spare parts` reservation under ticket `9007199254740993`. |
+| Shelf label | `东区 / A1` in one Effect for either input order | The method received zone first and code second on both calls. |
+| Review | Boolean `true` in three Effects | Only `doc_1` was marked, once. Confirmation used the exact integer receipt. |
+
+Both Consumers checked the same three descriptors and catalogs against
+[interface v1](../../fixtures/application-operations/interface-v1.json).
+The Rust checks also rejected 20 invalid documents and four mismatched
+registries, preserved raw duplicate keys for validation and exercised the
+inclusive UTF-8 boundaries. Revoking after authorization prevented dispatch.
+Cancelling after one write rejected the late receipt. A newly authorized
+read confirmed the remaining balance and the ledger held one reservation.
+
+The [inventory example](../../consumer/examples/mapped_inventory/main.rs)
+printed the descriptor, catalog and default run in three separate invocations.
+After JSON decoding, the first two matched the TypeScript generator's
+`interface.json` and `catalog.json`. The complete default run matched
+`node consumer/javascript/agent/stock-tasks.mjs`, including `verified`,
+`possiblePartialEffects: false`, two Effects and 9,988 remaining Fuel.
+These were separate in-memory applications. Switching endpoints under
+one caller and comparing interruption outcomes remains the third goal.
+
+Reproduce from the root after [fetching the dependencies](../testing.md).
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test interface_mapping
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --example mapped_inventory
+```
+
+The first test initially lacked the generated constants, then the execution
+tests lacked `TaskHost`. The first running reservation retained 9,990 Fuel.
+A focused dispatch test showed that a callback ran without the worker's
+one-unit charge. An oversized receipt also escaped classification after a
+write. With callback metering and result bounds in the Rust adapter, all
+ten integration tests passed. The example test passed for both exports and
+the verified run. The [SDK](../../packages/rust/README.md) also checks
+invalid signatures at compile time.
+
+The `consumer` group passed 1,082 tests across the SDK and Consumer
+invocations with no Node on PATH. The `language` group passed 2,437 tests.
+`smoke`, `javascript` and `node-consumer` also passed, including 245
+independent Node application tests.
+
+## 2026-12-13 — Shared interface cases and TypeScript binding
+
+The first [0.5.0 goal](../roadmap-0.5.0.md#1-define-the-shared-interface-cases)
+ran against local changes based on `8489bfa6e3878538889c2fc7ddb3d9fe58a3e07b`
+on macOS 27.0.1 arm64. Node 24.6.0 and TypeScript 5.9.3 generated the
+bindings. The independent Node Consumer used the real Rust 1.98.0 lean
+worker v4 with SHA-256
+`32b07464dec4faca848266088bb0767a82e22ded2b21c89eafbe7430d61c4e95`.
+The caller was offline. Application state lived in memory.
+
+The [shared cases](../../fixtures/application-operations/interface-v1.json)
+matched all three independently specified task catalogs. The SDK rejected
+20 invalid documents before registry access and four mismatched operation
+sets before handler execution. It accepted the document, summary and
+argument byte limits and rejected each limit plus one byte.
+
+- The isolated npm install ran the generated inventory task without the
+  mapper. Its discovered catalog, arguments, two Effects and result matched
+  the shared case. The ledger showed one reservation for `Spare parts` and
+  `9007199254740998` units left. A separate zero-input read left the count unchanged.
+- Both declaration orders crossed with both caller argument orders produced
+  `东区 / A1`. Each invocation entered the native method once in `zone, code` order.
+- The middle step of the review task marked `doc_1` exactly once. The
+  verifier matched receipt `9007199254740993`. Discovery listed
+  `reviews.view` once before `reviews.edit` and classified the task as a write.
+
+The focused tests first reported missing shared cases and missing direct
+evidence from the installed application. A separate regression reproduced
+an edited JSON artifact loading after an ordinary parser collapsed duplicate
+keys. Checking the original file bytes rejected duplicate fields and a
+changed version token. Regeneration followed by `--check` passed.
+
+```sh
+node --test packages/javascript/test/interface-v1.test.mjs packages/javascript/test/generate-interface.test.mjs
+node --test consumer/javascript/agent/interface-v1.test.mjs consumer/javascript/agent/stock-tasks.test.mjs consumer/javascript/agent/package.test.mjs
+```
+
+The `javascript` group passed 538 SDK and 115 Tauri frontend tests.
+The `node-consumer` group passed 245 Node Consumer tests and its supporting
+checks. This qualifies the shared cases and the TypeScript adapter only.
+Independent Rust generation, paired execution and GUI visit changes remain
+separate goals.
+
+## 2026-12-13 — Source mapping and direct inventory calls
+
+The [interface v1 trial](../operation-interface.md) used a development
+checkout based on `8489bfa6e3878538889c2fc7ddb3d9fe58a3e07b` with local
+changes on macOS 27.0.1 arm64, Node 24.6.0, TypeScript 5.9.3 and Rust 1.98.0.
+The independent Node Consumer used its existing in-memory ledger, an offline
+caller and a real local worker v4 under `lese.operations`. The lean worker's
+SHA-256 was `32b07464dec4faca848266088bb0767a82e22ded2b21c89eafbe7430d61c4e95`.
+The trial covered one source language and no model service or installed GUI.
+
+The mapper produced three operations and two tasks. The caller selected
+`reserve_stock` from the generated catalog and passed one item. The worker
+reported two Effects and 9,988 remaining Fuel. The verifier matched ticket
+`9007199254740993` to the one new reservation, the requested item and the
+balance `9007199254740998`. The subsequent zero-input `read_stock` returned
+that balance in one Effect without another reservation. The caller could
+change its input object after invocation without changing the recorded item.
+
+With either capability missing there were zero writes. A deliberately
+incorrect balance after the write produced `application_verification_failed`,
+withheld the value and left exactly one reservation. The packed SDK also ran
+the direct task in an isolated install. Simulated worker tests checked
+out-of-order steps, changed arguments, cancellation and grant withdrawal
+during verification separately from the real worker trial.
+
+Focused checks first failed on missing mapping and invocation entry points.
+Subsequent red tests caught an accepted mixed set of generated files, a
+whitespace-only summary, a disclosed verifier exception and delivery after
+revocation. The four SDK files below passed 26 tests and the stock Consumer
+passed four. A separate two-copy install check failed on a missing `worker.mjs`
+fixture and passed both cases once the test copied the helper.
+
+```sh
+node --test packages/javascript/test/operation-interface.test.mjs packages/javascript/test/typescript-source.test.mjs packages/javascript/test/generate-interface.test.mjs packages/javascript/test/task-host.test.mjs
+node --test consumer/javascript/agent/stock-tasks.test.mjs
+node --test consumer/javascript/agent/sdk-copies.test.mjs
+```
+
+The `javascript`, `node-consumer` and `tauri-portable` groups passed.
+The JavaScript suites reported 532 SDK and 115 Tauri frontend tests.
+The Node Consumer suite reported 243 tests. Both code examples and the
+generation and drift checks in the interface guide ran from the repository root.
+An independent offline check with Ajv 8.17.1 compiled the Draft 2020-12
+schema, accepted the guide and generated descriptors and rejected twelve
+malformed variants. The SDK checks cross-step compatibility and UTF-8 byte
+limits separately.
+
 ## 2026-12-13 — Returning to a view and reading its report
 
 Kyuubiki 3.9.5 reported that returning to the library did not revive

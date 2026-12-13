@@ -109,6 +109,21 @@ function selectReceipts(names: readonly string[] | undefined, operations: readon
   return selected;
 }
 
+/** Shared by Effect admission and the optional direct task delivery check. */
+export function liveGrants(grants: () => readonly string[], caps: ReadonlySet<string>): ReadonlySet<string> {
+  const permitted = grants();
+  if (!Array.isArray(permitted) || permitted.length > caps.size) {
+    consumePromiseRejection(permitted);
+    throw new Error("operation_invalid_grants");
+  }
+  const unique = new Set<string>();
+  for (const cap of permitted) {
+    if (!caps.has(cap) || unique.has(cap)) throw new Error("operation_invalid_grants");
+    unique.add(cap);
+  }
+  return unique;
+}
+
 /** Run application-declared scalar operations through the standalone Rust VM. */
 export function createNodeOperationHost(options: NodeOperationHostOptions): ProfiledNodeOperationHost {
   if (options.profile === "lese.operations") return operationHost("lese.operations", options);
@@ -145,20 +160,6 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
     retire: () => attempt?.effects.abort(),
   });
 
-  function currentGrants(): ReadonlySet<string> {
-    const permitted = grants();
-    if (!Array.isArray(permitted) || permitted.length > caps.size) {
-      consumePromiseRejection(permitted);
-      throw new Error("operation_invalid_grants");
-    }
-    const unique = new Set<string>();
-    for (const cap of permitted) {
-      if (!caps.has(cap) || unique.has(cap)) throw new Error("operation_invalid_grants");
-      unique.add(cap);
-    }
-    return unique;
-  }
-
   function checkOpen(signal: AbortSignal): void {
     if (lifetime.signal.aborted || signal.aborted) throw new Error("operation_host_closed");
   }
@@ -191,7 +192,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       const plan = proposal(candidate);
       const before = snapshot();
       checkOpen(signal);
-      const admitted = currentGrants();
+      const admitted = liveGrants(grants, caps);
       checkOpen(signal);
       if (serial === Number.MAX_SAFE_INTEGER) throw new Error("operation_session_exhausted");
       const scope = { ...endpoint, session: `run_${++serial}` };
@@ -203,7 +204,7 @@ function operationHost<P extends OperationProfile>(profile: P, options: HostOpti
       async function dispatch(request: { operation: string; arguments: unknown; request_id: number; budget_ms: number }) {
         const deadline = performance.now() + request.budget_ms;
         const actionSignal = AbortSignal.any([signal, effects.signal, AbortSignal.timeout(request.budget_ms)]);
-        const allows = (cap: string) => admitted.has(cap) && currentGrants().has(cap)
+        const allows = (cap: string) => admitted.has(cap) && liveGrants(grants, caps).has(cap)
           && !actionSignal.aborted && performance.now() < deadline;
         const identity = { transport_version: 1 as const, ...scope, request_id: request.request_id };
         let value: OperationWireValue;

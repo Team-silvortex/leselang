@@ -273,9 +273,9 @@ npm ci --prefix packages/javascript --ignore-scripts
 npm test --prefix packages/javascript
 npm ci --prefix consumer/javascript --ignore-scripts
 cargo fetch --manifest-path hosts/tauri/Cargo.toml --locked
-cargo build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host --locked --offline --profile lean
-npm test --prefix consumer/javascript
-cargo test --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host --locked --offline --profile lean -- --ignored
+cargo fetch --manifest-path hosts/registered/Cargo.toml --locked
+cargo fetch --manifest-path consumer/Cargo.toml --locked
+sh scripts/check.sh node-consumer
 ```
 
 The reference child-process transport currently targets Linux and macOS and

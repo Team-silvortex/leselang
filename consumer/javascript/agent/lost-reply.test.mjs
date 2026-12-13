@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { AgentSession } from "@leselang/bridge";
 import { createNodeOperationHost } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const fixtureUrl = new URL("../../../fixtures/application-operations/lost-reply.json", import.meta.url);
 const suffix = process.platform === "win32" ? ".exe" : "";

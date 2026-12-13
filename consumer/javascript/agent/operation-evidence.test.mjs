@@ -4,7 +4,7 @@ import test from "node:test";
 import { AgentSession, createSessionLog } from "@leselang/bridge";
 import { createNodeOperationHost } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const fixture = JSON.parse(await readFile(
   new URL("../../../fixtures/application-operations/operation-evidence.json", import.meta.url), "utf8"));

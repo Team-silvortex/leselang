@@ -33,6 +33,22 @@ test("stale local Rust versions and missing referenced packages fail in their ow
     text.replace(/(name = "leselang-vm"\s+version = )"[^"]+"/, '$1"9.9.9"'))), /version drift for leselang-vm/);
 });
 
+test("the Rust interface SDK and both member crates share one checked workspace lock", () => {
+  const lock = "packages/rust/Cargo.lock";
+  for (const dir of ["packages/rust", "packages/rust/macros", "packages/rust/schema"]) {
+    const manifest = dir + "/Cargo.toml";
+    const name = read(manifest).match(/^name = "([^"]+)"/m)[1];
+    const stale = changing(manifest, text => text.replace(/^version = ".+"$/m, 'version = "9.9.9"'));
+    assert.throws(() => checkVersion(stale), error => error.message.includes("version drift for " + name), dir);
+    const missing = text => text.split("[[package]]")
+      .filter(section => !section.includes('name = "' + name + '"')).join("[[package]]");
+    assert.throws(() => checkVersion(changing(lock, missing)),
+      error => error.message.includes(lock + ": missing " + dir), dir);
+    assert.throws(() => checkVersion(changing("consumer/Cargo.lock", missing)),
+      error => error.message.includes("consumer/Cargo.lock: missing local dependency " + name), dir);
+  }
+});
+
 test("the consuming npm lock must agree with the SDK and with its own manifest", () => {
   const path = "consumer/javascript/package-lock.json";
   for (const key of ["", "../../packages/javascript"]) {

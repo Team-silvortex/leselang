@@ -10,6 +10,8 @@ all workspaces still share the repository's ignored `target/` cache.
 | --- | --- |
 | Embed from an independent Rust application | `examples/embedded_counter.rs` and the [embedding guide](../docs/embedding.md) |
 | Discover a host catalog, generate one task and verify one execution | `examples/catalog_agent.rs` and the [Rust catalog-agent guide](../docs/agent-workflow.md) |
+| Generate bindings and invoke a predefined task by ID | [Rust inventory](examples/mapped_inventory/main.rs) · [Node inventory](javascript/agent/stock-tasks.mjs) · [Interface guide](../docs/operation-interface.md) |
+| Compare one offline caller on two endpoints | [Caller](javascript/agent/direct-tasks.mjs) · [Paired cases](javascript/agent/direct-task-parity.test.mjs) · [Run instructions](../docs/operation-interface.md#compare-two-inventory-hosts) |
 | Expose JS application objects and drive the real Rust VM | [`javascript/`](javascript) and the [Node consumer guide](../docs/javascript-sdk.md#run-the-independent-javascript-consumer) |
 | Keep a JS application alive across agent tasks and launch Rust workers | [`javascript/agent.mjs`](javascript/agent.mjs) and the [Node-owned agent guide](../docs/node-agent-host.md) |
 | Discover a web application's tasks and verify DOM state offline with the same agent | [Draft and ticket queue Consumers](javascript/browser/README.md) |

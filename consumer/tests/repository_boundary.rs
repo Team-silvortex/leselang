@@ -59,7 +59,15 @@ fn validate(metadata: &Value, root: &Path, expected: &[&str]) -> Result<(), Stri
         {
             let name = dependency["name"].as_str().ok_or("unnamed dependency")?;
             if let Some(path) = dependency.get("path") {
-                if !CRATES.contains(&name) {
+                let mapper = package["name"] == "leselang-native-source-consumer"
+                    && name == "leselang-interface"
+                    && dependency["kind"] == "dev"
+                    && path
+                        .as_str()
+                        .and_then(|p| Path::new(p).canonicalize().ok())
+                        .as_deref()
+                        == Some(root.join("packages/rust").as_path());
+                if !mapper && !CRATES.contains(&name) {
                     return Err(format!("unexpected local dependency: {name}"));
                 }
                 inside(&root, path)?;
@@ -301,6 +309,29 @@ fn fixture() -> Value {
 #[test]
 fn accepts_native_metadata() {
     validate(&fixture(), root(), &["leselang-vm"]).unwrap();
+}
+
+#[test]
+fn the_mapper_is_a_local_consumer_dev_dependency_only() {
+    let consumer = "leselang-native-source-consumer";
+    let mut data = fixture();
+    let package = &mut data["packages"][0];
+    package["name"] = json!(consumer);
+    package["dependencies"] = json!([{
+        "name": "leselang-interface", "kind": "dev", "path": root().join("packages/rust")
+    }]);
+    validate(&data, root(), &[consumer]).unwrap();
+    for (key, value) in [
+        ("kind", Value::Null),
+        ("kind", json!("build")),
+        ("path", json!(root().join("consumer"))),
+    ] {
+        let mut other = data.clone();
+        other["packages"][0]["dependencies"][0][key] = value;
+        assert!(validate(&other, root(), &[consumer]).is_err(), "{key}");
+    }
+    data["packages"][0]["name"] = json!("leselang-vm");
+    assert!(validate(&data, root(), &["leselang-vm"]).is_err());
 }
 
 #[test]

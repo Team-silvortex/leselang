@@ -1,0 +1,17 @@
+[package]
+name = "leselang-interface-macros"
+version = "0.4.1"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Rust source mapper for LeseLang host interfaces"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+leselang-interface-schema = { path = "../schema" }
+proc-macro2 = "=1.0.106"
+quote = "=1.0.46"
+serde_json = "=1.0.150"
+syn = { version = "=2.0.119", features = ["full"] }

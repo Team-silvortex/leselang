@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createNodeOperationHost } from "@leselang/bridge/node";
 import { createOperationRegistry } from "@leselang/bridge/operations";
-import { worker } from "./operations.mjs";
+import { worker } from "./worker.mjs";
 
 const PAGE_BYTES = 4096;
 const MAX_PAGES_PER_SESSION = 8;

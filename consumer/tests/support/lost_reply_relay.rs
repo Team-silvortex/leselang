@@ -41,6 +41,12 @@ fn inject(worker: &mut Child) -> TestResult<String> {
         "ledger.add"
     } else if start["source"] == fixture["idempotent_source"] {
         "ledger.add_once"
+    } else if start["operations"]
+        .as_array()
+        .is_some_and(|ops| ops.iter().any(|op| op["name"] == "stock.reserve"))
+        && start["arguments"]["item"].is_string()
+    {
+        "stock.reserve"
     } else {
         return Err("expected a ledger write workflow from the shared fixture".into());
     };
@@ -58,14 +64,22 @@ fn inject(worker: &mut Child) -> TestResult<String> {
     {
         return Err("expected a first v4 ledger write request".into());
     }
-    let case = fixture["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain(fixture["interruptions"].as_array().unwrap())
-        .find(|case| case["key"] == inner["arguments"]["key"])
-        .ok_or("unknown ledger fixture key")?;
-    let cut = case["id"].as_str().ok_or("missing cut")?;
+    let (cut, expected_value) = if operation == "stock.reserve" {
+        // A fresh inventory returns its first ticket, not its current balance.
+        ("stock-reply-lost", json!("9007199254740993"))
+    } else {
+        let case = fixture["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(fixture["interruptions"].as_array().unwrap())
+            .find(|case| case["key"] == inner["arguments"]["key"])
+            .ok_or("unknown ledger fixture key")?;
+        (
+            case["id"].as_str().ok_or("missing cut")?,
+            case["expected"]["balance"].clone(),
+        )
+    };
     match cut {
         "request-lost" => {} // Keep the first request on this side of the pipe.
         "exit-before-commit" | "exit-after-commit" => {
@@ -85,7 +99,7 @@ fn inject(worker: &mut Child) -> TestResult<String> {
                 thread::sleep(Duration::from_millis(2));
             }
         }
-        "reply-lost" => {
+        "reply-lost" | "stock-reply-lost" => {
             send(io::stdout().lock(), &request)?;
             let reply = record(&mut app, 65536)?;
             let expected = json!({
@@ -93,7 +107,7 @@ fn inject(worker: &mut Child) -> TestResult<String> {
                 "reply": {
                     "transport_version": inner["transport_version"], "window": inner["window"],
                     "epoch": inner["epoch"], "session": inner["session"], "request_id": inner["request_id"],
-                    "status": "ok", "value": case["expected"]["balance"], "error": null
+                    "status": "ok", "value": expected_value, "error": null
                 }
             });
             if reply != expected {

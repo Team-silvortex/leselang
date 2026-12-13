@@ -10,7 +10,7 @@
 
 </div>
 
-LeseLang 是一门可嵌入应用的类型化语言，支持 GUI 和 CLI。应用在能力目录里声明可用的操作，Agent 读取目录，决定下一步并生成 Lese 程序。宿主逐次授权，执行后再核实应用里究竟发生了什么。
+LeseLang 是一门可嵌入应用的类型化语言，支持 GUI 和 CLI。应用在能力目录里声明可用的操作，Agent 读取目录、选择任务并提供参数。宿主为 Lese 程序里的每次操作授权，执行后再核实应用里究竟发生了什么。
 
 ## 一个按钮，三种结果
 
@@ -76,6 +76,7 @@ target/lean/leselang run examples/two_effects.lese --allow stdio
 | 编写 Lese 程序 | [语言与 CLI](docs/language.md) · [程序示例](examples) |
 | 在 Rust 进程内运行 | [嵌入指南](docs/embedding.md) · [两次 Effect 的计数器](crates/leselang-vm/examples/embedded_counter.rs) |
 | 接入 JavaScript 或 TypeScript | [JS SDK](docs/javascript-sdk.md) · [注册控件](docs/registered-tasks.md) · [声明业务操作](docs/application-operations.md) |
+| 让 Agent 直接调用预设任务 | [从 Rust 或 TypeScript 源码生成绑定和任务目录](docs/operation-interface.md)（开发版） |
 | 接入其他语言 | [C#](docs/dotnet-host.md) · [Python](packages/python/README.md) · [C11 与 C++17](packages/native/README.md) |
 | 让 Agent 串起工作流 | [离线 Agent](docs/agent-workflow.md) · [应用内对话入口](docs/agent-entry.md) · [逐步验证](docs/agent-workflows.md) |
 | 实现新的语言绑定 | [各语言 SDK](packages/README.md) · [标量操作协议](docs/operations-host-protocol.md) · [GUI 对象协议](docs/host-protocol.md) |
@@ -100,7 +101,9 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[0.4.0 开发者预览说明](docs/preview-0.4.0.md) · [已登记的源码版本](docs/versioning.md)
+[0.4.0 开发者预览说明](docs/preview-0.4.0.md) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+
+0.5.0 开发版已用[同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务。14 组对照中，两端的返回值和实际写入一致。下一步会验证用户离开又回到同一页面后，旧请求能否及时停下。
 
 **项目版本 0.4.0** · [源码提交 `ec68397`](https://github.com/Team-silvortex/leselang/commit/ec683971b77043b3c7cce6278f6706634a27108d)
 

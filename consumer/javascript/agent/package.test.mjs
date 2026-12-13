@@ -43,8 +43,10 @@ test("an external installed Node SDK consumer runs real workflows, partial failu
     assert.deepEqual(installed.dependencies ?? {}, {}, "the public Node carrier has no runtime npm dependencies");
     assert.deepEqual((await readdir(join(directory, "node_modules"))).sort(), [".package-lock.json", "@leselang"]);
 
-    await mkdir(join(directory, "agent"));
-    for (const file of ["application.mjs", "catalog.mjs", "assistant.mjs", "multi-input-application.mjs", "multi-input-catalog.mjs", "dom-application.mjs", "operations.mjs"]) {
+    await mkdir(join(directory, "agent/generated"), { recursive: true });
+    for (const file of ["application.mjs", "catalog.mjs", "assistant.mjs", "multi-input-application.mjs", "multi-input-catalog.mjs",
+      "dom-application.mjs", "operations.mjs", "worker.mjs", "stock.mts", "generated/bindings.mjs", "generated/interface.json",
+      "generated/catalog.json", "stock-tasks.mjs"]) {
       await copyFile(new URL(file, import.meta.url), join(directory, "agent", file));
     }
     await copyFile(new URL("../semantic-contract.mjs", import.meta.url), join(directory, "semantic-contract.mjs"));
@@ -82,6 +84,21 @@ function workflow(host, text) {
   } } });
 }
 const acceptance = {};
+// Older release pairs retain the original pipeline entry. Exercise the new API on the local tarball.
+if (process.argv[3] === "local") {
+  const { createStockTasks } = await import("./agent/stock-tasks.mjs");
+  const { agent, snapshot } = createStockTasks({ executable, grants: () => ["stock.write", "stock.read"] });
+  try {
+    const catalog = agent.discover();
+    const task = catalog.tasks.find(t => t.effect === "write");
+    const args = JSON.parse(process.argv[4]);
+    const outcome = await agent.invoke(task.id, args);
+    assert.equal(outcome.status, "verified", outcome.error);
+    assert.deepEqual(snapshot().reservations, [[9007199254740993n, args.item]]);
+    assert.equal(snapshot().available, 9007199254740998n);
+    acceptance.direct = { catalog, task: task.id, arguments: args, effects: outcome.effects, result: outcome.result };
+  } finally { agent.close(); }
+}
 {
   const app = createStockAgent(executable);
   try {
@@ -362,8 +379,18 @@ const acceptance = {};
 }
 process.stdout.write(JSON.stringify(acceptance) + "\n");
 `);
-    const acceptance = JSON.parse(run(process.execPath, ["consumer.mjs", executable ? resolve(executable) : worker], directory));
+    let direct;
+    if (!archive) {
+      const fixtures = new URL("../../../fixtures/", import.meta.url);
+      const vectors = JSON.parse(await readFile(new URL("application-operations/interface-v1.json", fixtures), "utf8"));
+      const stock = vectors.valid.find(entry => entry.id === "stock");
+      const catalog = JSON.parse(await readFile(new URL("host-semantics/" + stock.catalog, fixtures), "utf8"));
+      direct = { catalog, ...stock.call };
+    }
+    const acceptance = JSON.parse(run(process.execPath, ["consumer.mjs", executable ? resolve(executable) : worker,
+      archive ? "compat" : "local", JSON.stringify(direct?.arguments ?? {})], directory));
     assert.deepEqual(acceptance, {
+      ...(direct && { direct }),
       operations: { effects: 2, result: { type: "integer", value: "9007199254740998" } },
       nativeFailure: [
         { mode: "legacy", code: null, subsequentRun: "verified", publications: 1 },

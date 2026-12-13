@@ -266,6 +266,40 @@
       ]
     },
     {
+      "id": "project/verification/portable-task-release",
+      "architecture": "project",
+      "module": "verification",
+      "function": "portable-task-release",
+      "lifecycle": "target",
+      "status": "early",
+      "progress": 0,
+      "priority": "active",
+      "confidence": "high",
+      "contract": "A reproducible release trial covers generation, installation, compatibility with existing Consumers, and the cost of direct invocation on each host.",
+      "dependencies": [
+        "hosts/conformance/direct-task-parity",
+        "hosts/consumers/context-bound-tasks",
+        "project/packaging/protocol-compatibility",
+        "project/verification/independent-consumers"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.5.0.md",
+          "anchor": "## 5. Qualify the release candidate"
+        }
+      ],
+      "next_action": "Run clean generation and installation on the candidate, compare direct and existing calls under equivalent work, and record the exact builds and upgrade results.",
+      "validation_command": "sh scripts/check.sh docs && sh scripts/check.sh versions",
+      "expected_artifact": "docs/acceptance/README.md",
+      "acceptance_criteria": [
+        "A dated candidate record identifies revisions, artifact digests, platforms and skipped cases. It links reproducible build, generation, drift and independent installation checks.",
+        "Existing 0.4.0 callers retain the manual APIs, protocol defaults and observable execution semantics. Both generated paths pass the paired cases with no skipped endpoint.",
+        "Paired measurements separate generation, setup and discovery, worker startup where applicable, compile and execution, and verification. Report sample counts, median and p95 and resolve unexplained regressions before release."
+      ]
+    },
+    {
       "id": "project/documentation/contracts-and-records",
       "architecture": "project",
       "module": "documentation",

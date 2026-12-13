@@ -15,7 +15,7 @@ async function install(directory, archive) {
   await mkdir(target, { recursive: true });
   execFileSync("tar", ["-xzf", archive, "--strip-components=1", "-C", target]);
   await mkdir(join(directory, "agent"));
-  for (const name of ["assistant", "application", "catalog", "dom-application"]) {
+  for (const name of ["assistant", "application", "catalog", "dom-application", "worker"]) {
     await copyFile(new URL(`./${name}.mjs`, import.meta.url), join(directory, "agent", name + ".mjs"));
   }
   await copyFile(new URL("../semantic-contract.mjs", import.meta.url), join(directory, "semantic-contract.mjs"));

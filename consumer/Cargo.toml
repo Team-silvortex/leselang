@@ -2,7 +2,7 @@
 
 [package]
 name = "leselang-native-source-consumer"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -17,6 +17,9 @@ leselang-vm = { path = "../crates/leselang-vm", default-features = false }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.150"
 
+[dev-dependencies]
+leselang-interface = { path = "../packages/rust" }
+
 [profile.lean]
 inherits = "dev"
 debug = 0
@@ -26,9 +29,21 @@ incremental = false
 name = "lost_reply_relay"
 path = "tests/support/lost_reply_relay.rs"
 
+[[example]]
+name = "mapped_inventory"
+test = true
+
+[[example]]
+name = "inventory_endpoint"
+test = true
+
 [[test]]
 name = "repository_boundary"
 path = "tests/repository_boundary.rs"
+
+[[test]]
+name = "interface_mapping"
+path = "tests/interface_mapping.rs"
 
 [[test]]
 name = "core_identity"

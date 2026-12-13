@@ -69,6 +69,7 @@ workspaces offline:
 ```sh
 cargo fetch --locked
 cargo fetch --manifest-path tools/leselang-dev/Cargo.toml --locked
+cargo fetch --manifest-path packages/rust/Cargo.toml --locked
 cargo fetch --manifest-path consumer/Cargo.toml --locked
 cargo fetch --manifest-path hosts/appkit/Cargo.toml --locked
 cargo fetch --manifest-path hosts/macos-ax/Cargo.toml --locked
@@ -110,6 +111,10 @@ using different grants on the same frozen host. Run it directly from the root.
 ```sh
 cargo test --manifest-path consumer/Cargo.toml --locked --offline --profile lean --test embedding
 ```
+
+The `consumer` group also checks the optional [Rust source mapper](../packages/rust/README.md)
+and runs the independent inventory example tests. Run `cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test interface_mapping`
+for just the generated bindings and shared cases. The Rust path needs no Node installation.
 
 The [live-grant benchmark](../benchmarks/second-poll/grants.md) gives the separate
 Release allocation check and the paired timing commands. The
@@ -401,6 +406,11 @@ framework dependencies, and runs a separate Rust Consumer through two actual
 Effects. The Consumer uses the public crate and the shared build cache; it does
 not include implementation source or spawn a nested build inside `cargo test`.
 Tauri compatibility tests check shared Rust type identity and equivalent reports.
+
+The [paired inventory test](operation-interface.md#compare-two-inventory-hosts)
+runs under `node-consumer`. The group builds the Rust inventory endpoint and
+the test relay for dropping a successful worker reply. The `consumer` group
+also checks the Rust endpoint on its own without Node.
 
 The `node-consumer` group builds the standalone `leselang-agent-worker`, the old
 compatibility `agent_worker` entry, and the Rust-launched `node_host`,

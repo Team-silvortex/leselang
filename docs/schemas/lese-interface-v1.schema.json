@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:interface:v1",
+  "title": "LeseLang scalar application interface v1",
+  "description": "A host declares operations and the tasks an agent can select. Implementations must also enforce unique names, UTF-8 byte limits, operation references and step compatibility as specified below. The host supplies handlers, live grants and verification separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile", "operations", "tasks"],
+  "properties": {
+    "schema_version": {
+      "description": "Require the literal integer token 1 on the wire. Validate the spelling and duplicate keys before normalizing JSON.",
+      "type": "integer", "const": 1
+    },
+    "profile": { "const": "lese.interface" },
+    "operations": {
+      "description": "Each operation name must be unique across the interface.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "tasks": {
+      "description": "Each task ID must be unique across the interface.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/task" }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "not": { "pattern": "[^A-Za-z0-9_]|^_lese_|^(fn|true|false|none|body)$" }
+    },
+    "qualifiedName": {
+      "description": "Two or more dot-separated identifiers. The reserved names and prefix apply to every segment.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63})+$",
+      "not": { "pattern": "[^A-Za-z0-9_.]|(^|\\.)(_lese_|(fn|true|false|none|body)(\\.|$))" }
+    },
+    "scalar": {
+      "enum": ["string", "integer", "boolean", "none", "optional_string", "string_list"]
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "parameters", "result", "capability", "effect"],
+      "properties": {
+        "name": { "$ref": "#/$defs/qualifiedName" },
+        "parameters": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        },
+        "result": { "$ref": "#/$defs/scalar" },
+        "capability": { "$ref": "#/$defs/qualifiedName" },
+        "effect": { "enum": ["read", "write"] }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "summary", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "summary": {
+          "description": "Nonblank text without NUL. Check the encoded length separately against the 1,024-byte UTF-8 limit.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "\\S",
+          "not": { "pattern": "\\u0000" }
+        },
+        "steps": {
+          "description": "Each step must reference a declared operation. The first operation takes zero or more named string parameters supplied by the caller. Each later operation must take exactly one parameter of the preceding result type. The final operation supplies the task result.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/qualifiedName" }
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ host-owned declarations; these files do not register operations or grant access.
 
 | Files | Purpose |
 | --- | --- |
+| `stock-tasks-v1.json`, `labels-tasks-v1.json`, `reviews-tasks-v1.json` | Independent `lese.tasks` catalogs for [portable interface cases](../application-operations/interface-v1.json) |
 | `appkit-v1.json`, `calculator-v1.json`, `calculator.lese` | Legacy discovery and planner compatibility without semantic metadata |
 | `appkit-semantics-v1.json`, `tauri-semantics-v1.json`, `calculator-semantics-v1.json` | Current one-shot reference host declarations |
 | `form-semantics.lese`, `calculator-semantics.lese` | Source generated from those declarations by the shared semantic vocabulary |
@@ -22,7 +23,13 @@ host-owned declarations; these files do not register operations or grant access.
 | `multi-input-semantics-v3.json`, `multi-input-save.lese` | Opt-in title/content publication, cross-language source equality and independent verification of both named inputs |
 | `tauri-article-semantics-v3.json`, `tauri-article-{read-title,read-content,publish,check}.lese` | Native article GUI catalog and four programs, including separately bound title/content and observed reads |
 
-Catalog JSON is an exact snapshot, including integer spelling and the final
+For [interface v1](../../docs/operation-interface.md#check-a-new-binding),
+compare task catalogs structurally. Array order is significant and parameter
+maps may arrive in any order. Keep the independent expected catalogs separate
+from generated application files. Review changes to the shared inputs and
+expected catalogs together.
+
+For the older program-generation fixtures, catalog JSON is an exact snapshot, including integer spelling and the final
 newline. Generated source is compared byte for byte by the Rust and JavaScript
 planner tests, then compiled and executed by host tests. Directory moves must
 preserve those bytes.

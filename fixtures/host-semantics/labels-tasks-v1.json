@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profile": "lese.tasks",
+  "tasks": [
+    {
+      "id": "format_label",
+      "summary": "Format a shelf label.",
+      "parameters": {"zone":"string","code":"string"},
+      "result": "string",
+      "steps": ["labels.format"],
+      "capabilities": ["labels.read"],
+      "effect": "read"
+    }
+  ]
+}
