@@ -151,20 +151,21 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.4](docs/versioning.md#upgrade-from-043-to-044) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.5](docs/versioning.md#upgrade-from-044-to-045) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-In 0.4.4, Node applications can [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
-for repeated scalar tasks with `workerReuse: "sequential-v2"`. Each call
-gets fresh arguments, grants, Fuel and receipts. The default still starts
-a fresh worker for each task. The [paired inventory measurements](docs/acceptance/agents.md#2026-12-13--strict-node-json-decoding)
-separate strict JSON decoding from the complete verified call.
+The 0.4.5 worker reduces copying when reading JSON frames and overlaps
+output flushing with waiting for a host reply. In [paired inventory trials](docs/acceptance/agents.md#both-changes-against-044),
+median call times improved across all four cases. The v1 read p95 varied
+between runs. A fresh process per task remains the default. Node applications
+can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+with `workerReuse: "sequential-v2"`.
 
 [One offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
 ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.4** · [Source revision `d4cb820`](https://github.com/Team-silvortex/leselang/commit/d4cb8208bd2d32e6059a5331a549fbc64d6c5960)
+**Project version 0.4.5** · [Source revision `d75e82e`](https://github.com/Team-silvortex/leselang/commit/d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

@@ -1,10 +1,12 @@
 # LeseLang development status
 
-The [0.4.4 project revision](README.md#leselang) adds optional compiled
-program reuse for repeated Node scalar tasks and faster strict JSON decoding.
+The [0.4.5 project revision](README.md#leselang) reduces copying in JSON frame
+processing and overlaps worker output with the wait for a host reply.
+The [inventory measurements](docs/acceptance/agents.md#both-changes-against-044)
+show a median saving in both sequential modes. The v1 read p95 still varies.
 A fresh worker per task remains the default. See the
-[upgrade guide](docs/versioning.md#upgrade-from-043-to-044) and
-[compatibility results](docs/acceptance/README.md#2026-12-13--leselang-044-source-release).
+[upgrade guide](docs/versioning.md#upgrade-from-044-to-045) and
+[compatibility results](docs/acceptance/README.md#2026-12-13--leselang-045-source-release).
 
 ## 0.5.0 roadmap
 
@@ -29,9 +31,9 @@ All five goals have passed on the 0.4.3 codebase. The [qualification record](doc
 covers both installed bindings, deliberate signature changes, 0.4.0 callers
 and three comparisons of binding and worker costs. Run
 `sh scripts/check.sh portable-tasks` to repeat the installation checks.
-The [0.4.4 qualification](docs/acceptance/README.md#2026-12-13--leselang-044-source-release) repeated the installed task checks on the new artifacts.
+The [0.4.5 qualification](docs/acceptance/README.md#2026-12-13--leselang-045-source-release) repeated the installed task checks on the new artifacts.
 
-The 0.4.4 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+The 0.4.5 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 for consecutive scalar tasks on one endpoint. The [paired inventory trial](docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
 compares this opt-in mode with recompiling every task on an existing worker.
 

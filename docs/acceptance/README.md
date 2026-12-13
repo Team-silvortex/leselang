@@ -5,6 +5,8 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.5 source release](#2026-12-13--leselang-045-source-release)
+records compatibility across worker versions and compares native and Wasm results.
 The [inventory tail analysis](agents.md#2026-12-13--inventory-tail-latency)
 repeats the handoff comparison and separates worker queues from IPC and local work.
 The [worker handoff trial](agents.md#2026-12-13--worker-write-confirmation)
@@ -134,6 +136,63 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-13 — LeseLang 0.4.5 source release
+
+The [source pin](../../project/version.json) is
+[`d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a`](https://github.com/Team-silvortex/leselang/commit/d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a).
+The `v0.4.5` tag includes the subsequent registration and
+[upgrade guide](../versioning.md#upgrade-from-044-to-045). The Release
+worker, packed JavaScript SDK and Wasm module came from the clean source
+commit on macOS arm64. The [candidate](0.4.5-candidate-macos-arm64.json)
+and [registered](0.4.5-macos-arm64.json) inventories identify the same local
+artifacts. Verification with `--require-baseline` passed for the registered set.
+
+On Node 24.6.0 the installed SDK passed 67 tests with no skips. With
+TypeScript loading disabled, the JavaScript review example verified one
+completion. The [installed task checks](portable-tasks.md#install-and-change-one-signature)
+passed 35 tests with no skips, including 14 Rust and TypeScript inventory
+pairs. They covered cancellation and revocation before and after a commit,
+a lost reply and failed readback. Both mappers detected a renamed argument.
+The worker and SDK digests matched the registered inventory.
+
+The 0.4.4 and 0.4.5 workers returned byte-identical output for both
+`--describe` and `--describe-operations`. With the 0.4.4 application
+fixed at [its source pin](../versioning.md#development-snapshots), we
+tested the following combinations.
+
+- Each of the four Node SDK and worker combinations passed 68 tests with
+  no skips, including both sequential modes. In a separate run the
+  [0.4.0 caller](portable-tasks.md#run-040-callers) passed 84 tests per
+  combination with the 0.4.0 and 0.4.5 SDKs and workers.
+- The Rust embedded counter linked to the 0.4.5 VM on Rust 1.98.0. Two
+  calls returned 42 with 977 Fuel remaining.
+- On CPython 3.14.3 each SDK and worker combination passed seven scalar
+  probes and produced identical results for five meter cases. On .NET SDK
+  10.0.201 all four assembly and worker combinations agreed on 15 GUI and
+  six operation evidence cases.
+
+The Wasm suites passed 47 tests. In headless Chrome 158.0.8127.108 the
+installed SDK and Release worker produced the same draft reports and DOM
+state as the offline Wasm pages. Each path saved once with ten Effects.
+A confirmed save verified with 9,535 Fuel left. A pending acknowledgement
+failed verification with 9,525 Fuel left and retained the one save. In the
+two-page workflow a stale display stopped the run after six Effects with
+zero saves. Refreshing or closing the draft tab before the write cancelled
+the workflow without saving. Closing it after the save preserved the write.
+In all three cases the replacement tab received zero input and click events.
+
+The local `sh scripts/check.sh all` run passed, including 2,437 language
+tests and 1,080 independent Rust Consumer and example checks. Rust, Node
+and C# agreed on all 15 GUI and six operation cases. Python, C and C++
+agreed on all five scalar cases. The separate cleanup suite passed ten
+tests. This run did not open native Tauri WebViews.
+
+The [inventory comparison](agents.md#both-changes-against-044) used
+development builds. Across four cases the median paired change in call
+duration ranged from −2.58% to −1.59%. The v1 read p95 showed no consistent
+direction. The separate benchmark build passed 17 worker tests and strict
+Clippy. The Node exchange and tail checks passed 14 tests.
 
 ## 2026-12-13 — LeseLang 0.4.4 source release
 

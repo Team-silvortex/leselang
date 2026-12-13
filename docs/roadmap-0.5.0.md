@@ -13,7 +13,9 @@ passed the shared cases independently. The [paired trial](acceptance/agents.md#2
 then exercised both endpoints with the same caller. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
 checked a generated task across visits. The [qualification trial](acceptance/portable-tasks.md)
 used the clean 0.4.3 tag. The [0.4.4 release](acceptance/README.md#2026-12-13--leselang-044-source-release)
-repeated the installed task checks with compiled program reuse.
+repeated the installed task checks with compiled program reuse. The
+[0.4.5 release](acceptance/README.md#2026-12-13--leselang-045-source-release)
+repeated them after changes to worker scheduling and JSON framing.
 
 ## The application contract
 

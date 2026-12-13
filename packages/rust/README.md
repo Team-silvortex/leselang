@@ -1,7 +1,7 @@
 # Rust source mapping for Lese interface v1
 
 Use the optional `leselang-interface` workspace to publish tasks that an
-application already knows how to perform. In 0.4.4, pin the
+application already knows how to perform. In 0.4.5, pin the
 [source revision](../../docs/versioning.md#development-snapshots) and depend
 on its `packages/rust` directory under the name `leselang-interface`. The [manual embedding API](../../docs/embedding.md)
 remains available without the mapper.
