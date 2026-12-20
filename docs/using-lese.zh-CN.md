@@ -1,6 +1,6 @@
 # Lese 的正确打开方式
 
-[English](using-lese.md) · 适用于 [LeseLang 0.4.9](versioning.md#upgrade-from-048-to-049)
+[English](using-lese.md) · 适用于 [LeseLang 0.5.0](versioning.md#upgrade-from-049-to-050)
 
 > 这份报告我已经核对过了。帮我标成「已核对」。如果已经标过，就别再操作。告诉我你改了什么、现在是什么状态。
 
@@ -8,7 +8,7 @@
 
 Lese 让 Agent 像使用 CLI 工具一样使用图形应用。应用通过宿主接口描述可用的操作，Agent 读取目录、选择任务并提供参数。宿主把 LeseLang 程序连接到真实对象，在授权范围内执行并核实结果。人仍然可以在同一个界面里继续工作。
 
-如果应用已经知道完成任务需要哪些步骤，可以在开发时就把它们声明好。0.4.9 支持[从 Rust 或 TypeScript 源码生成绑定和任务目录](operation-interface.md)。例如在 Node 端，Agent 只需调用 `agent.invoke("reserve_stock", { item: "备件" })`，宿主会依次预留库存、按票号读回余额，并独立核对账本。[Rust 宿主](../packages/rust/README.md)可以在进程内运行同一任务。需要临时组合步骤时，Agent 也可以[根据操作签名生成程序](application-operations.md)。
+如果应用已经知道完成任务需要哪些步骤，可以在开发时就把它们声明好。0.5.0 支持[从 Rust 或 TypeScript 源码生成绑定和任务目录](operation-interface.md)。例如在 Node 端，Agent 只需调用 `agent.invoke("reserve_stock", { item: "备件" })`，宿主会依次预留库存、按票号读回余额，并独立核对账本。[Rust 宿主](../packages/rust/README.md)可以在进程内运行同一任务。需要临时组合步骤时，Agent 也可以[根据操作签名生成程序](application-operations.md)。
 
 想先动手，可以直接[跑三条命令](#在本地试一次写入后失败)。准备接入自己的应用，先选一个能独立核实结果的动作。
 
@@ -42,7 +42,7 @@ Lese 让 Agent 像使用 CLI 工具一样使用图形应用。应用通过宿主
 
 **按任务选择接口。** 操作已有控件时，可注册对象，提供查找、观察和带修订号的动作。已有稳定业务命令时，可直接声明参数、返回类型和所需权限。例如提交任务后要拿到任务号，就让提交操作直接返回回执。同一次提交只走一个入口，避免点击按钮后又调用一次提交命令。
 
-应用可以用[语义目录](host-semantics.md)说明任务、输入、步骤和验证条件。[核对任务的声明](../consumer/javascript/agent/registered-task.test.mjs)把只读的 `read_review` 和可写的 `complete_review` 分开。这样 Agent 可以先读，也可以在发现目标已达成时结束。目录描述能力，实际授权由宿主在运行时检查。
+应用可以用[语义目录](host-semantics.md)说明任务、输入、步骤和验证条件。[核对任务的声明](../consumer/javascript/tests/registered-task.test.mjs)把只读的 `read_review` 和可写的 `complete_review` 分开。这样 Agent 可以先读，也可以在发现目标已达成时结束。目录描述能力，实际授权由宿主在运行时检查。
 
 ## Agent 如何完成一次请求
 

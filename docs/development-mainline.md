@@ -1,8 +1,9 @@
 # Selecting development work
 
-The [0.5.0 roadmap](roadmap-0.5.0.md) asks one agent to use applications
-through generated interfaces. The development mainline keeps those five
-goals in order and follows them with three cross-application trials.
+The [0.5.0 roadmap](roadmap-0.5.0.md) prioritizes performance and reliability
+on existing applications. After the five [portability goals](#portable-task-qualification)
+and the [local candidate check](#performance-and-reliability), the next
+three goals are cross-application experiments.
 The [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
 remain completed contracts in the inventory.
 
@@ -15,12 +16,27 @@ target/lean/leselang-dev tensor next
 target/lean/leselang-dev tensor next --json
 target/lean/leselang-dev tensor summary --priority active
 target/lean/leselang-dev tensor blocked --priority active
+target/lean/leselang-dev tensor inspect project/verification/release-hardening
 target/lean/leselang-dev tensor inspect hosts/consumers/host-directory
 target/lean/leselang-dev tensor inspect hosts/consumers/delegated-recovery
 target/lean/leselang-dev tensor inspect hosts/consumers/cross-host-logging
 ```
 
+## Performance and reliability
+
+The [0.4.9 workload](acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
+and [worker comparison](acceptance/agents.md#2026-12-20--bounded-local-worker-output)
+cover the baseline, one improvement and the replay of interrupted calls.
+The [0.5.0 check](acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+records a clean revision, its artifact hashes, installed Consumer checks
+and the older caller matrix on macOS arm64. The [measurements](acceptance/agents.md#2026-12-20--050-candidate-inventory)
+retain the same grants, verifier and independent ledger checks. Keep the
+0.4.3 qualification and the newer candidate results separate.
+
 ## Cross-application trials
+
+These experiments extend the current examples. None is a prerequisite
+for qualifying the existing behavior for 0.5.0.
 
 1. **Discover and retire peers.** Put an independent native catalog and
    a browser editor in [one directory](host-directory.md). Reuse the

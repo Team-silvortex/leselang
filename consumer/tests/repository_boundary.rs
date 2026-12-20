@@ -258,6 +258,31 @@ fn language_consumer_and_gui_hosts_remain_separate_mit_and_repository_local() {
 }
 
 #[test]
+fn both_workspaces_build_the_same_reference_example_sources() {
+    fn examples(manifest: &str) -> BTreeMap<String, std::path::PathBuf> {
+        let metadata = metadata(&root().join(manifest));
+        metadata["packages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|package| package["targets"].as_array().unwrap())
+            .filter(|target| target["kind"] == json!(["example"]))
+            .map(|target| {
+                let name = target["name"].as_str().unwrap();
+                let path = Path::new(target["src_path"].as_str().unwrap());
+                (name.to_owned(), path.canonicalize().unwrap())
+            })
+            .collect()
+    }
+
+    let language = examples("Cargo.toml");
+    let consumer = examples("consumer/Cargo.toml");
+    for name in ["embedded_counter", "native_counter", "protocol_hosts"] {
+        assert_eq!(language[name], consumer[name], "two sources for {name}");
+    }
+}
+
+#[test]
 fn typescript_host_remains_a_separate_workspace_with_scoped_framework_dependencies() {
     let metadata = metadata(&root().join("hosts/tauri/Cargo.toml"));
     let packages = metadata["packages"].as_array().unwrap();

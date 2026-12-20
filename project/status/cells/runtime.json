@@ -70,6 +70,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/native_vm_embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/native_embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/native_embedding.rs",
           "anchor": "fn native_facade_fuel_exhaustion_is_terminal_without_hidden_refill_or_dispatch()"
         }
       ],
@@ -156,11 +161,16 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/native_vm_embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/native_embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/native_embedding.rs",
           "anchor": "fn native_local_vm_revokes_before_initial_value_cleanup_and_keeps_cancel_sticky_on_unwind()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/native_vm_embedding.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/native_embedding.rs",
           "anchor": "fn opt_in_local_vm_does_not_remove_send_from_the_original_generic_vm()"
         },
         {
@@ -217,6 +227,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn dispatch_refuses_an_authorized_request_from_another_session()"
         },
         {
@@ -262,6 +277,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/native_vm_embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/native_embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/native_embedding.rs",
           "anchor": "fn native_facade_rejected_receipts_retain_owned_buffers_and_original_pending_request()"
         }
       ],
@@ -301,6 +321,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn revocation_after_authorization_is_rechecked_immediately_before_dispatch()"
         },
         {
@@ -352,36 +377,46 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/control_session.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/effect_session.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/effect_session.rs",
           "anchor": "fn scoped_poll_stops_initial_effect_hooks_when_a_callback_closes_the_owner()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/control_session.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/effect_session.rs",
           "anchor": "fn scoped_poll_stops_reentry_hooks_without_charging_the_successor()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/control_session.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/effect_session.rs",
           "anchor": "fn scoped_poll_never_hands_out_a_request_after_correlation_closes_the_owner()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/control_session.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/effect_session.rs",
           "anchor": "fn scoped_poll_never_completes_after_final_projection_closes_the_owner()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/control_session.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/effect_session.rs",
           "anchor": "fn scoped_poll_cancellation_survives_unpublished_request_cleanup_unwind()"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn cancellation_at_each_boundary_retains_only_already_committed_effects()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/embedding.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn cancelled_authorization_never_dispatches_and_late_receipt_retains_committed_value()"
         },
         {
@@ -420,12 +455,17 @@
         },
         {
           "kind": "integration-test",
-          "path": "crates/leselang-runtime-core/tests/local_execution.rs",
+          "path": "fixtures/rust/runtime-core/local_execution.rs",
           "anchor": "fn owner_close_and_drop_permanently_revoke_non_owning_leases()"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/tests/local_execution.rs",
+          "anchor": "include!(\"../../fixtures/rust/runtime-core/local_execution.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/local_execution.rs",
           "anchor": "fn scope_unwind_revokes_before_cleanup_without_poisoning_a_sibling()"
         }
       ],
@@ -462,11 +502,21 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/captured_reentry.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/captured_reentry.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/captured_reentry.rs",
           "anchor": "fn mixed_move_only_saved_schema_enters_actual_body_in_wire_order_with_original_meter()"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/tests/saved_parallel.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/saved_parallel.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_parallel.rs",
           "anchor": "fn two_serialized_host_models_restore_every_partial_mask_without_repreparing_or_redispatching()"
         },
         {
@@ -642,26 +692,36 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/checkpoint_recovery.rs",
+          "anchor": "include!(\"../../fixtures/rust/runtime-core/checkpoint.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/checkpoint.rs",
           "anchor": "fn consumer_decode_version_duplicate_and_commit_failures_publish_no_partial_snapshot()"
         },
         {
           "kind": "consumer-test",
           "path": "consumer/tests/recovery_fences.rs",
+          "anchor": "include!(\"../../fixtures/rust/runtime-core/recovery_fence.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/recovery_fence.rs",
           "anchor": "fn group_recovery_refusal_survives_unused_input_cleanup_unwind()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/recovery_fences.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/recovery_fence.rs",
           "anchor": "fn group_recovery_refusal_survives_admitted_receipt_cleanup_unwind()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/recovery_fences.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/recovery_fence.rs",
           "anchor": "fn group_batch_refusal_survives_current_group_cleanup_unwind()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/recovery_fences.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/runtime-core/recovery_fence.rs",
           "anchor": "fn group_batch_refusal_survives_uninspected_row_cleanup_unwind()"
         },
         {
@@ -731,11 +791,16 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn classified_host_failures_close_the_session_and_preserve_partial_effects_and_fuel()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/embedding.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn fuel_exhaustion_after_the_first_effect_preserves_its_mutation()"
         }
       ],
@@ -857,7 +922,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/integration.test.mjs",
+          "path": "consumer/javascript/tests/integration.test.mjs",
           "anchor": "one session log joins agent verification to real worker Effects and omits private data"
         },
         {

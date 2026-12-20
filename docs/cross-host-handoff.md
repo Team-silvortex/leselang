@@ -6,7 +6,7 @@ the transfer must stop. Comparing the text alone would miss that edit.
 
 This optional host contract carries one verified string between two explicitly
 paired tasks. It is independent of the language, GUI toolkit, VM and transport.
-LeseLang 0.4.9 provides a JavaScript implementation and an
+LeseLang 0.5.0 provides a JavaScript implementation and an
 [offline two-application workflow](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs).
 This release also pairs a [native Rust queue with a TypeScript editor](#native-rust-source).
 The VM, Effect protocol and ordinary workflow plan remain unchanged.

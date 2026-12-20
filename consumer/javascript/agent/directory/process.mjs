@@ -100,10 +100,18 @@ export async function startApplication(directory, host, {
   }
   child.once("error", close);
   child.once("disconnect", () => close());
-  child.once("exit", () => close());
+  // The native authority may exit before its startup error reaches stdout.
+  // Drain only that diagnostic until EOF or the existing startup deadline.
+  // A joined participant must retire immediately, even with buffered replies.
+  let drainingStartup = false;
+  child.once("exit", () => {
+    if (native && !member) drainingStartup = true;
+    else close();
+  });
   if (!native) child.on("message", receive);
   function receive(message) {
     if (closing) return;
+    if (drainingStartup && message.type !== "error") return close();
     switch (message.type) {
       case "ready":
         if ((message.executor ?? "node") !== executor) return close(new Error("wrong_participant"));
@@ -133,6 +141,7 @@ export async function startApplication(directory, host, {
   const startup = setTimeout(() => close(new Error("participant_start_timeout")), 15000);
   try {
     const manifest = await ready.promise;
+    if (drainingStartup) throw new Error("participant_closed");
     if (closing || (!outboundOnly && manifest?.host !== host)) throw new Error("wrong_participant");
     member = outboundOnly ? directory.connect({ accountPairing }) : directory.join(manifest, (request, signal, log, _invoke, caller) => {
       // Different directory objects can share this single-call pipe.

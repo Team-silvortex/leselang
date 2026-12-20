@@ -37,7 +37,7 @@ the ticket, item and ledger before claiming success.
 
 All 27 tests passed with zero skips. Three checks cover the caller and harness,
 14 exercise [both endpoints](../../fixtures/application-operations/direct-task-outcomes.json)
-and ten cover [sequential calls](../../consumer/javascript/agent/worker-reuse.test.mjs).
+and ten cover [sequential calls](../../consumer/javascript/tests/worker-reuse.test.mjs).
 The Rust endpoint and lost-reply relay used the lean profile.
 
 | Local artifact | SHA-256 |

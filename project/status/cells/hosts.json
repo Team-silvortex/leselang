@@ -24,17 +24,17 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "path": "consumer/javascript/tests/first-gui.test.mjs",
           "anchor": "a failed acknowledgement retains the one completed review"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "path": "consumer/javascript/tests/first-gui.test.mjs",
           "anchor": "a lost click reply still leads to a fresh read-only check and no second write"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/first-gui.test.mjs",
+          "path": "consumer/javascript/tests/first-gui.test.mjs",
           "anchor": "a previous read-only report cannot verify a new click without a fresh observation"
         },
         {
@@ -80,6 +80,11 @@
           "kind": "integration-test",
           "path": "crates/leselang-vm/tests/cli.rs",
           "anchor": "fn entry_without_main_checks_and_runs_two_effects_from_stdin()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-vm/tests/cli.rs",
+          "anchor": "fn documented_examples_check_and_run_through_the_installed_command_contract()"
         },
         {
           "kind": "integration-test",
@@ -153,12 +158,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/package.test.mjs",
+          "path": "consumer/javascript/tests/package.test.mjs",
           "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/sdk-copies.test.mjs",
+          "path": "consumer/javascript/tests/sdk-copies.test.mjs",
           "anchor": "separate packed SDK copies publish once"
         },
         {
@@ -176,27 +181,27 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/guarded-job.test.mjs",
+          "path": "consumer/javascript/tests/guarded-job.test.mjs",
           "anchor": "a guarded GUI submits one confirmed job and a fresh read-only window presents its own outcome"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "path": "consumer/javascript/tests/registered-task.test.mjs",
           "anchor": "review outcome separates the click receipt, observed target and readback evidence"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "path": "consumer/javascript/tests/registered-task.test.mjs",
           "anchor": "a late review check cannot click after leaving and returning to the same item"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "path": "consumer/javascript/tests/registered-task.test.mjs",
           "anchor": "a Promise from a control reader stops the worker click"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-task.test.mjs",
+          "path": "consumer/javascript/tests/registered-task.test.mjs",
           "anchor": "a worker click that opens an editor cannot commit again under its old role"
         },
         {
@@ -206,13 +211,13 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/verification.test.mjs",
+          "path": "consumer/javascript/tests/verification.test.mjs",
           "anchor": "rediscovery applies a changed publication predicate and fences a withdrawn operation"
         }
       ],
       "next_action": "Run the separate installation, custom connection and return-to-view checks after any change to attachment, action admission, commit or reply delivery.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/package.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/package.test.mjs",
       "acceptance_criteria": [
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
         "Two copies with distinct Bridge constructors publish once in both directions. A fresh worker reads the published text, and an interrupted callback cannot mutate the next connection.",
@@ -251,12 +256,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
           "anchor": "sequential tasks reuse one real worker with fresh Fuel, grants, request IDs and receipts"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
           "anchor": "sequential-v2 reuses generated programs with fresh arguments, grants, Fuel and receipts"
         },
         {
@@ -362,6 +367,16 @@
           "anchor": "fn late_request_flush_cannot_confirm_the_error_frame()"
         },
         {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/output/tests.rs",
+          "anchor": "fn local_stream_frames_do_not_start_a_writer_queue()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/output/socket.rs",
+          "anchor": "fn full_socket_does_not_wait_for_the_write_timeout_or_change_modes()"
+        },
+        {
           "kind": "benchmark",
           "path": "scripts/qualification/portable-costs.test.mjs",
           "anchor": "worker handoff comparisons keep one SDK and verify both workers through every rotation"
@@ -460,7 +475,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-reuse.test.mjs",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
           "anchor": "a custom registry observes both Effect signals retire together before verification"
         },
         {
@@ -524,7 +539,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/lost-reply.test.mjs",
+          "path": "consumer/javascript/tests/lost-reply.test.mjs",
           "anchor": "Node fences pending writes and late completions across cancellation or worker exit"
         },
         {
@@ -551,7 +566,7 @@
         "Validate static task plans once and detach fresh input data on every call. Alternating reads and reservations on one endpoint must retain independent grants and report every v2 compilation across process rotations.",
         "Explicit sequential-v2 checks its own ready version and compilation status. On a repeated reservation, a delayed callback cannot commit after retirement or provide evidence for the next invocation.",
         "Optional Effect timing accounts for each request once across all 64 starts. Verify frame, transport, host and remaining durations against the measured total and check the same outcomes and ledger with timing disabled.",
-        "Serial frames reuse the output confirmation channel. A host reply needs a successful flush within the same request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
+        "Writable local streams on macOS and Linux can send without a queue. A partial send hands only the remaining bytes to the bounded writer, which reuses its confirmation channel. Require complete delivery and a reply within one request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
         "Compare repeated process lifetimes with matched bootstrap draws. Account for each verified call once across handoffs, transport and local work. Contiguous and split records enforce the same UTF-8 limits, duplicate-key checks and report bytes.",
         "Count Node work on both sides of the worker exchange at the observation boundaries. Retire each Effect controller once on success, handler failure and worker loss. Verify the retained write and refuse late commits.",
         "Account for report processing from the final stdout chunk to the second observation, including split frames. Keep the 128 KiB UTF-8 limit and reject lone surrogates and truncated diagnostic streams. Drop timing data from failed reports.",
@@ -594,22 +609,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations.test.mjs",
+          "path": "consumer/javascript/tests/operations.test.mjs",
           "anchor": "an incorrect handler result after commit fails the run and retains the application effect"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operation-receipts.test.mjs",
+          "path": "consumer/javascript/tests/operation-receipts.test.mjs",
           "anchor": "a verifier links this run's saved version and job even when two results look identical"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operation-receipts.test.mjs",
+          "path": "consumer/javascript/tests/operation-receipts.test.mjs",
           "anchor": "a fresh read grant collects repeated optional receipts without retaining a failed run"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operation-evidence.test.mjs",
+          "path": "consumer/javascript/tests/operation-evidence.test.mjs",
           "anchor": "shared operation evidence"
         },
         {
@@ -632,22 +647,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/receipt-jobs.test.mjs",
+          "path": "consumer/javascript/tests/receipt-jobs.test.mjs",
           "anchor": "window loss after commit is reconciled with fresh read authority"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/report-pages.test.mjs",
+          "path": "consumer/javascript/tests/report-pages.test.mjs",
           "anchor": "the real worker reads the published snapshot under a read-only grant"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/report-page-batch.test.mjs",
+          "path": "consumer/javascript/tests/report-page-batch.test.mjs",
           "anchor": "each page rechecks the live grant even after the first page was returned"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/report-handoff.test.mjs",
+          "path": "consumer/javascript/tests/report-handoff.test.mjs",
           "anchor": "a GUI snapshot replaced before the manifest cannot redirect a read"
         },
         {
@@ -660,12 +675,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/scalar-review.test.mjs",
+          "path": "consumer/javascript/tests/scalar-review.test.mjs",
           "anchor": "a read-only review checks the same owner at admission, callback and delivery"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/report-directory.test.mjs",
+          "path": "consumer/javascript/tests/report-directory.test.mjs",
           "anchor": "the complete encoded page fits at 4096 bytes and refuses one extra byte"
         },
         {
@@ -704,22 +719,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "path": "consumer/javascript/tests/result-sources.test.mjs",
           "anchor": "twelve rows cannot hide a duplicate"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "path": "consumer/javascript/tests/result-sources.test.mjs",
           "anchor": "a replacement during attribution cannot splice two snapshots"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "path": "consumer/javascript/tests/result-sources.test.mjs",
           "anchor": "the last owner check cannot publish counts if it retires read authority"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/report-directory.test.mjs",
+          "path": "consumer/javascript/tests/report-directory.test.mjs",
           "anchor": "cancelling during directory verification preserves the caller's cancellation reason"
         },
         {
@@ -738,7 +753,7 @@
       ],
       "next_action": "Recheck owner replacement, GUI snapshot retirement, whole rows, oversized row refusals and cancellation. Withhold combined counts on a source mismatch or loss of read authority before delivery.",
       "validation_command": "sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/operation-receipts.test.mjs",
       "acceptance_criteria": [
         "Execute a valid two-operation task and show an invalid response stops the tail while retaining the committed write.",
         "A commit-only registry exposes only the synchronous commit method. Its captured gate rejects writes after handler completion or loss of authority.",
@@ -789,7 +804,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/stock-tasks.test.mjs",
+          "path": "consumer/javascript/tests/stock-tasks.test.mjs",
           "anchor": "an agent discovers and invokes a generated inventory task with two verified VM Effects"
         },
         {
@@ -807,7 +822,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/package.test.mjs",
+          "path": "consumer/javascript/tests/package.test.mjs",
           "anchor": "acceptance.direct = { catalog, task: task.id"
         },
         {
@@ -1103,12 +1118,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/dom.test.mjs",
+          "path": "consumer/javascript/tests/dom.test.mjs",
           "anchor": "public DOM helpers route EventTarget handlers through a real seventeen-Effect bound workflow"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/sdk-copies.test.mjs",
+          "path": "consumer/javascript/tests/sdk-copies.test.mjs",
           "anchor": "separate packed SDK copies cannot bind the same live DOM controls twice"
         },
         {
@@ -1140,7 +1155,7 @@
       ],
       "next_action": "Repeat the two-bundle click and remount checks when changing DOM dispatch or disposal.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/dom.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/dom.test.mjs",
       "acceptance_criteria": [
         "Reject duplicate bindings, suppress synchronous cross-bundle clicks and ignore retained agent events after rebinding. A new manual click must still commit once.",
         "Check late-event fencing with the EventTarget fixture and retain the separately dated native Article WebView result."
@@ -1169,7 +1184,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/dynamic-dom.test.mjs",
+          "path": "consumer/javascript/tests/dynamic-dom.test.mjs",
           "anchor": "replacing an awaited DOM fixture handler fences its old commit and the old task"
         },
         {
@@ -1189,7 +1204,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/dynamic-dom.test.mjs",
+          "path": "consumer/javascript/tests/dynamic-dom.test.mjs",
           "anchor": "a same-value remount after text admission preserves only the earlier worker write"
         },
         {
@@ -1203,7 +1218,7 @@
       ],
       "next_action": "Exercise a same-value dependency remount between admission and invocation and read the retained fields with a fresh worker task.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/dynamic-dom.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/dynamic-dom.test.mjs",
       "acceptance_criteria": [
         "A replacement produces a distinct identity and a retained late handler leaves the replacement unchanged.",
         "Attaching another application leaves the first application's revision checks in force on a shared Bridge.",
@@ -2348,12 +2363,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
           "anchor": "same item on a new visit rejects the old"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
           "anchor": "a new visit requires fresh grants and can read a committed change before the old reply drains"
         },
         {
@@ -2367,7 +2382,7 @@
       ],
       "next_action": "Rerun the deterministic visit, replacement and draft cases when changing mapped task grants, commit or delivery checks. Qualify installed frontends separately.",
       "validation_command": "sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/context-bound-tasks.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/context-bound-tasks.test.mjs",
       "acceptance_criteria": [
         "An already completed review needs zero writes. A fresh authorized review changes one intended object once and verifies both the control and application state.",
         "Leaving and returning, replacing the owner or changing the revision before commit leaves the user's state intact. A late reply cannot trigger another action.",
@@ -2403,12 +2418,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-log.test.mjs",
+          "path": "consumer/javascript/tests/directory-log.test.mjs",
           "anchor": "A to B to C links the actual callers without forwarding authority"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-log-process.test.mjs",
+          "path": "consumer/javascript/tests/directory-log-process.test.mjs",
           "anchor": "real worker records join the exact call, its grant and one three-application workflow"
         },
         {
@@ -2418,22 +2433,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-log-process.test.mjs",
+          "path": "consumer/javascript/tests/directory-log-process.test.mjs",
           "anchor": "real editor after a retained save distinguishes"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "path": "consumer/javascript/tests/delegation.test.mjs",
           "anchor": "A exits after commit without its receipt, D recovers only by its own query grant"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "path": "consumer/javascript/tests/delegation-proof.test.mjs",
           "anchor": "the call log exposed business data"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "path": "consumer/javascript/tests/delegation-account.test.mjs",
           "anchor": "account or business data exposed in the log"
         },
         {
@@ -2586,22 +2601,22 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "path": "consumer/javascript/tests/delegation-account.test.mjs",
           "anchor": "pending account read / "
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "path": "consumer/javascript/tests/delegation-account.test.mjs",
           "anchor": "a registered D can read its second account"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "path": "consumer/javascript/tests/delegation-account.test.mjs",
           "anchor": "losing the independent account source during delivery"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "path": "consumer/javascript/tests/delegation-cold-demo.test.mjs",
           "anchor": "account switch with separate owners / "
         },
         {
@@ -2611,27 +2626,45 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "path": "consumer/javascript/tests/delegation-proof.test.mjs",
           "anchor": "the JavaScript reader withholds mismatched proofs even inside a verified Rust reply"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "path": "consumer/javascript/tests/delegation-proof.test.mjs",
           "anchor": "a verified result for the replacement edition cannot stand in for the original document"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-native.test.mjs",
+          "path": "consumer/javascript/tests/delegation-native.test.mjs",
           "anchor": "the Rust dispatch boundary needs a current reply from the live pairing owner"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/installed-jobs.test.mjs",
+          "path": "consumer/javascript/tests/delegation-native.test.mjs",
+          "anchor": "native authority exit before a buffered startup"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/delegation-native.test.mjs",
+          "anchor": "native authority exit retires grants before a buffered snapshot"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Native exit before startup delivery",
+          "date": "2026-12-20",
+          "version": "Working tree based on a092a96",
+          "platform": "macOS arm64, Node 24.6.0 launcher and Rust 1.98.0 jobs authority"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/installed-jobs.test.mjs",
           "anchor": "an installed Bridge and one embedded Rust executor recover without a standalone worker"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "path": "consumer/javascript/tests/delegation-cold-demo.test.mjs",
           "anchor": "independent recovery launchers can read the same evidence concurrently without resubmitting"
         },
         {
@@ -2651,42 +2684,42 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-cold.test.mjs",
+          "path": "consumer/javascript/tests/delegation-cold.test.mjs",
           "anchor": "a full reader cannot leave a usable route behind after failed assignment"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "path": "consumer/javascript/tests/delegation-cold-demo.test.mjs",
           "anchor": "killing the launcher at commit leaves one independently recoverable document"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "path": "consumer/javascript/tests/delegation-cold-demo.test.mjs",
           "anchor": "a separate launcher runs after all three applications exit"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-restart.test.mjs",
+          "path": "consumer/javascript/tests/delegation-restart.test.mjs",
           "anchor": "B dies between the SQLite commit and its very first Effect reply"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-restart.test.mjs",
+          "path": "consumer/javascript/tests/delegation-restart.test.mjs",
           "anchor": "a fresh grant cannot release a verified reply waiting in D"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "path": "consumer/javascript/tests/delegation.test.mjs",
           "anchor": "A exits after commit without its receipt, D recovers only by its own query grant"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "path": "consumer/javascript/tests/delegation.test.mjs",
           "anchor": "revocation after B verifies the query but before D receives it withholds the result"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/delegation-demo.test.mjs",
+          "path": "consumer/javascript/tests/delegation-demo.test.mjs",
           "anchor": "the demo distinguishes missing evidence from an authoritative failure"
         },
         {
@@ -2818,17 +2851,17 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory.test.mjs",
+          "path": "consumer/javascript/tests/directory.test.mjs",
           "anchor": "bounded discovery can page thousands of overlapping hosts without mixing membership snapshots"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory.test.mjs",
+          "path": "consumer/javascript/tests/directory.test.mjs",
           "anchor": "a paired outbound client has a live identity without publishing a host or inheriting a grant"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-process.test.mjs",
+          "path": "consumer/javascript/tests/directory-process.test.mjs",
           "anchor": "an editor process discovers its source and reads only with its own still-live grant"
         },
         {
@@ -2838,12 +2871,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-account.test.mjs",
+          "path": "consumer/javascript/tests/directory-account.test.mjs",
           "anchor": "an owner pairing retires grants on both sides"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/directory-process.test.mjs",
+          "path": "consumer/javascript/tests/directory-process.test.mjs",
           "anchor": "account switching retires the editor"
         },
         {
@@ -2918,7 +2951,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/package.test.mjs",
+          "path": "consumer/javascript/tests/package.test.mjs",
           "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
         },
         {
@@ -2969,7 +3002,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/direct-task-parity.test.mjs",
+          "path": "consumer/javascript/tests/direct-task-parity.test.mjs",
           "anchor": "const b = await observe(typescript, row)"
         },
         {
@@ -3028,7 +3061,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "path": "consumer/javascript/tests/operations-conformance.test.mjs",
           "anchor": "the Node meter matches the Rust and .NET operation fixture"
         },
         {
@@ -3080,7 +3113,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "path": "consumer/javascript/tests/operations-conformance.test.mjs",
           "anchor": "the Node meter matches the shared operation failure vectors"
         },
         {
@@ -3163,7 +3196,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/lost-reply.test.mjs",
+          "path": "consumer/javascript/tests/lost-reply.test.mjs",
           "anchor": "Node reconciles a lost worker reply with a read-only receipt lookup"
         },
         {
@@ -3191,7 +3224,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/lost-reply.test.mjs",
+          "path": "consumer/javascript/tests/lost-reply.test.mjs",
           "anchor": "Node retries a settled write once per business key after either cut"
         },
         {

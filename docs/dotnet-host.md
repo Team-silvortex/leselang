@@ -162,7 +162,7 @@ The Rust Consumer embeds the VM directly. Node and C# use the same worker with
 the neutral profile. Each host starts at `9007199254740992`, adds one, and reads
 back `9007199254740993`. The fixture also checks two Effects and 9,994 Fuel
 remaining. See the [Rust test](../consumer/tests/embedding.rs),
-[Node test](../consumer/javascript/agent/operations-conformance.test.mjs) and
+[Node test](../consumer/javascript/tests/operations-conformance.test.mjs) and
 [C# Consumer](../consumer/dotnet/Program.cs).
 
 All three Consumers also run the meter with only the read grant, then in a

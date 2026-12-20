@@ -127,7 +127,7 @@ const result = await editor.agent.invoke(ref, "inspect", {}, approval.permit);
 approval.revoke();
 ```
 
-In the 0.4.9 Consumer, `connect()` pairs a caller that offers no
+In the 0.5.0 Consumer, `connect()` pairs a caller that offers no
 inbound tasks. It returns an instance, an agent and a `leave` function.
 Only the owner can check this pairing. It adds no discoverable objects
 or change events. The [delegated recovery example](host-delegation.md#compare-rust-and-node-executors)
@@ -211,7 +211,7 @@ the destination. A parent cancelling delivery does not automatically stop
 an independently authorized child. The application can pass a cancellation
 signal explicitly. The directory schedules no application work.
 
-Read the [event sequence](../consumer/javascript/agent/directory-log.test.mjs)
+Read the [event sequence](../consumer/javascript/tests/directory-log.test.mjs)
 in terms of who observed each transition.
 
 * `grant_issued` and `grant_retired` identify the local grant lifetime.

@@ -35,6 +35,39 @@ node benchmarks/inventory/run.mjs --verify "$base/trial"
 node benchmarks/inventory/run.mjs --verify "$base/repeat"
 ```
 
+## Compare two fresh workers
+
+Set `BEFORE` and `AFTER` to different Release builds. Use the same SDK and
+generated bindings for both. In each run the harness alternates which
+executable goes first for each task. Swap the arguments to balance the
+starting order, then repeat both runs.
+
+```sh
+npm run build --prefix packages/javascript
+for round in 1 2; do
+  node benchmarks/inventory/run.mjs --compare-workers "$BEFORE" "$AFTER"
+  node benchmarks/inventory/run.mjs --compare-workers "$AFTER" "$BEFORE"
+done
+```
+
+Each run warms up 32 pairs per task and records 256. One pair uses four
+processes with separate stock ledgers. Time both ordinary invocations
+first, then replay both programs with profiling enabled. The ordinary
+`invoke_ns` includes verification. Only the replay requests a readiness
+frame. Compute `ready_wait_ns` as `startup_ns - spawn_call_ns` on each
+replay before taking percentiles. It includes scheduling and handling the
+response in Node. Its value cannot be subtracted from the ordinary call.
+For the same two builds with process reuse, follow the [sequential comparison](../worker-reuse/README.md#compare-two-worker-builds).
+
+Use `--verify DIRECTORY` on any single result. To check [both archived sets](../../docs/acceptance/agents.md#2026-12-20--bounded-local-worker-output)
+and the [path controls](../../docs/acceptance/agents.md#controlling-the-executable-paths)
+offline, including reversed order, worker hashes, shared inputs and
+process rotations, run this from the root.
+
+```sh
+node --test --test-name-pattern='local worker output' scripts/qualification/portable-costs.test.mjs
+```
+
 ## What a pair checks
 
 The [Rust harness](../../consumer/examples/inventory_bindings/main.rs) compares

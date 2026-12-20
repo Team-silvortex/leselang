@@ -44,9 +44,9 @@ struct Sample {
     transit_ns: u64,
 }
 
-// Only one request can be in flight. The writer records before sending
-// bytes, the reader before delivering the reply. The VM reads their stamps
-// after both channel receipts, before it can queue another write.
+// One request can be in flight. Output records before sending the frame or
+// its queued suffix. The reader records before delivering the reply. The VM
+// reads both stamps after the write and reply, before the next request.
 pub(super) struct Clock {
     pub(super) invocations: bool,
     origin: Instant,

@@ -7,6 +7,34 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-20 — Native exit before startup delivery
+
+Working tree on `a092a96`, macOS 27.0.1 arm64, Node 24.6.0 and the Rust
+1.98.0 jobs authority. A concurrent recovery test occasionally lost
+`job_store_exists` while refusing a second creation. The Rust child
+had sent an error. The [launcher](../../consumer/javascript/agent/directory/process.mjs)
+observed process exit first and replaced it with `participant_closed`.
+
+The [focused tests](../../consumer/javascript/tests/delegation-native.test.mjs)
+pause the real child's stdout until exit and inspect the frame that was
+waiting. With the 0.4.9 launcher the error case failed. All three passed
+with the fix. The original database bytes stayed identical, a buffered
+`ready` could not publish a host and an already joined application's
+grant was revoked before its pending snapshot drained. The launcher
+preserves only a startup error during that interval.
+
+After building the [Node Consumer and Rust authority](../host-delegation.md#compare-rust-and-node-executors)
+run the focused checks from the repository root.
+
+```sh
+node --test --test-name-pattern='native authority exit' consumer/javascript/tests/delegation-native.test.mjs
+node --test --test-name-pattern='independent recovery launchers' consumer/javascript/tests/delegation-cold-demo.test.mjs
+```
+
+The three controlled cases passed in 16 consecutive runs. Four repeats
+of both concurrent-reader cases recovered one job without resubmission.
+The contract, VM and job-store format are unchanged.
+
 ## 2026-12-20 — Batch observations and result sources
 
 Development checkout based on `cc17aef`, macOS 27.0.1 arm64, Node 24.6.0
@@ -79,8 +107,8 @@ run from the repository root.
 ```sh
 node consumer/javascript/agent/batch-observation.mjs
 node consumer/javascript/agent/result-sources.mjs
-node --test consumer/javascript/agent/batch-evidence.test.mjs \
-  consumer/javascript/agent/result-sources.test.mjs consumer/javascript/agent/report-directory.test.mjs
+node --test consumer/javascript/tests/batch-evidence.test.mjs \
+  consumer/javascript/tests/result-sources.test.mjs consumer/javascript/tests/report-directory.test.mjs
 sh scripts/check.sh javascript
 sh scripts/check.sh node-consumer
 ```
@@ -129,13 +157,13 @@ After the [build steps](../host-delegation.md#compare-rust-and-node-executors)
 the following commands cover the focused assertions.
 
 ```sh
-node --test --test-name-pattern='account restart pins|account pairing schema' consumer/javascript/agent/delegation-contract.test.mjs
+node --test --test-name-pattern='account restart pins|account pairing schema' consumer/javascript/tests/delegation-contract.test.mjs
 cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean account_restart
-node --test consumer/javascript/agent/directory-account.test.mjs
-node --test --test-name-pattern='a new account cannot reuse|pending account read|buffered receipt|delayed keep acknowledgement|Node executor checks' consumer/javascript/agent/delegation-account.test.mjs
-node --test --test-name-pattern='account switching retires' consumer/javascript/agent/directory-process.test.mjs
-node --test --test-name-pattern='account switch with separate owners|the account supervisor' consumer/javascript/agent/delegation-cold-demo.test.mjs
-node --test consumer/javascript/agent/delegation-account.test.mjs consumer/javascript/agent/installed-jobs.test.mjs
+node --test consumer/javascript/tests/directory-account.test.mjs
+node --test --test-name-pattern='a new account cannot reuse|pending account read|buffered receipt|delayed keep acknowledgement|Node executor checks' consumer/javascript/tests/delegation-account.test.mjs
+node --test --test-name-pattern='account switching retires' consumer/javascript/tests/directory-process.test.mjs
+node --test --test-name-pattern='account switch with separate owners|the account supervisor' consumer/javascript/tests/delegation-cold-demo.test.mjs
+node --test consumer/javascript/tests/delegation-account.test.mjs consumer/javascript/tests/installed-jobs.test.mjs
 node consumer/javascript/agent/delegation-cold-demo.mjs --account-switch
 ```
 
@@ -180,7 +208,7 @@ provider, remote authentication or loss of power.
 
 Development checkout based on `cc17aef`, macOS arm64, Rust 1.98.0 and
 Node 24.6.0. The [recovery rule](../recovery-proof.md) was selected
-before the write. The [matrix](../../consumer/javascript/agent/delegation-proof.test.mjs)
+before the write. The [matrix](../../consumer/javascript/tests/delegation-proof.test.mjs)
 ran all eight [cases](../../fixtures/discovery/delegation-v2.json) with
 both rules and all four Rust and Node writer and replacement combinations.
 All 64 passed. The independent reader D always ran in JavaScript.
@@ -214,12 +242,12 @@ the private identifiers, target, edition, result and proof conclusion.
 ### Focused proof checks
 
 ```sh
-node --test --test-name-pattern='v2 fixes|v2 schemas' consumer/javascript/agent/delegation-contract.test.mjs
+node --test --test-name-pattern='v2 fixes|v2 schemas' consumer/javascript/tests/delegation-contract.test.mjs
 cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean recovery_proof
 cargo build --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean
-node --test --test-name-pattern='proof selection|live edition|between authorization|reconcile |cross-reopen ' consumer/javascript/agent/delegation-proof.test.mjs
-node --test --test-name-pattern='withholds mismatched|revocation after the goal|already assigned proof|replacement edition' consumer/javascript/agent/delegation-proof.test.mjs
-node --test consumer/javascript/agent/delegation-cold-demo.test.mjs consumer/javascript/agent/installed-jobs.test.mjs
+node --test --test-name-pattern='proof selection|live edition|between authorization|reconcile |cross-reopen ' consumer/javascript/tests/delegation-proof.test.mjs
+node --test --test-name-pattern='withholds mismatched|revocation after the goal|already assigned proof|replacement edition' consumer/javascript/tests/delegation-proof.test.mjs
+node --test consumer/javascript/tests/delegation-cold-demo.test.mjs consumer/javascript/tests/installed-jobs.test.mjs
 ```
 
 Initially JavaScript raised `invalid_delegation` and Rust could not
@@ -239,7 +267,7 @@ read stopped the third Effect. Revocation while a verified report was
 waiting in D withheld it even after fresh approval. Missing storage and
 contradictory evidence never supplied a successful result.
 
-The [installed client](../../consumer/javascript/agent/installed-jobs.test.mjs)
+The [installed client](../../consumer/javascript/tests/installed-jobs.test.mjs)
 ran all 16 proof trials and three v1 cases in a temporary app without
 a standalone worker, GUI host or Node executor. Each launched a new
 owner after all original processes exited. In a separate check, 407
@@ -278,7 +306,7 @@ A and D were separate JavaScript processes. The owner paired them and
 kept the live grants. The [guide](../host-delegation.md#compare-rust-and-node-executors)
 includes the build commands.
 
-The [restart harness](../../consumer/javascript/agent/delegation-cold-demo.test.mjs)
+The [restart harness](../../consumer/javascript/tests/delegation-cold-demo.test.mjs)
 ran each row with Rust → Rust, Rust → Node, Node → Rust and Node → Node
 for the writer and the replacement read-only executor. It killed B at
 the named barrier, waited for the original launcher and its participants
@@ -312,11 +340,11 @@ restart. One extra byte left zero jobs and zero documents.
 ### Focused checks and observed failures
 
 ```sh
-node --test --test-name-pattern='advertises|unsupported executor|one submit Effect|dispatch boundary|retires the Rust pipe|outbound-only' consumer/javascript/agent/delegation-native.test.mjs
-node --test --test-name-pattern='rust /' consumer/javascript/agent/delegation.test.mjs consumer/javascript/agent/delegation-restart.test.mjs consumer/javascript/agent/delegation-cold.test.mjs
-node --test --test-name-pattern='paired outbound client' consumer/javascript/agent/directory.test.mjs
+node --test --test-name-pattern='advertises|unsupported executor|one submit Effect|dispatch boundary|retires the Rust pipe|outbound-only' consumer/javascript/tests/delegation-native.test.mjs
+node --test --test-name-pattern='rust /' consumer/javascript/tests/delegation.test.mjs consumer/javascript/tests/delegation-restart.test.mjs consumer/javascript/tests/delegation-cold.test.mjs
+node --test --test-name-pattern='paired outbound client' consumer/javascript/tests/directory.test.mjs
 cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean
-node --test consumer/javascript/agent/installed-jobs.test.mjs
+node --test consumer/javascript/tests/installed-jobs.test.mjs
 ```
 
 Initially the launcher ignored the executor choice. The native process
@@ -336,7 +364,7 @@ register GUI tasks they never used. With [outbound pairing](../host-directory.md
 all 72 passed, including 65 shared cases. The remaining shared case
 explicitly checks the Node worker catalog. A separate Rust test checks
 the embedded read-only catalog even with an extra submit grant. The
-[minimal installed Consumer](../../consumer/javascript/agent/installed-jobs.test.mjs)
+[minimal installed Consumer](../../consumer/javascript/tests/installed-jobs.test.mjs)
 initially failed to import `worker.mjs`. Loading GUI adapters only for
 participants that offer GUI tasks let all three cases run with just the
 packed SDK, client modules, fixtures and one native executable.
@@ -390,21 +418,21 @@ observation. A submit attempt on the new endpoint returned `unknown_task`.
 The harness separately checked the job and document counts, and compared
 the SQLite file and saved record byte for byte before and after recovery.
 
-The [launcher tests](../../consumer/javascript/agent/delegation-cold-demo.test.mjs)
+The [launcher tests](../../consumer/javascript/tests/delegation-cold-demo.test.mjs)
 also killed the launcher itself at the commit barrier and ran two independent
 readers concurrently against a closed store. Both readers found the same
 receipt. Reopening the same directory for submission gave `job_store_exists`.
 Swapping notes between a successful and a failed job stopped lookup. A
 live writer kept another launcher out even after leaving the directory.
-The [process tests](../../consumer/javascript/agent/delegation-cold.test.mjs)
+The [process tests](../../consumer/javascript/tests/delegation-cold.test.mjs)
 crossed two intents, changed stored evidence after observation, revoked
 a verified result before delivery and killed a second executor during
 lookup. No old approval released a result.
 
 ```sh
-node --test --test-name-pattern='full reader' consumer/javascript/agent/delegation-cold.test.mjs
-node --test --test-name-pattern='damaged' consumer/javascript/agent/delegation-cold-demo.test.mjs
-node --test consumer/javascript/agent/delegation-cold*.test.mjs
+node --test --test-name-pattern='full reader' consumer/javascript/tests/delegation-cold.test.mjs
+node --test --test-name-pattern='damaged' consumer/javascript/tests/delegation-cold-demo.test.mjs
+node --test consumer/javascript/tests/delegation-cold*.test.mjs
 ```
 
 Initially a reader with 64 occupied slots reported `recovery_capacity`
@@ -451,8 +479,8 @@ describes how D rebinds the original intent and obtains a new grant.
 | Replacement killed after verification, before publication by D | A later grant let D query a second replacement. The held reply was still cancelled. | One original job, zero replacement submissions. |
 
 The [fixture](../../fixtures/discovery/delegation-restart-v1.json),
-[process tests](../../consumer/javascript/agent/delegation-restart.test.mjs)
-and [CLI checks](../../consumer/javascript/agent/delegation-restart-demo.test.mjs)
+[process tests](../../consumer/javascript/tests/delegation-restart.test.mjs)
+and [CLI checks](../../consumer/javascript/tests/delegation-restart-demo.test.mjs)
 compare the outcome, submit handler entries, receipt identity and retained
 business rows. Reads cannot invoke `submit` through the new directory
 entry, the VM catalog or the store. This covers process death and a trusted
@@ -462,8 +490,8 @@ launcher, power failure, store rollback or an external side effect.
 ### Reproduce executor restart
 
 ```sh
-node --test --test-name-pattern='killing B' consumer/javascript/agent/delegation-restart.test.mjs
-node --test consumer/javascript/agent/delegation-restart*.test.mjs
+node --test --test-name-pattern='killing B' consumer/javascript/tests/delegation-restart.test.mjs
+node --test consumer/javascript/tests/delegation-restart*.test.mjs
 node consumer/javascript/agent/delegation-restart-demo.mjs
 sh scripts/check.sh node-consumer
 ```
@@ -500,16 +528,16 @@ external jobs participated.
 | Wrong caller, altered reader, copied grant label, stale visit or replacement process | No new job and no redirected result. | A replacement B started empty. |
 
 The [shared fixture](../../fixtures/discovery/delegation-v1.json) and
-[process tests](../../consumer/javascript/agent/delegation.test.mjs)
+[process tests](../../consumer/javascript/tests/delegation.test.mjs)
 compare callback entries with distinct stored jobs. The separate
-[CLI test](../../consumer/javascript/agent/delegation-demo.test.mjs)
+[CLI test](../../consumer/javascript/tests/delegation-demo.test.mjs)
 queried twice in the successful run. With tracing disabled and enabled
 the reports matched byte for byte.
 
 ### Reproduce delegated recovery
 
 ```sh
-node --test consumer/javascript/agent/delegation*.test.mjs
+node --test consumer/javascript/tests/delegation*.test.mjs
 node consumer/javascript/agent/delegation-demo.mjs --trace
 sh scripts/check.sh node-consumer
 ```
@@ -551,7 +579,7 @@ permissions. It used no external identity system or durable audit store.
 | Bounds | 2,048 refused calls in one burst produced 255 rows and one marker reporting 3,841 omitted records. A subsequent authorized write succeeded once. A separate oversized VM stream ended with a truncation marker in the 64th slot. |
 
 The [fixture](../../fixtures/discovery/call-log-v1.json) describes expected
-observations. The [process tests](../../consumer/javascript/agent/directory-log-process.test.mjs)
+observations. The [process tests](../../consumer/javascript/tests/directory-log-process.test.mjs)
 and [browser check](../../consumer/javascript/browser/directory/acceptance.mjs)
 also inspect the applications independently. These records cannot issue
 grants, decide a business result or recover a lost job.
@@ -561,7 +589,7 @@ grants, decide a business result or recover a lost job.
 Use the Node and browser prerequisites in the directory record below.
 
 ```sh
-node --test consumer/javascript/agent/directory*.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
+node --test consumer/javascript/tests/directory*.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
 node consumer/javascript/agent/directory-demo.mjs --trace
 node benchmarks/directory-log.mjs --warmup 0 --samples 6
 sh scripts/check.sh javascript
@@ -601,7 +629,7 @@ no external applications, OS discovery, model services or durable storage.
 | Offline browser | Two initial documents grew to three, then four. One verified save reached the actual DOM. Revocation followed by renewed approval, restart, selection change and return, frame reload and manual input each stopped a plan at zero steps. The editor retained `保留手写草稿` and the previously confirmed save. |
 | Synthetic directory | 2,048 registrations paged without omissions. A separate 128 × 16 object case selected one exact match and kept it live through 125 unrelated exits. A gap exceeding the 256-transition history required resynchronization. These counts measure directory behavior only. |
 
-The [process tests](../../consumer/javascript/agent/directory-process.test.mjs)
+The [process tests](../../consumer/javascript/tests/directory-process.test.mjs)
 use application-owned snapshots. The [browser check](../../consumer/javascript/browser/directory/acceptance.mjs)
 inspects the DOM in isolated frames while offline. The trial covers interactive
 membership and scoped authority. It makes no claim about persistence, mixed
@@ -614,7 +642,7 @@ After the [Node build](../node-agent-host.md#build-and-run) and the
 run from the repository root.
 
 ```sh
-node --test consumer/javascript/agent/directory.test.mjs consumer/javascript/agent/directory-process.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
+node --test consumer/javascript/tests/directory.test.mjs consumer/javascript/tests/directory-process.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
 node consumer/javascript/agent/directory-demo.mjs
 node consumer/javascript/agent/directory-demo.mjs --editors 10
 sh scripts/check.sh javascript
@@ -777,13 +805,13 @@ After building the SDK and worker with `sh scripts/check.sh javascript`
 and `sh scripts/check.sh node-consumer`, rerun the focused tests with
 
 ```sh
-node --test packages/javascript/test/{bridge,dom,registered-host}.test.mjs consumer/javascript/agent/sdk-copies.test.mjs
+node --test packages/javascript/test/{bridge,dom,registered-host}.test.mjs consumer/javascript/tests/sdk-copies.test.mjs
 ```
 
 ## 2026-12-12 — Registered applications with two SDK copies
 
 On macOS arm64 with Node 24.6.0, the development checkout after
-`7632b96` ran the [publication Consumer](../../consumer/javascript/agent/sdk-copies.test.mjs)
+`7632b96` ran the [publication Consumer](../../consumer/javascript/tests/sdk-copies.test.mjs)
 with the host and application in separate installation directories.
 Both directories used the same packed SDK. The test confirmed that their
 `Bridge` constructors differed and compiled the connection types with
@@ -818,7 +846,7 @@ one Node realm. Chrome exercised the regular bundled pages.
 ```sh
 npm run build --prefix packages/javascript
 node --test packages/javascript/test/registered-application.test.mjs packages/javascript/test/dynamic-application.test.mjs
-node --test consumer/javascript/agent/sdk-copies.test.mjs
+node --test consumer/javascript/tests/sdk-copies.test.mjs
 node --experimental-wasm-jspi --test packages/javascript/test/wasm/registered.mjs
 ```
 
@@ -865,7 +893,7 @@ declaration with a stricter `published_once` predicate. The same source
 published once and verification identified the failed predicate. When the
 next discovery withdrew `gui.click`, execution never started and the saved
 article and publication count held their preceding values.
-[Consumer regression](../../consumer/javascript/agent/verification.test.mjs) ·
+[Consumer regression](../../consumer/javascript/tests/verification.test.mjs) ·
 [Benchmark commands](../../benchmarks/README.md#registered-gui-publication) ·
 [Raw samples and build identities](../../benchmarks/baselines/2026-12-07-macos-arm64/catalog-authoring.ndjson.gz)
 
@@ -874,7 +902,7 @@ and passed after the builder was exported. The consumer test exercises the same
 public entry point with a real worker.
 
 ```sh
-node --test --test-name-pattern='reusable catalog builder|rediscovery applies a changed' packages/javascript/test/semantic-authoring.test.mjs consumer/javascript/agent/verification.test.mjs
+node --test --test-name-pattern='reusable catalog builder|rediscovery applies a changed' packages/javascript/test/semantic-authoring.test.mjs consumer/javascript/tests/verification.test.mjs
 ```
 
 The `javascript`, `node-consumer`, `consumer`, `docs` and `tensor` check
@@ -903,7 +931,7 @@ publication. A separate comparison with the previous SDK exercised 312
 application readbacks with permuted keys, ordinary and null prototypes, and
 valid or malformed fields on either of two controls. Both builds returned the
 same 96 successful observations and the same diagnostics in the 216 rejections.
-[Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+[Consumer regression](../../consumer/javascript/tests/execution-failure.test.mjs)
 
 On an Apple M2 running macOS 27.0.1 and Node 24.6.0, eight pairs compared
 the two SDKs in separate processes, alternating which build ran first. Each
@@ -950,7 +978,7 @@ Application callbacks still supply two independent observations. In the
 real-worker test a publication completed, then a click count encoded as
 `0.0` caused `observation_invalid`. A fresh read-only task verified the saved
 content. The host recorded one title edit, one content edit and one publication.
-[Real-worker test](../../consumer/javascript/agent/execution-failure.test.mjs)
+[Real-worker test](../../consumer/javascript/tests/execution-failure.test.mjs)
 
 On an Apple M2 with macOS 27.0.1 and Node 24.6.0, eight pairs compared the
 previous and current SDK in separate processes with alternating build order.
@@ -988,7 +1016,7 @@ then received a report with a duplicate title row. The workflow stopped on
 `predicate_evidence_invalid` at `title_input` and reported possible partial
 effects. A fresh read-only task verified the saved title. The application
 recorded one title edit, one content edit and one publication.
-[Real-worker regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+[Real-worker regression](../../consumer/javascript/tests/execution-failure.test.mjs)
 
 On an Apple M2 with macOS 27.0.1 and Node 24.6.0, each build ran in a fresh
 process in eight pairs with alternating build order. Each process warmed up
@@ -1025,7 +1053,7 @@ A 4,097-byte metadata field made the report fail with `invalid_report` and
 possible partial effects. A fresh read-only task with a 4,096-byte field
 verified the saved content. The host recorded one title edit, one content edit
 and one publication.
-[Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+[Consumer regression](../../consumer/javascript/tests/execution-failure.test.mjs)
 
 On an Apple M2 with macOS 27.0.1 and Node 24.6.0, two passes compared the
 previous source-reuse build and the new SDK. Each pass alternated the builds
@@ -1062,7 +1090,7 @@ agreed on outcome and retained state across Rust, Node and C#.
 
 ```sh
 node --test --test-name-pattern='report admission stops|report limits count|plain wire strings|extension field byte bounds' \
-  packages/javascript/test/semantics.test.mjs consumer/javascript/agent/execution-failure.test.mjs
+  packages/javascript/test/semantics.test.mjs consumer/javascript/tests/execution-failure.test.mjs
 ```
 
 ## 2026-12-07 — Preparing a semantic task for repeated execution
@@ -1190,7 +1218,7 @@ returned after-state from `0` to `0.0`. The business predicates still passed.
 The previous host reported `verified`. The fixed host returned
 `observation_invalid` with possible partial effects. A new read-only task
 verified the saved article body, and application counters recorded one title
-edit, one body edit, and one publication. [Consumer regression](../../consumer/javascript/agent/execution-failure.test.mjs)
+edit, one body edit, and one publication. [Consumer regression](../../consumer/javascript/tests/execution-failure.test.mjs)
 
 The SDK tests exercised both inventories with integer endpoints, decimal and
 exponent notation, negative zero and an out-of-range count. A floating-point
@@ -1200,7 +1228,7 @@ With the SDK and worker built, run from the repository root.
 
 ```sh
 node --test --test-name-pattern='registered observation counts require u32|a floating-point observation count' \
-  packages/javascript/test/registered-host.test.mjs consumer/javascript/agent/execution-failure.test.mjs
+  packages/javascript/test/registered-host.test.mjs consumer/javascript/tests/execution-failure.test.mjs
 ```
 
 ## 2026-12-03 — A review button becomes an editor during a click
@@ -1211,7 +1239,7 @@ review button. The handler committed a switch to a text field displaying
 Before the fix the handler ran once and wrote twice. After the fix the task
 failed with possible partial effects. A fresh read-only task found the text
 field still displaying `awaiting confirmation`, with one click and one write.
-[Worker regression](../../consumer/javascript/agent/registered-task.test.mjs)
+[Worker regression](../../consumer/javascript/tests/registered-task.test.mjs)
 
 The Bridge tests covered both button-to-field and field-to-button changes.
 An action that ended after the first commit returned `ok`. An action that
@@ -1221,7 +1249,7 @@ and passed after it. With the SDK and worker built, run from the repository root
 
 ```sh
 node --test --test-name-pattern='rechecks the control role|a worker click that opens an editor' \
-  packages/javascript/test/bridge.test.mjs consumer/javascript/agent/registered-task.test.mjs
+  packages/javascript/test/bridge.test.mjs consumer/javascript/tests/registered-task.test.mjs
 ```
 
 ## 2026-12-03 — Synchronous control reads at click admission
@@ -1238,7 +1266,7 @@ original note remained the only write. After the Promise rejected, a fresh
 worker task verified the review still read `pending`. The SDK tests also
 covered independent application observations and a Promise from another
 JavaScript realm in live and disposed DOM bindings using a Node EventTarget
-fixture. [Independent Consumer test](../../consumer/javascript/agent/registered-task.test.mjs)
+fixture. [Independent Consumer test](../../consumer/javascript/tests/registered-task.test.mjs)
 
 The same five focused cases failed before the fix and passed afterward.
 Run from the repository root with the independent Consumer's worker built.
@@ -1247,7 +1275,7 @@ Run from the repository root with the independent Consumer's worker built.
 npm run build --prefix packages/javascript
 node --test --test-name-pattern='a Promise from a control reader' \
   packages/javascript/test/registered-application.test.mjs \
-  packages/javascript/test/dom.test.mjs consumer/javascript/agent/registered-task.test.mjs
+  packages/javascript/test/dom.test.mjs consumer/javascript/tests/registered-task.test.mjs
 ```
 
 The `javascript` and `node-consumer` regression groups passed. The separate

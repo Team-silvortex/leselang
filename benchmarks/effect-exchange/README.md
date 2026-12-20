@@ -149,13 +149,16 @@ verifier are outside this interval.
 | Host handling | Node dispatch through reply validation, up to the start of reply encoding. Includes authorization, generated binding, callback, promise continuations and receipt handling |
 | Other | Remaining worker and Node intervals, including challenge creation, request checks, correlation and liveness |
 
-The worker times the interval from the writer starting its write to the
-reader having the complete reply bytes. Subtract the Node interval from
+The worker times the interval from the start of the output write to the
+reader having the complete reply bytes. For a [local stream](../../docs/operations-host-protocol.md#delivering-frames-under-pressure)
+the VM thread can send directly. If it queues an unsent suffix, the
+writer's timestamp replaces the first timestamp, so the first attempt
+and handoff count toward outbound time. Subtract the Node interval from
 the start of request decoding to immediately before the reply write.
-The remainder (`pipe_ns`) includes pipe I/O in both directions, buffering,
+The remainder (`pipe_ns`) includes stream I/O in both directions, buffering,
 line assembly, event loop delay and scheduling. It cannot isolate kernel
 time or one-way latency. The outbound interval starts after encoding and
-ends at the writer. The inbound interval starts when the reader hands off
+ends at the output timestamp. The inbound interval starts when the reader hands off
 the validated reply and ends when the VM thread receives it. These
 intervals include queueing and wakeups. The clocks have independent origins.
 Only durations are subtracted.

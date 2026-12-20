@@ -37,7 +37,7 @@ The item travels separately in `plan.arguments.input`. The VM passes the
 reservation ticket to the second operation. The Consumer verifies that the
 reservation count grew by one, its item matches the request, and the observed
 balance fell by one to the reported `9007199254740998`. A
-[translation archive](../consumer/javascript/agent/operations.test.mjs) uses
+[translation archive](../consumer/javascript/tests/operations.test.mjs) uses
 the same provider with different names and a nullable intermediate result.
 Worker v4 starts at `main`. The same source may define typed helper functions
 and call them from `main`. Use `bind` to pass a previous Effect's value to a
@@ -89,7 +89,7 @@ An editor can request error codes, parameter types and source byte ranges
 when the installed worker's `--describe-operations` output lists `"v1"`
 in `compile_diagnostics`. [Scalar compile diagnostics](operations-host-protocol.md#locate-scalar-call-errors-in-an-editor)
 
-With SDK 0.4.1 through 0.4.9 and a worker advertising `"v2"`,
+With SDK 0.4.1 through 0.5.0 and a worker advertising `"v2"`,
 `compileDiagnostics: "v2"` also identifies selected parser and control
 limits before the first request. [Diagnostic fields and error types](operations-host-protocol.md#identify-compile-limits-before-dispatch)
 · [Generate bounded scalar tasks](scalar-source-shape.md)
@@ -161,7 +161,7 @@ change after an await. The registry checks live grants at handler entry, each
 commit and result delivery. Fuel meters VM work. A handler owns the cost and
 cancellation behavior of the application code it invokes.
 
-For a handler that only needs the commit gate, the 0.4.9 SDK also
+For a handler that only needs the commit gate, the 0.5.0 SDK also
 exports `createCommitOnlyRegistry` from `@leselang/bridge/operations`.
 It accepts the same operation schemas. Each handler gets a frozen context
 with only `commit`. Use `createOperationRegistry` for work that listens for
@@ -200,7 +200,7 @@ the host.
 
 ### Reuse a worker for sequential tasks
 
-For bursts of scalar calls on one application endpoint, the 0.4.9
+For bursts of scalar calls on one application endpoint, the 0.5.0
 SDK and worker offer an opt-in mode. Keep the task host open across calls.
 
 ```js
@@ -222,7 +222,7 @@ grants and verifier from the [inventory example](../consumer/javascript/agent/st
 `profile: "lese.operations"`. Both entries allow one active task at a time.
 In `sequential-v1` the worker compiles the program on every call.
 
-With the 0.4.9 SDK and worker, use `workerReuse: "sequential-v2"`
+With the 0.5.0 SDK and worker, use `workerReuse: "sequential-v2"`
 in the same example to keep the last compiled program on that endpoint.
 Two consecutive reads then compile once. Each read still calls the
 application and observes the current balance. Consecutive reservations can
@@ -251,7 +251,7 @@ before opting into program reuse.
 
 ### Review a record under one identity
 
-The [read-only review tests](../consumer/javascript/agent/scalar-review.test.mjs)
+The [read-only review tests](../consumer/javascript/tests/scalar-review.test.mjs)
 use a busy record with no revision. A replacement can have exactly the
 same status, revision and generation. The owner supplies a separate
 identity for the pending action. Compare it at admission, again in the
@@ -326,7 +326,7 @@ and pass that same signal to its `verify` call. When collecting receipts,
 the host rejects a reused execution signal with
 `operation_receipt_signal_reused` before entering a handler. This keeps
 identical report strings from sharing a verification identity.
-[Independent Consumer checks](../consumer/javascript/agent/operation-receipts.test.mjs)
+[Independent Consumer checks](../consumer/javascript/tests/operation-receipts.test.mjs)
 · [Shared Rust, Node and C# evidence contract](operations-host-protocol.md#host-interruptions-and-verification-receipts)
 
 ### Identify a host interruption

@@ -8,7 +8,7 @@ can distinguish them.
 
 These two independent Node examples use the existing Rust worker and the
 public JavaScript Bridge. They ship as source examples in
-0.4.9. Follow [Build and run](node-agent-host.md#build-and-run), then run
+0.5.0. Follow [Build and run](node-agent-host.md#build-and-run), then run
 either command from the repository root. Both use [synthetic application
 records](../fixtures/application-operations/batch-evidence.json).
 
@@ -91,6 +91,6 @@ owner's records. The [recovery proof rules](recovery-proof.md) answer
 separate questions about a goal or one specific request. The application
 still decides how to evaluate its results.
 
-[Observation tests](../consumer/javascript/agent/batch-evidence.test.mjs) ·
-[Attribution tests](../consumer/javascript/agent/result-sources.test.mjs) ·
+[Observation tests](../consumer/javascript/tests/batch-evidence.test.mjs) ·
+[Attribution tests](../consumer/javascript/tests/result-sources.test.mjs) ·
 [Acceptance record](acceptance/javascript.md#2026-12-20--batch-observations-and-result-sources)

@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 const readStats = () => import("./stats.mjs");
 const pairs = 20;
+
+test("startup comparison accepts exactly two worker paths and checks them before launch", () => {
+  const run = (...args) => spawnSync(process.execPath, ["benchmarks/inventory/run.mjs", "--compare-workers", ...args],
+    { encoding: "utf8" }).stderr;
+  assert.match(run("first"), /Usage:/);
+  assert.match(run("first", "second", "--sequential-v2"), /Usage:/);
+  assert.match(run("missing-worker", "other-worker"), /ENOENT.*missing-worker/);
+});
+
 function sample() {
   // Independent generation probes. Each runtime pair has its own order.
   const raw = { generation: {}, rust: [], typescript: [] };
@@ -22,6 +32,32 @@ function sample() {
   }
   return raw;
 }
+
+test("startup uses each worker's wait after spawn and a separate ordinary call", async () => {
+  const { summarizeStartup } = await readStats();
+  const rows = sample().typescript.map(({ pair, task, first, manual, generated }) => {
+    const { registry_batch_ns, ...before } = manual;
+    before.worker_ns = 100;
+    const after = { ...before, invoke_ns: generated.invoke_ns };
+    if (pair === 0) before.spawn_call_ns = 2;
+    if (pair === 1) before.startup_ns = 30;
+    return { pair, task, first: first === "manual" ? "before" : "after", before, after };
+  });
+  const read = summarizeStartup(rows, pairs).read_stock;
+  assert.deepEqual(read.ready_wait_ns.before, { p50: 8, p95: 18 });
+  assert.deepEqual(read.ready_wait_ns.after, { p50: 8, p95: 8 });
+  assert.equal(read.invoke_ns.paired_change_pct, 2);
+  assert.equal(read.worker_ns.paired_change_pct, 0);
+  for (const corrupt of [
+    r => r.pop(), r => r[0].first = "after", r => r[1].pair = 1, r => r[1].task = "read_stock",
+    r => r[0].after.spawn_call_ns = 21, r => r[0].before.startup_ns = 80,
+    r => r[0].after.invoke_ns = 0, r => r[1].after.worker_ns = 90.1,
+  ]) {
+    const copy = structuredClone(rows);
+    corrupt(copy);
+    assert.throws(() => summarizeStartup(copy, pairs));
+  }
+});
 
 test("summaries use per-pair differences and nearest-rank p95", async () => {
   const { summarize } = await readStats();

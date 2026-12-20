@@ -649,21 +649,39 @@ fn documented_examples_check_and_run_through_the_installed_command_contract() {
         .unwrap()
         .parent()
         .unwrap();
-    for (name, expected, grants) in [
-        ("arithmetic.lese", "42\n", false),
-        ("choice_recovery.lese", "42\n", false),
-        ("bounded_loop.lese", "16\n", false),
-        ("fold_strings.lese", "8\n", false),
-        ("two_effects.lese", "first\nsecond\n", true),
-    ] {
-        let path = root.join("examples").join(name);
+    let directory = root.join("examples");
+    let mut unchecked = fs::read_dir(&directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "lese"))
+        .collect::<std::collections::BTreeSet<_>>();
+    let cases: &[(&str, &[&str], &str)] = &[
+        ("arithmetic.lese", &[], "42\n"),
+        ("choice_recovery.lese", &[], "42\n"),
+        ("bounded_loop.lese", &[], "16\n"),
+        ("fold_strings.lese", &[], "8\n"),
+        ("two_effects.lese", &["--allow", "stdio"], "first\nsecond\n"),
+        (
+            "entry_points.lese",
+            &["--entry", "preview", "--allow", "stdio"],
+            "42\n",
+        ),
+        (
+            "entry_points.lese",
+            &["--entry", "report", "--allow", "stdio"],
+            "answer: 42\nreport complete\n",
+        ),
+    ];
+    for &(name, options, expected) in cases {
+        let path = directory.join(name);
+        unchecked.remove(&path);
         for mode in ["check", "run"] {
-            let mut command = Command::new(BIN);
-            command.arg(mode).arg(&path);
-            if grants {
-                command.args(["--allow", "stdio"]);
-            }
-            let output = command.output().unwrap();
+            let output = Command::new(BIN)
+                .arg(mode)
+                .arg(&path)
+                .args(options)
+                .output()
+                .unwrap();
             assert_success(
                 &output,
                 if mode == "check" {
@@ -674,22 +692,10 @@ fn documented_examples_check_and_run_through_the_installed_command_contract() {
             );
         }
     }
-
-    let path = root.join("examples/entry_points.lese");
-    for (entry, expected) in [
-        ("preview", b"42\n".as_slice()),
-        ("report", b"answer: 42\nreport complete\n".as_slice()),
-    ] {
-        for mode in ["check", "run"] {
-            let output = Command::new(BIN)
-                .arg(mode)
-                .arg(&path)
-                .args(["--entry", entry, "--allow", "stdio"])
-                .output()
-                .unwrap();
-            assert_success(&output, if mode == "check" { b"" } else { expected });
-        }
-    }
+    assert!(
+        unchecked.is_empty(),
+        "missing CLI expectations for {unchecked:?}"
+    );
 }
 
 #[test]

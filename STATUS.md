@@ -1,24 +1,20 @@
 # LeseLang development status
 
-The [0.4.9 project revision](README.md#leselang) includes experimental
-[recovery across application restarts](docs/host-delegation.md#recover-after-all-participants-exit).
-A JavaScript reader can query a Rust or Node executor under a fresh grant.
-The [account example](docs/account-pairing.md) discards an in-flight reply
-when the login changes. The [batch examples](docs/batch-evidence.md)
-check decision evidence and the origin of individual rows.
-
-A fresh worker per task remains the default. See the
-[upgrade guide](docs/versioning.md#upgrade-from-048-to-049) and
-[compatibility results](docs/acceptance/README.md#2026-12-20--leselang-049-source-release).
+The [0.5.0 project revision](README.md#leselang) keeps the current host
+protocols and permission checks. Local streams can deliver an Effect
+without a writer thread. The experimental [native job launcher](docs/acceptance/javascript.md#2026-12-20--native-exit-before-startup-delivery)
+preserves a startup error if exit arrives first. See the [upgrade guide](docs/versioning.md#upgrade-from-049-to-050)
+and [candidate checks](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate).
 
 ## 0.5.0 roadmap
 
-The [five goals for 0.5.0](docs/roadmap-0.5.0.md) cover a common interface,
-independent Rust generation, one caller on both hosts, GUI intent lifetime
-and release qualification. The [mainline manifest](project/status/milestones.json)
-keeps these five goals first, then tracks [cross-application trials](docs/development-mainline.md#cross-application-trials)
-for shared discovery, account-bound recovery and call tracing. Use
-[the task selector](docs/development-mainline.md) for the next open prerequisite.
+The [0.5.0 checks](docs/roadmap-0.5.0.md) cover repeat invocations,
+interruption and the data that remains in the host. Read the
+[0.4.9 baseline](docs/acceptance/agents.md#2026-12-20--inventory-baseline-for-050),
+[development comparison](docs/acceptance/agents.md#2026-12-20--bounded-local-worker-output)
+and [candidate timings](docs/acceptance/agents.md#2026-12-20--050-candidate-inventory).
+The [cross-application trials](docs/development-mainline.md#cross-application-trials)
+remain separate experiments.
 
 [Interface v1](docs/operation-interface.md) now has independent
 [TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -31,13 +27,13 @@ The [generated review task](docs/acceptance/agents.md#2026-12-13--generated-revi
 on the in-memory board refused stale writes after a return visit. After
 commit, the board retained one change and the caller received no stale result.
 
-All five goals have passed on the 0.4.3 codebase. The [qualification record](docs/acceptance/portable-tasks.md)
+All five original portability goals passed on the 0.4.3 codebase. The [qualification record](docs/acceptance/portable-tasks.md)
 covers both installed bindings, deliberate signature changes, 0.4.0 callers
 and three comparisons of binding and worker costs. Run
 `sh scripts/check.sh portable-tasks` to repeat the installation checks.
-The [0.4.9 qualification](docs/acceptance/README.md#2026-12-20--leselang-049-source-release) repeated the installed task checks on the new artifacts.
+The [0.5.0 candidate](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate) repeated them on the exact Release worker and packed SDK, including both 0.4.0 and 0.4.9 callers.
 
-The 0.4.9 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+The 0.5.0 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 for consecutive scalar tasks on one endpoint. The [paired inventory trial](docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
 compares this opt-in mode with recompiling every task on an existing worker.
 

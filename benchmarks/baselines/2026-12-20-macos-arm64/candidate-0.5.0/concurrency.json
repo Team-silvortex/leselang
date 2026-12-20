@@ -1,0 +1,50 @@
+{
+  "load-1/fresh-repeat": {
+    "driver": "inventory",
+    "end": 1797774272.969503,
+    "samples": "4d0cca4b0da8daefd4e5b4531277849798a1c231131cc9e9278089eea06414ff",
+    "start": 1797774253.94104
+  },
+  "load-1/fresh-reverse": {
+    "driver": "inventory",
+    "end": 1797774273.056489,
+    "samples": "b8579b61861cd003ec41e188ca40a069eff793344cc3b5aa801f19281f8ac6c4",
+    "start": 1797774253.940716
+  },
+  "load-1/fresh-reverse-repeat": {
+    "driver": "inventory",
+    "end": 1797774272.999249,
+    "samples": "1f70a9999a52b7da79ab46d3a54552ef2cce52f3ba2a62ac67c8ad8d9e880772",
+    "start": 1797774253.939873
+  },
+  "load-1/fresh-trial": {
+    "driver": "inventory",
+    "end": 1797774272.8657,
+    "samples": "b69d9f037fcae17bf5b7b0252fc7fc39b5e2ce82a612ec652945e86e5384a132",
+    "start": 1797774253.9403808
+  },
+  "load-2/fresh-repeat": {
+    "driver": "inventory",
+    "end": 1797774291.635194,
+    "samples": "ce9449c95ae6ec89a0e80edcad1db0396e4eff284d7766e60b9c79d49410edfc",
+    "start": 1797774273.263693
+  },
+  "load-2/fresh-reverse": {
+    "driver": "inventory",
+    "end": 1797774291.663693,
+    "samples": "4a386febe86dcc3847c3a42f37cb2fa844d313346c1b9304ac8e9cd3c5c42488",
+    "start": 1797774273.262814
+  },
+  "load-2/fresh-reverse-repeat": {
+    "driver": "inventory",
+    "end": 1797774291.619596,
+    "samples": "5b33590047116c9c31810f1e74de0bafe1f9788d84c0e605bf916b31387433e0",
+    "start": 1797774273.261854
+  },
+  "load-2/fresh-trial": {
+    "driver": "inventory",
+    "end": 1797774291.6839411,
+    "samples": "b678028632894bc11e312c507ec29d0b5946a2135cc0ff9eb69343e570d4ca48",
+    "start": 1797774273.262486
+  }
+}

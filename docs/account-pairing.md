@@ -6,7 +6,7 @@ already verified the receipt when a different user signs in to D.
 discards the reply, even if the original user returns before delivery.
 
 This is an opt-in [Consumer experiment](host-delegation.md) in
-0.4.9. The [directory](host-directory.md)
+0.5.0. The [directory](host-directory.md)
 and application adapters enforce it. The VM, worker protocol and released
 SDK have no account or login dependency.
 
@@ -131,5 +131,5 @@ session again at any later UI commit. A process-local grant cannot retract
 data already delivered to an application.
 
 See the [shared cases](../fixtures/discovery/delegation-account-v1.json),
-[interruption tests](../consumer/javascript/agent/delegation-account.test.mjs)
+[interruption tests](../consumer/javascript/tests/delegation-account.test.mjs)
 and [local acceptance record](acceptance/javascript.md#2026-12-20--account-pairing-and-late-delivery).

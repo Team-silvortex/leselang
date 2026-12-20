@@ -1,9 +1,10 @@
-"""Check local links and images in the root READMEs, docs index and acceptance records."""
+"""Check local links, headings and images in the project's Markdown guides."""
 
 import argparse
 from functools import lru_cache
 from html import unescape
 from html.parser import HTMLParser
+import os
 from pathlib import Path
 import re
 import sys
@@ -140,12 +141,32 @@ def anchors(path):
     return found
 
 
+def documents(root):
+    # A deleted entry point must still be reported. Source archives have no Git index.
+    sources = {root / name for name in (
+        "README.md", "README.zh-CN.md", "docs/README.md", "docs/acceptance/README.md",
+        "examples/README.md",
+    )}
+    generated = {"target", "node_modules", "dist", "__pycache__", ".venv", ".git"}
+    for directory, dirs, files in os.walk(root):
+        parent = Path(directory)
+        dirs[:] = [name for name in dirs if name not in generated]
+        for name in files:
+            if not name.endswith(".md"):
+                continue
+            # The two extraction snapshots retain their original repository's links.
+            if parent == root / "docs/provenance" and name.endswith("-baseline.md"):
+                continue
+            path = parent / name
+            if not path.is_symlink():
+                sources.add(path)
+    return sorted(sources)
+
+
 def check(root):
-    index = root / "docs/README.md"
-    archive = root / "docs/acceptance"
-    archive_index = archive / "README.md"
-    sources = [root / "README.md", root / "README.zh-CN.md", index, archive_index]
-    sources.extend(sorted(path for path in archive.rglob("*.md") if path != archive_index))
+    sources = documents(root)
+    guide = root / "examples/README.md"
+    unlisted = set(guide.parent.glob("*.lese"))
     errors = []
     links = fragments = 0
     for source in sources:
@@ -165,6 +186,8 @@ def check(root):
                 base = root if path.startswith("/") else source.parent
                 target = base / path.lstrip("/") if path else source
                 target = target.resolve()
+                if source == guide:
+                    unlisted.discard(target)
                 if url.fragment and target.is_dir():
                     target = (target / "README.md").resolve()
                 if target != root and root not in target.parents:
@@ -181,6 +204,8 @@ def check(root):
             except (OSError, ValueError, RuntimeError) as error:
                 problem = str(error)
             errors.append(f"{name}:{line}: {problem}: {value}")
+    for program in sorted(unlisted):
+        errors.append(f"examples/README.md: unlisted example: {program.name}")
     for error in errors:
         print(error, file=sys.stderr)
     print(f"Checked {links} local links, including {fragments} Markdown fragments, in {len(sources)} documents.")

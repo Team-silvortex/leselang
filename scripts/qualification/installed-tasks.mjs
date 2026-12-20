@@ -13,6 +13,7 @@ const source = path => join(root, path);
 const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex");
 const suffix = process.platform === "win32" ? ".exe" : "";
 const agent = "consumer/javascript/agent/";
+const tests = ["consumer/javascript/tests/direct-task-parity.test.mjs", "consumer/javascript/tests/worker-reuse.test.mjs"];
 const generator = source("packages/javascript/tools/generate-interface.mjs");
 
 function run(cmd, args, cwd = trial, status = 0) {
@@ -32,10 +33,12 @@ function installNode() {
   assert.deepEqual(JSON.parse(readFileSync(local("node_modules/@leselang/bridge/package.json"))).dependencies ?? {}, {});
   console.log("Bridge SHA-256", digest(tarball));
 
-  for (const file of ["direct-task-parity.test.mjs", "direct-tasks.mjs", "stock-endpoint.mjs",
-    "stock-tasks.mjs", "stock.mts", "operations.mjs", "worker.mjs", "worker-reuse.test.mjs"]) {
+  for (const file of ["direct-tasks.mjs", "stock-endpoint.mjs",
+    "stock-tasks.mjs", "stock.mts", "operations.mjs", "worker.mjs"]) {
     cpSync(source(agent + file), local(agent + file));
   }
+  mkdirSync(local("consumer/javascript/tests"));
+  for (const file of tests) cpSync(source(file), local(file));
   run(process.execPath, [generator, "stock.mts", "generated"], local(agent));
   run(process.execPath, [generator, "--check", "stock.mts", "generated"], local(agent));
   checkShippedBytes();
@@ -110,8 +113,7 @@ try {
   mkdirSync(local(agent), { recursive: true });
   installNode();
   installRust();
-  const results = run(process.execPath, ["--test", "--test-reporter=tap", agent + "direct-task-parity.test.mjs",
-    agent + "worker-reuse.test.mjs"]).stdout;
+  const results = run(process.execPath, ["--test", "--test-reporter=tap", ...tests]).stdout;
   assert.match(results, /^# skipped 0$/m);
   assert.equal(results.match(/^ok \d+ - paired inventory: /gm)?.length, 14);
   console.log(results);

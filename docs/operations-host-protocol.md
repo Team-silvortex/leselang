@@ -131,8 +131,27 @@ and reads the same framing on stdout. Flush each frame, reject duplicate
 fields throughout, keep stdin open until the worker exits and drain stderr
 separately. The application supplies its scalar catalog. The reference
 worker's separate `--describe` command describes its registered-object host.
-For repeated calls on one endpoint, workers 0.4.3 through 0.4.9 also offer
+For repeated calls on one endpoint, workers 0.4.3 through 0.5.0 also offer
 [sequential workers](#sequential-workers). Select that protocol explicitly.
+
+### Delivering frames under pressure
+
+Give the worker exclusive use of its stdout endpoint. Read from the other
+end. Keep application messages and logs off the protocol stream.
+
+The [worker output code](../hosts/registered/src/worker/output.rs) can send
+one frame directly on a connected local Unix stream on macOS and Linux.
+On macOS it temporarily enables nonblocking I/O on a blocking endpoint and
+restores the mode before handing off. Duplicates of that endpoint share its
+flags. A full buffer, interrupted send or partial write moves the unsent
+bytes and all later frames to one bounded writer. Pipes, files and other
+platforms start with that writer.
+
+The request deadline includes delivery and the reply. A response that
+arrives early still needs the complete frame to have been written. A late
+flush cannot confirm a later error frame. A transport failure leaves any
+committed host writes in place. Check the host's evidence before deciding
+what to do next.
 
 ### Query the installed worker
 
@@ -286,7 +305,7 @@ and retain evidence of any application commits.
 
 ### Sequential workers
 
-The 0.4.3 through 0.4.9 workers support a separate command, `--serve-operations=v1`.
+The 0.4.3 through 0.5.0 workers support a separate command, `--serve-operations=v1`.
 It carries up to 64 sequential v4 starts for one endpoint. It supports only
 the explicit `lese.operations` profile. Use `--serve` for a fresh process per
 task, for runtime logs or for a per-execution performance summary. Existing
@@ -324,7 +343,7 @@ checks successive reads and writes, grant changes and retained state.
 
 #### Reuse the last compiled program
 
-The 0.4.4 through 0.4.9 workers support `--serve-operations=v2` for repeated tasks.
+The 0.4.4 through 0.5.0 workers support `--serve-operations=v2` for repeated tasks.
 All v1 endpoint, deadline, start, scope, challenge, reply and retirement
 rules still apply. Select this command explicitly and require
 `reuse_version: 2` in the ready frame. Reject a different version before
@@ -395,7 +414,7 @@ belong to the host's reply to a specific Effect.
 
 ### Identify compile limits before dispatch
 
-The 0.4.1 through 0.4.9 workers advertise `"compile_diagnostics":["v1","v2"]`.
+The 0.4.1 through 0.5.0 workers advertise `"compile_diagnostics":["v1","v2"]`.
 Check for `"v2"` in the installed worker's discovery list before sending
 `"compile_diagnostics":"v2"` in either scalar profile. The released 0.4.0
 worker advertises only `"v1"`. Omission keeps the ordinary v4 error envelope.
@@ -417,7 +436,7 @@ objects. The v1 editor cases still include identifiers and the outer
 Accept a compile diagnostic only on a terminal error before any request.
 Never infer zero effects from a missing reply, a timeout or a late diagnostic.
 
-The 0.4.9 Node SDK accepts `compileDiagnostics: "v2"` and exposes
+The 0.5.0 Node SDK accepts `compileDiagnostics: "v2"` and exposes
 the additional cases as `NodeOperationCompileReasonError.diagnostic` from
 `@leselang/bridge/node`. The two editor cases still use `NodeOperationCompileError`.
 The SDK does not retry with another option. See the [sixteen-read examples
@@ -496,7 +515,7 @@ the observer and rejected observer promises do not replace the result.
 Startup includes spawn. Exchange time includes handler time. Adding all
 fields together would count these intervals twice. Collect the summary
 with a short callback and let the application choose storage and sampling.
-[Two-Effect and partial-write cases](../consumer/javascript/agent/operations-conformance.test.mjs)
+[Two-Effect and partial-write cases](../consumer/javascript/tests/operations-conformance.test.mjs)
 · [Paged read measurements](../benchmarks/README.md#reading-a-paged-report)
 
 ### Worker lifetime and frame limits
@@ -528,7 +547,7 @@ Run the wire conformance checks from the repository root against an
 independently supplied worker executable.
 
 ```sh
-LESE_WORKER=/absolute/path/to/worker node --test consumer/javascript/agent/operations-wire.test.mjs
+LESE_WORKER=/absolute/path/to/worker node --test consumer/javascript/tests/operations-wire.test.mjs
 ```
 
 The probe uses Node's standard library. To run from a separate directory,

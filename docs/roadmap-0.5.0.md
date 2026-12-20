@@ -1,12 +1,70 @@
 # LeseLang 0.5.0 roadmap
 
-**Can an agent change applications without learning a new way to call them?**
-For 0.5.0, give an offline agent the same inventory task on two independent
-hosts. Switch only the endpoint. The agent must discover the task, supply the
-same input and receive the same verified result. Then put a task on a GUI
-where the user can leave and return while it runs.
+**0.5.0 focuses on performance and reliability of the paths that already
+ship.** Start from [0.4.9](versioning.md#upgrade-from-048-to-049). For each
+change, show where time went, what improved and what the host actually kept
+when a call stopped. Keep the current defaults and the host's authority
+over decisions, writes and recovery.
 
-All five goals passed on the [0.4.3 codebase](versioning.md#upgrade-from-042-to-043).
+## Performance and reliability before 0.5.0
+
+All four checks have local evidence on macOS arm64. The
+[clean candidate](acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+repeated the installation, older caller and interruption checks. The
+[candidate comparison](acceptance/agents.md#2026-12-20--050-candidate-inventory)
+covers fresh processes, sequential calls and concurrent drivers. Waiting
+for readiness remains the largest part of the profiled first call.
+Platform coverage and publication are separate decisions.
+
+1. **Establish the comparison.** The [0.4.9 inventory baseline](acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
+   measures an in-process Rust call and a Node call to a real worker.
+   Compare within each path. Separate first calls, sustained calls,
+   repeated programs and alternating tasks. Keep the slow runs.
+2. **Improve a measured cost.** The largest interval in the profiled
+   Node replay was launch to readiness. Separate synchronous launch
+   from the wait for the first response. Compare the original and
+   changed builds under the same workload, reverse their order and repeat.
+   Report paired changes, p50 and p95 for complete calls as well as the
+   affected phase. Confirm the gain with profiling off. Investigate a
+   repeatable regression before accepting a change. A switch to opt-in
+   worker reuse would change the comparison.
+3. **Interrupt the same work.** Check Fuel, Effect order, the caller's
+   result and the independent ledger together. On denial or interruption
+   before commit expect zero writes. After commit, a lost reply leaves
+   one write and no confirmed success. Exercise cancellation, revocation,
+   worker exit, a return visit and a login change at controlled boundaries.
+   A new session must obtain its own grant. Check the [recovery proof](recovery-proof.md)
+   before attributing an observed result to an attempt. Never replay a
+   write merely to obtain its receipt.
+4. **Qualify one candidate.** Repeat the [installed checks](#5-qualify-the-release-candidate)
+   with the exact candidate artifacts. Include the [shared Consumer cases](testing.md),
+   the existing Node and Wasm workflows, and callers from 0.4.0 and 0.4.9.
+   Record skipped platforms, outstanding failures and build identities.
+
+Extending discovery to new transports, adding a binding or adopting a
+new runtime architecture can wait. The [cross-application trials](development-mainline.md#cross-application-trials)
+remain separate experiments. Existing cross-application behavior stays
+in the regression suite.
+
+## Project layout and the 0.5.0 GitHub page
+
+During the performance and reliability work, keep [one route into the
+examples](../examples/README.md). Give each task one maintained implementation
+per host. Keep failure variants in tests, measurements in the
+[benchmark archive](../benchmarks/README.md) and historical outcomes in the
+[acceptance records](acceptance/README.md). Check links and rerun the same
+commands when moving sources.
+
+The [English](../README.md) and [Chinese](../README.zh-CN.md) landing
+pages use the same review button. The installed candidate reproduced all
+three outcomes. Local previews checked the pulsar artwork and both layouts
+at narrow and wide widths in light and dark themes. On publication,
+check the live GitHub rendering, description, topics and social preview
+against the released scope.
+
+## Portable task results
+
+The original five portability goals passed on the [0.4.3 codebase](versioning.md#upgrade-from-042-to-043).
 The [TypeScript binding](acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
 and [Rust binding](acceptance/agents.md#2026-12-13--independent-rust-source-mapping)
 passed the shared cases independently. The [paired trial](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
@@ -50,10 +108,8 @@ Effect through `poll → authorize → dispatch → accept`. A task catalog can
 describe required capabilities without giving the caller any permission.
 The caller needs no generated source, native handler or private receipt.
 
-The following sections cover the first five [ordered goals](../project/status/milestones.json).
-The [cross-application trials](development-mainline.md#cross-application-trials)
-follow this qualification. They track additional development work without
-changing the five release criteria below.
+The first five [ordered goals](../project/status/milestones.json) below
+describe the behavior and measurements to preserve during optimization.
 
 ## 1. Define the shared interface cases
 
@@ -103,7 +159,7 @@ runtime to translate the other's output would defeat this test.
 
 The [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
 discovers a task on both real endpoints. Only the launch command changes.
-The [paired test](../consumer/javascript/agent/direct-task-parity.test.mjs)
+The [paired test](../consumer/javascript/tests/direct-task-parity.test.mjs)
 compares the two observations and checks them against the
 [expected outcomes](../fixtures/application-operations/direct-task-outcomes.json).
 A missing endpoint or missing reply fails the run. [Reproduce the comparison](operation-interface.md#compare-two-inventory-hosts).
@@ -145,7 +201,7 @@ as a draft conflict without forcing the agent to retry, wait or ask a user.
    withhold the stale result and leave the new view untouched. A later
    invocation must observe the current object with fresh authority.
 
-Use [deterministic pauses](../consumer/javascript/agent/context-bound-tasks.test.mjs)
+Use [deterministic pauses](../consumer/javascript/tests/context-bound-tasks.test.mjs)
 on the [generated binding](operation-interface.md#bind-a-review-task-to-one-visit).
 Record whether each trial used an in-memory board, a real frontend or an
 installed application. The host owns context lifetime. The static descriptor
@@ -155,7 +211,8 @@ contains no live handles or grants.
 
 Run `sh scripts/check.sh portable-tasks` for the [installed comparison and
 signature changes](acceptance/portable-tasks.md#install-and-change-one-signature).
-Use the [0.4.0 application sources](acceptance/portable-tasks.md#run-040-callers)
+Use both the [0.4.0 application](acceptance/portable-tasks.md#run-040-callers)
+and the [0.4.9 interruption matrix](acceptance/agents.md#delivery-and-interruption-checks-on-both-builds)
 to exercise compatibility. The [first paired cost measurements](../benchmarks/inventory/README.md)
 used the 0.4.2 development tree. Repeat them on each selected candidate
 alongside the installation and compatibility checks below.

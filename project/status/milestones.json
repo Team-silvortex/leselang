@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "id": "portable-tasks-and-cross-application-control",
-  "objective": "Let an agent use portable application tasks across independently implemented hosts. Verify retained state, retire stale permissions and recover a result under fresh authority without repeating the write.",
+  "objective": "Improve performance and reliability on existing LeseLang paths for 0.5.0. Compare equivalent tasks, preserve caller authority and check retained state after interruption before extending cross-application control.",
   "goals": [
     "embedding/compatibility/interface-v1",
     "embedding/rust/interface-mapping",
     "hosts/conformance/direct-task-parity",
     "hosts/consumers/context-bound-tasks",
     "project/verification/portable-task-release",
+    "project/verification/release-hardening",
     "hosts/consumers/host-directory",
     "hosts/consumers/delegated-recovery",
     "hosts/consumers/cross-host-logging"
