@@ -75,6 +75,12 @@ export async function assembleReport(summary, readPage, signal) {
 const summarySource = "fn main() = reports.summary()";
 const pageSource = "fn main(id: string, index: string) = reports.page(id: id, index: index)";
 
+export function requireDirectoryRead(grants, signal) {
+  const allowed = grants();
+  signal.throwIfAborted();
+  if (!Array.isArray(allowed) || !allowed.includes("reports.read")) throw new Error("directory_read_withheld");
+}
+
 // The owner supplies an immutable directory with a unique snapshot ID and
 // validated JSON rows. A page carries the ID, cursor and whole rows together.
 export async function readDirectoryPage(current, id, offset, signal, {
@@ -84,10 +90,10 @@ export async function readDirectoryPage(current, id, offset, signal, {
   const host = createNodeOperationHost({ executable, profile: "lese.operations", registry, grants, verify });
   try {
     const raw = await host.execute(plan, signal);
-    if (!await host.verify(raw, plan, signal)) throw new Error("unverified_directory");
-    const allowed = grants();
+    const verified = await host.verify(raw, plan, signal);
     signal.throwIfAborted();
-    if (!Array.isArray(allowed) || !allowed.includes("reports.read")) throw new Error("directory_read_withheld");
+    if (!verified) throw new Error("unverified_directory");
+    requireDirectoryRead(grants, signal);
     return JSON.parse(raw).result.value;
   } finally { host.close(); }
 }

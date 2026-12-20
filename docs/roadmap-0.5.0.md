@@ -46,9 +46,10 @@ Effect through `poll → authorize → dispatch → accept`. A task catalog can
 describe required capabilities without giving the caller any permission.
 The caller needs no generated source, native handler or private receipt.
 
-The following sections follow the [ordered goals](../project/status/milestones.json).
-Use [the task selector](development-mainline.md) for live status. The proposed
-artifacts below describe the evidence required to close each goal.
+The following sections cover the first five [ordered goals](../project/status/milestones.json).
+The [cross-application trials](development-mainline.md#cross-application-trials)
+follow this qualification. They track additional development work without
+changing the five release criteria below.
 
 ## 1. Define the shared interface cases
 

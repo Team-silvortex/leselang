@@ -553,6 +553,14 @@
           "date": "2026-12-03",
           "version": "leselang-dev 0.1.0, v1 inventory in the working tree based on c235f943a17c3203ae8cdf46db956ab19d25aacf",
           "platform": "macOS 27.0.1 arm64, Rust 1.98.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "## 2026-12-20 — Cross-application evidence review",
+          "date": "2026-12-20",
+          "version": "leselang-dev 0.4.8, development checkout based on cc17aef",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0, Node 24.6.0 and offline Chrome 159.0.8154.112"
         }
       ],
       "next_action": "Run catalog validation and exercise the query and refusal paths when adding a cell.",

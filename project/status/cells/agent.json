@@ -582,9 +582,47 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/execution-failure.test.mjs",
           "anchor": "a floating-point observation count cannot verify a committed publication"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/batch-observation.mjs",
+          "anchor": "export function createBatchView("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/batch-evidence.json",
+          "anchor": "\"name\": \"missing\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "anchor": "a verified terminal read can lack a decision"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "anchor": "a worker read followed by a changed control"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "anchor": "a batch switch, return visit or newer read retires the pending publication"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/batch-evidence.md",
+          "anchor": "## Read a completed batch again"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Batch observations and result sources",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef, also checked with the 0.4.8 release artifacts",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0 and a Rust worker with synthetic application records"
         }
       ],
-      "next_action": "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once.",
+      "next_action": "Recheck both rejected predicates and verified observations with insufficient application evidence. Preserve the original diagnostic, withhold stale findings and count the retained submission.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/verification.test.mjs",
       "acceptance_criteria": [

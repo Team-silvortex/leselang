@@ -1,8 +1,10 @@
 # Selecting development work
 
 The [0.5.0 roadmap](roadmap-0.5.0.md) asks one agent to use applications
-through generated interfaces. The earlier [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
-are retained as completed contracts in the inventory.
+through generated interfaces. The development mainline keeps those five
+goals in order and follows them with three cross-application trials.
+The [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
+remain completed contracts in the inventory.
 
 The ordered goals and objective are maintained in
 [the mainline manifest](../project/status/milestones.json). View the current
@@ -11,7 +13,38 @@ task from the repository root after building the [status tool](../STATUS.md).
 ```sh
 target/lean/leselang-dev tensor next
 target/lean/leselang-dev tensor next --json
-target/lean/leselang-dev tensor blocked
+target/lean/leselang-dev tensor summary --priority active
+target/lean/leselang-dev tensor blocked --priority active
+target/lean/leselang-dev tensor inspect hosts/consumers/host-directory
+target/lean/leselang-dev tensor inspect hosts/consumers/delegated-recovery
+target/lean/leselang-dev tensor inspect hosts/consumers/cross-host-logging
+```
+
+## Cross-application trials
+
+1. **Discover and retire peers.** Put an independent native catalog and
+   a browser editor in [one directory](host-directory.md). Reuse the
+   [membership and interruption cases](../fixtures/discovery/v1.json).
+   Check the original editor's edit and save counts, then replace it.
+   Old calls must leave the replacement untouched. Select it explicitly
+   and obtain fresh approval before saving once.
+2. **Recover under the current login.** [Pair the reader](account-pairing.md)
+   through a host-managed session provider. Deliver a delayed notification
+   from the former session after switching accounts. Check both users'
+   receipts and confirm that recovery submitted no new job.
+3. **Trace the same workflow.** Compare [call and grant records](host-directory.md#trace-calls-and-grants)
+   with logging off and on. Distinguish a missing reply from one discarded
+   after cancellation. Verify the same retained writes after the grant
+   owner restarts. A recorded label cannot authorize a call.
+
+The last two trials both depend on the directory. They have no dependency
+on each other. The manifest orders the work without requiring logging for
+recovery. The [December 20 review](acceptance/development-tensor.md#2026-12-20--cross-application-evidence-review)
+records the evidence for that order.
+
+## Portable task qualification
+
+```sh
 target/lean/leselang-dev tensor inspect embedding/compatibility/interface-v1
 target/lean/leselang-dev tensor inspect embedding/rust/interface-mapping
 target/lean/leselang-dev tensor inspect hosts/conformance/direct-task-parity
@@ -25,8 +58,10 @@ passed the [same cases](operation-interface.md#check-a-new-binding).
 The [paired run](acceptance/agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
 used one offline caller for both endpoints. The [review board trial](acceptance/agents.md#2026-12-13--generated-review-tasks-across-visits)
 kept a generated GUI task tied to one visit. The [qualification run](acceptance/portable-tasks.md)
-closed the fifth goal on `e774755`. The planner reports `complete` for this
-mainline. Deferred contracts remain visible in the full inventory.
+closed the fifth goal on `e774755`. The subsequent cross-application
+trials leave those qualification results intact.
+
+## How a task is selected
 
 For a planned goal, the
 listed validation command runs the existing baseline. Add the new cases to

@@ -1,12 +1,15 @@
 {
   "schema_version": 1,
-  "id": "portable-application-tasks-0-5-0",
-  "objective": "Let one agent discover and invoke the same application tasks on independently generated TypeScript and Rust bindings. Verify the resulting state and reject work that outlives the user's intent.",
+  "id": "portable-tasks-and-cross-application-control",
+  "objective": "Let an agent use portable application tasks across independently implemented hosts. Verify retained state, retire stale permissions and recover a result under fresh authority without repeating the write.",
   "goals": [
     "embedding/compatibility/interface-v1",
     "embedding/rust/interface-mapping",
     "hosts/conformance/direct-task-parity",
     "hosts/consumers/context-bound-tasks",
-    "project/verification/portable-task-release"
+    "project/verification/portable-task-release",
+    "hosts/consumers/host-directory",
+    "hosts/consumers/delegated-recovery",
+    "hosts/consumers/cross-host-logging"
   ]
 }

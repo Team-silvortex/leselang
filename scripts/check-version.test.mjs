@@ -33,6 +33,15 @@ test("stale local Rust versions and missing referenced packages fail in their ow
     text.replace(/(name = "leselang-vm"\s+version = )"[^"]+"/, '$1"9.9.9"'))), /version drift for leselang-vm/);
 });
 
+test("the independent job authority tracks the common Rust version in its own workspace", () => {
+  const manifest = "consumer/rust-jobs/Cargo.toml", lock = "consumer/rust-jobs/Cargo.lock";
+  assert.throws(() => checkVersion(changing(manifest, text => text.replace(/^version = ".+"$/m, 'version = "9.9.9"'))),
+    error => error.message.includes(manifest + ": Rust package version drift"));
+  assert.throws(() => checkVersion(changing(lock, text => text.replace(
+    /(name = "leselang-job-authority"\s+version = )"[^"]+"/, '$1"9.9.9"'))),
+    /version drift for leselang-job-authority/);
+});
+
 test("the Rust interface SDK and both member crates share one checked workspace lock", () => {
   const lock = "packages/rust/Cargo.lock";
   for (const dir of ["packages/rust", "packages/rust/macros", "packages/rust/schema"]) {

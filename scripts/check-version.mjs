@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 const root = new URL("../", import.meta.url);
 const readFile = path => readFileSync(new URL(path, root), "utf8");
 const referenceWorkspaces = [
-  "consumer", "hosts/appkit", "hosts/macos-ax", "hosts/registered",
+  "consumer", "consumer/rust-jobs", "hosts/appkit", "hosts/macos-ax", "hosts/registered",
   "hosts/registered/tests/consumer", "hosts/tauri", "hosts/wasm",
 ];
 

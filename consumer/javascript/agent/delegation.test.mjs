@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+import { jobTest } from "./delegation/authority-tests.mjs";
 import { createHostDirectory } from "./directory/directory.mjs";
 import { startApplication } from "./directory/process.mjs";
 
@@ -8,11 +8,13 @@ const fixture = JSON.parse(await readFile(new URL(
   "../../../fixtures/discovery/delegation-v1.json", import.meta.url), "utf8"));
 const options = { timeout: 20000 };
 
-async function setup(t, pause, intentSlots = 1, onRow) {
+async function setup({ t, executor, outboundOnly }, pause, intentSlots = 1, onRow) {
   const rows = [];
   const directory = createHostDirectory({ log: { minLevel: "debug", sink(row) { rows.push(row); onRow?.(row); } } });
   async function start(role) {
-    const member = await startApplication(directory, fixture.roles[role], { pause, intentSlots });
+    const jobs = role === "authority" ? { executor, jobStore: { mode: "memory" } } : { outboundOnly };
+    const member = await startApplication(directory, fixture.roles[role], { pause, intentSlots, ...jobs });
+    if (role === "authority") assert.equal(member.executor, executor);
     t.after(() => member.close());
     return member;
   }
@@ -22,7 +24,7 @@ async function setup(t, pause, intentSlots = 1, onRow) {
   return { a, b, d, entries, rows, start };
 }
 
-test("a task grant alone cannot submit or query before B accepts a delegation", options, async t => {
+jobTest("a task grant alone cannot submit or query before B accepts a delegation", options, async t => {
   const { a, b, d, entries } = await setup(t);
   const { reference, tasks } = entries[0];
   assert.deepEqual(tasks, fixture.tasks);
@@ -38,7 +40,7 @@ function proposal({ a, d, entries }, index = 0) {
     recovery: { ...fixture.contract.recovery, reader: d.instance } };
 }
 
-test("B binds the exact live roles and query-only fallback once, before the first effect", options, async t => {
+jobTest("B binds the exact live roles and query-only fallback once, before the first effect", options, async t => {
   const group = await setup(t);
   const { b, a } = group;
   const contract = proposal(group);
@@ -72,7 +74,7 @@ async function bound(t, pause) {
   return { ...group, contract, write };
 }
 
-test("B checks the actual calling instance even with a valid but misassigned task grant", options, async t => {
+jobTest("B checks the actual calling instance even with a valid but misassigned task grant", options, async t => {
   const { b, a, d, contract } = await bound(t);
   const ref = contract.authority;
   for (const [actor, task, args] of [[d, "submit", { value: fixture.input }], [a, "recover", {}]]) {
@@ -82,7 +84,7 @@ test("B checks the actual calling instance even with a valid but misassigned tas
   assert.deepEqual(await b.snapshot(), { submissions: 0, jobs: 0, reads: 0 });
 });
 
-test("A delegates one real submit Effect, a second grant or changed input cannot repeat it", options, async t => {
+jobTest("A delegates one real submit Effect, a second grant or changed input cannot repeat it", options, async t => {
   const { b, a, contract, write, rows } = await bound(t);
   const reply = await a.delegate(contract, fixture.input, write.permit);
   assert.equal(reply.status, "verified");
@@ -100,7 +102,7 @@ test("A delegates one real submit Effect, a second grant or changed input cannot
     assert.ok(!JSON.stringify(rows).includes(privateValue));
 });
 
-test("A exits after commit without its receipt, D recovers only by its own query grant", options, async t => {
+jobTest("A exits after commit without its receipt, D recovers only by its own query grant", options, async t => {
   const scenario = fixture.lost_reply;
   const { a, b, d, rows, contract, write } = await bound(t, scenario.pause);
   assert.equal(new Set([a.pid, b.pid, d.pid, process.pid]).size, 4);
@@ -153,7 +155,7 @@ test("A exits after commit without its receipt, D recovers only by its own query
     assert.ok(!JSON.stringify(rows).includes(value));
 });
 
-test("a caller lost before submission leaves no job and D reports unknown without replay", options, async t => {
+jobTest("a caller lost before submission leaves no job and D reports unknown without replay", options, async t => {
   const scenario = fixture.before_submit;
   const { a, b, d, contract, write } = await bound(t, scenario.pause);
   const handle = await d.keepRecovery(contract);
@@ -169,7 +171,7 @@ test("a caller lost before submission leaves no job and D reports unknown withou
   assert.deepEqual(await b.snapshot(), scenario.after);
 });
 
-test("a verified query can report a confirmed failure without retrying or promoting a result", options, async t => {
+jobTest("a verified query can report a confirmed failure without retrying or promoting a result", options, async t => {
   const { a, b, d, contract, write } = await bound(t);
   const handle = await d.keepRecovery(contract);
   const { receipt } = await a.delegate(contract, fixture.input, write.permit);
@@ -184,7 +186,7 @@ test("a verified query can report a confirmed failure without retrying or promot
 });
 
 for (const { pause, reads } of fixture.revoked) {
-  test("D loses its grant " + pause + " and cannot collect the in-flight result", options, async t => {
+  jobTest("D loses its grant " + pause + " and cannot collect the in-flight result", options, async t => {
     const { a, b, d, contract, write, rows } = await bound(t, pause);
     const handle = await d.keepRecovery(contract);
     const { authority: ref } = contract;
@@ -212,7 +214,7 @@ for (const { pause, reads } of fixture.revoked) {
   });
 }
 
-test("two intents in B cannot exchange read grants, arguments, receipts or prior successes", options, async t => {
+jobTest("two intents in B cannot exchange read grants, arguments, receipts or prior successes", options, async t => {
   const group = await setup(t, "after-submit", 2);
   const { a, b, d, entries } = group;
   assert.equal(entries.length, 2);
@@ -242,7 +244,7 @@ test("two intents in B cannot exchange read grants, arguments, receipts or prior
   assert.deepEqual(await b.snapshot(), { submissions: 2, jobs: 2, reads: 5 });
 });
 
-test("a new D cannot inherit recovery, even with the same application name and a new grant", options, async t => {
+jobTest("a new D cannot inherit recovery, even with the same application name and a new grant", options, async t => {
   const { a, b, d, contract, write, start } = await bound(t);
   const handle = await d.keepRecovery(contract);
   const ref = contract.authority;
@@ -260,7 +262,7 @@ test("a new D cannot inherit recovery, even with the same application name and a
   assert.deepEqual(await b.snapshot(), fixture.lost_reply.committed);
 });
 
-test("a visit change or new B retires recovery without looking up another job", options, async t => {
+jobTest("a visit change or new B retires recovery without looking up another job", options, async t => {
   const { b, d, a, contract, write, start } = await bound(t);
   const handle = await d.keepRecovery(contract);
   await a.delegate(contract, fixture.input, write.permit);
@@ -280,7 +282,7 @@ test("a visit change or new B retires recovery without looking up another job", 
   assert.deepEqual(await replacement.snapshot(), fixture.before_submit.before);
 });
 
-test("A and D must present the same data B accepted even with a live grant", options, async t => {
+jobTest("A and D must present the same data B accepted even with a live grant", options, async t => {
   const { a, b, d, contract, write, rows } = await bound(t);
   const wrongReader = { ...contract, recovery: { ...contract.recovery, reader: "different" } };
   assert.deepEqual(await a.delegate(wrongReader, fixture.input, write.permit), fixture.wrong_actor);
@@ -296,7 +298,7 @@ test("A and D must present the same data B accepted even with a live grant", opt
   assert.deepEqual(await b.snapshot(), fixture.before_submit.before);
 });
 
-test("revocation after B verifies the query but before D receives it withholds the result", options, async t => {
+jobTest("revocation after B verifies the query but before D receives it withholds the result", options, async t => {
   let read;
   const group = await setup(t, "before-recovery-delivery", 1, row => {
     // The observer is also the grant owner in this test. It can retire its
@@ -320,7 +322,7 @@ test("revocation after B verifies the query but before D receives it withholds t
   assert.deepEqual(await b.snapshot(), { submissions: 1, jobs: 1, reads: 2 });
 });
 
-test("revoking A after submission leaves D's independently granted read valid", options, async t => {
+jobTest("revoking A after submission leaves D's independently granted read valid", options, async t => {
   const { a, b, d, contract, write } = await bound(t, "after-submit");
   const ref = contract.authority;
   const read = b.grant(ref, "recover", d.agent);
@@ -338,7 +340,7 @@ test("revoking A after submission leaves D's independently granted read valid", 
   assert.deepEqual(await b.snapshot(), { submissions: 1, jobs: 1, reads: 2 });
 });
 
-test("D rechecks a verified read when publishing it to its caller", options, async t => {
+jobTest("D rechecks a verified read when publishing it to its caller", options, async t => {
   const { a, b, d, contract, write } = await bound(t, "before-recovery-delivery");
   const handle = await d.keepRecovery(contract);
   const read = b.grant(contract.authority, "recover", d.agent);
@@ -351,7 +353,7 @@ test("D rechecks a verified read when publishing it to its caller", options, asy
   assert.deepEqual(await b.snapshot(), { submissions: 1, jobs: 1, reads: 2 });
 });
 
-test("D can forget a local recovery address without cancelling B or changing its grant", options, async t => {
+jobTest("D can forget a local recovery address without cancelling B or changing its grant", options, async t => {
   const { a, b, d, contract, write } = await bound(t);
   const first = await d.keepRecovery(contract);
   const read = b.grant(contract.authority, "recover", d.agent);
@@ -367,7 +369,7 @@ test("D can forget a local recovery address without cancelling B or changing its
   assert.equal((await d.recover(fresh, read.permit)).observation.receipt, receipt);
 });
 
-test("D bounds retained recovery records and never silently evicts a live address", options, async t => {
+jobTest("D bounds retained recovery records and never silently evicts a live address", options, async t => {
   const group = await setup(t, "", 64);
   const { a, b, d, start } = group;
   const firstPage = d.agent.discover({ instance: b.instance }, 64);
@@ -389,7 +391,7 @@ test("D bounds retained recovery records and never silently evicts a live addres
   assert.deepEqual(await next.snapshot(), fixture.before_submit.before);
 });
 
-test("delegate values and recovery handles must be inert bounded strings before crossing IPC", options, async t => {
+jobTest("delegate values and recovery handles must be inert bounded strings before crossing IPC", options, async t => {
   const { a, b, d, contract, write } = await bound(t);
   const handle = await d.keepRecovery(contract);
   const read = b.grant(contract.authority, "recover", d.agent);
@@ -406,7 +408,7 @@ test("delegate values and recovery handles must be inert bounded strings before 
   assert.equal((await a.delegate(contract, fixture.input, write.permit)).status, "verified");
 });
 
-test("B keeps the queued job when a proposed completion would not fit its readback", options, async t => {
+jobTest("B keeps the queued job when a proposed completion would not fit its readback", options, async t => {
   const { a, b, d, contract, write } = await bound(t);
   const ref = contract.authority;
   const handle = await d.keepRecovery(contract);
@@ -424,7 +426,7 @@ test("B keeps the queued job when a proposed completion would not fit its readba
   assert.deepEqual(await b.snapshot(), { submissions: 1, jobs: 1, reads: 4 });
 });
 
-test("a departed caller cannot start a call and an interrupted reader publishes no evidence", options, async t => {
+jobTest("a departed caller cannot start a call and an interrupted reader publishes no evidence", options, async t => {
   const { a, b, d, contract, write } = await bound(t, "after-lookup");
   const handle = await d.keepRecovery(contract);
   const read = b.grant(contract.authority, "recover", d.agent);

@@ -1,0 +1,12 @@
+{
+  "profile": "lese.restart",
+  "schema_version": 1,
+  "reader_subject": "reviewer-7",
+  "cases": {
+    "committed": { "pause": "after-commit", "input": "document-7", "status": "succeeded", "result": "validated-document-7", "jobs": 1, "documents": 1, "reads": 2 },
+    "rejected": { "pause": "after-commit", "input": "", "status": "failed", "result": null, "jobs": 1, "documents": 0, "reads": 2 },
+    "unconfirmed": { "pause": "before-submit", "input": "document-7", "status": "unknown", "result": null, "jobs": 0, "documents": 0, "reads": 1 }
+  },
+  "assigned_tasks": [{ "id": "recover", "inputs": [], "effect": "read" }],
+  "denied": { "status": "rejected", "error": "permission_denied", "possiblePartialEffects": false }
+}

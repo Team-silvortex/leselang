@@ -139,6 +139,9 @@ check_group() {
             cargo_checked test --manifest-path consumer/Cargo.toml --example catalog_agent
             cargo_checked test --manifest-path consumer/Cargo.toml --example inventory_bindings
             cargo_checked clippy --manifest-path consumer/Cargo.toml --all-targets -- -D warnings
+            format --manifest-path consumer/rust-jobs/Cargo.toml
+            cargo_checked test --manifest-path consumer/rust-jobs/Cargo.toml
+            cargo_checked clippy --manifest-path consumer/rust-jobs/Cargo.toml --all-targets -- -D warnings
             ;;
         scalar-consumers)
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
@@ -235,6 +238,7 @@ check_group() {
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path consumer/Cargo.toml --example inventory_endpoint
             cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
+            cargo_checked build --manifest-path consumer/rust-jobs/Cargo.toml
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked test --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example agent_worker

@@ -24,6 +24,7 @@ jobs:
         run: sh scripts/check.sh tensor
       - run: cargo +1.98.0 fetch --manifest-path packages/rust/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
+      - run: cargo +1.98.0 fetch --manifest-path consumer/rust-jobs/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path hosts/appkit/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path hosts/macos-ax/Cargo.toml --locked
       - name: Check language workspace
@@ -115,6 +116,7 @@ jobs:
       - run: cargo +1.98.0 fetch --manifest-path hosts/tauri/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path hosts/registered/Cargo.toml --locked
       - run: cargo +1.98.0 fetch --manifest-path consumer/Cargo.toml --locked
+      - run: cargo +1.98.0 fetch --manifest-path consumer/rust-jobs/Cargo.toml --locked
       - name: Check SDK package and Tauri frontend once each
         run: sh scripts/check.sh javascript
       - name: Check portable Tauri host

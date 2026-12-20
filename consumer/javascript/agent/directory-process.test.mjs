@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createHostDirectory } from "./directory/directory.mjs";
+import { createAccountPairing, createHostDirectory } from "./directory/directory.mjs";
 import { startApplication } from "./directory/process.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../fixtures/discovery/v1.json", import.meta.url)));
@@ -282,3 +282,35 @@ test("an editor process discovers its source and reads only with its own still-l
     assert.deepEqual(await next.readSelection(read.permit), rejected("not_found"));
     assert.deepEqual(await next.snapshot(), empty);
   });
+
+test("account switching retires the editor's pending lookup, cached selection and delayed preview", { timeout: 20000 }, async t => {
+  const { start, agent } = setup(t);
+  const account = createAccountPairing();
+  const one = { issuer: "local", subject: "one" }, two = { issuer: "local", subject: "two" };
+  const source = await start("catalog");
+  const editor = await start("editor", { accountPairing: account.pairing });
+  const ref = agent.resolve({ instance: source.instance });
+  const grant = () => source.grant(ref, "inspect", editor.agent);
+  const located = { status: "located", reference: ref };
+  const retired = { status: "cancelled", error: "account_changed", possiblePartialEffects: false };
+  account.signIn(one);
+  const pending = editor.locateSelection();
+  account.signIn(two);
+  assert.deepEqual(await pending, retired);
+  const second = grant();
+  assert.deepEqual(await editor.readSelection(second.permit), rejected("not_found"));
+  assert.deepEqual(await editor.locateSelection(), located);
+  assert.equal((await editor.readSelection(second.permit)).result.value, values.selection);
+  const delayed = editor.readSelection(second.permit);
+  account.signIn(one);
+  account.signIn(two);
+  assert.deepEqual(await delayed, retired);
+  const fresh = grant();
+  assert.deepEqual(await editor.readSelection(fresh.permit), rejected("not_found"));
+  assert.deepEqual(await editor.locateSelection(), located);
+  assert.deepEqual(await editor.readSelection(second.permit), rejected("permission_denied"));
+  assert.equal((await editor.readSelection(fresh.permit)).result.value, values.selection);
+  account.signOut();
+  assert.deepEqual(await editor.locateSelection(), rejected("account_required"));
+  assert.deepEqual(await editor.snapshot(), empty);
+});

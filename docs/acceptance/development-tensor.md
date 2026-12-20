@@ -130,3 +130,140 @@ identified both references at `docs/README.md:3` and
 `docs/acceptance/2026/draft.md:2`. In another fixture, renaming the second
 of two identical headings invalidated the numbered fragment while its
 Markdown file still existed.
+
+## 2026-12-20 — Cross-application evidence review
+
+This review used `leselang-dev` 0.4.8 on macOS 27.0.1 arm64, Rust 1.98.0,
+Node 24.6.0 and Chrome 159.0.8154.112. The working tree was based on
+`cc17aefc92dea71dd19eb8b8a89d223f529f2a10` and included the
+[unreleased account pairing trial](javascript.md#2026-12-20--account-pairing-and-late-delivery).
+The registered 0.4.8 source and the five [portable task goals](../roadmap-0.5.0.md)
+keep their original scope.
+
+### What the measurements cover
+
+For this pass, each reviewed open Consumer contract received one count
+per fully demonstrated acceptance criterion. The estimate is the whole
+number percentage rounded down. An observation on only one required
+transport gives no credit for a mixed run. These counts measure the scope
+covered by evidence. They do not estimate the effort left or change the
+v1 aggregation rules.
+
+* **Directory** moved from 70 to 83. Five of six checks have evidence.
+  [Discovery and replacement](javascript.md#2026-12-20--dynamic-host-discovery)
+  ran on Node and offline documents. [Outbound pairing](javascript.md#2026-12-20--cross-language-job-recovery)
+  and [login retirement](javascript.md#2026-12-20--account-pairing-and-late-delivery)
+  ran on local processes. The [Rust queue and TypeScript editor](javascript.md#2026-12-13--native-rust-queue-and-typescript-editor)
+  demonstrated a handoff. A mixed directory still needs the same
+  membership changes, interruption points and retained edit/save counts.
+* **Delegated recovery** moved from 75 to 88. Eight of nine checks have
+  evidence. The [cold restart](javascript.md#2026-12-20--recovery-after-all-participants-exit)
+  and [proof comparison](javascript.md#2026-12-20--goal-and-per-request-recovery)
+  preserved the original intent and write counts. A separate local
+  supervisor supplied identities in the switch trial. A host-managed
+  provider still needs to deliver older session notifications after a
+  replacement login without reviving or retiring the wrong permission.
+* **Cross-host logging** moved from 70 to 75. Three of four checks have
+  evidence. [Call tracing](javascript.md#2026-12-20--cross-host-call-logging)
+  covered grants, bounded delivery and observer failures. The
+  [native executor tests](../../consumer/javascript/agent/delegation.test.mjs)
+  also correlated a discarded reply and an independent reader's sessions.
+  Tracing needs a paired comparison in the shared native and browser
+  directory, including loss and retirement across a grant-owner restart.
+
+### Host and VM ownership
+
+The Rust [checkpoint experiment](../architecture.md#restarting-after-a-child-write)
+belongs to `hosts/consumers/checkpoint-reconciliation`. The sixteen
+original criteria, 64 Consumer test references, 16 guide references and
+15 dated receipts moved together. All 64 named tests ran successfully
+in the Rust Consumer group. A killed process during
+[report cleanup](README.md#2026-12-12--reclaiming-acknowledged-reports)
+demonstrated recovery after exit. A filesystem error at the same point
+still needs its own check. That leaves 16 of 17 criteria supported
+(94). This follow-up remains deferred.
+
+The public whole-session VM target stays at zero. The local checkpoint
+and continuation APIs keep their existing, separately tested contracts.
+The host owns the private files, cancellation decisions and settlement
+of external effects. No test of this cooperating local process model
+establishes a platform identity service or a production durable VM.
+
+### Selection and independent checks
+
+Before review the selector returned `complete` for the five portable task
+goals. Those same goals occupy the first five positions of the revised
+[mainline](../../project/status/milestones.json). With the three trials
+admitted it returned `ready` for `hosts/consumers/host-directory`, with
+five of eight goals closed. The active `weakest` query ranked logging
+first. Both logging and delegated recovery require the directory, so
+neither can precede it. The active filter preserved the selected card.
+A runtime-only filter returned `no-ready-task` with the global scope intact.
+
+In a disposable copy, marking the directory complete selected recovery.
+Blocking recovery then selected logging. Marking all eight goals complete
+returned `complete`. Breaking an evidence anchor in the deferred host
+experiment invalidated even an active-only query. These simulated
+transitions left the working inventory and all actual estimates intact.
+
+The three cross-application estimates averaged 71 before review and 82
+after review, using integer division on the same three coordinates.
+The original active filter also included the closed worker inspection
+contract and therefore reported 78 across four cells. The worker's
+command and installed-Consumer checks passed again. Its priority moved
+to maintenance.
+
+An independent traversal reproduced all 163 hierarchy nodes before and
+164 after, including weighted scores, module closure and blocked
+dependencies. The same 99 contracts stayed closed. The inventory grew
+from 113 to 114 as host reconciliation acquired its own coordinate.
+Thirty of 41 modules had all registered contracts closed. The portfolio
+mean remained 89 and weighted delivery remained 98 over 102 eligible
+contracts. Of these, 99 are closed maintenance contracts. The active
+filter provides a more useful view of the three open delivery goals.
+
+All 801 earlier evidence references survived. Including the
+[batch observation and attribution cases](javascript.md#2026-12-20--batch-observations-and-result-sources),
+the revised inventory contained 826 references to 787 distinct evidence
+identities in 365 files. The new examples illustrate existing verification
+and scalar operation contracts. They add no delivery credit to the three
+cross-application trials. A check of literal anchors confirmed each
+identity. The
+[inventory digest procedure](#development-tensor-acceptance) yielded
+`c4a325feb114de573b9d6d523542317630caac716b2ec8e185f0c7f0101a92c6`
+before and
+`fb92e0d44304bdf115a5205827c9e29ea5fcc426bcef0ec62abe356b8c7caf98`
+after review.
+
+The local tensor check passed nine validator and seven CLI tests,
+formatting and strict Clippy. The language, Rust Consumer and registered
+groups passed 2,437, 1,110 and 91 tests respectively. The latter two
+each excluded one opt-in benchmark. The Node Consumer passed 769 main
+tests before the batch examples and 791 after them, plus 23 and 51 tooling
+checks in both runs. Browser Wasm passed two launcher
+and 58 transport checks followed by live Chrome acceptance. The short
+directory log probe ran six samples per mode. Off, info and debug each
+retained six saves, with 0, 14 and 76 call records per workflow. This
+sample establishes observer behavior only. Historical platform and CI
+receipts retain their original revisions.
+
+### Recheck the reviewed scope
+
+With the [local prerequisites](../testing.md) in place, run the groups
+sequentially from the repository root.
+
+```sh
+sh scripts/check.sh language
+sh scripts/check.sh consumer
+sh scripts/check.sh registered
+sh scripts/check.sh node-consumer
+sh scripts/check.sh browser-wasm
+node benchmarks/directory-log.mjs --warmup 0 --samples 6
+sh scripts/check.sh tensor
+target/lean/leselang-dev tensor summary --json
+target/lean/leselang-dev tensor tree --json
+target/lean/leselang-dev tensor summary --priority active
+target/lean/leselang-dev tensor weakest --priority active
+target/lean/leselang-dev tensor blocked --priority active
+target/lean/leselang-dev tensor next --json
+```

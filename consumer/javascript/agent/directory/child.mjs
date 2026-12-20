@@ -1,15 +1,13 @@
 // One application per fork. Only the trusted parent has this private pipe.
 // Pause, release and snapshot are owner controls used by the acceptance test.
 import { createRegisteredApplication, defineSemanticCatalog } from "@leselang/bridge";
-import { createNodeAgentTransport } from "@leselang/bridge/node";
-import { worker } from "../worker.mjs";
-import { openParticipant } from "./participant.mjs";
 import { collectLog } from "../remote-log.mjs";
 import { delegationReceiver } from "../delegation/process.mjs";
+import { retiredRead } from "./accounts.mjs";
 
 const [name, pause, intentSlots, storeMode, storePath] = process.argv.slice(2);
+const outboundOnly = storeMode === "--outbound-only";
 let paused = false;
-const executable = worker + (process.platform === "win32" ? ".exe" : "");
 const send = message => { if (process.connected) process.send(message, error => { if (error) close(); }); };
 const state = { edits: 0, saves: 0, title: "", saved: "", receipt: "idle" };
 let active, endpoint, delegation, closed = false, release;
@@ -105,21 +103,24 @@ process.once("disconnect", close);
 process.once("SIGTERM", close);
 process.on("message", async message => {
   if (message.type === "close") return close();
-  if (!endpoint || closed) return;
+  if (!delegation || closed) return;
+  if (message.type === "accountChanged" && name === "editor") {
+    source = undefined;
+    if (preview) send({ type: "result", id: preview.id, outcome: retiredRead });
+    preview = undefined;
+  }
   if (delegation(message)) return;
-  if (name === "editor" && ["locate", "preview"].includes(message.type)) return requestSelection(message);
+  if (!outboundOnly && name === "editor" && ["locate", "preview"].includes(message.type)) return requestSelection(message);
   if (message.type === "peerResult") {
     if (preview?.id === message.id) {
       if (preview.type === "locate" && message.outcome.status === "located") source = message.outcome.reference;
       preview = undefined;
-    } else if (name === "editor") {
-      await hold("before-recovery-delivery", { status: message.outcome.status,
-        hasObservation: Object.hasOwn(message.outcome, "observation") });
-    }
+    } else if (name === "editor") return;
     return send({ type: "result", id: message.id, outcome: message.outcome });
   }
-  if (message.type === "snapshot") return send({ type: "snapshot", id: message.id, state: snapshot() });
   if (message.type === "resume") return release?.();
+  if (outboundOnly) return close();
+  if (message.type === "snapshot") return send({ type: "snapshot", id: message.id, state: snapshot() });
   if (message.type === "cancel") {
     if (active?.id === message.id) active.controller.abort();
     return;
@@ -142,15 +143,24 @@ process.on("message", async message => {
 });
 
 try {
-  if (name === "jobs") {
+  if (outboundOnly) {
+    if (!["catalog", "editor"].includes(name)) throw new Error("invalid_participant_mode");
+  } else if (name === "jobs") {
     const { openJobAuthority } = await import("../delegation/jobs.mjs");
     const store = storeMode && (await import("../delegation/store.mjs")).openJobStore(storePath, storeMode);
     endpoint = openJobAuthority(hold, Number(intentSlots), store);
-  } else endpoint = await openParticipant(name, application(), semantics => createNodeAgentTransport({
-    executable, catalog: base => defineSemanticCatalog(base, semantics), executionReports: "v1",
-  }));
-  delegation = delegationReceiver(name, endpoint, send);
-  if (closed) endpoint.close();
+  } else {
+    const { createNodeAgentTransport } = await import("@leselang/bridge/node");
+    const { worker } = await import("../worker.mjs");
+    const { openParticipant } = await import("./participant.mjs");
+    const executable = worker + (process.platform === "win32" ? ".exe" : "");
+    endpoint = await openParticipant(name, application(), semantics => createNodeAgentTransport({
+      executable, catalog: base => defineSemanticCatalog(base, semantics), executionReports: "v1",
+    }));
+  }
+  delegation = delegationReceiver(name, endpoint, send, hold);
+  if (closed) endpoint?.close();
+  else if (outboundOnly) send({ type: "ready", outbound: name });
   else send({ type: "ready", manifest: endpoint.manifest });
 } catch (error) {
   send({ type: "error", reason: error.message });

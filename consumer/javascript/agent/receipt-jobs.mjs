@@ -57,9 +57,9 @@ function readSnapshot(jobs, receipt) {
   return JSON.stringify(snapshot);
 }
 
-// Each window has its own live grants. The three plans are independently
+// Each window has its own live grants. The plans are independently
 // callable; launching a read never submits or schedules work.
-export function openJobWindow(jobs, { grants = () => [], beforeSubmitReply } = {}) {
+export function openJobWindow(jobs, { grants = () => [], beforeSubmitReply, readGoal } = {}) {
   let closed = false;
   function canDeliver(source) {
     if (closed) return false;
@@ -76,7 +76,16 @@ export function openJobWindow(jobs, { grants = () => [], beforeSubmitReply } = {
     { name: "jobs.observe", parameters: { receipt: "string" }, result: "optional_string", capability: "jobs.read",
       handle({ receipt }) { return readSnapshot(jobs, receipt); } },
   ];
+  const programs = [sources.lookup, sources.observe];
+  if (readGoal) {
+    programs.push(sources.goal);
+    operations.push({
+      name: "jobs.goal", parameters: { key: "string" }, result: "string", capability: "jobs.read",
+      handle({ key }) { return JSON.stringify(readGoal(key)); },
+    });
+  }
   const writable = typeof jobs.submit === "function";
+  if (writable) programs.push(sources.submit);
   if (writable) operations.unshift({
     name: "jobs.submit", parameters: { key: "string", value: "string" }, result: "string", capability: "jobs.submit",
     handle({ key, value }, context) {
@@ -86,12 +95,13 @@ export function openJobWindow(jobs, { grants = () => [], beforeSubmitReply } = {
     },
   });
   const registry = createOperationRegistry(operations);
-  const programs = writable ? Object.values(sources) : [sources.lookup, sources.observe];
   const host = createNodeOperationHost({
     executable: process.platform === "win32" ? worker + ".exe" : worker, profile: "lese.operations", registry, grants,
     verify({ plan, report }) {
       if (report.effects !== 1 || !canDeliver(plan.source)) return false;
       const { key, receipt } = plan.arguments;
+      if (plan.source === sources.goal)
+        return report.result.type === "string" && report.result.value === JSON.stringify(readGoal(key)) && canDeliver(plan.source);
       const expected = plan.source === sources.observe ? readSnapshot(jobs, receipt) : jobs.lookup(key);
       const type = plan.source === sources.submit ? "string" : "optional_string";
       return report.result.type === type && report.result.value === expected && canDeliver(plan.source);

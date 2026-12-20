@@ -298,6 +298,7 @@
           "id": "consumers",
           "owner": "consumer/ and installed JS/TS and .NET applications",
           "functions": [
+            "checkpoint-reconciliation",
             "context-bound-tasks",
             "cross-host-logging",
             "delegated-recovery",

@@ -1,23 +1,44 @@
 import { fork } from "node:child_process";
 import { isAbsolute } from "node:path";
-import { record } from "./records.mjs";
+import { identifier, record } from "./records.mjs";
+import { currentAccount, onAccountRetired, retiredRead } from "./accounts.mjs";
 import { deliverLog, logRequest } from "../remote-log.mjs";
-import { delegationControls } from "../delegation/process.mjs";
+import { delegationControls, jobOperations } from "../delegation/process.mjs";
+import { startNativeJobs } from "../delegation/native-pipe.mjs";
 
 // The launcher, not the discovering caller, chooses the executable and owns
 // diagnostics, approval and termination. One IPC channel belongs to one child.
-export async function startApplication(directory, host, { pause = "", intentSlots = 1, jobStore } = {}) {
+export async function startApplication(directory, host, {
+  pause = "", intentSlots = 1, jobStore, recoverySubject, accountPairing, executor = "node", outboundOnly = false,
+} = {}) {
   if (!Number.isInteger(intentSlots) || intentSlots < 1 || intentSlots > 64) throw new Error("invalid_intent_slots");
+  if (typeof outboundOnly !== "boolean" || (outboundOnly && !["catalog", "editor"].includes(host)))
+    throw new Error("invalid_participant_mode");
+  if (executor !== "node" && (executor !== "rust" || host !== "jobs" || jobStore === undefined))
+    throw new Error("invalid_executor");
+  if (accountPairing !== undefined) {
+    if (host !== "editor" || recoverySubject !== undefined) throw new Error("invalid_account_pairing");
+    currentAccount(accountPairing);
+  }
+  if (recoverySubject !== undefined && (host !== "editor" || !identifier(recoverySubject)))
+    throw new Error("invalid_reader_subject");
   const args = [host, pause, String(intentSlots)];
+  if (outboundOnly) args.push("--outbound-only");
   let storeMode;
   if (jobStore !== undefined) {
     const { mode, path } = record(jobStore, ["mode", "path"], "invalid_job_store");
-    if (host !== "jobs" || !["create", "recover"].includes(mode) || typeof path !== "string" ||
-        !isAbsolute(path) || !path.isWellFormed() || path.includes("\0")) throw new Error("invalid_job_store");
-    storeMode = mode;
-    args.push(mode, path);
+    if (host !== "jobs") throw new Error("invalid_job_store");
+    if (mode === "memory" && !Object.hasOwn(jobStore, "path")) {
+      if (executor === "rust") args.push(mode);
+    } else {
+      if (!["create", "recover"].includes(mode) || typeof path !== "string" ||
+          !isAbsolute(path) || !path.isWellFormed() || path.includes("\0")) throw new Error("invalid_job_store");
+      storeMode = mode;
+      args.push(mode, path);
+    }
   }
-  const child = fork(new URL("./child.mjs", import.meta.url), args, {
+  const native = executor === "rust" && startNativeJobs(args, receive, close);
+  const child = native ? native.child : fork(new URL("./child.mjs", import.meta.url), args, {
     execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
   const ready = Promise.withResolvers(), paused = Promise.withResolvers();
@@ -27,6 +48,7 @@ export async function startApplication(directory, host, { pause = "", intentSlot
   let member, serial = 0, closing = false, active;
 
   function send(message) {
+    if (native) return native.send(message);
     if (!child.connected) return close();
     child.send(message, error => { if (error) close(); });
   }
@@ -37,7 +59,8 @@ export async function startApplication(directory, host, { pause = "", intentSlot
       ready.reject(error);
       for (const call of waiting.values()) call.reject(error);
       waiting.clear();
-      if (child.connected) send({ type: "close" });
+      if (native) child.stdin.end();
+      else if (child.connected) send({ type: "close" });
       const timer = setTimeout(() => {
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
       }, 1500);
@@ -49,7 +72,8 @@ export async function startApplication(directory, host, { pause = "", intentSlot
     if (closing) throw new Error("participant_closed");
     const id = ++serial;
     const call = Promise.withResolvers();
-    waiting.set(id, { ...call, peerRequest, log, deliver });
+    const approvals = native && type === "call" && jobOperations(member, request);
+    waiting.set(id, { ...call, peerRequest, log, deliver, signal, approvals });
     const timer = setTimeout(() => close(new Error("participant_timeout")), 20000);
     const cancel = () => send({ type: "cancel", id });
     signal?.addEventListener("abort", cancel, { once: true });
@@ -77,12 +101,24 @@ export async function startApplication(directory, host, { pause = "", intentSlot
   child.once("error", close);
   child.once("disconnect", () => close());
   child.once("exit", () => close());
-  child.on("message", message => {
+  if (!native) child.on("message", receive);
+  function receive(message) {
     if (closing) return;
     switch (message.type) {
-      case "ready": return ready.resolve(message.manifest);
+      case "ready":
+        if ((message.executor ?? "node") !== executor) return close(new Error("wrong_participant"));
+        if (outboundOnly && (message.outbound !== host || message.manifest !== undefined))
+          return close(new Error("wrong_participant"));
+        return ready.resolve(message.manifest);
       case "error": return close(new Error(message.reason));
       case "paused": return paused.resolve(message.state);
+      case "authorize": {
+        const call = waiting.get(message.id);
+        if (!native || !call?.approvals || call.approvals.shift() !== message.operation)
+          return close(new Error("invalid_job_request"));
+        return send({ type: "approval", id: message.id, operation: message.operation,
+          allowed: call.signal?.aborted === false });
+      }
       case "workerStopped": return workerStopped.resolve();
       case "peer": return handlePeer(message);
       case "snapshot": return waiting.get(message.id)?.resolve(message.state);
@@ -93,30 +129,43 @@ export async function startApplication(directory, host, { pause = "", intentSlot
         return;
       }
     }
-  });
+  }
   const startup = setTimeout(() => close(new Error("participant_start_timeout")), 15000);
   try {
     const manifest = await ready.promise;
-    if (closing || manifest.host !== host) throw new Error("wrong_participant");
-    member = directory.join(manifest, (request, signal, log, _invoke, caller) => {
+    if (closing || (!outboundOnly && manifest?.host !== host)) throw new Error("wrong_participant");
+    member = outboundOnly ? directory.connect({ accountPairing }) : directory.join(manifest, (request, signal, log, _invoke, caller) => {
       // Different directory objects can share this single-call pipe.
       if (active) return { status: "rejected", error: "busy", possiblePartialEffects: false };
       active = ask("call", { request, signal, log, caller }).finally(() => { active = undefined; });
       return active;
-    });
-    const preview = host === "editor" ? {
-      locateSelection: () => ask("locate", {
-        peerRequest: ({ query }) => ({ status: "located", reference: member.agent.resolve(query) }),
-      }),
-      readSelection: permit => ask("preview", {
-        peerRequest: ({ reference }) => member.agent.invoke(reference, "inspect", {}, permit),
-      }),
+    }, { accountPairing });
+    function previewRequest(type, peerRequest) {
+      if (!accountPairing) return ask(type, { peerRequest });
+      const account = currentAccount(accountPairing);
+      if (!account) return Promise.resolve({ status: "rejected", error: "account_required", possiblePartialEffects: false });
+      return ask(type, {
+        peerRequest: message => account.signal.aborted ? retiredRead : peerRequest(message),
+        deliver: outcome => account.signal.aborted ? retiredRead : outcome,
+      });
+    }
+    const preview = !outboundOnly && host === "editor" ? {
+      locateSelection: () => previewRequest("locate", ({ query }) =>
+        ({ status: "located", reference: member.agent.resolve(query) })),
+      readSelection: permit => previewRequest("preview", ({ reference }) =>
+        member.agent.invoke(reference, "inspect", {}, permit)),
     } : {};
-    const jobs = delegationControls(host, member, ask, storeMode, exited);
+    const jobs = delegationControls(host, member, ask, storeMode, exited, recoverySubject, accountPairing);
+    if (accountPairing) {
+      const detach = onAccountRetired(accountPairing, () => {
+        if (!closing) send({ type: "accountChanged" });
+      });
+      void exited.then(detach);
+    }
     return Object.freeze({
-      ...member, ...preview, ...jobs, pid: child.pid, exited, close, paused: paused.promise,
-      workerStopped: workerStopped.promise,
-      snapshot: () => ask("snapshot"),
+      ...member, ...preview, ...jobs, ...(host === "jobs" && { executor }),
+      pid: child.pid, exited, close, paused: paused.promise,
+      ...(!outboundOnly && { workerStopped: workerStopped.promise, snapshot: () => ask("snapshot") }),
       async resume() { send({ type: "resume" }); await active; },
     });
   } catch (error) {

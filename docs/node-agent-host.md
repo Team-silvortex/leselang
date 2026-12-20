@@ -112,6 +112,11 @@ when the fresh read confirms the desired state.
 [Application policy](../consumer/javascript/agent/first-review.mjs) ·
 [Registered-board cases](../consumer/javascript/agent/registered-task.test.mjs)
 
+A verified read of `12/12` can still lack a decision. The
+[batch example](batch-evidence.md#read-a-completed-batch-again) reads
+again after the application publishes the missing field. It keeps the
+original job and withholds replies from a previous visit.
+
 ### When the user leaves and comes back
 
 The 0.4.8 Consumer includes this example and also

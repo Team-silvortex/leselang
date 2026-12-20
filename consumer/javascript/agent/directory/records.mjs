@@ -10,6 +10,13 @@ export function requireShape(condition, code = "invalid_manifest") {
   if (!condition) throw new Error(code);
 }
 
+// Stable eligibility is scoped to the authority that issued the subject.
+export function readPrincipal(value) {
+  const { issuer, subject } = record(value, ["issuer", "subject"], "invalid_principal");
+  requireShape(identifier(issuer) && identifier(subject), "invalid_principal");
+  return Object.freeze({ issuer, subject });
+}
+
 export function record(value, allowed, code) {
   requireShape(value && [Object.prototype, null].includes(Object.getPrototypeOf(value)), code);
   const result = Object.create(null);

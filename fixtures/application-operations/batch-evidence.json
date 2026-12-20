@@ -1,0 +1,34 @@
+{
+  "request": { "key": "evaluate-7", "inputVersion": "revision-7", "total": 12 },
+  "completed": { "status": "completed", "completed": 12, "total": 12 },
+  "observations": [
+    { "name": "missing", "expected": { "state": "unknown", "reason": "missing_selection" } },
+    { "name": "none", "selection": { "outcome": "infeasible", "ids": [] }, "expected": { "state": "infeasible", "ids": [] } },
+    { "name": "winner", "selection": { "outcome": "feasible", "ids": ["D2"] }, "expected": { "state": "feasible", "ids": ["D2"] } },
+    { "name": "empty_winner", "selection": { "outcome": "feasible", "ids": [] }, "expected": { "state": "conflict" } },
+    { "name": "negative_with_ids", "selection": { "outcome": "infeasible", "ids": ["D2"] }, "expected": { "state": "conflict" } }
+  ],
+  "snapshot": {
+    "id": "report-3", "inputVersion": "revision-7", "total": 12,
+    "receipts": [
+      { "runId": "A", "inputVersion": "revision-7", "jobIds": ["j01", "j02"] },
+      { "runId": "B", "inputVersion": "revision-7", "jobIds": ["j03", "j04"] },
+      { "runId": "C", "inputVersion": "revision-7", "jobIds": ["j05", "j06", "j07", "j08", "j09", "j10", "j11", "j12"] }
+    ]
+  },
+  "rows": [
+    { "jobId": "j01", "sourceRunId": "A", "inputVersion": "revision-7" },
+    { "jobId": "j02", "sourceRunId": "A", "inputVersion": "revision-7" },
+    { "jobId": "j03", "sourceRunId": "B", "inputVersion": "revision-7" },
+    { "jobId": "j04", "sourceRunId": "B", "inputVersion": "revision-7" },
+    { "jobId": "j05", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j06", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j07", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j08", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j09", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j10", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j11", "sourceRunId": "C", "inputVersion": "revision-7" },
+    { "jobId": "j12", "sourceRunId": "C", "inputVersion": "revision-7" }
+  ],
+  "contributions": [{ "runId": "A", "count": 2 }, { "runId": "B", "count": 2 }, { "runId": "C", "count": 8 }]
+}

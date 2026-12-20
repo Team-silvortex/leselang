@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:delegation:v2",
+  "title": "LeseLang query-only delegation with a recovery rule v2 (Consumer prototype)",
+  "description": "Reserve one intent and its proof rule before any write. The owner checks three distinct live roles, distinct write and read tasks and independent grants. The rule cannot change at recovery.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "schema_version", "caller", "authority", "submit_task", "recovery"],
+  "properties": {
+    "profile": { "const": "lese.delegation" },
+    "schema_version": { "type": "integer", "const": 2 },
+    "caller": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+    "authority": { "$ref": "urn:leselang:delegation:v1#/$defs/objectReference" },
+    "submit_task": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reader", "mode", "task", "proof"],
+      "properties": {
+        "reader": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "mode": { "const": "query_only" },
+        "task": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "proof": { "$ref": "urn:leselang:recovery:v1" }
+      }
+    }
+  }
+}

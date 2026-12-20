@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:recovery:v1",
+  "title": "LeseLang recovery proof rule v1 (Consumer prototype)",
+  "description": "The declaration selects which fact can settle an operation. The report is separate from any receipt. All identifiers are opaque and scoped to the paired authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["basis"],
+  "properties": {
+    "basis": { "$ref": "#/$defs/basis" },
+    "goal": { "$ref": "#/$defs/goal" }
+  },
+  "if": { "properties": { "basis": { "const": "goal_state" } } },
+  "then": { "properties": { "goal": true }, "required": ["goal"] },
+  "$defs": {
+    "basis": { "enum": ["goal_state", "per_request"] },
+    "goal": {
+      "description": "A host-defined, read-only predicate for one target in one environment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "environment", "postcondition"],
+      "properties": {
+        "target": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "environment": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "postcondition": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" }
+      }
+    },
+    "snapshot": {
+      "description": "A point-in-time observation of the reserved predicate. A known state requires a revision.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "environment", "postcondition", "state", "revision"],
+      "properties": {
+        "target": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "environment": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "postcondition": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "state": { "enum": ["met", "not_met", "unknown"] },
+        "revision": { "oneOf": [{ "$ref": "urn:leselang:delegation:v1#/$defs/identifier" }, { "type": "null" }] }
+      },
+      "if": { "properties": { "state": { "const": "unknown" } } },
+      "then": { "properties": { "revision": { "type": "null" } } },
+      "else": { "properties": { "revision": { "type": "string" } } }
+    },
+    "report": {
+      "description": "Verify the intent, basis and goal against the original rule. A per-request conclusion requires independent evidence for that exact intent. The report grants no write or retry authority.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intent", "basis", "goal", "conclusion"],
+      "properties": {
+        "intent": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "basis": { "$ref": "#/$defs/basis" },
+        "goal": { "oneOf": [{ "$ref": "#/$defs/snapshot" }, { "type": "null" }] },
+        "conclusion": { "enum": ["goal_met", "goal_not_met", "request_succeeded", "request_failed", "unresolved"] }
+      },
+      "if": { "properties": { "basis": { "const": "goal_state" } } },
+      "then": {
+        "properties": { "goal": { "type": "object" } },
+        "oneOf": [
+          { "properties": { "goal": { "type": "object", "properties": { "state": { "const": "met" } } }, "conclusion": { "const": "goal_met" } } },
+          { "properties": { "goal": { "type": "object", "properties": { "state": { "const": "not_met" } } }, "conclusion": { "const": "goal_not_met" } } },
+          { "properties": { "goal": { "type": "object", "properties": { "state": { "const": "unknown" } } }, "conclusion": { "const": "unresolved" } } }
+        ]
+      },
+      "else": { "properties": { "conclusion": { "enum": ["request_succeeded", "request_failed", "unresolved"] } } }
+    }
+  }
+}

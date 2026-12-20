@@ -7,6 +7,427 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-20 — Batch observations and result sources
+
+Development checkout based on `cc17aef`, macOS 27.0.1 arm64, Node 24.6.0
+and a local Rust worker. The [two examples](../batch-evidence.md) use
+[synthetic records](../../fixtures/application-operations/batch-evidence.json).
+The application owns the decision and the records of work performed.
+The worker, Bridge and verification predicates retain their existing
+contracts.
+
+### What the observation established
+
+A downstream report from Kyuubiki daji 3.9.9 described a control that
+combined current progress with a selection captured earlier. The same
+`12/12` could precede either a positive or a negative finding. The
+standalone probe supplied with the report reproduced all four outcomes
+twice here using the local `agent_worker` example. Each read took two
+Effects. The missing, negative and positive observations verified. A
+switch from B to C between the worker reply and verification returned
+`after_observation_mismatch`. The downstream application and solver
+runs belong to that report and were not rerun here.
+
+The downstream adapter changed during review. The report identified
+`leselang-load-cases.ts` by SHA-256 prefix `d92fba960fff`. A later
+source inspection (`ed6cf94b3bc9`) found one state read and a
+`report_not_ready` error for a completed design without a selection.
+The independent test exercises that refusal separately from a verified
+incomplete value. Both leave the decision open.
+
+The [registered reader](../../consumer/javascript/agent/batch-observation.mjs)
+added an independent input version, visit lifetime and explicit refresh.
+One submission left one successful job. Two verified read-only sessions
+returned `unknown` for a missing selection and then `feasible` with D2.
+Explicit negative, conflicting and withheld reports remained distinct.
+An older visit, newer read, changed input, cancelled read or departure
+could not publish a delayed answer. The application chose when to read.
+
+### Which requests contributed
+
+The [directory reader](../../consumer/javascript/agent/result-sources.mjs)
+used only `reports.read`. Requests A, B and C contributed 2, 2 and 8
+unique jobs. Reordering the rows preserved that result. The small records
+fit one page. Wider Unicode records required three. Duplicates across
+pages, missing IDs, reassigned sources, a different input version and
+unexpected jobs all withheld counts. Replacement under the same ID,
+revocation and cancellation also stopped publication, including retirement
+between final page verification and delivery.
+
+A separate local sweep held the input fixture at 12 rows. All 12 cyclic
+orders passed. Every one of the 192 altered inputs withheld counts.
+For each position, the sweep removed its job ID, changed its input version
+or replaced it with each of the other 11 rows, one change at a time.
+It also swapped just the owner labels for each of the 36 unordered pairs
+from different requests. A second sweep gave each job its own request
+and added 1,200 copies of `试` per row. The reader accepted 1, 12 and 64
+jobs in 1, 12 and 64 pages respectively. These extra probes are separate
+from the regression totals below.
+
+### Reproduction and regression checks
+
+The first focused runs exposed a verified report without a separate
+decision, a stale read rendered after a switch and a duplicate job
+accepted with unchanged counts. The initial one-page reader also missed
+later rows. Two delivery checks then caught counts escaping after the
+final grant or snapshot retired. Cancellation during directory verification
+surfaced as `unverified_directory` until the reader checked the signal
+before classifying the verification result. The same cases passed after
+the changes. With the [Node prerequisites](../node-agent-host.md#build-and-run),
+run from the repository root.
+
+```sh
+node consumer/javascript/agent/batch-observation.mjs
+node consumer/javascript/agent/result-sources.mjs
+node --test consumer/javascript/agent/batch-evidence.test.mjs \
+  consumer/javascript/agent/result-sources.test.mjs consumer/javascript/agent/report-directory.test.mjs
+sh scripts/check.sh javascript
+sh scripts/check.sh node-consumer
+```
+
+All 30 focused tests passed. A separate temporary Consumer installed
+the 0.4.8 tarball offline and used the matching worker after checking
+both SHA-256 values against the [release inventory](0.4.8-macos-arm64.json).
+It passed 73 tests across the three focused files, report handoff, paging,
+page batching, receipt jobs, verification and guarded jobs. These were
+development examples running on the released interfaces. The JavaScript
+group passed 578 SDK and 115 frontend tests. The final Node Consumer
+run passed 791 main tests, 23 and 51 tooling checks, both Rust launcher
+test selections and offline plan generation.
+
+## 2026-12-20 — Account pairing and late delivery
+
+Development checkout based on `cc17aef`, macOS arm64, Node 24.6.0 and
+Rust 1.98.0. The [account trial](../account-pairing.md) used a separate
+local supervisor with randomly generated issuer and subject identifiers.
+Neither launcher selected an account from the reservation or job. A
+JavaScript reader used the same [transitions](../../fixtures/discovery/delegation-account-v1.json)
+with Rust and Node executors.
+
+### Results at the delivery boundary
+
+| Interruption | What D received | Independent check |
+| --- | --- | --- |
+| Another subject or the same subject from another issuer | `restart_not_eligible` | No query Effect. Changing the saved subject failed B's evidence check. |
+| Account changes during handle creation or assignment, then changes back | `restart_not_eligible` | No live grant or readable old handle. |
+| After lookup, goal read or receipt observation | `cancelled` with `account_changed` | B had performed 1, 2 or 3 reads. The old caller settled before B resumed. A new call on the occupied pipe returned `busy`. |
+| After verification, before delivery | The same cancellation, without a receipt, observation or proof | D cleared both buffered and later replies on its own pipe. Signing in again, including with the same identity, required a fresh assignment and grant. |
+| Two logins with distinct jobs for the same target | The second login read only its own receipt while the first reply drained | The two original receipts remained distinct. Two jobs and two documents remained. Recovery submitted zero jobs. |
+| Identity source disconnected before delivery | The launcher failed without publishing a result | The reservation and database were byte-identical. A new eligible reader recovered the original receipt. |
+
+D's read cancellation reported `possiblePartialEffects: false`. A's lost
+submission reply still allowed partial effects. D's old handle returned
+`not_found` with a fresh permit and its old permit yielded
+`permission_denied` on a fresh handle. The registered editor also cleared
+a cached selection and withheld a pending lookup and preview. Other
+applications' approvals remained live. The directory log omitted the
+account identifiers, handles, receipt, inputs, result and private path.
+
+### Focused account checks
+
+After the [build steps](../host-delegation.md#compare-rust-and-node-executors)
+the following commands cover the focused assertions.
+
+```sh
+node --test --test-name-pattern='account restart pins|account pairing schema' consumer/javascript/agent/delegation-contract.test.mjs
+cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean account_restart
+node --test consumer/javascript/agent/directory-account.test.mjs
+node --test --test-name-pattern='a new account cannot reuse|pending account read|buffered receipt|delayed keep acknowledgement|Node executor checks' consumer/javascript/agent/delegation-account.test.mjs
+node --test --test-name-pattern='account switching retires' consumer/javascript/agent/directory-process.test.mjs
+node --test --test-name-pattern='account switch with separate owners|the account supervisor' consumer/javascript/agent/delegation-cold-demo.test.mjs
+node --test consumer/javascript/agent/delegation-account.test.mjs consumer/javascript/agent/installed-jobs.test.mjs
+node consumer/javascript/agent/delegation-cold-demo.mjs --account-switch
+```
+
+Both decoders initially rejected the new record. After adding the login
+source, a new grant alone could still read the old account's receipt in
+both implementations. Pending reads waited for the held process, the
+reader could still emit a verified payload, and a delayed keep could
+return an expired handle. The Node authority also accepted a mismatched
+independent subject. The editor could publish a stale `located` reply.
+A second sign-in from a retirement callback could create a temporary
+grant, and an unexpected request on the supervisor pipe could leave its
+completion pending. Each focused failure passed after the corresponding
+fix. Ajv 8.17.1 in strict Draft 2020-12 mode accepted 8 additional valid
+samples and rejected 68 additional invalid or cross-version samples.
+
+### Account pairing regression scope
+
+* The directory, delegation, receipt and page-link group passed 451 tests
+  locally and 451 in a temporary Consumer. That installation used the
+  [0.4.8 Bridge and standalone worker](0.4.8-macos-arm64.json) after
+  checking both digests, plus the development Rust executor.
+* The installed trial covered all eight [business cases](../../fixtures/discovery/delegation-v2.json)
+  under both proof rules with each of four Rust and Node writer and
+  recovery pairs. All 64 reports agreed across executors for a given case
+  and rule. Each withheld the earlier result, kept the exact job evidence
+  and submitted zero jobs during recovery. A separate installation with
+  only the native executable passed 23 applicable checks and ten more
+  rounds of 12 interruption checks.
+* `sh scripts/check.sh consumer` passed 1,110 Rust tests, with one
+  build-time inventory probe intentionally ignored. `javascript` passed
+  578 SDK and 115 Tauri checks. `node-consumer` passed 769 main tests and
+  both tooling groups (23 and 51). The six `operation-evidence` cases
+  agreed across Rust, Node and C#. The `browser-wasm` and
+  `browser-consumer` regressions passed on Chrome 159.0.8154.112.
+
+The account switch was local to the Node owner and JS reader. Browser
+and C# runs checked existing behavior. This trial used simulated logins
+and private SQLite storage. It did not exercise a production account
+provider, remote authentication or loss of power.
+
+## 2026-12-20 — Goal and per-request recovery
+
+Development checkout based on `cc17aef`, macOS arm64, Rust 1.98.0 and
+Node 24.6.0. The [recovery rule](../recovery-proof.md) was selected
+before the write. The [matrix](../../consumer/javascript/agent/delegation-proof.test.mjs)
+ran all eight [cases](../../fixtures/discovery/delegation-v2.json) with
+both rules and all four Rust and Node writer and replacement combinations.
+All 64 passed. The independent reader D always ran in JavaScript.
+
+The launcher interrupted A before B dispatched the write or after its
+commit and before the Effect reply. A saw `unconfirmed` with possible
+partial effects. Where indicated, a separately paired X used a new intent
+and grant to submit through the same VM host. B was killed. A new owner
+opened the store read-only and paired D again. The original grant was
+refused. A new read grant allowed two identical reports.
+
+| Case | A's request | Goal rule | Per-request rule | Submit calls A / X | Jobs / documents | Reads per query |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Reply lost after commit | `succeeded` | `goal_met` | `request_succeeded` | 1 / 0 | 1 / 1 | 3 |
+| X published the requested edition | `unknown` | `goal_met` | `unresolved` | 0 / 1 | 1 / 1 | 2 |
+| X published after A's validation failed | `failed` | `goal_met` | `request_failed` | 1 / 1 | 2 / 1 | 3 |
+| Both published the same edition | `succeeded` | `goal_met` | `request_succeeded` | 1 / 1 | 2 / 2 | 3 |
+| X replaced A's edition | `succeeded` | `goal_not_met` | `request_succeeded` | 1 / 1 | 2 / 2 | 3 |
+| X published in another environment | `unknown` | `unresolved` | `unresolved` | 0 / 1 | 1 / 1 | 2 |
+| X published another target | `unknown` | `unresolved` | `unresolved` | 0 / 1 | 1 / 1 | 2 |
+| Reservation only | `unknown` | `unresolved` | `unresolved` | 0 / 0 | 0 / 0 | 2 |
+
+Each recovered endpoint recorded **zero submit calls**. A separate
+SQLite connection checked job and document identity, result, current
+edition and revision. D never received X's receipt. Identical results
+kept distinct receipts. The database remained byte-identical across both
+queries. Without a goal, a per-request query of a committed job used only
+two read Effects. The call log matched the session counts and omitted
+the private identifiers, target, edition, result and proof conclusion.
+
+### Focused proof checks
+
+```sh
+node --test --test-name-pattern='v2 fixes|v2 schemas' consumer/javascript/agent/delegation-contract.test.mjs
+cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean recovery_proof
+cargo build --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean
+node --test --test-name-pattern='proof selection|live edition|between authorization|reconcile |cross-reopen ' consumer/javascript/agent/delegation-proof.test.mjs
+node --test --test-name-pattern='withholds mismatched|revocation after the goal|already assigned proof|replacement edition' consumer/javascript/agent/delegation-proof.test.mjs
+node --test consumer/javascript/agent/delegation-cold-demo.test.mjs consumer/javascript/agent/installed-jobs.test.mjs
+```
+
+Initially JavaScript raised `invalid_delegation` and Rust could not
+decode v2. The first reports omitted the goal read and proof. The Rust
+decoder also accepted an object in place of a basis string. A write
+could succeed after the stored environment changed. Node could replace a live
+assignment after its stored rule changed. A verified envelope could pass
+D with a missing proof or a result for the replacement edition. Each
+focused check passed with the same assertions after its fix. Strict
+Draft 2020-12 validation with Ajv 8.17.1 accepted 52 valid samples and
+rejected 63 invalid samples across the schemas.
+
+Rolling back the current-edition update rolled back both job and
+document. Changing the edition away and back between observation and
+publication invalidated the older revision. Revocation after the goal
+read stopped the third Effect. Revocation while a verified report was
+waiting in D withheld it even after fresh approval. Missing storage and
+contradictory evidence never supplied a successful result.
+
+The [installed client](../../consumer/javascript/agent/installed-jobs.test.mjs)
+ran all 16 proof trials and three v1 cases in a temporary app without
+a standalone worker, GUI host or Node executor. Each launched a new
+owner after all original processes exited. In a separate check, 407
+delegation, directory, receipt and page-link tests passed both locally
+and in a temporary Consumer using the [0.4.8 Bridge and worker](0.4.8-macos-arm64.json)
+after checking both SHA-256 digests. The native B came from this
+development checkout. These checks cover local process loss, fixture
+pairing and private SQLite storage. They make no claim about external
+effects, production identity or power loss.
+
+### Recovery regression scope
+
+With only the native B executable in the temporary Consumer, 38 applicable
+checks passed. Ten further rounds of 17 interruption and proof checks
+passed with fresh processes and stores each time. The concurrent
+Rust-and-Node reader test requires the standalone worker and ran in the
+full 407-test group.
+
+| Local check | Result |
+| --- | --- |
+| `sh scripts/check.sh consumer` | 1,109 passed including 6 native job checks. The separate inventory build-time benchmark was ignored. Formatting and Clippy passed. |
+| `sh scripts/check.sh javascript` | 578 SDK and 115 Tauri frontend tests passed. |
+| `sh scripts/check.sh node-consumer` | 725 Consumer tests passed with zero skips. The carrier, qualification, Rust-launched application and offline plan checks also passed. |
+| `sh scripts/check.sh operation-evidence` | All six existing Rust, Node and C# cases agreed. The new recovery matrix covers Rust and Node only. |
+| `sh scripts/check.sh browser-consumer` | Five relay tests and both Chrome 159 workflows passed. The guarded draft stayed at `37 N` and a failed job displayed no previous result. |
+| `docs`, `versions`, `tensor` | Local links, 14 version checks, 113 tensor cells and 16 planning tool tests passed. The release registration also passed `node scripts/check-version.mjs --history`. |
+
+## 2026-12-20 — Cross-language job recovery
+
+Development checkout based on `cc17aef`, macOS arm64, Node 24.6.0 and
+Rust 1.98.0. The [standalone Rust application](../../consumer/rust-jobs/)
+embedded the VM and operated its own SQLite connection. The original
+Node implementation used the 0.4.8 worker. Both executed the same
+[Lese programs](../../fixtures/application-operations/receipt-jobs.json).
+A and D were separate JavaScript processes. The owner paired them and
+kept the live grants. The [guide](../host-delegation.md#compare-rust-and-node-executors)
+includes the build commands.
+
+The [restart harness](../../consumer/javascript/agent/delegation-cold-demo.test.mjs)
+ran each row with Rust → Rust, Rust → Node, Node → Rust and Node → Node
+for the writer and the replacement read-only executor. It killed B at
+the named barrier, waited for the original launcher and its participants
+to exit and started a new launcher. All 12 cases agreed.
+
+| Interruption | D's observation on both reads | Jobs | Documents | Read Effects | Recovery submissions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| After document commit, before the first Effect reply | `succeeded`, original receipt, `validated-document-7` | 1 | 1 | 4 | 0 |
+| After empty-input rejection, before the reply | `failed`, own receipt, null result | 1 | 0 | 4 | 0 |
+| After reservation, before dispatch | `unknown`, null receipt and result | 0 | 0 | 2 | 0 |
+
+The interrupted call returned `cancelled` with `host_left` and possible
+partial effects in all three rows. A new D initially got
+`permission_denied`. A fresh read grant enabled a verified query.
+Submitting again on the reopened endpoint gave `unknown_task`. A separate
+connection compared the intent, receipt, status, result and document
+contents with D's report and the fixture. Both files stayed byte-identical.
+One Node and one Rust reader could also query the same store concurrently.
+Neither writer could recreate it.
+
+The [shared tests](../../consumer/javascript/agent/delegation/authority-tests.mjs)
+ran 66 cases per executor across the [queue](../../fixtures/discovery/delegation-v1.json),
+[executor restart](../../fixtures/discovery/delegation-restart-v1.json) and
+[full restart](../../fixtures/discovery/delegation-cold-v1.json). They
+covered revocation on either side of the write, transaction rollback,
+conflicting evidence, an old success followed by a failed job, a second
+crash during lookup and revocation on the last delivery hop. A complete
+4,096-byte observation including escaped and multibyte text survived
+restart. One extra byte left zero jobs and zero documents.
+
+### Focused checks and observed failures
+
+```sh
+node --test --test-name-pattern='advertises|unsupported executor|one submit Effect|dispatch boundary|retires the Rust pipe|outbound-only' consumer/javascript/agent/delegation-native.test.mjs
+node --test --test-name-pattern='rust /' consumer/javascript/agent/delegation.test.mjs consumer/javascript/agent/delegation-restart.test.mjs consumer/javascript/agent/delegation-cold.test.mjs
+node --test --test-name-pattern='paired outbound client' consumer/javascript/agent/directory.test.mjs
+cargo test --manifest-path consumer/rust-jobs/Cargo.toml --locked --offline --target-dir target --profile lean
+node --test consumer/javascript/agent/installed-jobs.test.mjs
+```
+
+Initially the launcher ignored the executor choice. The native process
+then lacked the dispatch approval exchange, the restart reader and the
+successor record. Before the restart changes 26 of 30 executor restart
+cases and all 13 full restart cases failed. The first queued queries
+also lacked the two VM completion records. The checks passed after
+adding the corresponding native paths. The native decoder tests caught
+positional records, duplicate task argument names and one extra byte
+at the 32 KiB frame boundary. Wrong call IDs, unrelated operations and
+oversized approvals left the pipe usable. All three now end the exchange
+without dispatch.
+
+An external installation without the standalone worker initially failed
+all 72 selected checks with `node_worker_spawn_failed`. A and D tried to
+register GUI tasks they never used. With [outbound pairing](../host-directory.md#authority-and-retirement)
+all 72 passed, including 65 shared cases. The remaining shared case
+explicitly checks the Node worker catalog. A separate Rust test checks
+the embedded read-only catalog even with an extra submit grant. The
+[minimal installed Consumer](../../consumer/javascript/agent/installed-jobs.test.mjs)
+initially failed to import `worker.mjs`. Loading GUI adapters only for
+participants that offer GUI tasks let all three cases run with just the
+packed SDK, client modules, fixtures and one native executable.
+
+The same 301 delegation, directory, receipt and page-link checks passed
+in the checkout and a temporary external Consumer with zero skips. The
+external run checked the 0.4.8 Bridge archive and worker against the
+[release inventory](0.4.8-macos-arm64.json) and added a locally built
+Release job executor from the development checkout.
+
+The `consumer` group passed, including four native executor tests and
+strict Clippy. The inventory build-time probe remained opt-in. The
+`javascript` group passed 578 SDK and 115 frontend tests. The
+`node-consumer` group passed 619 application tests. All six existing
+`operation-evidence` cases agreed across Rust, Node and C#. Those six
+exercise a separate fixture. The `browser-wasm` checks also passed for
+the shared directory in headless Chrome.
+
+The interruption subset covered launcher exit at commit, independent
+concurrent reads, a second executor crash, retirement during assignment
+and revocation during dispatch and delivery. One run overlapped a clean
+SDK rebuild and lost `dist/index.js` during startup. After the build
+finished, ten consecutive rounds passed all 27 cases each (270 of 270,
+zero skips). The interrupted run is excluded from this total.
+
+The experiment assumes trusted local storage and uses a fixed test subject.
+It covers process exit, including a launcher killed at commit. It leaves
+account authentication, power-loss durability and deduplication of effects
+outside the local SQLite transaction to the application.
+
+## 2026-12-20 — Recovery after all participants exit
+
+Development checkout based on `cc17aef`, macOS arm64, Node 24.6.0,
+experimental `node:sqlite` and the Rust 1.98.0 worker (0.4.8, protocol v4).
+The [cold restart demo](../../consumer/javascript/agent/delegation-cold-demo.mjs)
+ran two separate launcher processes. The first reserved a reader before
+granting submission, killed the executor at a controlled barrier, closed
+the other participants and exited. The second received only the private
+directory path and paired fresh processes. The [fixture identity](../../fixtures/discovery/delegation-cold-v1.json)
+stands in for the owner's authentication step.
+
+| Barrier | Job observed twice | Jobs | Documents | Read Effects | New submissions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Commit, before the Effect reply | `succeeded` with the original receipt | 1 | 1 | 4 | 0 |
+| Commit of the empty-input rejection | `failed` with its own receipt and no result | 1 | 0 | 4 | 0 |
+| Reservation, before execution | `unknown` with no receipt or result | 0 | 0 | 2 | 0 |
+
+In all rows A received `cancelled` with possible partial effects. The
+new reader initially got `permission_denied`. Only a new approval enabled
+observation. A submit attempt on the new endpoint returned `unknown_task`.
+The harness separately checked the job and document counts, and compared
+the SQLite file and saved record byte for byte before and after recovery.
+
+The [launcher tests](../../consumer/javascript/agent/delegation-cold-demo.test.mjs)
+also killed the launcher itself at the commit barrier and ran two independent
+readers concurrently against a closed store. Both readers found the same
+receipt. Reopening the same directory for submission gave `job_store_exists`.
+Swapping notes between a successful and a failed job stopped lookup. A
+live writer kept another launcher out even after leaving the directory.
+The [process tests](../../consumer/javascript/agent/delegation-cold.test.mjs)
+crossed two intents, changed stored evidence after observation, revoked
+a verified result before delivery and killed a second executor during
+lookup. No old approval released a result.
+
+```sh
+node --test --test-name-pattern='full reader' consumer/javascript/agent/delegation-cold.test.mjs
+node --test --test-name-pattern='damaged' consumer/javascript/agent/delegation-cold-demo.test.mjs
+node --test consumer/javascript/agent/delegation-cold*.test.mjs
+```
+
+Initially a reader with 64 occupied slots reported `recovery_capacity`
+but the executor still returned a verified observation and two read Effects
+on a direct query. Reserving the reader slot first left the route unbound
+with zero reads. A malformed note also appeared in JSON error diagnostics.
+The bounded reader now reports only `invalid_restart_record`. Both focused
+checks passed. All 20 cold restart tests passed ten consecutive rounds
+(200 of 200). An external copy of the development Consumer passed 145
+delegation, directory, job and page-link tests. It used an offline install
+of the 0.4.8 SDK archive and the Release worker, both checked against the
+[registered inventory](0.4.8-macos-arm64.json). The new launcher code
+belongs to the development Consumer. The `javascript` group passed
+578 SDK and 115 Tauri frontend tests. `node-consumer` passed 462
+application tests. The six
+existing `operation-evidence` cases matched across Rust, Node and C#.
+
+Only the Node application implemented the new recovery route. The
+[contract](../host-delegation.md#recover-after-all-participants-exit)
+assumes trusted local storage. The trial covers process loss on one
+machine. It leaves power loss, identity verification and recovery of
+external side effects outside its scope.
+
 ## 2026-12-20 — Recovery after executor restart
 
 Development checkout based on `dd6eeb0`, macOS arm64, Node 24.6.0 with

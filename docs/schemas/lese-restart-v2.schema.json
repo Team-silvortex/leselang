@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:restart:v2",
+  "title": "LeseLang delegated read with a recovery rule after restart v2 (Consumer prototype)",
+  "description": "The exact original declaration and the eligible reader subject survive process exit. A new pairing and grant are required before any observation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "schema_version", "origin", "reader_subject"],
+  "properties": {
+    "profile": { "const": "lese.restart" },
+    "schema_version": { "type": "integer", "const": 2 },
+    "origin": { "$ref": "urn:leselang:delegation:v2" },
+    "reader_subject": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" }
+  }
+}

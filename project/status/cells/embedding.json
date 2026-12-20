@@ -9,7 +9,7 @@
       "lifecycle": "current",
       "status": "stable",
       "progress": 100,
-      "priority": "active",
+      "priority": "maintenance",
       "confidence": "high",
       "contract": "A caller can read the standalone worker's package version and discover its commands without opening a protocol session.",
       "dependencies": [

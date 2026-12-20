@@ -103,3 +103,15 @@ test("the owner can withdraw read authority during final verification", async ()
   await assert.rejects(read(current, 0, () => reads < 2 ? grants() : []), /directory_read_withheld/);
   assert.equal(reads, 2);
 });
+
+test("cancelling during directory verification preserves the caller's cancellation reason", async () => {
+  const snapshot = { id, rows }, stop = new AbortController();
+  let reads = 0;
+  const current = () => {
+    if (++reads === 2) stop.abort(new Error("view_closed"));
+    return snapshot;
+  };
+  await assert.rejects(reports.readDirectoryPage(current, id, 0, stop.signal, { grants }),
+    error => error === stop.signal.reason);
+  assert.equal(reads, 2);
+});

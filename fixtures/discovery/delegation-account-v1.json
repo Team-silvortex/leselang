@@ -1,0 +1,19 @@
+{
+  "profile": "lese.restart",
+  "schema_version": 3,
+  "example_principal": {"issuer": "issuer-one", "subject": "account-primary"},
+  "delivery": {"status": "cancelled", "error": "account_changed", "possiblePartialEffects": false},
+  "unpaired": "restart_not_eligible",
+  "retired_grant": {"status": "rejected", "error": "permission_denied", "possiblePartialEffects": false},
+  "retired_handle": {"status": "rejected", "error": "not_found", "possiblePartialEffects": false},
+  "cases": {
+    "switch_before_delivery": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "switch"},
+    "switch_away_and_back": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "return"},
+    "sign_out": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "logout"},
+    "sign_in_again": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "replace"},
+    "same_subject_other_issuer": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "issuer"},
+    "after_lookup": {"pause": "after-lookup", "participant": "authority", "reads": 1, "transition": "switch"},
+    "after_goal": {"pause": "after-goal", "participant": "authority", "reads": 2, "transition": "return"},
+    "after_observation": {"pause": "after-observe", "participant": "authority", "reads": 3, "transition": "replace"}
+  }
+}

@@ -691,9 +691,52 @@
           "date": "2026-11-27",
           "version": "Node 24.6.0, worker v4",
           "platform": "macOS arm64, independent headless Node application"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/result-sources.mjs",
+          "anchor": "export async function readContributions("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/batch-evidence.json",
+          "anchor": "\"contributions\": ["
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "anchor": "twelve rows cannot hide a duplicate"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "anchor": "a replacement during attribution cannot splice two snapshots"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/result-sources.test.mjs",
+          "anchor": "the last owner check cannot publish counts if it retires read authority"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/report-directory.test.mjs",
+          "anchor": "cancelling during directory verification preserves the caller's cancellation reason"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/batch-evidence.md",
+          "anchor": "## Attribute each row to a request"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Batch observations and result sources",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef, also checked with the 0.4.8 release artifacts",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0 and a Rust worker with synthetic application records"
         }
       ],
-      "next_action": "Recheck owner replacement, GUI snapshot retirement at manifest and delivery, complete JSON pages and refusal of oversized rows when the scalar SDK changes.",
+      "next_action": "Recheck owner replacement, GUI snapshot retirement, whole rows, oversized row refusals and cancellation. Withhold combined counts on a source mismatch or loss of read authority before delivery.",
       "validation_command": "sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/operation-receipts.test.mjs",
       "acceptance_criteria": [
@@ -1701,6 +1744,576 @@
       ]
     },
     {
+      "id": "hosts/consumers/checkpoint-reconciliation",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "checkpoint-reconciliation",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 94,
+      "priority": "deferred",
+      "confidence": "medium",
+      "contract": "The independent Rust Consumer reconciles persisted child requests and application receipts in cooperating processes on a trusted local filesystem. The host controls ownership, cancellation, resumption and report acknowledgement. Inspection preserves Fuel, reply identity and committed writes without automatic redispatch.",
+      "dependencies": [
+        "runtime/leselang-runtime-core/checkpoint-primitives",
+        "runtime/leselang-vm/continuation-recovery",
+        "runtime/leselang-vm/partial-effects"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Restarting after a child write"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_crash_at_dispatch_requires_reconciliation_even_before_the_first_receipt_byte()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn unresolved_write_publication_blocks_restart_and_redispatch()"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling an independently committed operation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn fresh_authorized_readback_distinguishes_zero_and_one_external_commit_without_retry()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external.rs",
+          "anchor": "fn external_readback_requires_the_exact_request_and_consistent_application_state()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — External receipts after both processes exit",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, separate local application, VM caller and recovery processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interruption while recording a receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn explicit_rebuild_uses_the_live_receipt_and_never_the_interrupted_file()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn a_lost_confirmation_is_read_back_without_replaying_the_record_command()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_publication.rs",
+          "anchor": "fn losing_the_reservation_does_not_prove_either_commit_or_non_dispatch()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted local receipt publication",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, local processes stopped before and after ledger replacement"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Two application receipts in one group"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn a_missing_second_reservation_cannot_hide_behind_a_recorded_first_member()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn recording_or_rebuilding_the_second_receipt_rechecks_the_first_application()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_pair.rs",
+          "anchor": "fn a_zero_write_second_snapshot_cannot_reuse_the_first_commit()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Two application receipts in one group",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, separate local writers with one outstanding request at a time"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Overlapping independent All requests"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn a_committed_later_member_cannot_settle_its_unresolved_sibling()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn reverse_completion_requires_both_original_receipts_before_publishing_in_member_order()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn a_delayed_delivery_cannot_start_under_a_replacement_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_overlap.rs",
+          "anchor": "fn duplicate_delivery_cannot_replace_the_waiting_writer_or_its_committed_sibling()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Overlapping All requests",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, two local panel writers in flight with reverse completion"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Cancelling one outstanding All member"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn a_waiting_writer_cannot_overwrite_its_confirmed_cancellation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn interrupted_cancellation_evidence_is_rebuilt_only_from_both_original_records()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn an_offline_application_cannot_rearm_a_terminal_parent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancellation.rs",
+          "anchor": "fn an_old_zero_write_snapshot_cannot_override_published_parent_cancellation()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Cancelling one outstanding All member",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, competing local cancellation and panel writer processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted application cancellation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn removing_temporary_bytes_does_not_rearm_the_original_writer()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn reconciliation_requires_both_original_records_and_an_explicit_target()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn another_interruption_during_reconciliation_keeps_the_original_intent()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_cancel_publication.rs",
+          "anchor": "fn a_recovery_owner_cannot_reconcile_under_a_later_grant()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted application cancellation",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, interrupted application cancellation and explicit local reconciliation"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted cancellation intent"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn losing_unpublished_intent_bytes_cannot_release_the_waiting_writer()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn intent_confirmation_binds_the_live_generation_and_both_published_outcomes()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn interruption_during_intent_confirmation_preserves_the_same_hold()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_intent_publication.rs",
+          "anchor": "fn an_old_owner_cannot_borrow_a_new_intent_confirmation_after_regrant()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted cancellation intent",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on eff505f, Rust 1.98.0",
+          "platform": "macOS arm64, interrupted local intent publication and confirmation with a delayed panel writer"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Interrupted success receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn a_panel_write_survives_partial_and_synced_success_receipts_without_becoming_a_reply()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn replacement_preserves_the_original_success_and_replays_only_the_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_publication.rs",
+          "anchor": "fn inspection_and_terminal_replay_require_both_original_panel_records()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Interrupted success receipt",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 51d8e99, Rust 1.98.0",
+          "platform": "macOS arm64, independent panel counts across interrupted success receipt publication"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling a missing panel receipt"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn application_confirmation_restores_only_the_missing_receipt_under_fresh_authority()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn interrupted_reconciliation_preserves_both_writes_and_only_publishes_once()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn a_paused_reconciler_cannot_use_a_replacement_grant_or_its_new_confirmation()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_reconciliation.rs",
+          "anchor": "fn neither_a_waiting_sibling_nor_two_missing_receipts_permit_one_sided_confirmation()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Panel receipt reconciliation",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 51d8e99, Rust 1.98.0",
+          "platform": "macOS arm64, repeated interruption of application reconciliation under revocation and regrant"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reconciling two missing panel receipts"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn two_missing_receipts_are_reconciled_one_at_a_time_before_the_parent_can_choose()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn losing_the_first_acknowledgement_preserves_its_id_through_the_second_recovery()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn neither_member_can_be_published_from_a_stale_incomplete_or_mixed_pair()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn only_a_fresh_owner_can_publish_the_newly_confirmed_target()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Two missing panel receipts",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, two interrupted panel writes and separate receipt confirmations across process exits"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Continuing or cancelling after parent recording"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn the_parent_has_one_decision_after_each_recording_interruption()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn simultaneous_opposite_requests_may_only_observe_the_same_terminal()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_late_cancellation_cannot_refund_an_already_committed_successor()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_committed_successor_excludes_old_checkpoint_cancellation_records()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Parent decision after receipt recovery",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, competing parent decisions after pair recording and exit after successor commit"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Verifying terminal Fuel against receipts"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn one_unit_of_fuel_separates_success_and_failure_after_the_last_write()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_terminal_from_the_neighboring_fuel_budget_cannot_replace_the_real_outcome()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn terminal_fuel_must_be_exact_even_when_the_outcome_is_unchanged()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_group_handoff.rs",
+          "anchor": "fn a_failed_terminal_cannot_hide_a_missing_successor_receipt()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Terminal Fuel after the last write",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, restart at adjacent Fuel budgets after a committed successor and verification of stored terminals"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Delivering a verified result under the original grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn the_final_cached_reply_still_requires_the_readers_original_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_verified_result_cannot_cross_revocation_before_delivery()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_cancelled_terminal_cannot_be_delivered_under_a_later_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_parent_decision.rs",
+          "anchor": "fn a_synced_report_holds_authority_until_publication_or_process_exit()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_concurrent_reopen.rs",
+          "anchor": "fn delivery_distinguishes_grant_contention_from_a_replacement_grant()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_revocation.rs",
+          "anchor": "fn delivery_requires_the_original_grant_for_two_effects()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_external_write_pair.rs",
+          "anchor": "fn delivery_requires_the_original_grant_for_each_panel_readback()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Revocation before report delivery",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, revocation and regrant before publication of terminal and panel reports across processes"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Matching a published report to its request"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_reused_pid_cannot_overwrite_an_unacknowledged_report()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_late_inspection_cannot_hide_a_newly_reconciled_receipt()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_matching_local_request_number_cannot_import_another_executions_success()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn reopening_after_lost_acknowledgement_preserves_the_terminal_and_fuel()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_handoff.rs",
+          "anchor": "fn a_caller_switching_stores_cannot_change_which_request_it_launched()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Lost acknowledgement after report publication",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, child exit after report rename, simulated PID reuse, delayed delivery and execution switching"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/architecture.md",
+          "anchor": "### Reclaiming acknowledged reports"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn acknowledging_one_reader_reclaims_only_its_own_report_and_log()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn retiring_out_of_order_never_reissues_a_number_to_a_reopened_or_stale_driver()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn acknowledgement_requires_the_collected_bytes_in_the_original_execution()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn a_reopened_host_can_finish_cleanup_without_another_request()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn interrupted_retirement_finishes_only_the_confirmed_request()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn a_synced_but_unpublished_acknowledgement_cannot_discard_a_report_or_block_the_next_ack()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/support/native_report_retirement.rs",
+          "anchor": "fn two_callers_reclaim_a_batch_without_per_request_tombstones()"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-12 — Reclaiming acknowledged reports",
+          "date": "2026-12-12",
+          "version": "Consumer trial based on 20270bc, Rust 1.98.0",
+          "platform": "macOS arm64, concurrent caller acknowledgements, driver interruption during cleanup and allocated file blocks for 32 reads"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "## 2026-12-20 — Cross-application evidence review",
+          "date": "2026-12-20",
+          "version": "leselang-dev 0.4.8, development checkout based on cc17aef",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0, 64 Rust Consumer checks against cooperating local processes"
+        }
+      ],
+      "next_action": "Inject a filesystem error after acknowledgement commits but before the last file is removed. Distinguish committed acknowledgement with cleanup pending from rejection before commit. Preserve unrelated files and verify that retrying cleanup needs no new read, dispatch or Fuel.",
+      "validation_command": "sh scripts/check.sh consumer",
+      "expected_artifact": "consumer/tests/support/native_report_retirement.rs",
+      "acceptance_criteria": [
+        "Restart the application on either side of a commit, restore the known pending identity, and require fresh authority to inspect its receipt. Readback preserves zero or one durable write across restart without an implicit retry.",
+        "After interruption during local receipt publication, no partial bytes are accepted as proof. A published row is consumed at most once without issuing the application operation again.",
+        "When two members commit independently, either receipt belongs only to its original member. Loss of the second confirmation cannot repeat the first write.",
+        "For overlapping All requests, an observed commit cannot settle an unresolved sibling. Completion order cannot reorder the parent result or trigger an automatic retry.",
+        "A host-confirmed cancellation must retain any committed sibling and exclude a later write from the cancelled request. A zero-write snapshot alone cannot confirm cancellation.",
+        "An unpublished application cancellation record cannot prove cancellation or authorize a retry. Preserve the committed sibling while the application resolves the interrupted publication.",
+        "Once cancellation intent is published, losing the temporary file or interrupting reconciliation again cannot release the delayed writer. Revalidate the grant generation and both original application records before issuing a new cancellation ID.",
+        "A hold blocks the selected writer before intent publication, even when temporary bytes disappear. Only a current application confirmation matching the waiting snapshot and sibling receipt may restore an unpublished intent.",
+        "An independent panel observation survives interrupted success receipt publication. Until a matching receipt is published, inspection must preserve both panel counts and the sibling receipt without confirming cancellation, recording success or repeating a write.",
+        "Single-member reconciliation requires a current application confirmation of the exact panel change, reply and published sibling receipt. Repeated interruption preserves both writes and at most one published receipt per member. Parent recording stays explicit.",
+        "If neither receipt was published, the application confirms both original panel records and replies under the current grant and selects just one member. After restart the second confirmation must match the first published ID. Neither step can record the parent or dispatch a successor.",
+        "After parent recording, competing continuation and cancellation preserve one terminal outcome and both original receipt IDs. A successor commit excludes cancellation at the old checkpoint Fuel. Explicit resume reuses that receipt without redispatch.",
+        "Following the last committed write, exact and one-short budgets must match uninterrupted execution. Replaying success or failure verifies the outcome, value and exact Fuel against the trusted checkpoint and recorded replies. Missing evidence never triggers a dispatch.",
+        "A reader must hold its original grant at report publication. Revocation or replacement before delivery withholds the terminal, Fuel, readbacks and publication state. A competing reader alone cannot invalidate a completed result. A fresh read ignores staged reports and leaves committed evidence and dispatch counts unchanged.",
+        "After publication without acknowledgement, a fresh launch cannot overwrite or adopt the old report. Match the execution, request and phase fixed at launch even when a PID is reused or the caller switches stores. Fresh reads preserve the terminal, exact Fuel, ledger and dispatch history.",
+        "Explicit acknowledgement releases only the collected report, its log and its empty directory. Persist the highest retired number and the exact cleanup target before removal. Reopening skips retired numbers, preserves unacknowledged readers and can finish committed cleanup without re-executing the program.",
+        "Distinguish an I/O failure before acknowledgement commits from cleanup still pending after it commits. Retrying cleanup must preserve unrelated files and consume no new application read, dispatch or Fuel."
+      ]
+    },
+    {
       "id": "hosts/consumers/context-bound-tasks",
       "architecture": "hosts",
       "module": "consumers",
@@ -1768,7 +2381,7 @@
       "function": "cross-host-logging",
       "lifecycle": "current",
       "status": "usable",
-      "progress": 70,
+      "progress": 75,
       "priority": "active",
       "confidence": "medium",
       "contract": "Optional Consumer tracing associates explicit caller and callee identities, per-context grant lifetimes and nested calls with bounded VM session logs. Host-owned subscriptions have no authority. Revocation, late delivery and missing replies remain distinguishable across trusted local transports.",
@@ -1804,6 +2417,26 @@
           "anchor": "const calls = checkVerifiedTrace(rows)"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-log-process.test.mjs",
+          "anchor": "real editor after a retained save distinguishes"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "anchor": "A exits after commit without its receipt, D recovers only by its own query grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "anchor": "the call log exposed business data"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "anchor": "account or business data exposed in the log"
+        },
+        {
           "kind": "benchmark",
           "path": "benchmarks/directory-log.mjs",
           "anchor": "async function group(level, events, runtime)"
@@ -1820,16 +2453,48 @@
           "date": "2026-12-20",
           "version": "Development checkout based on dd6eeb0",
           "platform": "macOS arm64, Node 24.6.0, Rust 1.98.0 and offline Chrome 159.0.8154.112"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Account pairing and late delivery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Node 24.6.0 reader, Rust 1.98.0 and Node executors, local test identity source"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Goal and per-request recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Rust 1.98.0 and Node 24.6.0 authorities, JavaScript reader, separate SQLite inspection"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Cross-language job recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, JavaScript reader on Node 24.6.0, independent Rust 1.98.0 and Node job executors, SQLite"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "## 2026-12-20 — Cross-application evidence review",
+          "date": "2026-12-20",
+          "version": "leselang-dev 0.4.8, development checkout based on cc17aef",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0, Node 24.6.0 and offline Chrome 159.0.8154.112"
         }
       ],
-      "next_action": "Qualify an independently implemented participant in a mixed directory and compare its correlation and retained state across lost replies, caller retirement and restarted grant owners.",
+      "next_action": "Trace the same native process and browser editor in one directory with logging off and on. Distinguish a missing reply from a late discarded reply, then restart the grant owner and compare the fresh call and retained edits with both runs.",
       "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm && node benchmarks/directory-log.mjs --warmup 0 --samples 6",
       "expected_artifact": "consumer/javascript/agent/directory/check-trace.mjs",
       "acceptance_criteria": [
         "Correlate calls and VM phases with scoped grant and context labels while withholding application values and authority.",
         "Distinguish lost delivery from a discarded late reply. Observer failure and truncation leave verified outcomes and actual writes unchanged.",
         "Require independent authorization for each caller and prove that a recorded label cannot authorize a new call.",
-        "Verify the same observations on a mixed directory with a separately implemented native participant."
+        "In the shared native and browser directory, correlate interrupted calls and VM sessions across caller retirement and grant-owner restart. Preserve identical writes with logging off and on. Old labels grant no access."
       ]
     },
     {
@@ -1839,10 +2504,10 @@
       "function": "delegated-recovery",
       "lifecycle": "current",
       "status": "usable",
-      "progress": 65,
+      "progress": 88,
       "priority": "active",
       "confidence": "medium",
-      "contract": "A paired caller submits one intent. A designated reader uses its own current grant to query that exact intent after caller exit and receipt loss. If the executor exits after a local transactional write, the original reader may explicitly bind a new read-only authority to the saved declaration after process exit. Recovery requires a fresh grant and matching application evidence. It cannot resubmit work, inherit a grant or infer success from the trace.",
+      "contract": "A paired caller reserves one intent before submission. After receipt loss, the designated reader needs its own grant. After executor exit the reader can bind a read-only replacement. An opt-in record lets a new owner pair a successor reader for the same subject after all participants exit. With account pairing, the issuer and subject must match independent evidence. Each new login needs a fresh assignment and grant. A change during delivery withholds even a verified receipt. The optional recovery rule fixes whether the authority must establish the current goal or the outcome of one specific request. Another writer can satisfy the goal while the original request remains unknown or failed. Independent executors can exchange roles across restart. Recovery cannot submit, inherit a grant or infer a write from the goal or trace.",
       "dependencies": [
         "hosts/consumers/host-directory",
         "hosts/javascript/scalar-operations"
@@ -1870,6 +2535,106 @@
           "anchor": "async rebindRecovery("
         },
         {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/contract.mjs",
+          "anchor": "export function readRestart("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/process.mjs",
+          "anchor": "async assignRecovery("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/rust-jobs/src/authority.rs",
+          "anchor": "fn restore("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/rust-jobs/src/store.rs",
+          "anchor": "pub fn confirms("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/rust-jobs/src/programs.rs",
+          "anchor": "session.dispatch(authorized)"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/rust-jobs/src/contract.rs",
+          "anchor": "pub fn report("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/contract.mjs",
+          "anchor": "export function validRecoveryProof("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/account-trial.mjs",
+          "anchor": "export async function switchDuringRead("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/rust-jobs/src/contract.rs",
+          "anchor": "pub enum ReaderSubject {"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-account-v1.json",
+          "anchor": "\"switch_before_delivery\":"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "anchor": "pending account read / "
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "anchor": "a registered D can read its second account"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-account.test.mjs",
+          "anchor": "losing the independent account source during delivery"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "anchor": "account switch with separate owners / "
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-v2.json",
+          "anchor": "\"other_completed\":"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "anchor": "the JavaScript reader withholds mismatched proofs even inside a verified Rust reply"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-proof.test.mjs",
+          "anchor": "a verified result for the replacement edition cannot stand in for the original document"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-native.test.mjs",
+          "anchor": "the Rust dispatch boundary needs a current reply from the live pairing owner"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/installed-jobs.test.mjs",
+          "anchor": "an installed Bridge and one embedded Rust executor recover without a standalone worker"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "anchor": "independent recovery launchers can read the same evidence concurrently without resubmitting"
+        },
+        {
           "kind": "compatibility-fixture",
           "path": "fixtures/discovery/delegation-v1.json",
           "anchor": "\"lost_reply\":"
@@ -1878,6 +2643,26 @@
           "kind": "compatibility-fixture",
           "path": "fixtures/discovery/delegation-restart-v1.json",
           "anchor": "\"reopened_tasks\":"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-cold-v1.json",
+          "anchor": "\"reader_subject\":"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-cold.test.mjs",
+          "anchor": "a full reader cannot leave a usable route behind after failed assignment"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "anchor": "killing the launcher at commit leaves one independently recoverable document"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-cold-demo.test.mjs",
+          "anchor": "a separate launcher runs after all three applications exit"
         },
         {
           "kind": "consumer-test",
@@ -1915,6 +2700,58 @@
           "anchor": "## Recover after an executor restart"
         },
         {
+          "kind": "documentation-contract",
+          "path": "docs/host-delegation.md",
+          "anchor": "## Recover after all participants exit"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/host-delegation.md",
+          "anchor": "## Compare Rust and Node executors"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/recovery-proof.md",
+          "anchor": "## Declare the proof before submission"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/account-pairing.md",
+          "anchor": "## Bind eligibility, login and permission separately"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Account pairing and late delivery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Node 24.6.0 reader, Rust 1.98.0 and Node executors, local test identity source"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Goal and per-request recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Rust 1.98.0 and Node 24.6.0 authorities, JavaScript reader, separate SQLite inspection"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Cross-language job recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, JavaScript reader on Node 24.6.0, independent Rust 1.98.0 and Node job executors, SQLite"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Recovery after all participants exit",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, independent Node 24.6.0 launchers, SQLite and the Rust 1.98.0 worker"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/javascript.md",
           "anchor": "## 2026-12-20 — Recovery after executor restart",
@@ -1931,15 +2768,19 @@
           "platform": "macOS arm64, three Node 24.6.0 applications and the Rust 1.98.0 worker"
         }
       ],
-      "next_action": "Repeat the delegated recovery and restart fixtures with an independent native authority. Compare receipt identity, retained writes and read revocation across the transport boundary, including a crash between commit and delivery.",
-      "validation_command": "sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/delegation-demo.mjs",
+      "next_action": "Pair D with the host's own session provider. After a replacement login, deliver the previous session's delayed sign-in and sign-out notifications. Verify that only the current login can receive its own read and that recovery submits no jobs.",
+      "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer",
+      "expected_artifact": "consumer/javascript/agent/delegation-cold-demo.mjs",
       "acceptance_criteria": [
         "Register the caller, exact authority object, submitting task and distinct query-only reader before the write. Require live grants and compare actual paired identities independently of logging.",
         "Interrupt on both sides of submission. Report unknown for missing evidence and preserve verified failure. A retained job has exactly one submission even after fresh grants and repeated queries.",
         "Withhold revoked results through final publication. Reject stale addresses, same-name replacements and cross-intent lookups without changing the executor's job count.",
         "Kill the writer between local commit and the first Effect reply. Require a fresh read grant after physical exit, check the saved declaration and business row, and expose no submit task on restart.",
-        "An independent native authority matches the Node authority's observations and side effects for the same cases."
+        "Restart the pairing owner and reader with only the saved reservation and local store. Check the subject independently, withhold old grants and late results, and preserve one original write across concurrent read-only launches.",
+        "A JavaScript reader obtains the same observations from independent Rust and Node authorities. Check the receipt, job and document when either implementation reopens the other's store.",
+        "Pin the proof rule before dispatch. Check the original request and current target separately across receipt loss, independent writers, equal results, target or environment mismatch and later replacement. Require zero recovery submissions and stable evidence after repeated reads.",
+        "Match the successor against an independently supplied issuer and subject. On switch, sign-out or repeat login retire the old read and grant before publishing any result. Compare receipts and retained rows after fresh authorization.",
+        "Use a host-managed identity source independent of the test supervisor. Out-of-order notifications from the prior session must neither restore its authority nor retire the new login. Compare both receipts and retained jobs with the source of truth."
       ]
     },
     {
@@ -1949,10 +2790,10 @@
       "function": "host-directory",
       "lifecycle": "current",
       "status": "usable",
-      "progress": 70,
+      "progress": 83,
       "priority": "active",
       "confidence": "medium",
-      "contract": "Independent applications on trusted local connections publish addressable tasks. A caller discovers live instances, follows bounded membership changes and invokes only with its own explicit grants. Replacement and departure retire affected addresses, grants and pending deliveries across Node processes and offline Wasm documents.",
+      "contract": "Independent applications on trusted local connections publish addressable tasks. A caller discovers live instances, follows bounded membership changes and invokes only with its own explicit grants. The owner can pair an outbound caller without publishing any tasks. Replacement and departure retire affected addresses, grants and pending deliveries across Node processes and offline Wasm documents. A Node owner can bind either side of a grant to a live account and retire those grants without removing the participant.",
       "dependencies": [
         "hosts/javascript/registered-sdk",
         "hosts/node/worker-transport",
@@ -1966,6 +2807,11 @@
           "anchor": "export function createHostDirectory("
         },
         {
+          "kind": "source",
+          "path": "consumer/javascript/agent/directory/accounts.mjs",
+          "anchor": "export function createAccountPairing("
+        },
+        {
           "kind": "compatibility-fixture",
           "path": "fixtures/discovery/v1.json",
           "anchor": "\"profile\": \"lese.discovery\""
@@ -1974,6 +2820,11 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/agent/directory.test.mjs",
           "anchor": "bounded discovery can page thousands of overlapping hosts without mixing membership snapshots"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory.test.mjs",
+          "anchor": "a paired outbound client has a live identity without publishing a host or inheriting a grant"
         },
         {
           "kind": "consumer-test",
@@ -1986,9 +2837,35 @@
           "anchor": "export async function runDirectory("
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-account.test.mjs",
+          "anchor": "an owner pairing retires grants on both sides"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-process.test.mjs",
+          "anchor": "account switching retires the editor"
+        },
+        {
           "kind": "documentation-contract",
           "path": "docs/host-directory.md",
           "anchor": "# Discover live application objects"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Account pairing and late delivery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Node 24.6.0 reader, Rust 1.98.0 and Node executors, local test identity source"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Cross-language job recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on cc17aef",
+          "platform": "macOS arm64, Node 24.6.0 outbound clients and a Rust 1.98.0 job executor"
         },
         {
           "kind": "native-acceptance",
@@ -1999,14 +2876,16 @@
           "platform": "macOS arm64, Node 24.6.0, Rust 1.98.0 and offline Chrome 159.0.8154.112"
         }
       ],
-      "next_action": "Repeat the membership and restart fixture with an independently implemented native participant on the same directory as a browser editor. Compare retained writes and prove that old addresses and grants never cross the transport change.",
+      "next_action": "Use one directory for a native catalog process and a browser editor. Replay fixtures/discovery/v1.json across late join, exit and same-name restart. Check the old address and grant, count edits and saves in both editors, then require explicit selection and a fresh grant for the replacement.",
       "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm",
-      "expected_artifact": "consumer/javascript/agent/directory-process.test.mjs",
+      "expected_artifact": "consumer/javascript/browser/directory/acceptance.mjs",
       "acceptance_criteria": [
         "Discover late arrivals and duplicate labels without selecting a replacement by name. Expired membership history requires fresh discovery.",
+        "Pair a caller without an inbound declaration. Keep discovery and its change history unchanged while retiring every outbound grant on departure.",
         "Retire an instance as both caller and callee. Reject stale references and old permissions even when application, object and visible contents repeat.",
         "Count actual edits and saves before and after interruption. A plan cannot accept late success or replay a prior write.",
-        "Qualify one mixed native and browser directory against the same lifecycle cases without adding a platform dependency to the VM."
+        "Retire a paired login on either side of a grant without leaking another user's cached selection, grant or pending result. Keep unrelated participants active.",
+        "Run an independent native participant and a browser editor in one directory without a platform dependency in the VM. Before edit, before save and after save, retain respectively 0/0, 1/0 and 1/1 edits/saves. A replacement receives zero stale writes and accepts a fresh authorized workflow once."
       ]
     },
     {

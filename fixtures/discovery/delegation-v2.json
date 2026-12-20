@@ -1,0 +1,73 @@
+{
+  "contract": {
+    "profile": "lese.delegation",
+    "schema_version": 2,
+    "caller": "instance-A",
+    "authority": { "host": "jobs", "instance": "instance-B", "object": "intent-7", "visit": "visit-1", "revision": "0" },
+    "submit_task": "submit",
+    "recovery": {
+      "reader": "instance-D", "mode": "query_only", "task": "recover",
+      "proof": {
+        "basis": "goal_state",
+        "goal": { "target": "manual", "environment": "staging", "postcondition": "edition-2" }
+      }
+    }
+  },
+  "reader_subject": "reviewer-7",
+  "cases": {
+    "lost_reply": {
+      "pause": "after-commit", "input": "edition-2",
+      "request": "succeeded", "result": "validated-edition-2", "goal": "met",
+      "jobs": 1, "documents": 1, "reads": 3,
+      "conclusions": { "goal_state": "goal_met", "per_request": "request_succeeded" }
+    },
+    "other_completed": {
+      "pause": "before-submit", "input": "edition-2",
+      "other": { "target": "manual", "environment": "staging", "postcondition": "edition-2" },
+      "request": "unknown", "result": null, "goal": "met",
+      "jobs": 1, "documents": 1, "reads": 2,
+      "conclusions": { "goal_state": "goal_met", "per_request": "unresolved" }
+    },
+    "other_after_failure": {
+      "pause": "after-commit", "input": "",
+      "other": { "target": "manual", "environment": "staging", "postcondition": "edition-2" },
+      "request": "failed", "result": null, "goal": "met",
+      "jobs": 2, "documents": 1, "reads": 3,
+      "conclusions": { "goal_state": "goal_met", "per_request": "request_failed" }
+    },
+    "same_goal_twice": {
+      "pause": "after-commit", "input": "edition-2",
+      "other": { "target": "manual", "environment": "staging", "postcondition": "edition-2" },
+      "request": "succeeded", "result": "validated-edition-2", "goal": "met",
+      "jobs": 2, "documents": 2, "reads": 3,
+      "conclusions": { "goal_state": "goal_met", "per_request": "request_succeeded" }
+    },
+    "superseded": {
+      "pause": "after-commit", "input": "edition-2",
+      "other": { "target": "manual", "environment": "staging", "postcondition": "edition-3" },
+      "request": "succeeded", "result": "validated-edition-2", "goal": "not_met",
+      "jobs": 2, "documents": 2, "reads": 3,
+      "conclusions": { "goal_state": "goal_not_met", "per_request": "request_succeeded" }
+    },
+    "other_environment": {
+      "pause": "before-submit", "input": "edition-2",
+      "other": { "target": "manual", "environment": "production", "postcondition": "edition-2" },
+      "request": "unknown", "result": null, "goal": "unknown",
+      "jobs": 1, "documents": 1, "reads": 2,
+      "conclusions": { "goal_state": "unresolved", "per_request": "unresolved" }
+    },
+    "other_target": {
+      "pause": "before-submit", "input": "edition-2",
+      "other": { "target": "appendix", "environment": "staging", "postcondition": "edition-2" },
+      "request": "unknown", "result": null, "goal": "unknown",
+      "jobs": 1, "documents": 1, "reads": 2,
+      "conclusions": { "goal_state": "unresolved", "per_request": "unresolved" }
+    },
+    "reservation_only": {
+      "pause": "before-submit", "input": "edition-2",
+      "request": "unknown", "result": null, "goal": "unknown",
+      "jobs": 0, "documents": 0, "reads": 2,
+      "conclusions": { "goal_state": "unresolved", "per_request": "unresolved" }
+    }
+  }
+}

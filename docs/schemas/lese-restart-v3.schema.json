@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:restart:v3",
+  "title": "LeseLang account-bound delegated read after restart v3 (Consumer prototype)",
+  "description": "The owner independently authenticates the current reader. Both principal fields must match the original reservation. Each new login requires a new live assignment and a separate grant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "schema_version", "origin", "reader_subject"],
+  "properties": {
+    "profile": { "const": "lese.restart" },
+    "schema_version": { "type": "integer", "const": 3 },
+    "origin": {
+      "oneOf": [
+        { "$ref": "urn:leselang:delegation:v1" },
+        { "$ref": "urn:leselang:delegation:v2" }
+      ]
+    },
+    "reader_subject": {
+      "description": "Scoped, opaque eligibility identifiers only. Never use this record to authenticate a reader.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "subject"],
+      "properties": {
+        "issuer": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" },
+        "subject": { "$ref": "urn:leselang:delegation:v1#/$defs/identifier" }
+      }
+    }
+  }
+}

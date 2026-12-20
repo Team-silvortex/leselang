@@ -1,8 +1,10 @@
 // In-process Consumer prototype. The pairing owner keeps join and the returned
 // registration private. Discovery publishes immutable data, never transports.
 import { readObjectReference } from "@leselang/bridge";
+import { currentAccount } from "./accounts.mjs";
 import { createCallLog } from "./call-log.mjs";
 import { argumentText, identifier, record, requireShape } from "./records.mjs";
+export { createAccountPairing } from "./accounts.mjs";
 
 function list(value, normalize, key, minimum = 1) {
   requireShape(Array.isArray(value) && value.length >= minimum && value.length <= 64);
@@ -213,7 +215,8 @@ export function createHostDirectory({ log: subscription } = {}) {
     return dispatch(slot, Object.freeze({ reference, task, arguments: inputs }), grant, lifetime, call);
   }
 
-  function client(instance) {
+  function client(instance, accountPairing) {
+    if (accountPairing !== undefined) currentAccount(accountPairing);
     const agent = Object.freeze({
       discover(query, limit) { requireShape(clients.has(agent), "caller_left"); return discover(query, limit); },
       changes(since, limit) { requireShape(clients.has(agent), "caller_left"); return log.changes(since, limit); },
@@ -236,17 +239,33 @@ export function createHostDirectory({ log: subscription } = {}) {
         return observer.workflow(agent, parent => run((...args) => invoke(agent, parent, ...args)));
       },
     });
-    clients.set(agent, { instance, lifetime: new AbortController() });
+    clients.set(agent, { instance, accountPairing, lifetime: new AbortController() });
     observer?.register(agent, instance);
     return agent;
   }
   const launcher = client();
 
-  function join(value, dispatch) {
+  // A caller may own no inbound tasks. Keep its lifetime private to the
+  // pairing owner, without publishing an empty manifest or changing discovery.
+  function connect({ accountPairing } = {}) {
+    const instance = crypto.randomUUID();
+    const agent = client(instance, accountPairing);
+    instances.set(instance, new Map());
+    return Object.freeze({ instance, agent, leave() {
+      if (!instances.delete(instance)) return false;
+      const outbound = clients.get(agent);
+      clients.delete(agent);
+      outbound.lifetime.abort("caller_left");
+      return true;
+    } });
+  }
+  const isPaired = instance => instances.has(instance);
+
+  function join(value, dispatch, { accountPairing } = {}) {
     const { host, objects } = manifest(value);
     requireShape(typeof dispatch === "function");
     const instance = crypto.randomUUID();
-    const agent = client(instance);
+    const agent = client(instance, accountPairing);
     // A nested call uses this application's own grants. Only the observation
     // relationship is inherited. Its lifetime is chosen by the application.
     function handle(request, signal, call, caller) {
@@ -272,7 +291,14 @@ export function createHostDirectory({ log: subscription } = {}) {
       const outbound = clients.get(recipient);
       requireShape(outbound, "caller_left");
       const approval = new AbortController();
-      const signal = AbortSignal.any([slot.scope.signal, outbound.lifetime.signal, approval.signal]);
+      const sources = [slot.scope.signal, outbound.lifetime.signal, approval.signal];
+      for (const pairing of [outbound.accountPairing, accountPairing]) {
+        if (pairing === undefined) continue;
+        const account = currentAccount(pairing);
+        requireShape(account, "account_required");
+        sources.push(account.signal);
+      }
+      const signal = AbortSignal.any(sources);
       const label = observer?.grant(recipient, slot.entry.reference, task, signal);
       slot.grants.set(permit, { task, outbound, signal, label });
       return Object.freeze({ permit, signal, revoke() {
@@ -311,9 +337,9 @@ export function createHostDirectory({ log: subscription } = {}) {
       for (const slot of slots) slot.scope.abort("host_left");
       return true;
     }
-    return Object.freeze({ instance, agent, grant, leave,
+    return Object.freeze({ instance, agent, grant, leave, isPaired,
       changed: object => rotate(object, false), revisit: object => rotate(object, true) });
   }
 
-  return Object.freeze({ join, agent: launcher });
+  return Object.freeze({ join, connect, agent: launcher });
 }

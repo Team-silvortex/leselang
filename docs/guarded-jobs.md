@@ -8,7 +8,9 @@ result. An agent chooses whether to wait, ask the user, read again or stop.
 
 For a different application taking over the read after the submitting
 process exits, see [query-only delegation](host-delegation.md). It uses
-these same submit, lookup and observation programs.
+these same submit, lookup and observation programs. If a different
+request can reach the same target, [choose the recovery rule](recovery-proof.md)
+before granting submission.
 
 ## Use one rule for the button, the observation and the write
 
@@ -113,6 +115,10 @@ same copy under its read lock, or read all three fields from one immutable
 frame. Once copied, the fields describe one instant even if the job advances
 before the reply arrives. The [readback test](../consumer/javascript/agent/receipt-jobs.test.mjs)
 also covers a job finishing between the observation and its verification.
+
+The [batch reader](batch-evidence.md#read-a-completed-batch-again)
+handles a different case. The job has finished and the observation
+verifies, but the application has yet to publish its selection.
 
 For a host that exposes metadata through separate operations, the application
 can declare a revision fence. This example catalog gives `records.revision`,
@@ -275,6 +281,10 @@ An empty directory has one terminal page at offset zero.
 The first three codes are local [host interruptions](application-operations.md#identify-a-host-interruption).
 Do not treat a refusal as an empty result. The complete [directory tests](../consumer/javascript/agent/report-directory.test.mjs)
 include exact 4,096- and 4,097-byte pages and revocation during verification.
+Cancellation during verification preserves the caller's abort reason.
+For rows from several requests, [check each job against the owner's
+receipts](batch-evidence.md#attribute-each-row-to-a-request) before
+showing totals.
 
 ## Run the reference
 

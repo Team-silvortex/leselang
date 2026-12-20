@@ -8,6 +8,21 @@ Current setup and contract instructions remain in the linked guides.
 The [0.4.8 source release](#2026-12-20--leselang-048-source-release)
 records the native handoff, installed directory and recovery checks, and
 the old-caller matrix across independently upgraded SDKs and workers.
+The subsequent [cold restart trial](javascript.md#2026-12-20--recovery-after-all-participants-exit)
+checks a new launcher, a freshly paired reader, concurrent queries and
+the persisted job after the original participants exit.
+The [cross-language trial](javascript.md#2026-12-20--cross-language-job-recovery)
+keeps the JavaScript reader and compares Rust and Node writers and
+read-only executors against the retained job and document.
+The [recovery proof trial](javascript.md#2026-12-20--goal-and-per-request-recovery)
+distinguishes a goal reached by a different application from a confirmed
+outcome for the original request.
+The [account pairing trial](javascript.md#2026-12-20--account-pairing-and-late-delivery)
+changes the reader's login after authorization, including after the
+executor verified a receipt, and checks both delivery and retained writes.
+The [batch evidence trial](javascript.md#2026-12-20--batch-observations-and-result-sources)
+checks two verified reads of one job and attributes 12 rows to three
+requests, including substitutions that preserve the counts.
 The [executor restart trial](javascript.md#2026-12-20--recovery-after-executor-restart)
 checks a process killed between commit and reply, a read-only restart,
 fresh authorization and the actual document and receipt retained in SQLite.
@@ -111,7 +126,7 @@ measures disk use before and after explicit acknowledgement.
 
 | Record | Milestones and evidence |
 | --- | --- |
-| [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). |
+| [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). The [December 20 review](development-tensor.md#2026-12-20--cross-application-evidence-review) separates host reconciliation from VM restoration and checks the cross-application mainline. |
 | [AppKit](appkit.md) | 2026-11-13 native form inspection, typed inputs and native helpers |
 | [macOS Accessibility](macos-ax.md) | 2026-11-13 TextEdit, Calculator, Stickies, Finder, Preview and explicit wait checks |
 | [JavaScript and Tauri](javascript.md) | 2026-11-13 independent Node Consumer and real Tauri form execution, 2026-12-02 [native browser drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab), [offline Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity), [one agent in two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications), [verified transfers between offline pages](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) and [explicit grants across independent tabs](javascript.md#2026-12-02--explicit-grants-across-independent-tabs) |

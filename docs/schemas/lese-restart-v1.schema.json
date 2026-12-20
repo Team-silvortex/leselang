@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:restart:v1",
+  "title": "LeseLang delegated read after restart v1 (Consumer prototype)",
+  "description": "An owner reserves eligibility for a later read before the first submission. The owner must pair the new reader independently and approve each read route. This record conveys no permission or outcome.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "schema_version", "origin", "reader_subject"],
+  "properties": {
+    "profile": { "const": "lese.restart" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "origin": {
+      "description": "The complete original declaration including the retired instance identities.",
+      "$ref": "urn:leselang:delegation:v1"
+    },
+    "reader_subject": {
+      "description": "Stable, opaque identifier assigned by the trusted pairing owner.",
+      "$ref": "urn:leselang:delegation:v1#/$defs/identifier"
+    }
+  }
+}

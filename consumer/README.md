@@ -38,7 +38,11 @@ several ordinary host sessions inside an application.
 | `javascript/` | Original Rust-launched Node application and its public API acceptance suite |
 | `javascript/agent/`, `javascript/agent.mjs` | Node-owned model, semantic tasks and offline workflow using the public Node transport |
 | [`javascript/agent/directory/`](javascript/agent/directory/) | [Live host discovery](../docs/host-directory.md), per-instance grants and a three-application workflow shared with the offline browser |
-| [`javascript/agent/delegation/`](javascript/agent/delegation/) | [Query-only recovery](../docs/host-delegation.md) after the caller exits and an optional [read-only restart demo](javascript/agent/delegation-restart-demo.mjs) after the executor commits and crashes |
+| [`javascript/agent/delegation/`](javascript/agent/delegation/) | [Query-only recovery](../docs/host-delegation.md) after caller exit, [executor restart](javascript/agent/delegation-restart-demo.mjs) or [full restart](javascript/agent/delegation-cold-demo.mjs) with fresh pairing (development checkout after 0.4.8) |
+| [`rust-jobs/`](rust-jobs/) | [Native Rust executor with a JavaScript reader](../docs/host-delegation.md#compare-rust-and-node-executors). An independent workspace embeds the VM and keeps SQLite dependencies local to this application. |
+| [`javascript/agent/delegation-proof.test.mjs`](javascript/agent/delegation-proof.test.mjs) | [Compare the current goal with one request's evidence](../docs/recovery-proof.md) when another writer acts before recovery. Rust and Node share the same cases. |
+| [`javascript/agent/delegation-account.test.mjs`](javascript/agent/delegation-account.test.mjs) | [Pair a reader and change accounts](../docs/account-pairing.md) during assignment, execution or delivery. Check the old grant, the delayed reply and the retained write with both executors. |
+| [`batch-observation.mjs`](javascript/agent/batch-observation.mjs) and [`result-sources.mjs`](javascript/agent/result-sources.mjs) | [Read a completed batch](../docs/batch-evidence.md) with a missing decision, then check which requests contributed its rows. |
 
 Shared catalogs and generated-program goldens live in
 [`fixtures/host-semantics/`](../fixtures/host-semantics/README.md). Consumers,

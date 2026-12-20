@@ -102,8 +102,20 @@ maturity percentage would require a defined set of release gates and evidence
 for each. [Architecture and remaining scope](architecture.md)
 
 Local checkpoint primitives and continuation recovery have separate contracts
-from a durable VM and bytecode execution. The same distinction applies to
-an FFI proposal and the existing Rust embedding APIs.
+from a durable VM and bytecode execution. The [Rust checkpoint experiment](architecture.md#restarting-after-a-child-write)
+belongs to `hosts/consumers/checkpoint-reconciliation`. Its local files,
+reconciliation and report cleanup are application responsibilities.
+`runtime/leselang-vm/durable-runtime` tracks the proposed public contract
+for restoring a whole session. A Consumer experiment can demonstrate
+host recovery while the general VM contract remains open.
+
+For a bounded review, report the population as well as the estimate.
+Compare the same coordinates over time if priorities have changed. Use
+`tensor summary --priority active` for the current active population.
+`tensor weakest` ranks the selected contracts, while `tensor next` also
+checks the ordered goals and hard dependencies. The
+[December 20 review](acceptance/development-tensor.md#2026-12-20--cross-application-evidence-review)
+illustrates the difference.
 
 ## Future system integration
 

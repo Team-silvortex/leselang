@@ -412,3 +412,30 @@ test("a large directory routes arbitrary names by intersection and retires only 
   assert.deepEqual(await agent.invoke(ref, query.task, { field: "version" }, read.permit), rejected("stale_reference"));
   assert.deepEqual(calls, [[126, "panel-12", "version"]]);
 });
+
+test("a paired outbound client has a live identity without publishing a host or inheriting a grant", async () => {
+  const directory = createHostDirectory();
+  const endpoint = directory.join(catalog, (_request, _signal, _log, _invoke, caller) =>
+    ({ status: "verified", caller }));
+  const ref = directory.agent.resolve({ host: "catalog" });
+  const before = directory.agent.discover();
+  const first = directory.connect(), other = directory.connect();
+  assert.equal(endpoint.isPaired(first.instance), true);
+  assert.equal(endpoint.isPaired(other.instance), true);
+  assert.equal(endpoint.isPaired(createHostDirectory().connect().instance), false);
+  assert.equal(first.agent.isPaired, undefined);
+  assert.equal(first.grant, undefined);
+  assert.deepEqual(first.agent.discover(), before);
+  const allowed = endpoint.grant(ref, "inspect", first.agent);
+  const read = actor => actor.agent.invoke(ref, "inspect", {}, allowed.permit);
+  assert.deepEqual(await read(first), { status: "verified", caller: first.instance });
+  assert.equal((await read(other)).error, "permission_denied");
+  assert.equal(first.leave(), true);
+  assert.equal(allowed.signal.reason, "caller_left");
+  assert.equal(first.leave(), false);
+  assert.equal(endpoint.isPaired(first.instance), false);
+  assert.throws(() => endpoint.grant(ref, "inspect", first.agent), /caller_left/);
+  assert.equal((await read(first)).error, "caller_left");
+  assert.equal((await read(directory.connect())).error, "permission_denied");
+  assert.deepEqual(directory.agent.discover(), before);
+});

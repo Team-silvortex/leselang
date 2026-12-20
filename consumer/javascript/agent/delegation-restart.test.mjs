@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import test from "node:test";
+import { executorTest, jobTest } from "./delegation/authority-tests.mjs";
 import { createHostDirectory } from "./directory/directory.mjs";
 import { startApplication } from "./directory/process.mjs";
 import { openJobStore } from "./delegation/store.mjs";
@@ -14,7 +14,7 @@ const load = async name => JSON.parse(await readFile(new URL(
 const fixture = await load("delegation"), restart = await load("delegation-restart");
 const options = { timeout: 20000 };
 
-async function setup(t, pause = "after-submit", intentSlots = 1, readerPause = "") {
+async function setup({ t, executor, outboundOnly }, pause = "after-submit", intentSlots = 1, readerPause = "") {
   const root = await mkdtemp(join(tmpdir(), "lese-restart-"));
   const path = join(root, "jobs.sqlite");
   const rows = [], applications = [];
@@ -24,7 +24,9 @@ async function setup(t, pause = "after-submit", intentSlots = 1, readerPause = "
   });
   const directory = createHostDirectory({ log: { minLevel: "debug", sink: row => rows.push(row) } });
   async function start(role, extra) {
-    const app = await startApplication(directory, fixture.roles[role], extra);
+    const options = role === "authority" ? { executor, jobStore: { mode: "memory" } } : { outboundOnly };
+    const app = await startApplication(directory, fixture.roles[role], { ...options, ...extra });
+    if (role === "authority") assert.equal(app.executor, executor);
     applications.push(app);
     return app;
   }
@@ -67,7 +69,7 @@ function retained(path) {
   } finally { db.close(); }
 }
 
-test("killing B after it commits leaves both a business write and matching durable result", options, async t => {
+jobTest("killing B after it commits leaves both a business write and matching durable result", options, async t => {
   const group = await setup(t);
   const scenario = restart.cases.lost_delivery;
   await crash(group, scenario);
@@ -88,7 +90,7 @@ async function reopenForReader(group, extra) {
   return { b, ref };
 }
 
-test("a restarted B serves D's original evidence only on a newly bound read route", options, async t => {
+jobTest("a restarted B serves D's original evidence only on a newly bound read route", options, async t => {
   const group = await setup(t);
   const { a, b, d, contract, read, write, handle, path, rows } = group;
   const scenario = restart.cases.lost_delivery;
@@ -137,7 +139,7 @@ async function reconnect(group, extra) {
   return { b, ref, handle, read, query: () => group.d.recover(handle, read.permit) };
 }
 
-test("a pre-submit crash leaves only the binding, so read-only recovery reports unknown", options, async t => {
+jobTest("a pre-submit crash leaves only the binding, so read-only recovery reports unknown", options, async t => {
   const scenario = restart.cases.unknown;
   const group = await setup(t, scenario.pause);
   await crash(group, scenario);
@@ -148,7 +150,7 @@ test("a pre-submit crash leaves only the binding, so read-only recovery reports 
   assert.deepEqual(retained(group.path), { jobs: [], documents: [] });
 });
 
-test("a recovered query still needs a live permit between the lookup and observation", options, async t => {
+jobTest("a recovered query still needs a live permit between the lookup and observation", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const { b, ref, handle, read, query } = await reconnect(group, { pause: "after-lookup" });
@@ -173,7 +175,7 @@ function edit(path, sql, ...args) {
   try { db.prepare(sql).run(...args); } finally { db.close(); }
 }
 
-test("a different saved caller for the same object cannot redirect D's route", options, async t => {
+jobTest("a different saved caller for the same object cannot redirect D's route", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   edit(group.path, "UPDATE delegations SET contract = ?", JSON.stringify({ ...group.contract, caller: "unrelated" }));
@@ -190,7 +192,7 @@ for (const [fault, change] of [
   ["another result", "UPDATE jobs SET result = 'previous-validation'"],
   ["unsupported terminal state", "UPDATE jobs SET status = 'done'"],
 ]) {
-  test("inconsistent evidence cannot verify a result after restart: " + fault, options, async t => {
+  jobTest("inconsistent evidence cannot verify a result after restart: " + fault, options, async t => {
     const group = await setup(t);
     await crash(group, restart.cases.lost_delivery);
     edit(group.path, change);
@@ -207,7 +209,7 @@ for (const [pause, change, reason] of [
   ["after-observe", "UPDATE delegations SET contract = '{}'", "changed binding"],
   ["after-observe", "DROP TABLE documents", "unavailable storage"],
 ]) {
-  test("durable evidence is rechecked before delivery at " + pause + " with " + reason, options, async t => {
+  jobTest("durable evidence is rechecked before delivery at " + pause + " with " + reason, options, async t => {
     const group = await setup(t);
     await crash(group, restart.cases.lost_delivery);
     const { b, query } = await reconnect(group, { pause });
@@ -221,7 +223,7 @@ for (const [pause, change, reason] of [
   });
 }
 
-test("B dies between the SQLite commit and its very first Effect reply", options, async t => {
+jobTest("B dies between the SQLite commit and its very first Effect reply", options, async t => {
   const scenario = restart.cases.success;
   const group = await setup(t, scenario.pause);
   await crash(group, scenario);
@@ -236,7 +238,7 @@ test("B dies between the SQLite commit and its very first Effect reply", options
   assert.deepEqual(retained(group.path), data);
 });
 
-test("a rejected document insert rolls back the receipt row and is never retried on open", options, async t => {
+jobTest("a rejected document insert rolls back the receipt row and is never retried on open", options, async t => {
   const group = await setup(t, "");
   const { b, a, contract, write, path } = group;
   edit(path, "CREATE TRIGGER reject_document BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'test'); END");
@@ -251,7 +253,7 @@ test("a rejected document insert rolls back the receipt row and is never retried
   assert.deepEqual(await route.b.snapshot(), { submissions: 0, jobs: 0, reads: 1 });
 });
 
-test("one origin survives two recovery restarts, with no transferred permits or new submissions", options, async t => {
+jobTest("one origin survives two recovery restarts, with no transferred permits or new submissions", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const { path, d } = group;
@@ -272,7 +274,7 @@ test("one origin survives two recovery restarts, with no transferred permits or 
   assert.deepEqual(await readFile(path), before);
 });
 
-test("D cannot exchange two durable intents or use a different application as the recovery host", options, async t => {
+jobTest("D cannot exchange two durable intents or use a different application as the recovery host", options, async t => {
   const group = await setup(t, "", 2);
   const { b, d, a, contract, write, handle, start } = group;
   const two = await group.bind(1);
@@ -301,7 +303,7 @@ test("D cannot exchange two durable intents or use a different application as th
   assert.deepEqual(await next.snapshot(), { submissions: 0, jobs: 2, reads: 2 });
 });
 
-test("missing or existing storage cannot silently become a writable job service", options, async t => {
+jobTest("missing or existing storage cannot silently become a writable job service", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const { path, reopen } = group;
@@ -312,7 +314,7 @@ test("missing or existing storage cannot silently become a writable job service"
   assert.deepEqual(await readFile(path), original);
 });
 
-test("an incompatible store revision is refused before discovery", options, async t => {
+jobTest("an incompatible store revision is refused before discovery", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const { path, reopen } = group;
@@ -322,14 +324,14 @@ test("an incompatible store revision is refused before discovery", options, asyn
   assert.deepEqual(await readFile(path), original);
 });
 
-test("an unrelated database with the same schema version is not a job authority", options, async t => {
+jobTest("an unrelated database with the same schema version is not a job authority", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   edit(group.path, "PRAGMA application_id = 0");
   await assert.rejects(group.reopen(), /incompatible_job_store/);
 });
 
-test("the owner supplies inert store options and recovery never falls back to memory", options, async t => {
+jobTest("the owner supplies inert store options and recovery never falls back to memory", options, async t => {
   const { start, path } = await setup(t);
   let touched = false;
   const config = { get mode() { touched = true; return "recover"; }, path };
@@ -340,7 +342,7 @@ test("the owner supplies inert store options and recovery never falls back to me
   assert.equal(touched, false);
 });
 
-test("a durable validation failure is distinct from missing evidence", options, async t => {
+jobTest("a durable validation failure is distinct from missing evidence", options, async t => {
   const scenario = restart.cases.failure;
   const group = await setup(t, scenario.pause);
   await crash(group, scenario, scenario.input);
@@ -356,7 +358,7 @@ test("a durable validation failure is distinct from missing evidence", options, 
   assert.deepEqual(retained(group.path), data);
 });
 
-test("the read-only authority never substitutes another document's successful record", options, async t => {
+jobTest("the read-only authority never substitutes another document's successful record", options, async t => {
   const group = await setup(t, "", 2);
   const two = await group.bind(1);
   const previous = await group.a.delegate(group.contract, fixture.input, group.write.permit);
@@ -370,7 +372,7 @@ test("the read-only authority never substitutes another document's successful re
   assert.deepEqual(data.documents, [{ intent: group.contract.authority.object, value: fixture.input }]);
 });
 
-test("a read-only store exposes no submit method or binding writer", options, async t => {
+jobTest("a read-only store exposes no submit method or binding writer", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const store = openJobStore(group.path, "recover");
@@ -381,7 +383,7 @@ test("a read-only store exposes no submit method or binding writer", options, as
   } finally { store.close(); }
 });
 
-test("a read-only window omits the write from its VM catalog even with an incorrect grant list", options, async t => {
+executorTest("a read-only window omits the write from its VM catalog even with an incorrect grant list", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const store = openJobStore(group.path, "recover");
@@ -397,7 +399,7 @@ test("a read-only window omits the write from its VM catalog even with an incorr
   } finally { reader.close(); store.close(); }
 });
 
-test("directory retirement alone is insufficient while the original process still owns its store", options, async t => {
+jobTest("directory retirement alone is insufficient while the original process still owns its store", options, async t => {
   const group = await setup(t, "");
   const { a, b, d, contract, write, handle } = group;
   const { receipt } = await a.delegate(contract, fixture.input, write.permit);
@@ -413,7 +415,7 @@ test("directory retirement alone is insufficient while the original process stil
   assert.equal((await replacement.snapshot()).submissions, 0);
 });
 
-test("a versioned store missing its application table is refused before discovery", options, async t => {
+jobTest("a versioned store missing its application table is refused before discovery", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   edit(group.path, "DROP TABLE documents");
@@ -423,7 +425,7 @@ test("a versioned store missing its application table is refused before discover
   assert.deepEqual(await readFile(group.path), before);
 });
 
-test("a fresh grant cannot release a verified reply waiting in D from a dead reader process", options, async t => {
+jobTest("a fresh grant cannot release a verified reply waiting in D from a dead reader process", options, async t => {
   const group = await setup(t, restart.cases.success.pause, 1, "before-recovery-delivery");
   await crash(group, restart.cases.success);
   const { d, path } = group;
@@ -441,7 +443,7 @@ test("a fresh grant cannot release a verified reply waiting in D from a dead rea
   assert.deepEqual(retained(path), before);
 });
 
-test("losing the stored declaration during rebind withholds the route without losing B", options, async t => {
+jobTest("losing the stored declaration during rebind withholds the route without losing B", options, async t => {
   const group = await setup(t);
   await crash(group, restart.cases.lost_delivery);
   const { b, ref } = await reopenForReader(group);
@@ -452,7 +454,7 @@ test("losing the stored declaration during rebind withholds the route without lo
   assert.deepEqual(await b.snapshot(), { submissions: 0, jobs: 1, reads: 0 });
 });
 
-test("failure to persist the original delegation leaves no executable binding", options, async t => {
+jobTest("failure to persist the original delegation leaves no executable binding", options, async t => {
   const group = await setup(t, "", 2);
   const { a, b, d, path } = group;
   const [, { reference }] = d.agent.discover({ instance: b.instance }).entries;
@@ -468,7 +470,7 @@ test("failure to persist the original delegation leaves no executable binding", 
   assert.deepEqual(retained(path), { jobs: [], documents: [] });
 });
 
-test("A exits first and B crashes before replying without cancelling the committed job", options, async t => {
+jobTest("A exits first and B crashes before replying without cancelling the committed job", options, async t => {
   const group = await setup(t, restart.cases.success.pause);
   const { a, b, d, path, write, read, contract } = group;
   const pending = a.delegate(contract, fixture.input, write.permit);
@@ -489,3 +491,37 @@ test("A exits first and B crashes before replying without cancelling the committ
   assert.deepEqual(await route.b.snapshot(), { submissions: 0, jobs: 1, reads: 2 });
   assert.deepEqual(retained(path), before);
 });
+
+// Both authorities budget the entire serialized observation, including
+// escaped characters and the 36-byte receipt. Keep the input itself in bounds.
+for (const extra of [0, 1]) {
+  jobTest("UTF-8 observation at 4096 + " + extra + " bytes survives restart without truncation", options, async t => {
+    const group = await setup(t, "");
+    const { a, b, path, contract, write } = group;
+    const prefix = '图纸🌱"\n';
+    const base = JSON.stringify({ receipt: "x".repeat(36), status: "succeeded", result: "validated-" + prefix });
+    const room = 4096 + extra - Buffer.byteLength(base);
+    const input = prefix + "中".repeat(Math.floor(room / 3)) + "a".repeat(room % 3);
+    assert.ok(Buffer.byteLength(input) < 4096);
+    const reply = await a.delegate(contract, input, write.permit);
+    assert.equal(reply.status, extra ? "failed" : "verified");
+    assert.deepEqual(await b.snapshot(), { jobs: 1 - extra, reads: 0, submissions: 1 });
+    await b.close();
+    const before = retained(path);
+    const route = await reconnect(group);
+    const result = await route.query();
+    if (extra) {
+      assert.deepEqual(before, { jobs: [], documents: [] });
+      assert.equal(reply.receipt, undefined);
+      assert.deepEqual(result, fixture.before_submit.reply);
+    } else {
+      const intent = contract.authority.object;
+      const job = { receipt: reply.receipt, status: "succeeded", result: "validated-" + input };
+      assert.equal(Buffer.byteLength(JSON.stringify(job)), 4096);
+      assert.deepEqual(before, { jobs: [{ ...job, intent }], documents: [{ intent, value: input }] });
+      assert.deepEqual(result.observation, job);
+    }
+    assert.deepEqual(retained(path), before);
+    assert.deepEqual(await route.b.snapshot(), { jobs: 1 - extra, submissions: 0, reads: 2 - extra });
+  });
+}

@@ -75,6 +75,7 @@ cargo fetch --locked
 cargo fetch --manifest-path tools/leselang-dev/Cargo.toml --locked
 cargo fetch --manifest-path packages/rust/Cargo.toml --locked
 cargo fetch --manifest-path consumer/Cargo.toml --locked
+cargo fetch --manifest-path consumer/rust-jobs/Cargo.toml --locked
 cargo fetch --manifest-path hosts/appkit/Cargo.toml --locked
 cargo fetch --manifest-path hosts/macos-ax/Cargo.toml --locked
 cargo fetch --manifest-path hosts/registered/Cargo.toml --locked
@@ -415,6 +416,42 @@ The [paired inventory test](operation-interface.md#compare-two-inventory-hosts)
 runs under `node-consumer`. The group builds the Rust inventory endpoint and
 the test relay for dropping a successful worker reply. The `consumer` group
 also checks the Rust endpoint on its own without Node.
+
+The [delegated recovery checks](host-delegation.md#compare-rust-and-node-executors)
+use the separate `consumer/rust-jobs` workspace. The `consumer` group checks its
+decoder and VM catalog without Node. The `node-consumer` group builds this
+binary, then uses the same fixtures with a Rust or Node executor and a
+JavaScript reader. The bundled SQLite build needs a C compiler. The
+[installed client test](../consumer/javascript/agent/installed-jobs.test.mjs)
+runs the Rust executor with no standalone worker or GUI applications
+installed in the temporary directory. Run SDK builds and Consumer
+tests sequentially because the build cleans `dist` before compilation.
+
+The [recovery proof matrix](../consumer/javascript/agent/delegation-proof.test.mjs)
+runs every [shared case](../fixtures/discovery/delegation-v2.json) under
+both proof rules and all four writer and reader-service combinations.
+It checks the original request, the live goal and the actual retained
+documents independently. See [how to run one case](recovery-proof.md#try-a-lost-reply-and-a-second-writer).
+
+The [account pairing tests](../consumer/javascript/agent/delegation-account.test.mjs)
+use the [same login transitions](../fixtures/discovery/delegation-account-v1.json)
+with Rust and Node. They pause the executor between reads and the reader
+after verification. The [cold trial](account-pairing.md#try-the-switch)
+obtains each login outside the job store. Check both the withheld reply
+and the immutable job evidence, including zero recovery submissions.
+
+The [batch evidence tests](batch-evidence.md) use a separate
+[fixture](../fixtures/application-operations/batch-evidence.json).
+Check the one retained submission after two verified reads, a batch
+switch during delivery and a return to the same batch. The second
+example verifies the full set of jobs across requests. Duplicate IDs or
+swapped owners can preserve every count. Run just these cases and their
+directory checks after [building the Node host](node-agent-host.md#build-and-run).
+
+```sh
+node --test consumer/javascript/agent/batch-evidence.test.mjs \
+  consumer/javascript/agent/result-sources.test.mjs consumer/javascript/agent/report-directory.test.mjs
+```
 
 The `node-consumer` group builds the standalone `leselang-agent-worker`, the old
 compatibility `agent_worker` entry, and the Rust-launched `node_host`,

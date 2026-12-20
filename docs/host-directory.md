@@ -114,7 +114,7 @@ const delta = agent.changes(since, 16);
 
 ## Authority and retirement
 
-Only the trusted owner retains `join` and the registration handles.
+Only the trusted owner retains `join`, `connect` and the registration handles.
 Each `join(manifest, dispatch)` creates a live instance and its own caller
 handle. The launcher also has a distinct caller. In the following example,
 `source` and `editor` are already paired. Approval must come from the source
@@ -127,6 +127,13 @@ const result = await editor.agent.invoke(ref, "inspect", {}, approval.permit);
 approval.revoke();
 ```
 
+In the development checkout, `connect()` pairs a caller that offers no
+inbound tasks. It returns an instance, an agent and a `leave` function.
+Only the owner can check this pairing. It adds no discoverable objects
+or change events. The [delegated recovery example](host-delegation.md#compare-rust-and-node-executors)
+uses this option to run JavaScript clients without starting a GUI worker.
+Leaving still retires every grant issued to that caller.
+
 Grants are local, opaque and scoped to caller, instance, object, visit,
 revision and task. A serialized copy has no authority. A grant can cover
 multiple calls until revoked or retired. The example route can run once.
@@ -135,11 +142,18 @@ also lets the editor process request a preview over its own pipe. It remembers
 the exact source address. The owner supplies the caller identity and retains
 the permit locally. A failed lookup clears the editor's prior selection.
 
+The Node owner can also [pair an account](account-pairing.md) with a
+participant. Pass the private `accountPairing` option to `connect` or
+`join`. New grants require a current login at each paired endpoint.
+Discovery continues to expose only the same public task and address data.
+The account identifiers and login stay out of discovery and the call log.
+
 | Event | Consequence |
 | --- | --- |
 | Another application joins | Existing routes stay pinned. New ambiguous lookups require a choice. |
 | A conflicting edit or a return to the same object | The owner calls `changed(object)` or `revisit(object)`. Prior addresses and grants on that object expire. |
 | Owner revokes one grant | Calls depending on that grant stop. Unrelated objects and grants remain available. |
+| A paired user changes or ends a login | Grants issued or received under that login retire. The example editor clears its selection and recovery handles and withholds pending reads. |
 | An instance leaves | Remove every object of that instance before notifying listeners. Its caller can no longer discover or invoke. A late close cannot remove a replacement. |
 | An application restarts | Discover the new instance and obtain a fresh grant. Never forward the old call. |
 

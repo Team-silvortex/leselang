@@ -2,7 +2,8 @@
   "sources": {
     "submit": "fn main(key: string, value: string) = jobs.submit(key: key, value: value)",
     "lookup": "fn main(key: string) = jobs.lookup(key: key)",
-    "observe": "fn main(receipt: string) = jobs.observe(receipt: receipt)"
+    "observe": "fn main(receipt: string) = jobs.observe(receipt: receipt)",
+    "goal": "fn main(key: string) = jobs.goal(key: key)"
   },
   "previous": { "key": "intent-old", "value": "10 N", "result": "older-result" },
   "current": { "key": "intent-new", "value": "37 N" },

@@ -16,8 +16,9 @@ A fresh worker per task remains the default. See the
 The [five goals for 0.5.0](docs/roadmap-0.5.0.md) cover a common interface,
 independent Rust generation, one caller on both hosts, GUI intent lifetime
 and release qualification. The [mainline manifest](project/status/milestones.json)
-sets their order. Use [the task selector](docs/development-mainline.md) for
-the next open prerequisite.
+keeps these five goals first, then tracks [cross-application trials](docs/development-mainline.md#cross-application-trials)
+for shared discovery, account-bound recovery and call tracing. Use
+[the task selector](docs/development-mainline.md) for the next open prerequisite.
 
 [Interface v1](docs/operation-interface.md) now has independent
 [TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -96,6 +97,29 @@ the executor died after a local SQLite commit, before the first Effect
 reply. A [read-only restart](docs/host-delegation.md#recover-after-an-executor-restart)
 required a fresh grant and returned the same receipt twice with zero new
 submissions. D and the pairing owner stayed alive.
+
+In the development checkout after `v0.4.8`, an optional
+[restart record](docs/host-delegation.md#recover-after-all-participants-exit)
+lets the owner reserve a future reader before the write. The
+[cold restart trial](docs/acceptance/javascript.md#2026-12-20--recovery-after-all-participants-exit)
+starts a new directory after all original processes exit. It requires
+independent pairing and a fresh read grant. The [cross-language trial](docs/acceptance/javascript.md#2026-12-20--cross-language-job-recovery)
+keeps the reader in JavaScript and switches the writer and read-only
+executor independently between Rust and Node. All four combinations
+agreed on the job and document counts after success, rejection and loss
+before submission. The trial uses a fixture identity and private local SQLite storage.
+
+The experimental [recovery rule](docs/recovery-proof.md) lets a host
+declare whether observation of a goal or evidence for one specific
+request can settle the operation. In the [two-writer checks](docs/acceptance/javascript.md#2026-12-20--goal-and-per-request-recovery),
+another application could reach the goal while the first request stayed
+unknown or had a confirmed failure. Recovery performed zero submissions.
+
+The development [account pairing trial](docs/account-pairing.md) binds a
+reader to an issuer, subject and live login. Switching accounts in the
+same process withheld an already verified receipt. A new approval alone
+could not recover the previous user's job. The [local checks](docs/acceptance/javascript.md#2026-12-20--account-pairing-and-late-delivery)
+used a test identity source. Authentication stays with the application.
 
 The [0.4.0 preview](docs/preview-0.4.0.md) passed
 [upgrade checks](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
@@ -176,10 +200,12 @@ authoritative inventory of current capability status. Each coordinate has
 an owner, a scoped contract, prerequisites, evidence and an acceptance gate.
 Use `summary` for closure counts across the registered contracts and modules.
 `next` selects the next ready task and reports how many ordered goals have
-closed. The [December 3 calibration](docs/acceptance/development-tensor.md#2026-12-03--worker-interruption-evidence)
-identified the Windows worker acceptance gate. The subsequent
+closed. The [December 20 review](docs/acceptance/development-tensor.md#2026-12-20--cross-application-evidence-review)
+separates Rust Consumer reconciliation from the proposed whole-session
+VM contract. It also distinguishes a successful two-host handoff from
+membership and replacement in a shared directory. The
 [Windows x64 run](docs/acceptance/agents.md#2026-12-03--windows-x64-worker-interruption-and-session-logs)
-verified all four interruption cases, inherited pipes and C# session logging.
+still covers its original worker interruption and C# session logging cases.
 Historical runs retain their dates and platform boundaries in the
 [acceptance archive](docs/acceptance/README.md).
 
@@ -190,10 +216,12 @@ validation and queries work offline.
 cargo fetch --locked --manifest-path tools/leselang-dev/Cargo.toml
 sh scripts/check.sh tensor
 target/lean/leselang-dev tensor summary
+target/lean/leselang-dev tensor summary --priority active
 target/lean/leselang-dev tensor tree --architecture runtime
 target/lean/leselang-dev tensor list --module leselang-syntax --status stable
 target/lean/leselang-dev tensor weakest --priority active
 target/lean/leselang-dev tensor blocked
+target/lean/leselang-dev tensor inspect hosts/consumers/checkpoint-reconciliation
 target/lean/leselang-dev tensor inspect runtime/leselang-vm/durable-runtime
 target/lean/leselang-dev tensor next --json
 ```
