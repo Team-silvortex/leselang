@@ -5,6 +5,9 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.8 source release](#2026-12-20--leselang-048-source-release)
+records the native handoff, installed directory and recovery checks, and
+the old-caller matrix across independently upgraded SDKs and workers.
 The [executor restart trial](javascript.md#2026-12-20--recovery-after-executor-restart)
 checks a process killed between commit and reply, a read-only restart,
 fresh authorization and the actual document and receipt retained in SQLite.
@@ -164,6 +167,72 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-20 — LeseLang 0.4.8 source release
+
+The [implementation](https://github.com/Team-silvortex/leselang/commit/ba9a4a4f7caf61782ab362aa76f440c1dcb399fd)
+is pinned at `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd`. The `v0.4.8` tag
+includes its registration and [upgrade guide](../versioning.md#upgrade-from-047-to-048).
+The [candidate](0.4.8-candidate-macos-arm64.json) and [registered inventory](0.4.8-macos-arm64.json)
+reference the same clean checkout and byte-identical macOS arm64 Release
+worker, packed JavaScript SDK and Wasm module. All three files passed
+verification with `--require-baseline`.
+
+### Application handoff and recovery
+
+On Chrome 159.0.8154.112 the installed SDK and Wasm module completed
+the [native Rust to TypeScript handoff](../cross-host-handoff.md#native-rust-source)
+with one ticket and one save. In the [offline directory](javascript.md#2026-12-20--dynamic-host-discovery),
+three applications joined, a fourth briefly overlapped, five stale plans
+stopped and the current route saved `document-7` once. A trace linked
+62 VM records to the three calls without carrying grants or document values.
+
+The installed SDK and Release worker passed 124 delegation, directory,
+receipt and page-link checks on Node 24.6.0. The
+[restart trial](javascript.md#2026-12-20--recovery-after-executor-restart)
+killed the executor between its SQLite commit and first Effect reply.
+The original reader obtained fresh authorization, read the same receipt
+twice and made zero new submissions. This experimental example keeps the
+reader and pairing owner alive. The store covers a local transaction.
+
+### Upgrade checks
+
+The 0.4.7 and 0.4.8 workers returned byte-identical `--describe` and
+`--describe-operations` catalogs. We kept the
+[0.4.7 callers](https://github.com/Team-silvortex/leselang/commit/352ec9c2c515decc25edb15f519ab1a99555c01e)
+fixed and changed the SDK and worker independently.
+
+- Each of the four Node combinations passed 80 tests. The
+  [0.4.0 caller](portable-tasks.md#run-040-callers) passed 84 per combination
+  with 0.4.0 and 0.4.8. The separately installed 0.4.8 application also
+  passed 79 task and GUI tests and completed a review without TypeScript loading.
+- The Rust embedded counter returned 42 after two calls with 977 Fuel
+  remaining on both VMs.
+- CPython 3.14.3 passed seven scalar probes and five meter cases per
+  combination. The same .NET 10 caller binary produced the expected
+  results and retained writes for 15 GUI and six operation cases in
+  each of the four assembly and worker pairings.
+
+### Release checks
+
+The [installed task checks](portable-tasks.md#install-and-change-one-signature)
+passed 47 tests using the same SDK and worker digests as the inventory.
+Both mappers detected a changed reservation argument. The browser groups
+passed two launcher, 58 Wasm transport and workflow, and five relay tests
+alongside the live Chrome flows. Cleanup tools passed ten tests in
+temporary directories.
+
+All groups in `sh scripts/check.sh all` passed on macOS arm64, including
+2,437 language tests, 1,103 checks in the Rust Consumer group, 578
+JavaScript SDK tests, 115 Tauri frontend tests and 441 Node application
+tests. Rust, Node and C# agreed on 15 GUI and six operation cases.
+Python, C and C++ agreed on five scalar cases.
+
+We ran the browser builds separately after an overlapping SDK rebuild
+removed `dist` while two benchmark tests were reading it. Both tests passed
+unchanged in the serialized run. The sandbox denied five Tauri tests a
+loopback listener. We reran `tauri-desktop` with local loopback access
+and completed `smoke` separately. No installed Tauri GUI was driven.
 
 ## 2026-12-13 — LeseLang 0.4.7 source release
 

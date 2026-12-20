@@ -4,7 +4,7 @@ An editor can find the application that owns a selection, ask to read it and
 keep the exact address for the next request. If that application restarts,
 the same name and an identical selection do not make the old address valid.
 
-This development prototype lives in the independent JavaScript Consumer.
+This experimental prototype lives in the independent JavaScript Consumer.
 A trusted launcher admits applications on private connections and gives
 each participant its own view of a local directory. The directory has no
 built-in application list or workflow. The [sample caller](../consumer/javascript/agent/directory/transfer.mjs)
@@ -159,7 +159,7 @@ callbacks that outlive a cancelled VM request. No step retries automatically.
 
 ## Trace calls and grants
 
-The development [directory logger](../consumer/javascript/agent/directory/call-log.mjs)
+The [directory logger](../consumer/javascript/agent/directory/call-log.mjs)
 is off by default. The Node demo's `--trace` switch writes JSON Lines to
 stderr. Its application report on stdout still contains the saved title.
 Keep those streams separate. The [offline page](../consumer/javascript/browser/README.md#discover-live-applications)

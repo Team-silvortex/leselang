@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.7 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-046-to-047) to move an
-existing application from 0.4.6. Earlier instructions cover
+These guides cover the [LeseLang 0.4.8 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-047-to-048) to move an
+existing application from 0.4.7. Earlier instructions cover
+[0.4.6](versioning.md#upgrade-from-046-to-047),
 [0.4.5](versioning.md#upgrade-from-045-to-046),
 [0.4.4](versioning.md#upgrade-from-044-to-045),
 [0.4.3](versioning.md#upgrade-from-043-to-044),
@@ -37,10 +38,10 @@ Use [project status](../STATUS.md) for current capability state, the
 | --- | --- |
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
 | Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) |
-| Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md), [offline tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) and [Rust to TypeScript](cross-host-handoff.md#native-rust-source) (development) |
-| Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs) and [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) (development) |
-| Recover a result after the submitting application exits | [Query-only delegation](host-delegation.md) and [three-process demo](../consumer/javascript/agent/delegation-demo.mjs) (development) |
-| Check a job after the executor commits and crashes | [Read-only restart](host-delegation.md#recover-after-an-executor-restart) and [process crash demo](../consumer/javascript/agent/delegation-restart-demo.mjs) (development) |
+| Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md), [offline tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) and [Rust to TypeScript](cross-host-handoff.md#native-rust-source) |
+| Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs) and [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) (experimental) |
+| Recover a result after the submitting application exits | [Query-only delegation](host-delegation.md) and [three-process demo](../consumer/javascript/agent/delegation-demo.mjs) (experimental) |
+| Check a job after the executor commits and crashes | [Read-only restart](host-delegation.md#recover-after-an-executor-restart) and [process crash demo](../consumer/javascript/agent/delegation-restart-demo.mjs) (experimental) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
 | Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limit diagnostics](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |

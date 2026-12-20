@@ -33,7 +33,7 @@ cargo fetch --locked --manifest-path hosts/registered/tests/consumer/Cargo.toml
 sh scripts/check.sh registered
 ```
 
-The 0.3.8, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 workers accept `--help` (`-h`)
+The 0.3.8, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7 and 0.4.8 workers accept `--help` (`-h`)
 and `--version` (`-V`). Pass either as the only argument. The version
 identifies the worker's Cargo package. For integration, query the contract
 you intend to use. Both discovery commands also work on the pinned 0.3.0 source.
@@ -49,10 +49,10 @@ transport to drive that protocol from JavaScript. See the
 [Node host guide](../../docs/node-agent-host.md) for composition, installation,
 wire limits, cancellation and partial-effect semantics.
 
-The 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 binaries support [sequential scalar tasks](../../docs/operations-host-protocol.md#sequential-workers)
+The 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7 and 0.4.8 binaries support [sequential scalar tasks](../../docs/operations-host-protocol.md#sequential-workers)
 via `--serve-operations=v1`. Each start creates a new VM execution for the same
 application endpoint. This mode accepts only the explicit `lese.operations` profile.
-The 0.4.4, 0.4.5, 0.4.6 and 0.4.7 binaries support [program reuse](../../docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+The 0.4.4, 0.4.5, 0.4.6, 0.4.7 and 0.4.8 binaries support [program reuse](../../docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 via `--serve-operations=v2`. Only the last matching compiled program and
 registry survive alongside the endpoint. Every execution still binds a fresh
 connection and checks the current grants.

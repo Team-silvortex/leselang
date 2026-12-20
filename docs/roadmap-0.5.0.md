@@ -22,6 +22,11 @@ the smaller context used by generated methods. The
 [0.4.7 release](acceptance/README.md#2026-12-13--leselang-047-source-release)
 adds an optional [handoff](cross-host-handoff.md) between two independently
 authorized applications and repeats the installed checks with prepared tasks.
+The [0.4.8 release](acceptance/README.md#2026-12-20--leselang-048-source-release)
+pairs a native Rust queue with a TypeScript editor. Its independent
+Consumers also exercise [live discovery](host-directory.md) and
+[query-only delegation](host-delegation.md). These experiments leave
+the public workflow and worker contracts intact.
 
 ## The application contract
 

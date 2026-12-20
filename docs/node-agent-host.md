@@ -114,7 +114,7 @@ when the fresh read confirms the desired state.
 
 ### When the user leaves and comes back
 
-The 0.4.7 Consumer includes this example and also
+The 0.4.8 Consumer includes this example and also
 [binds a generated task to the same review board](operation-interface.md#bind-a-review-task-to-one-visit).
 The application owns the generation and the `stale_intent` reason.
 

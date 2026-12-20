@@ -151,14 +151,14 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.7](docs/versioning.md#upgrade-from-046-to-047) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.8](docs/versioning.md#upgrade-from-047-to-048) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-LeseLang 0.4.7 adds an optional [cross-host handoff](docs/cross-host-handoff.md).
-In the [offline example](consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs),
-a queue and an editor each ask for permission. The editor confirms the ticket
-with the queue and checks for manual edits before saving. The Node SDK also
-[prepares named tasks once](docs/acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
-and checks fresh arguments on every call.
+LeseLang 0.4.8 includes a [Rust queue and TypeScript editor](docs/cross-host-handoff.md#native-rust-source)
+and a [live directory](docs/host-directory.md) for explicitly paired applications.
+In the [Node restart demo](docs/host-delegation.md#recover-after-an-executor-restart),
+a job commits and the executor dies before replying. A separately authorized
+reader finds the original result without submitting the job again. The
+directory and delegation examples are experimental Consumer code.
 
 A fresh process per task remains the default. Node applications
 can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
@@ -169,7 +169,7 @@ ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.7** · [Source revision `352ec9c`](https://github.com/Team-silvortex/leselang/commit/352ec9c2c515decc25edb15f519ab1a99555c01e)
+**Project version 0.4.8** · [Source revision `ba9a4a4`](https://github.com/Team-silvortex/leselang/commit/ba9a4a4f7caf61782ab362aa76f440c1dcb399fd)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

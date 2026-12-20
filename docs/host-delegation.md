@@ -10,7 +10,7 @@ reader. D keeps the record. Later, even after A has gone, B can grant D
 read access to just that object. D can ask B what happened. Only B knows
 whether a job exists and how it ended.
 
-This development prototype runs in the independent JavaScript Consumer
+This experimental prototype runs in the independent JavaScript Consumer
 with three Node application processes and the real Rust worker. It uses the
 [live directory](host-directory.md) and the existing
 [receipt-based job service](guarded-jobs.md#keep-the-intent-and-the-receipt-distinct).

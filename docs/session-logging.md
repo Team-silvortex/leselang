@@ -7,7 +7,7 @@ in-page Wasm transports. A label accepts 1–64 ASCII letters, digits, underscor
 hyphens or dots. Execution authority continues to come from the original scope,
 grants and receipt. The host chooses storage, retention, timestamps and fan-out.
 
-For the development Consumer that associates these records with live callers,
+For the experimental Consumer that associates these records with live callers,
 grants, object contexts and parent calls, see
 [trace calls and grants](host-directory.md#trace-calls-and-grants).
 
