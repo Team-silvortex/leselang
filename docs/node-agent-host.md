@@ -91,7 +91,7 @@ worker after the setup above. It prints the observed handler invocations,
 committed writes, and verification evidence for each case.
 
 ```sh
-node --test --test-name-pattern='review outcome separates' consumer/javascript/agent/registered-task.test.mjs
+node --test --test-name-pattern='review outcome separates' consumer/javascript/tests/registered-task.test.mjs
 ```
 
 | Application event | Writes | Action receipt | Independently observed value | At target |
@@ -110,7 +110,7 @@ verified string with its own target. In the last case the SDK returns
 `atTarget` null. The lost-reply case retains its uncertain receipt even
 when the fresh read confirms the desired state.
 [Application policy](../consumer/javascript/agent/first-review.mjs) ·
-[Registered-board cases](../consumer/javascript/agent/registered-task.test.mjs)
+[Registered-board cases](../consumer/javascript/tests/registered-task.test.mjs)
 
 A verified read of `12/12` can still lack a decision. The
 [batch example](batch-evidence.md#read-a-completed-batch-again) reads
@@ -171,12 +171,12 @@ In each case the board returns its own `reason: "stale_intent"` and leaves
 intent at the point where your application renders a result. For a large
 report, also [carry the observed snapshot ID](guarded-jobs.md#pass-a-gui-snapshot-to-the-reader).
 
-Run the [six controlled pauses](../consumer/javascript/agent/registered-task.test.mjs)
+Run the [six controlled pauses](../consumer/javascript/tests/registered-task.test.mjs)
 with the local worker. The example holds a real reply while the test drives
 navigation in memory.
 
 ```sh
-node --test --test-name-pattern='late review check' consumer/javascript/agent/registered-task.test.mjs
+node --test --test-name-pattern='late review check' consumer/javascript/tests/registered-task.test.mjs
 ```
 
 ## Run the publication agent
@@ -432,9 +432,9 @@ pass the SDK's semantic and independent application checks.
 The Rust worker retains explicit `poll → authorize → dispatch → accept`, its
 10,000-Fuel budget and the original registered-object gateway. Bootstrap and
 final host observations are additional transport reads outside VM Effect/Fuel
-accounting. Pipe reader/writer threads provide bounded delivery; they do not
-add a language scheduler. This stdio reference is not a remote or durable
-protocol and supplies no restart recovery or persisted authority.
+accounting. A separate reader and [bounded output](operations-host-protocol.md#delivering-frames-under-pressure)
+handle delivery. A writable local Unix stream can avoid the writer thread.
+This stdio reference supplies no scheduler, restart recovery or persisted authority.
 
 ## Cancellation And Failure
 

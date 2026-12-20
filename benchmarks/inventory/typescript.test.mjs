@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import { resolve } from "node:path";
 import test from "node:test";
 import { Stock } from "../../consumer/javascript/agent/stock.mts";
@@ -7,6 +8,28 @@ import { commitOnlyRegistries } from "../../packages/javascript/dist/operations/
 
 const worker = resolve("target/lean/leselang-agent-worker" + (process.platform === "win32" ? ".exe" : ""));
 const subject = () => import("./typescript.mjs");
+
+test("startup pairs run each generated task on separate ordinary and profiled workers", async t => {
+  const { measureStartup } = await subject();
+  const children = channel("child_process");
+  const launches = [];
+  const capture = ({ process }) => launches.push(process);
+  children.subscribe(capture);
+  t.after(() => children.unsubscribe(capture));
+  const rows = await measureStartup({ before: worker, after: worker }, 2, 1);
+  assert.deepEqual(rows.map(({ pair, task, first }) => [pair, task, first]), [
+    [0, "read_stock", "before"], [0, "reserve_stock", "after"],
+    [1, "read_stock", "after"], [1, "reserve_stock", "before"],
+  ]);
+  const plain = [worker, "--serve"], profile = [worker, "--profile-operations=v1", "--serve"];
+  assert.deepEqual(launches.map(child => child.spawnargs), Array(6).fill([plain, plain, profile, profile]).flat());
+  for (const { before, after } of rows) {
+    for (const sample of [before, after]) {
+      assert.ok(sample.invoke_ns > 0 && sample.spawn_call_ns > 0);
+      assert.ok(sample.startup_ns >= sample.spawn_call_ns && sample.worker_ns >= sample.startup_ns);
+    }
+  }
+});
 
 test("both inventory bindings select the Node host's commit-only dispatch path", async () => {
   const { manualBindings } = await subject();

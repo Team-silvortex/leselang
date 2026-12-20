@@ -5,171 +5,58 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
-The [0.4.9 source release](#2026-12-20--leselang-049-source-release)
-checks the packed SDK and workers against earlier callers, then exercises
-cold recovery, login changes and batch evidence in isolated installations.
-The [0.4.8 source release](#2026-12-20--leselang-048-source-release)
-records the native handoff, installed directory and recovery checks, and
-the old-caller matrix across independently upgraded SDKs and workers.
-The [cold restart trial](javascript.md#2026-12-20--recovery-after-all-participants-exit)
-checks a new launcher, a freshly paired reader, concurrent queries and
-the persisted job after the original participants exit.
-The [cross-language trial](javascript.md#2026-12-20--cross-language-job-recovery)
-keeps the JavaScript reader and compares Rust and Node writers and
-read-only executors against the retained job and document.
-The [recovery proof trial](javascript.md#2026-12-20--goal-and-per-request-recovery)
-distinguishes a goal reached by a different application from a confirmed
-outcome for the original request.
-The [account pairing trial](javascript.md#2026-12-20--account-pairing-and-late-delivery)
-changes the reader's login after authorization, including after the
-executor verified a receipt, and checks both delivery and retained writes.
-The [batch evidence trial](javascript.md#2026-12-20--batch-observations-and-result-sources)
-checks two verified reads of one job and attributes 12 rows to three
-requests, including substitutions that preserve the counts.
-The [executor restart trial](javascript.md#2026-12-20--recovery-after-executor-restart)
-checks a process killed between commit and reply, a read-only restart,
-fresh authorization and the actual document and receipt retained in SQLite.
-The [delegated job recovery trial](javascript.md#2026-12-20--delegated-job-recovery)
-checks a lost submission reply, a separately authorized reader, late revocation
-and the job count retained by the executor.
-The [cross-host logging trial](javascript.md#2026-12-20--cross-host-call-logging)
-checks caller identity, grant retirement, bounded VM logs and actual writes.
-The [dynamic host directory trial](javascript.md#2026-12-20--dynamic-host-discovery)
-checks late joins, duplicate instances, restarts and retained writes in
-independent Node processes and offline Wasm documents.
-The [0.4.7 source release](#2026-12-13--leselang-047-source-release)
-records the installed task and mixed-version checks for the new handoff and
-named task preparation.
-The [cross-host handoff trial](javascript.md#2026-12-13--cross-host-object-handoff)
-checks single-use transfers, local grants and retained changes across two independent tabs.
-The [native Rust queue trial](javascript.md#2026-12-13--native-rust-queue-and-typescript-editor)
-repeats those interruptions across a process pipe and a TypeScript editor on loopback.
-The [0.4.6 source release](#2026-12-13--leselang-046-source-release)
-checks the new Node handler context and compatibility with older callers.
-The [prepared task trial](agents.md#2026-12-13--prepared-tasks-and-alternating-calls)
-measures the 0.4.6 packages, repeated input checks and alternating tasks on one endpoint.
-The [Node cancellation trial](agents.md#2026-12-13--node-cancellation-costs)
-measures abort reason creation and delivery, then compares generated bindings with both installed SDKs.
-The [Node report trial](agents.md#2026-12-13--node-report-processing)
-separates decoding, signal cleanup and verification on two installed SDK builds.
-The [Node retirement trial](agents.md#2026-12-13--node-effect-retirement)
-splits work around the worker exchange and checks cleanup after success and failure.
-The [0.4.5 source release](#2026-12-13--leselang-045-source-release)
-records compatibility across worker versions and compares native and Wasm results.
-The [inventory tail analysis](agents.md#2026-12-13--inventory-tail-latency)
-repeats the handoff comparison and separates worker queues from IPC and local work.
-The [worker handoff trial](agents.md#2026-12-13--worker-write-confirmation)
-compares two worker builds with the same SDK and checks delayed and failed writes.
-The [0.4.4 source release](#2026-12-13--leselang-044-source-release)
-records compiled program reuse, installed task checks and mixed-version callers.
-The [strict Node JSON comparison](agents.md#2026-12-13--strict-node-json-decoding)
-measures decoding and complete inventory calls on two installed SDK builds.
-The [Effect exchange trial](agents.md#2026-12-13--inventory-effect-round-trips)
-breaks down frame processing, transport and Node dispatch in both sequential modes.
-The [compiled program trial](agents.md#2026-12-13--compiled-program-reuse)
-checks program reuse and fresh session authority on the same worker.
-The [Node SDK validation trial](agents.md#2026-12-13--node-sdk-validation-costs)
-compares two installed SDKs on the same sequential worker and inventory tasks.
-The [portable task qualification](#2026-12-13--portable-task-qualification)
-records the final 0.5.0 roadmap trial on the clean 0.4.3 tag.
-The [0.4.3 source release](#2026-12-13--leselang-043-source-release)
-records the installed sequential worker tests and compatibility with 0.4.2.
-The [sequential worker trial](#2026-12-13--sequential-scalar-workers)
-measures how long a verified call takes when the same process can serve another task.
-The [inventory binding trial](#2026-12-13--inventory-binding-costs)
-compares generated and manual bindings for the same two tasks in each host.
-The [0.4.2 source release](#2026-12-13--leselang-042-source-release)
-records the installed review workflow and compatibility with 0.4.1 callers.
-The [0.4.1 source release](#2026-12-13--leselang-041-source-release)
-records local build identities and compatibility with 0.4.0 callers.
-The [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
-records the public source pin, artifact hashes and cross-platform observations.
-The [scalar nesting trial](agents.md#2026-12-13--scalar-source-nesting-and-compile-limits)
-records the subsequent development worker's opt-in diagnostics.
-The [read-only review trial](agents.md#2026-12-13--read-only-review-across-worker-versions)
-compares an older application pin with the released worker and bridge.
-The [return-to-view trial](agents.md#2026-12-13--returning-to-a-view-and-reading-its-report)
-checks late GUI replies and records session counts for pinned 64 KiB reports.
-The [interface v1 trial](agents.md#2026-12-13--source-mapping-and-direct-inventory-calls)
-checks generated bindings, task discovery and independent ledger verification.
-The [shared interface cases](agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
-compare three mapped catalogs, rejection cases and real worker calls.
-The [Rust mapping trial](agents.md#2026-12-13--independent-rust-source-mapping)
-checks offline compilation without Node and compares the inventory outcome.
-The [paired run](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts)
-checks one offline caller on both hosts across 14 cases, including a lost reply.
-The [review task trial](agents.md#2026-12-13--generated-review-tasks-across-visits)
-checks a generated task before and after commit across visits to the same item.
-The [candidate trial](#2026-12-13--leselang-040-source-candidate)
-records first use with empty caches and mixed-version Consumers. The
-[Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision)
-identifies the earlier commit it exercised.
+Use [current examples](../../examples/README.md) for setup and expected output.
+In checkouts through 0.4.9 the Node tests were in `consumer/javascript/agent/`
+and `consumer/javascript/test.mjs`. Current links use
+[the test directory](../../consumer/javascript/tests/). Use the original paths
+when reproducing a historical run from its revision.
 
-The [0.3.8 upgrade checks](#2026-12-12--leselang-038-downstream-upgrade)
-cover older Consumers, mixed worker and SDK versions and the
-[tested artifact inventory](0.3.8-macos-arm64.json). The
-[0.3.7](#2026-12-12--leselang-037-downstream-upgrade) and
-[0.3.6](#2026-12-12--leselang-036-downstream-upgrade) records retain
-the previous upgrade results.
+## Find a record
 
-The [interrupted success receipt](#2026-12-12--interrupted-success-receipt)
-and recovery trials for [one missing receipt](#2026-12-12--panel-receipt-reconciliation)
-and [two missing receipts](#2026-12-12--two-missing-panel-receipts) follow
-the 0.3.8 registration commit. The [parent decision trial](#2026-12-12--parent-decision-after-receipt-recovery)
-checks competing requests to continue or cancel after recording those receipts.
-The [terminal Fuel trial](#2026-12-12--terminal-fuel-after-the-last-write)
-checks the same writes on either side of the completion budget.
-The [report delivery trial](#2026-12-12--revocation-before-report-delivery)
-checks a grant change between verification and the caller's first view
-of the result.
-The [lost acknowledgement trial](#2026-12-12--lost-acknowledgement-after-report-publication)
-checks the next read after a worker exits with a published report.
-The [report cleanup trial](#2026-12-12--reclaiming-acknowledged-reports)
-measures disk use before and after explicit acknowledgement.
+[Releases](#releases) · [Performance](#performance) · [Applications](#applications) ·
+[Recovery](#recovery) · [Project checks](#project-checks)
 
-| Record | Milestones and evidence |
+### Releases
+
+- Source releases in the 0.4 series — [0.4.9](#2026-12-20--leselang-049-source-release) · [0.4.8](#2026-12-20--leselang-048-source-release) · [0.4.7](#2026-12-13--leselang-047-source-release) · [0.4.6](#2026-12-13--leselang-046-source-release) · [0.4.5](#2026-12-13--leselang-045-source-release) · [0.4.4](#2026-12-13--leselang-044-source-release) · [0.4.3](#2026-12-13--leselang-043-source-release) · [0.4.2](#2026-12-13--leselang-042-source-release) · [0.4.1](#2026-12-13--leselang-041-source-release) · [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
+- Preview qualification — [0.4.0 source candidate](#2026-12-13--leselang-040-source-candidate) · [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision) · [read-only review across worker versions](agents.md#2026-12-13--read-only-review-across-worker-versions)
+- Earlier upgrades — [0.3.8](#2026-12-12--leselang-038-downstream-upgrade) · [0.3.8 artifacts](0.3.8-macos-arm64.json) · [0.3.7](#2026-12-12--leselang-037-downstream-upgrade) · [0.3.6](#2026-12-12--leselang-036-downstream-upgrade)
+
+### Performance
+
+Start with the [0.4.9 inventory baseline](agents.md#2026-12-20--inventory-baseline-for-050)
+and the [local worker comparison](agents.md#2026-12-20--bounded-local-worker-output)
+for 0.5.0. The [benchmark guide](../../benchmarks/README.md) explains how to repeat them.
+
+| What was measured | Records |
 | --- | --- |
-| [Development tensor](development-tensor.md) | 2026-11-27 catalog validation, task selection, dependency isolation and language and host regressions. The December 3 records cover worker interruption evidence and the [documentation link check](development-tensor.md#2026-12-03--documentation-link-check). The [December 20 review](development-tensor.md#2026-12-20--cross-application-evidence-review) separates host reconciliation from VM restoration and checks the cross-application mainline. |
-| [AppKit](appkit.md) | 2026-11-13 native form inspection, typed inputs and native helpers |
-| [macOS Accessibility](macos-ax.md) | 2026-11-13 TextEdit, Calculator, Stickies, Finder, Preview and explicit wait checks |
-| [JavaScript and Tauri](javascript.md) | 2026-11-13 independent Node Consumer and real Tauri form execution, 2026-12-02 [native browser drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab), [offline Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity), [one agent in two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications), [verified transfers between offline pages](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) and [explicit grants across independent tabs](javascript.md#2026-12-02--explicit-grants-across-independent-tabs) |
-| [Agents](agents.md) | 2026-11-13 Rust catalog agent, semantic planning and conversation entry; 2026-11-20 workflows, observed results, conditions, two TypeScript GUIs, public registered/Node interfaces, installed Consumers, standalone Rust worker and typed semantic authoring. The 2026-11-27 records cover application-declared operations, the Windows worker, conditional selection, [shared operation failures](agents.md#2026-11-27--shared-operation-failure-vectors), [lost write replies](agents.md#2026-11-27--losing-a-write-request-or-its-successful-reply) and [same-key retry](agents.md#2026-11-27--same-key-retry-after-an-interrupted-write) across Rust, Node and C# Consumers. |
+| Inventory tasks | [manual and generated bindings](#2026-12-13--inventory-binding-costs) · [sequential workers](#2026-12-13--sequential-scalar-workers) · [program reuse](agents.md#2026-12-13--compiled-program-reuse) · [alternating prepared tasks](agents.md#2026-12-13--prepared-tasks-and-alternating-calls) · [tail latency](agents.md#2026-12-13--inventory-tail-latency) |
+| Effect exchange | [round trips](agents.md#2026-12-13--inventory-effect-round-trips) · [write confirmation](agents.md#2026-12-13--worker-write-confirmation) · [strict JSON decoding](agents.md#2026-12-13--strict-node-json-decoding) · [SDK validation](agents.md#2026-12-13--node-sdk-validation-costs) |
+| Node lifecycle | [cancellation](agents.md#2026-12-13--node-cancellation-costs) · [report processing](agents.md#2026-12-13--node-report-processing) · [Effect retirement](agents.md#2026-12-13--node-effect-retirement) |
 
-The [Python, C and C++ scalar run](agents.md#2026-11-27--scalar-hosts-in-python-c-and-c)
-records the two granted Effects, refusal before a write and invalid handler
-result after a write on macOS arm64.
-The [host SDK checks](agents.md#2026-12-07--host-sdk-boundaries) exercise a
-Python wheel, a local .NET package, separate C11 and C++17 callers, and the
-core Cargo target boundary.
-The [worker admission and cancellation checks](agents.md#2026-12-07--worker-reply-lifetime-and-request-admission)
-cover challenge reuse, inner request sizes and a fresh read after a cancelled write.
-The [terminal report checks](agents.md#2026-12-07--terminal-reports-and-local-gui-replies)
-cover GUI reply delivery, the original scalar report text and the GUI Fuel budget.
-The [session ownership checks](agents.md#2026-12-07--session-ownership-at-admission-and-verification)
-cover application cancellation before startup, after the final GUI reply and
-while the scalar host is reading grants.
-The [per-run result checks](agents.md#2026-12-07--per-run-registered-host-results)
-verify that identical reports returned by separate reads retain their own
-execution scope and verification.
-The [application identity checks](agents.md#2026-12-12--application-identity-during-a-write)
-cover a project change between write admission and handler invocation.
-The [Workbench trial](agents.md#2026-12-12--workbench-project-and-study-readback)
-records project selection, draft conflicts, study readback and lost save replies.
-The [PWDT and Lese truss comparison](agents.md#2026-12-12--workbench-truss-comparison)
-checks real solver results, saved versions, project switches, receipt lookup
-and a shared discrepancy in the material settings.
-The [receipt verification rerun](agents.md#2026-12-12--host-interruptions-and-receipt-verification)
-distinguishes two interruptions at the same save operation and checks the
-project, version and job IDs seen by the application verifier.
-The [cross-host comparison](agents.md#2026-12-12--cross-host-operation-evidence)
-checks the same six scenarios in Rust, Node and C#, including fresh read-only
-lookups after each attempted write.
-The [two-copy SDK check](javascript.md#2026-12-12--registered-applications-with-two-sdk-copies)
-reproduces the 0.3.6 attachment failure and checks the updated connection
-with the native worker and the original Wasm module.
-The [DOM and action lifetime checks](javascript.md#2026-12-12--dom-events-and-action-completion)
-compare two bundles in Chrome and check queued writes after handler exit
-and reply delivery failures in Node.
+### Applications
+
+| What was exercised | Records |
+| --- | --- |
+| Portable tasks | [source mapping](agents.md#2026-12-13--source-mapping-and-direct-inventory-calls) · [TypeScript binding](agents.md#2026-12-13--shared-interface-cases-and-typescript-binding) · [Rust binding](agents.md#2026-12-13--independent-rust-source-mapping) · [one caller on two hosts](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts) · [review across visits](agents.md#2026-12-13--generated-review-tasks-across-visits) · [qualification on 0.4.3](#2026-12-13--portable-task-qualification) |
+| Worker and SDK | [compiler limits](agents.md#2026-12-13--scalar-source-nesting-and-compile-limits) · [SDKs](agents.md#2026-12-07--host-sdk-boundaries) · [Python, C and C++](agents.md#2026-11-27--scalar-hosts-in-python-c-and-c) · [shared failures](agents.md#2026-11-27--shared-operation-failure-vectors) · [admission and cancellation](agents.md#2026-12-07--worker-reply-lifetime-and-request-admission) |
+| Registered hosts | [terminal reports](agents.md#2026-12-07--terminal-reports-and-local-gui-replies) · [session ownership](agents.md#2026-12-07--session-ownership-at-admission-and-verification) · [per-run results](agents.md#2026-12-07--per-run-registered-host-results) · [application identity](agents.md#2026-12-12--application-identity-during-a-write) · [two SDK copies](javascript.md#2026-12-12--registered-applications-with-two-sdk-copies) · [DOM and action lifetimes](javascript.md#2026-12-12--dom-events-and-action-completion) |
+| Browser | [drafts](javascript.md#2026-12-02--drafts-in-a-regular-chrome-tab) · [Wasm parity](javascript.md#2026-12-02--offline-wasm-and-native-draft-parity) · [two applications](javascript.md#2026-12-02--one-offline-agent-in-two-web-applications) · [offline transfers](javascript.md#2026-12-02--verified-ticket-transfer-between-offline-pages) · [separate tabs](javascript.md#2026-12-02--explicit-grants-across-independent-tabs) · [return visits and report reads](agents.md#2026-12-13--returning-to-a-view-and-reading-its-report) |
+| Native and desktop | [AppKit](appkit.md) · [macOS Accessibility](macos-ax.md) · [JavaScript and Tauri](javascript.md) · [Agents](agents.md) · [Rust queue](javascript.md#2026-12-13--native-rust-queue-and-typescript-editor) |
+| Workbench | [project and study readback](agents.md#2026-12-12--workbench-project-and-study-readback) · [PWDT and Lese truss comparison](agents.md#2026-12-12--workbench-truss-comparison) · [interruption and receipt checks](agents.md#2026-12-12--host-interruptions-and-receipt-verification) · [cross-host evidence](agents.md#2026-12-12--cross-host-operation-evidence) |
+
+### Recovery
+
+| What was interrupted | Records |
+| --- | --- |
+| Cross-application handoff | [directory changes](javascript.md#2026-12-20--dynamic-host-discovery) · [object handoff](javascript.md#2026-12-13--cross-host-object-handoff) · [call logging](javascript.md#2026-12-20--cross-host-call-logging) · [delegated jobs](javascript.md#2026-12-20--delegated-job-recovery) |
+| Executor and reader | [startup errors](javascript.md#2026-12-20--native-exit-before-startup-delivery) · [executor restart](javascript.md#2026-12-20--recovery-after-executor-restart) · [all participants exit](javascript.md#2026-12-20--recovery-after-all-participants-exit) · [Rust executor and Node reader](javascript.md#2026-12-20--cross-language-job-recovery) · [goal or per-request proof](javascript.md#2026-12-20--goal-and-per-request-recovery) · [account switch](javascript.md#2026-12-20--account-pairing-and-late-delivery) · [batch evidence](javascript.md#2026-12-20--batch-observations-and-result-sources) |
+| Writes and receipts | [lost write replies](agents.md#2026-11-27--losing-a-write-request-or-its-successful-reply) · [same-key retry](agents.md#2026-11-27--same-key-retry-after-an-interrupted-write) · [interrupted publication](#2026-12-12--interrupted-success-receipt) · [one missing receipt](#2026-12-12--panel-receipt-reconciliation) · [two missing receipts](#2026-12-12--two-missing-panel-receipts) · [parent decision](#2026-12-12--parent-decision-after-receipt-recovery) |
+| Final report | [terminal Fuel](#2026-12-12--terminal-fuel-after-the-last-write) · [revocation before delivery](#2026-12-12--revocation-before-report-delivery) · [lost acknowledgement](#2026-12-12--lost-acknowledgement-after-report-publication) · [cleanup after acknowledgement](#2026-12-12--reclaiming-acknowledged-reports) |
+
+### Project checks
+
+[Development tensor](development-tensor.md) · [documentation link check](development-tensor.md#2026-12-03--documentation-link-check) · [cross-application evidence review](development-tensor.md#2026-12-20--cross-application-evidence-review) · [shared examples and test ownership](development-tensor.md#2026-12-20--shared-examples-and-test-ownership)
 
 Each record distinguishes real GUI execution, an independent application
 observation, deterministic test coverage and local model-protocol fixtures.
@@ -208,7 +95,7 @@ One submission left one job. Its first verified read lacked a selection.
 The next read established D2. The row reader rejected duplicates and
 swapped owners even when the request counts still read 2, 2 and 8.
 
-A [separate installation](../../consumer/javascript/agent/installed-jobs.test.mjs)
+A [separate installation](../../consumer/javascript/tests/installed-jobs.test.mjs)
 used the same tarball and only the embedded Rust executor. The SHA-256
 of `leselang-job-authority` was
 `6fe2de642fc3f2a1d1b5bfc4e4d8c8f162d9d0adc1dfe4d3777d83d6b93a9c11`.
@@ -659,7 +546,7 @@ reported `possiblePartialEffects: true` because execution had begun.
 
 ```sh
 cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_reuse
-node --test packages/javascript/test/worker-reuse.test.mjs consumer/javascript/agent/worker-reuse.test.mjs benchmarks/worker-reuse/run.test.mjs
+node --test packages/javascript/test/worker-reuse.test.mjs consumer/javascript/tests/worker-reuse.test.mjs benchmarks/worker-reuse/run.test.mjs
 ```
 
 The old worker emitted no ready frame, and the old SDK launched three
@@ -2101,7 +1988,7 @@ from program Effects. The local v3 worker reported
 error text and partial-effect warning. A loop limit still gave
 `execution_failed`. This boundary check used only reads.
 
-The independent [Node Consumer](../../consumer/javascript/agent/node-execution-reports.test.mjs)
+The independent [Node Consumer](../../consumer/javascript/tests/node-execution-reports.test.mjs)
 then used a publication model initialized with the draft `Retained`.
 The first click published it once. An intervening loop exhausted Fuel,
 so the second observation and click never reached the application.
@@ -2115,7 +2002,7 @@ cargo test --locked --offline --profile lean --target-dir target --manifest-path
 cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test execution_failures
 cargo build --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 npm run build --prefix packages/javascript
-node --test --test-name-pattern='worker3 Fuel' consumer/javascript/agent/node-execution-reports.test.mjs
+node --test --test-name-pattern='worker3 Fuel' consumer/javascript/tests/node-execution-reports.test.mjs
 cargo bench --locked --offline -p leselang-vm --bench effect-allocations -- --check-grants --check-polls
 ```
 
@@ -2471,7 +2358,7 @@ read-only program when the application replied to every request and then
 threw during cleanup. Each transport delivered two inventory requests,
 including bootstrap. An exception before reply reached the caller. The
 Wasm error subscriber also received exactly one dispatch failure for
-`gui.list`, Effect 1. [Node worker test](../../consumer/javascript/agent/integration.test.mjs)
+`gui.list`, Effect 1. [Node worker test](../../consumer/javascript/tests/integration.test.mjs)
 · [Wasm tests](../../packages/javascript/test/wasm/registered.mjs)
 
 A C# protocol test gave a handler 250 ms. The handler committed once and
@@ -2502,7 +2389,7 @@ Node in strict unhandled-rejection mode previously failed this check. Both
 tasks now verified, the read returned `Retained draft`, and the application's
 publish count stayed at one. Separate tests delivered a late UI observer
 rejection to both the single-task and workflow session during the next task.
-[Node Consumer](../../consumer/javascript/agent/integration.test.mjs) ·
+[Node Consumer](../../consumer/javascript/tests/integration.test.mjs) ·
 [Agent sessions](../../packages/javascript/test/workflow.test.mjs)
 
 A profiled Node worker fixture returned its original report when the timing
@@ -2798,7 +2685,7 @@ to identify the GUI catalog and scalar capability queries, then read each
 JSON response. Invalid command combinations produced no protocol frames.
 An interrupted `--serve` invocation retained its partial-outcome diagnostic.
 [Worker tests](../../hosts/registered/tests/worker_capabilities.rs) ·
-[Independent probe](../../consumer/javascript/agent/worker-capabilities.test.mjs)
+[Independent probe](../../consumer/javascript/tests/worker-capabilities.test.mjs)
 
 The first-host walkthrough ran the independent Python meter against this
 executable. A granted add and read left one write, a missing grant left
@@ -2827,7 +2714,7 @@ unverified. When a readback was unavailable or disagreed with the model,
 the Consumer preserved the model and refused verification. The separate
 Rust, Node and C# comparison still matched all 15 shared GUI scenarios.
 [Run the example](../node-agent-host.md#first-gui-workflow) ·
-[Independent Consumer tests](../../consumer/javascript/agent/first-gui.test.mjs)
+[Independent Consumer tests](../../consumer/javascript/tests/first-gui.test.mjs)
 [Run the walkthrough](../../packages/README.md#run-a-first-host-from-source)
 
 ## 2026-12-07 — Registered GUI readback and host failure handling
@@ -2838,7 +2725,7 @@ without observing this run, previously produced `verified: true`. Both
 now leave verification false and preserve the one completion. A contradictory
 snapshot or a missing Fuel, Effect count or action snapshot also leaves
 the write unverified. The Rust, Node and C# Consumers agreed on all 15
-shared GUI scenarios. [Review tests](../../consumer/javascript/agent/first-gui.test.mjs)
+shared GUI scenarios. [Review tests](../../consumer/javascript/tests/first-gui.test.mjs)
 
 The registered JavaScript host accepted a fresh call after a caller passed
 an AbortController in place of its signal, and after a wrapped signal threw
@@ -2869,7 +2756,7 @@ the string passed to `studio.objects.page` as `offset` at `[66, 69)`.
 Both stopped with zero handler calls. This run used a local test host.
 The Studio UI and its publishing service were outside this verification.
 [Shared cases](../../fixtures/application-operations/compile-diagnostics-v1.json) ·
-[Independent Node tests](../../consumer/javascript/agent/operations-conformance.test.mjs)
+[Independent Node tests](../../consumer/javascript/tests/operations-conformance.test.mjs)
 
 ## 2026-12-07 — Request argument ownership
 

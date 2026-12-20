@@ -12,6 +12,124 @@ pub(super) fn sync_channel<T>(bound: usize) -> (SyncSender<T>, Receiver<T>) {
 
 const LIMIT: Duration = Duration::from_secs(5);
 
+fn channel(wake: Weak<SyncSender<super::super::Incoming>>) -> (Output, Writer) {
+    let (queue, writer) = make_queue(wake);
+    (
+        Output {
+            queue: OnceCell::from(queue),
+            wake: Weak::new(),
+            timed_out: Cell::new(false),
+            #[cfg(feature = "bench-exchange")]
+            clock: None,
+        },
+        writer,
+    )
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn local_stream_frames_do_not_start_a_writer_queue() {
+    use std::{
+        io::{BufRead, BufReader, Read},
+        os::fd::OwnedFd,
+        os::unix::net::UnixStream,
+        process::{Command, Stdio},
+    };
+
+    const CHILD: &str = "LESE_TEST_LOCAL_STDOUT_CHILD";
+    const FRAMES: &[u8] = b"ready\nrequest\nreport\n";
+    // Larger than the local stream's send buffer. The reader waits for the
+    // receive callback before draining, so a short send must queue its suffix.
+    let mut large = (0..2 * 1024 * 1024)
+        .map(|i| b'a' + (i % 23) as u8)
+        .collect::<Vec<_>>();
+    large.push(b'\n');
+    if std::env::var_os(CHILD).is_some() {
+        let before = CHANNELS.get();
+        let out = stdout(
+            Weak::new(),
+            #[cfg(feature = "bench-exchange")]
+            None,
+        );
+        out.write(b"ready\n".to_vec(), LIMIT).unwrap();
+        out.request(b"request\n".to_vec(), Instant::now(), LIMIT, |_| Ok(()))
+            .unwrap();
+        out.write(b"report\n".to_vec(), LIMIT).unwrap();
+        assert_eq!(
+            CHANNELS.get(),
+            before,
+            "local output created writer channels"
+        );
+        let expired = stdout(
+            Weak::new(),
+            #[cfg(feature = "bench-exchange")]
+            None,
+        );
+        assert_eq!(
+            expired
+                .write(b"expired\n".to_vec(), Duration::ZERO)
+                .unwrap_err(),
+            "worker write deadline exceeded"
+        );
+        assert!(
+            expired
+                .request(b"stale\n".to_vec(), Instant::now(), LIMIT, |_| Ok(()))
+                .is_err()
+        );
+        out.request(large, Instant::now(), LIMIT, |remaining| {
+            eprintln!("drain");
+            assert!(
+                remaining > LIMIT - Duration::from_secs(1),
+                "send waited for socket timeout"
+            );
+            Ok(())
+        })
+        .unwrap();
+        out.write(b"tail\n".to_vec(), LIMIT).unwrap();
+        assert_eq!(
+            CHANNELS.get(),
+            before + 2,
+            "one permanent writer after pressure"
+        );
+        return;
+    }
+
+    let (mut peer, sink) = UnixStream::pair().unwrap();
+    sink.set_write_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    peer.set_read_timeout(Some(LIMIT)).unwrap();
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "worker::output::tests::local_stream_frames_do_not_start_a_writer_queue",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .stdout(OwnedFd::from(sink))
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    let mut message = String::new();
+    stderr.read_line(&mut message).unwrap();
+    let mut bytes = Vec::new();
+    peer.read_to_end(&mut bytes).unwrap();
+    let result = child.wait().unwrap();
+    stderr.read_to_string(&mut message).unwrap();
+    assert!(result.success(), "{message}");
+    assert_eq!(message, "drain\n");
+    let start = bytes
+        .windows(FRAMES.len())
+        .position(|s| s == FRAMES)
+        .unwrap()
+        + FRAMES.len();
+    assert!(
+        bytes[start..].starts_with(&large),
+        "partial frame was duplicated or truncated"
+    );
+    assert!(bytes[start + large.len()..].starts_with(b"tail\n"));
+}
+
 fn start(writer: Writer, sink: impl Write + Send + 'static) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         writer.run(

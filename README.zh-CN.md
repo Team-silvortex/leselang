@@ -73,7 +73,7 @@ target/lean/leselang run examples/two_effects.lese --allow stdio
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 编写 Lese 程序 | [语言与 CLI](docs/language.md) · [程序示例](examples) |
+| 编写 Lese 程序 | [语言与 CLI](docs/language.md) · [示例、运行方式与预期输出](examples/README.md) |
 | 在 Rust 进程内运行 | [嵌入指南](docs/embedding.md) · [两次 Effect 的计数器](crates/leselang-vm/examples/embedded_counter.rs) |
 | 接入 JavaScript 或 TypeScript | [JS SDK](docs/javascript-sdk.md) · [注册控件](docs/registered-tasks.md) · [声明业务操作](docs/application-operations.md) |
 | 让 Agent 直接调用预设任务 | [从 Rust 或 TypeScript 源码生成绑定和任务目录](docs/operation-interface.md) |

@@ -211,7 +211,7 @@ the destination. A parent cancelling delivery does not automatically stop
 an independently authorized child. The application can pass a cancellation
 signal explicitly. The directory schedules no application work.
 
-Read the [event sequence](../consumer/javascript/agent/directory-log.test.mjs)
+Read the [event sequence](../consumer/javascript/tests/directory-log.test.mjs)
 in terms of who observed each transition.
 
 * `grant_issued` and `grant_retired` identify the local grant lifetime.

@@ -20,6 +20,22 @@ For Rust conformance tests shared by the language crates and the independent
 Consumer, keep one [test body](fixtures/rust/README.md) and compile it through
 both workspaces. Keep workspace-specific adapters beside the local test entry.
 
+### Examples
+
+Start with the [example guide](examples/README.md). Extend a working example
+when only the input, grant or interruption changes. Put additional failure
+cases in tests, shared expectations in `fixtures/` and timing workloads in
+`benchmarks/`. Keep exploratory output under `target/`.
+
+Add a runnable example for a distinct user task. Link its setup, expected
+result and verification from the guide. Keep CLI programs in `examples/`
+with [CLI output checks](crates/leselang-vm/tests/cli.rs). Keep host examples
+beside their application, with Node tests in `consumer/javascript/tests/`.
+When two examples start answering the same question, keep one source and
+preserve documented commands. Leave dated results in the acceptance archive.
+
+### Package boundaries
+
 Keep public package and module entry points stable when moving private code.
 For the JavaScript SDK, verify the actual packed artifact and an external
 Consumer, including declarations and private relative imports. The Tauri build

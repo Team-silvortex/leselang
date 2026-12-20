@@ -8,8 +8,8 @@ const fields = {
     "vm_local_ns", "exchange_ns", "handler_ns", "dispatch_ns", "probe_verify_ns"],
 };
 
-function check(host, times) {
-  for (const key of fields[host]) {
+function check(host, times, keys = fields[host]) {
+  for (const key of keys) {
     assert.ok(Number.isFinite(times[key]) && times[key] >= 0, host + ": invalid " + key);
   }
   assert.ok(times.setup_ns > 0 && times.invoke_ns > 0 && times.verify_ns <= times.invoke_ns);
@@ -22,16 +22,40 @@ function check(host, times) {
   }
 }
 
-function compare(rows, key) {
-  const manual = rows.map(r => r.manual[key]);
-  const generated = rows.map(r => r.generated[key]);
-  const delta = generated.map((ns, i) => ns - manual[i]);
+function compare(rows, key, a = "manual", b = "generated") {
+  const left = rows.map(r => r[a][key]);
+  const right = rows.map(r => r[b][key]);
+  const delta = right.map((ns, i) => ns - left[i]);
   return {
-    manual: distribution(manual), generated: distribution(generated),
+    [a]: distribution(left), [b]: distribution(right),
     paired_delta_ns: distribution(delta).p50,
-    paired_change_pct: manual.every(n => n > 0) ? distribution(delta.map((d, i) => 100 * d / manual[i])).p50 : null,
+    paired_change_pct: left.every(n => n > 0) ? distribution(delta.map((d, i) => 100 * d / left[i])).p50 : null,
     faster_pairs: delta.filter(d => d < 0).length,
   };
+}
+
+export function summarizeStartup(raw, pairs) {
+  assert.ok(Number.isSafeInteger(pairs) && pairs >= 20 && pairs % 2 === 0);
+  assert.equal(raw.length, 2 * pairs);
+  const keys = fields.typescript.filter(key => key !== "registry_batch_ns");
+  function timing(sample) {
+    check("typescript", sample, keys);
+    assert.ok(keys.every(k => Number.isSafeInteger(sample[k])));
+    assert.ok(sample.spawn_call_ns > 0 && sample.worker_ns > 0);
+    return { ...sample, ready_wait_ns: sample.startup_ns - sample.spawn_call_ns };
+  }
+  const result = {};
+  for (const [index, task] of ["read_stock", "reserve_stock"].entries()) {
+    const rows = Array.from({ length: pairs }, (_, i) => {
+      const row = raw[2 * i + index];
+      assert.equal(row.task, task);
+      assert.equal(row.pair, i);
+      assert.equal(row.first, (i + index) % 2 ? "after" : "before");
+      return { before: timing(row.before), after: timing(row.after) };
+    });
+    result[task] = Object.fromEntries([...keys, "ready_wait_ns"].map(key => [key, compare(rows, key, "before", "after")]));
+  }
+  return result;
 }
 
 export function summarize(raw, pairs) {

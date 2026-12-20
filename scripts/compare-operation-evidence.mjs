@@ -12,7 +12,7 @@ const { worker, dotnet } = runtimePaths();
 const commands = [
   ["rust", "cargo", ["test", "--locked", "--offline", "--profile", "lean", "--target-dir", join(root, "target"),
     "--manifest-path", "consumer/Cargo.toml", "--test", "operation_evidence", "--", "--nocapture", "--test-threads=1"]],
-  ["node", process.execPath, ["--test", "--test-reporter=spec", "consumer/javascript/agent/operation-evidence.test.mjs"]],
+  ["node", process.execPath, ["--test", "--test-reporter=spec", "consumer/javascript/tests/operation-evidence.test.mjs"]],
   ["dotnet", dotnet, ["--operation-evidence", worker]],
 ];
 

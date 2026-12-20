@@ -335,7 +335,7 @@ cargo build --locked --offline --profile lean --target-dir target --manifest-pat
 node consumer/javascript/agent/delegation-cold-demo.mjs committed rust
 node consumer/javascript/agent/delegation-cold-demo.mjs rejected rust
 node consumer/javascript/agent/delegation-cold-demo.mjs unconfirmed rust
-node --test consumer/javascript/agent/installed-jobs.test.mjs
+node --test consumer/javascript/tests/installed-jobs.test.mjs
 ```
 
 The last command checks an offline installation of the packed SDK in a
@@ -390,6 +390,13 @@ VM authorization, each dispatch also requires a matching live reply from
 the owner on its private pipe. An invalid exchange closes that pipe.
 Revocation after that check can still race a commit. Reconcile the job
 through D before drawing conclusions about the write.
+
+The native executor can exit before Node reads its startup error.
+During startup the launcher [retains that diagnostic](acceptance/javascript.md#2026-12-20--native-exit-before-startup-delivery)
+up to EOF or the startup deadline. A late `ready` cannot publish an exited
+executor. After the executor joins, exit retires its permissions immediately.
+If creation reports `job_store_exists`, leave the store alone. Its existence
+cannot establish the outcome of a particular job.
 
 On restart the [VM catalog](../consumer/rust-jobs/src/programs.rs)
 contains `jobs.lookup` and `jobs.observe`. Stores with a current

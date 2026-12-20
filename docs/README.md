@@ -1,22 +1,7 @@
 # Documentation
 
 These guides cover the [LeseLang 0.4.9 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-048-to-049) to move an
-existing application from 0.4.8. Earlier instructions cover
-[0.4.7](versioning.md#upgrade-from-047-to-048),
-[0.4.6](versioning.md#upgrade-from-046-to-047),
-[0.4.5](versioning.md#upgrade-from-045-to-046),
-[0.4.4](versioning.md#upgrade-from-044-to-045),
-[0.4.3](versioning.md#upgrade-from-043-to-044),
-[0.4.2](versioning.md#upgrade-from-042-to-043),
-[0.4.1](versioning.md#upgrade-from-041-to-042),
-[0.4.0](versioning.md#upgrade-from-040-to-041),
-[0.3.8](versioning.md#upgrade-from-038-to-040),
-[0.3.7](versioning.md#upgrade-from-037-to-038),
-[0.3.6](versioning.md#upgrade-from-036-to-037) and
-[0.3.0](versioning.md#upgrade-from-030-to-036). Acceptance records
-identify the platforms and revisions tested.
-[Source revisions and artifact verification](versioning.md#development-snapshots) · [Acceptance records](acceptance/README.md)
+[Upgrading from 0.4.8](versioning.md#upgrade-from-048-to-049) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
 
 ## Start Here
 
@@ -26,10 +11,11 @@ upgrade scope and what to check after a missing acknowledgement.
 **[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
 Follow one review request from the user's intent to a verified result.
 Try the success, refusal and lost-confirmation cases before choosing an SDK.
+For runnable code, [choose an example by task](../examples/README.md).
 
-The [0.5.0 roadmap](roadmap-0.5.0.md) defines the tests for calling the
-same task on two independently generated bindings and keeping a GUI task
-within the original user's intent.
+The [0.5.0 roadmap](roadmap-0.5.0.md) pairs measurements of existing
+execution paths with checks of the caller's result and the host's retained
+state under interruption.
 
 Use [project status](../STATUS.md) for current capability state, the
 [tensor protocol](development-tensor.md) for evidence and scoring rules, and the

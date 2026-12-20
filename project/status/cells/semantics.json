@@ -155,6 +155,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/declaration_source.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/declaration_source.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/declaration_source.rs",
           "anchor": "fn program_current_physical_limits_and_final_native_admission_cannot_be_skipped()"
         }
       ],
@@ -313,21 +318,26 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/saved_sequence.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/saved_sequence.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_sequence.rs",
           "anchor": "fn restored_wait_stops_when_unused_admission_closes_the_owner()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/saved_sequence.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_sequence.rs",
           "anchor": "fn restored_wait_seals_before_unused_admission_unwind()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/saved_sequence.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_sequence.rs",
           "anchor": "fn restored_wait_without_scope_never_accepts_after_losing_its_suffix()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/saved_sequence.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_sequence.rs",
           "anchor": "fn restored_wait_keeps_the_suffix_after_normal_admission_cleanup()"
         },
         {
@@ -374,11 +384,16 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/saved_parallel.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/saved_parallel.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_parallel.rs",
           "anchor": "fn every_partial_mask_restores_the_original_barrier_and_order_without_a_new_meter()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/saved_parallel.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/saved_parallel.rs",
           "anchor": "fn restored_all_late_receipts_do_not_republish_or_repeat_committed_members()"
         },
         {
@@ -522,6 +537,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/captured_reentry.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/captured_reentry.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/captured_reentry.rs",
           "anchor": "fn mixed_move_only_saved_schema_enters_actual_body_in_wire_order_with_original_meter()"
         }
       ],
@@ -562,6 +582,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/declaration_source.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/declaration_source.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/declaration_source.rs",
           "anchor": "fn tightened_receipts_match_fresh_physical_admission_for_every_node_and_depth_cutoff()"
         }
       ],
@@ -602,6 +627,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn recover_handles_scalar_operand_errors_but_never_native_denial_or_fuel_exhaustion()"
         }
       ],
@@ -637,11 +667,16 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/core_identity.rs",
+          "anchor": "include!(\"../../fixtures/rust/hir/core_identity.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/core_identity.rs",
           "anchor": "fn facade_moves_the_original_owned_ir_without_conversion_or_copy()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/core_identity.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/hir/core_identity.rs",
           "anchor": "fn source_plans_and_diagnostics_keep_one_identity_across_both_packages()"
         }
       ],

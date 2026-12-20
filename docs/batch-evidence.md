@@ -91,6 +91,6 @@ owner's records. The [recovery proof rules](recovery-proof.md) answer
 separate questions about a goal or one specific request. The application
 still decides how to evaluate its results.
 
-[Observation tests](../consumer/javascript/agent/batch-evidence.test.mjs) ·
-[Attribution tests](../consumer/javascript/agent/result-sources.test.mjs) ·
+[Observation tests](../consumer/javascript/tests/batch-evidence.test.mjs) ·
+[Attribution tests](../consumer/javascript/tests/result-sources.test.mjs) ·
 [Acceptance record](acceptance/javascript.md#2026-12-20--batch-observations-and-result-sources)

@@ -111,7 +111,7 @@ new builder in the discovery callback. For declarations computed on every
 request, keep calling `defineSemanticCatalog(base, currentDeclaration)`.
 Effect authorization and independent application readback still happen at
 execution time. The [article Consumer](../consumer/javascript/agent/multi-input-catalog.mjs)
-uses a fixed declaration. Its [worker test](../consumer/javascript/agent/verification.test.mjs)
+uses a fixed declaration. Its [worker test](../consumer/javascript/tests/verification.test.mjs)
 changes a publication predicate between requests, then withdraws the click operation.
 
 ## Versions And Public Types

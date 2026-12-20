@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "suite": "worker-reuse",
+  "measured_utc": "2026-12-20T11:06:05.620Z",
+  "driver_checkout": "a092a96d5fd98584084910be2a4ae3273cbe2aa4",
+  "driver_checkout_dirty": false,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0"
+  },
+  "configuration": {
+    "pairs": 1024,
+    "warmup": 128,
+    "comparison": "alternating",
+    "reverse": false
+  },
+  "sha256": {
+    "worker": "9f2dce46781d6d43b722d6a822d549feadf5aad26696ec72b193e78f54158150",
+    "sdk_tgz": "bf042cce81118d256d674afbca697caf595b6ca34e30c37ab350e5366f67d424",
+    "driver": "0333947c725fb9c7166734408c2e3d90dd28542eb5850c5216e18a3c76cb6624",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "c073ecd488fe9ecacade8ea7964974eaf7cbcccc63a35ff9189033afccd51372",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96"
+  },
+  "samples_sha256": "8ecadae9281c0b0edace30c1c594a14899e757794db38c99d4d73907ba4aa29d",
+  "archive_sha256": "a47f7b4426e66e3a26409a9371d53ddd8b1ede9b72022be42c7ee543cbc2e587",
+  "results": {
+    "read_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "v1_spawns": 32,
+        "v2_spawns": 32,
+        "v1_ns": {
+          "p50": 158291.5,
+          "p95": 413417,
+          "mean": 293001.2900390625
+        },
+        "v2_ns": {
+          "p50": 156375,
+          "p95": 383833,
+          "mean": 269310.748046875
+        },
+        "paired_change_pct": 0.8902421930547689,
+        "compilation": {
+          "compiled": 1024,
+          "reused": 0
+        }
+      },
+      "reused": {
+        "pairs": 992,
+        "v1_spawns": 0,
+        "v2_spawns": 0,
+        "v1_ns": {
+          "p50": 156062.5,
+          "p95": 334500,
+          "mean": 185196.22177419355
+        },
+        "v2_ns": {
+          "p50": 154812.5,
+          "p95": 333833,
+          "mean": 178325.43245967742
+        },
+        "paired_change_pct": 0.9964445469930356,
+        "compilation": {
+          "compiled": 992,
+          "reused": 0
+        }
+      }
+    },
+    "reserve_stock": {
+      "sustained": {
+        "pairs": 1024,
+        "v1_spawns": 0,
+        "v2_spawns": 0,
+        "v1_ns": {
+          "p50": 234687,
+          "p95": 492125,
+          "mean": 272724.548828125
+        },
+        "v2_ns": {
+          "p50": 235500,
+          "p95": 508000,
+          "mean": 281015.986328125
+        },
+        "paired_change_pct": 0.15526378459628265,
+        "compilation": {
+          "compiled": 1024,
+          "reused": 0
+        }
+      },
+      "reused": {
+        "pairs": 1024,
+        "v1_spawns": 0,
+        "v2_spawns": 0,
+        "v1_ns": {
+          "p50": 234687,
+          "p95": 492125,
+          "mean": 272724.548828125
+        },
+        "v2_ns": {
+          "p50": 235500,
+          "p95": 508000,
+          "mean": 281015.986328125
+        },
+        "paired_change_pct": 0.15526378459628265,
+        "compilation": {
+          "compiled": 1024,
+          "reused": 0
+        }
+      }
+    }
+  }
+}

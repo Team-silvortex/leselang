@@ -29,7 +29,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "path": "consumer/javascript/tests/worker-capabilities.test.mjs",
           "anchor": "an installed worker identifies its package before either protocol is selected"
         }
       ],
@@ -120,6 +120,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn revocation_after_authorization_is_rechecked_immediately_before_dispatch()"
         },
         {
@@ -128,8 +133,8 @@
           "anchor": "fn unselected_operation_requires_its_own_live_grant_before_poll_exposes_work()"
         },
         {
-          "kind": "consumer-test",
-          "path": "consumer/tests/embedding.rs",
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn cold_compilation_rejects_invalid_calls_and_denied_capabilities_without_dispatch()"
         },
         {
@@ -306,6 +311,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/embedding.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/embedding.rs",
           "anchor": "fn host_discovery_uses_the_registered_contract_without_granting_or_invoking_operations()"
         }
       ],
@@ -413,6 +423,11 @@
         {
           "kind": "consumer-test",
           "path": "consumer/tests/host_protocol.rs",
+          "anchor": "include!(\"../../fixtures/rust/vm/host_protocol.rs\");"
+        },
+        {
+          "kind": "integration-test",
+          "path": "fixtures/rust/vm/host_protocol.rs",
           "anchor": "fn both_reference_adapters_run_the_same_observe_apply_verify_program()"
         }
       ],
@@ -487,7 +502,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/registered-gui.test.mjs",
+          "path": "consumer/javascript/tests/registered-gui.test.mjs",
           "anchor": "primary and readback GUI reports require canonical remaining Fuel within the initial budget"
         },
         {
@@ -564,7 +579,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/interface-v1.test.mjs",
+          "path": "consumer/javascript/tests/interface-v1.test.mjs",
           "anchor": "generated label bindings preserve native positions across descriptor and caller key orders"
         }
       ],
@@ -688,7 +703,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "path": "consumer/javascript/tests/worker-capabilities.test.mjs",
           "anchor": "scalar worker discovery describes the executable catalog limit and named entry"
         },
         {
@@ -698,7 +713,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/worker-capabilities.test.mjs",
+          "path": "consumer/javascript/tests/worker-capabilities.test.mjs",
           "anchor": "v4 reports source diagnostics only when requested and before any host call"
         },
         {
@@ -708,7 +723,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "path": "consumer/javascript/tests/operations-conformance.test.mjs",
           "anchor": "scalar nesting preserves the returned read or stops before the first exchange"
         },
         {
@@ -726,7 +741,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "path": "consumer/javascript/tests/operations-conformance.test.mjs",
           "anchor": "per-run profiling preserves the shared meter report, failures and committed state"
         },
         {
@@ -736,7 +751,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-wire.test.mjs",
+          "path": "consumer/javascript/tests/operations-wire.test.mjs",
           "anchor": "a host can run the neutral two-Effect fixture against an external worker"
         },
         {

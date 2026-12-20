@@ -17,6 +17,7 @@ class DocumentationLinkTests(unittest.TestCase):
         self.write("README.zh-CN.md", "# LeseLang\n")
         self.write("docs/README.md", "# Documentation\n")
         self.write("docs/acceptance/README.md", "# Acceptance\n")
+        self.write("examples/README.md", "# Examples\n")
 
     def write(self, name, text):
         path = self.root / name
@@ -67,6 +68,7 @@ class DocumentationLinkTests(unittest.TestCase):
 
     def test_removed_target_reports_both_index_and_nested_archive_locations(self):
         program = self.write("examples/draft.lese", "fn main() = true\n")
+        self.write("examples/README.md", "[Draft](draft.lese)\n")
         self.write("docs/README.md", "# Index\n\n[Program](../examples/draft.lese)\n")
         self.write("docs/acceptance/2026/draft.md",
                    "[Examples](../../../examples/)\n[Program](../../../examples/draft.lese)\n")
@@ -76,6 +78,40 @@ class DocumentationLinkTests(unittest.TestCase):
         for location in ("docs/README.md:3", "docs/acceptance/2026/draft.md:2"):
             self.assertTrue(any(location in line and "draft.lese" in line
                                 for line in output.splitlines()), output)
+
+    def test_cli_samples_must_have_a_local_link_from_the_example_guide(self):
+        self.write("examples/new.lese", "fn main() = true\n")
+        self.write("docs/README.md", "[New](../examples/new.lese)\n")
+        self.write("examples/README.md", "`[New](new.lese)` [Remote](https://example.org/new.lese)\n")
+        self.assertIn("examples/README.md: unlisted example: new.lese", self.check(valid=False))
+        guide = self.write("examples/README.md", "[New](./new.lese)\n")
+        self.check()
+        guide.unlink()
+        self.assertIn("examples/README.md:", self.check(valid=False))
+
+    def test_moving_an_example_checks_guides_but_skips_builds_and_imported_history(self):
+        program = self.write("examples/draft.lese", "fn main() = true\n")
+        guides = {
+            "examples/README.md": "draft.lese",
+            "CONTRIBUTING.md": "examples/draft.lese",
+            "docs/embedding.md": "../examples/draft.lese",
+            "docs/provenance/README.md": "../../examples/draft.lese",
+            "consumer/README.md": "../examples/draft.lese",
+            "packages/javascript/README.md": "../../examples/draft.lese",
+            "benchmarks/inventory/README.md": "../../examples/draft.lese",
+        }
+        for guide, link in guides.items():
+            self.write(guide, f"[Try it]({link})\n")
+        for path in ("target/release/README.md", "consumer/target/debug/README.md",
+                     "packages/javascript/node_modules/dep/README.md",
+                     "hosts/tauri/frontend/dist/README.md",
+                     "docs/provenance/runtime-core-baseline.md"):
+            self.write(path, "[Other checkout](missing.md)\n")
+        self.check()
+        program.unlink()
+        output = self.check(valid=False)
+        for guide, link in guides.items():
+            self.assertIn(f"{guide}:1: missing target: {link}", output)
 
     def test_renaming_a_duplicate_heading_breaks_its_numbered_fragment(self):
         title = "## Worker — C#, C++\n"

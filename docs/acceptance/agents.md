@@ -7,6 +7,240 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-20 — Bounded local worker output
+
+**Repeated reservations benefited most.** Sending a frame on a writable
+local stream avoided a writer thread and its confirmation queue. The
+[bounded writer](../operations-host-protocol.md#delivering-frames-under-pressure)
+still handled pressure. With compiled program reuse the paired median
+improved by about 7% in both sets. A new process per task remains the
+default. Waiting for readiness still dominates that path.
+
+We used the [0.4.9 baseline](#2026-12-20--inventory-baseline-for-050)
+machine, generated bindings, SDK, fixtures and verifier. Both workers
+were Release builds. The second was a local build on `a092a96` with
+uncommitted changes. Its version string was still 0.4.9. The outputs of
+`--version`, `--describe` and `--describe-operations` matched byte for byte.
+The local binary grew by 21,264 bytes, from 2,135,184 to 2,156,448.
+
+| Compared artifact | SHA-256 |
+| --- | --- |
+| [0.4.9 worker](0.4.9-macos-arm64.json) | `9f2dce46781d6d43b722d6a822d549feadf5aad26696ec72b193e78f54158150` |
+| Local worker | `f6f20299530d53e67cdd26b3c89719a715599460db5968ae27148c0152ea41d8` |
+| Compiled SDK JavaScript tree | `c3a69e294d3bb37ec05e1fc6da2398eea7a18c63ea2a690c8d1df38f824c2b55` |
+
+Each of the two [sets](../../benchmarks/baselines/2026-12-20-macos-arm64/worker-output/)
+has four [fresh](../../benchmarks/inventory/README.md#compare-two-fresh-workers),
+four [sequential v1 and four sequential v2](../../benchmarks/worker-reuse/README.md#compare-two-worker-builds)
+trials. We alternated executables within each trial and reversed the command
+arguments on the second and fourth. Replay all 24 runs and the four
+additional path controls with Node alone to verify the samples, recompute
+the tables and see each trial's p95 change in nanoseconds.
+
+```sh
+node --test --test-name-pattern='local worker output' scripts/qualification/portable-costs.test.mjs
+```
+
+### Complete inventory calls with profiling off
+
+Each cell gives **p50 / p95 in µs**, release → local. Change is the
+median of paired percentage changes. Each task and set has 1,024 fresh
+pairs or 4,096 sequential pairs per mode, including 64 process starts.
+The fixture checks the verified result, remaining Fuel, accepted Effects
+and the stock ledger. Only v2 reuses the compiled program.
+
+| Task | Mode | First set | Change | Recheck | Change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Read | Fresh | 2285.3 / 2581.8 → 2253.7 / 2566.2 | -1.46% | 2331.9 / 2796.8 → 2318.6 / 2858.7 | -0.79% |
+| Read | v1 | 113.2 / 172.8 → 109.3 / 161.3 | -3.16% | 110.7 / 185.8 → 108.3 / 183.5 | -2.05% |
+| Read | v2 | 111.5 / 162.1 → 107.3 / 156.2 | -3.84% | 111.0 / 180.0 → 107.3 / 166.8 | -3.93% |
+| Reserve + read | Fresh | 2354.9 / 2714.9 → 2341.7 / 2665.7 | -0.40% | 2421.9 / 2987.4 → 2405.5 / 2996.7 | -0.73% |
+| Reserve + read | v1 | 159.5 / 232.6 → 149.3 / 234.6 | -6.92% | 157.1 / 236.5 → 148.1 / 230.6 | -4.79% |
+| Reserve + read | v2 | 149.0 / 199.4 → 140.1 / 191.1 | -7.20% | 149.5 / 220.6 → 140.8 / 210.0 | -7.02% |
+
+For v1 reservations the p95 moved in opposite directions. The 95%
+intervals for the p95 difference were −10.0 to +9.5 µs and −13.3 to
++6.3 µs. The corresponding v2 intervals were −12.5 to −4.2 µs and
+−21.8 to −1.3 µs. The [tail analysis](../../benchmarks/worker-reuse/tail.mjs)
+resampled paired 64-call process lifetimes within each trial 10,000 times.
+
+### Separate replay on fresh processes
+
+Each profiled call used another process and ledger. The wait is measured
+from the return of `spawn()` to the ready frame, including parent-side
+handling. Total startup includes the spawn call. Per-row durations were
+computed before taking percentiles. The same units and order apply.
+
+| Task | Interval | First set | Change | Recheck | Change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Read | Spawn | 280.8 / 341.7 → 272.5 / 335.9 | -3.00% | 288.1 / 383.5 → 284.1 / 369.7 | -2.09% |
+| Read | Wait after spawn | 1480.8 / 1694.3 → 1482.5 / 1702.8 | +0.17% | 1507.6 / 1807.8 → 1522.9 / 1836.4 | +0.69% |
+| Read | Total startup | 1763.9 / 2018.4 → 1761.4 / 2029.5 | -0.32% | 1802.5 / 2174.6 → 1810.8 / 2181.2 | +0.25% |
+| Read | Effect exchange | 79.4 / 104.5 → 75.4 / 96.0 | -5.94% | 82.9 / 116.8 → 81.3 / 109.0 | -2.10% |
+| Read | Shutdown | 279.1 / 327.7 → 259.4 / 300.5 | -7.25% | 284.4 / 348.3 → 265.5 / 318.9 | -6.95% |
+| Reserve + read | Spawn | 281.2 / 341.0 → 273.7 / 333.4 | -2.59% | 290.4 / 385.7 → 283.6 / 375.2 | -2.63% |
+| Reserve + read | Wait after spawn | 1483.1 / 1683.6 → 1489.4 / 1731.7 | +0.62% | 1517.9 / 1807.4 → 1524.8 / 1884.4 | +0.31% |
+| Reserve + read | Total startup | 1767.9 / 1989.0 → 1765.8 / 2055.5 | -0.12% | 1811.4 / 2164.2 → 1815.6 / 2237.5 | +0.06% |
+| Reserve + read | Effect exchange | 143.2 / 175.5 → 134.7 / 176.2 | -4.31% | 150.1 / 212.3 → 144.2 / 194.4 | -2.77% |
+| Reserve + read | Shutdown | 280.9 / 322.0 → 259.1 / 304.6 | -7.98% | 286.5 / 360.9 → 265.3 / 323.1 | -8.19% |
+
+Shutdown p95 fell on both tasks in all eight fresh trials above. Readiness remained
+variable. For reservations the wait p95 rose by 115 and 187 µs in the
+second trial of each set. In the other six trials the change ranged
+from −32 to +10 µs. The full fresh call's p95 changed direction on
+recheck. These measurements support a shorter shutdown and faster
+repeated calls. They leave cold-start latency open.
+
+### Controlling the executable paths
+
+For [four more fresh trials](../../benchmarks/baselines/2026-12-20-macos-arm64/worker-output/equal-path/)
+we used `a/leselang-agent-worker` and `b/leselang-agent-worker` below
+one directory. We reversed the arguments on the second and fourth
+trials and exchanged the files before the third. Each task again has
+1,024 pairs. Both builds were slower under higher system load, so this
+set stays separate.
+
+| Task | Ordinary call, µs | Change | Profiled startup, µs | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Read | 4876.2 / 8312.1 → 4914.5 / 8182.1 | -0.20% | 3722.3 / 6097.8 → 3823.9 / 6026.8 | +1.94% |
+| Reserve + read | 5071.2 / 8744.5 → 5014.4 / 9114.0 | -0.79% | 3725.8 / 6168.5 → 3813.4 / 6189.3 | +2.04% |
+
+Startup p95 for reservations rose by 21 µs in this set, compared
+with 66 and 73 µs above. The ordinary reservation p95 rose by 370 µs
+here. The profiled worker receives the program only after readiness.
+These trials cannot attribute the extra startup time to the operation,
+path length or any one system cost. They show no reliable improvement
+in the tail of a fresh call.
+
+### Delivery and interruption checks on both builds
+
+The working-tree Consumer passed 176 cases on each Release worker with
+the same packed [0.4.9 bridge](0.4.9-macos-arm64.json). We then repeated
+the comparison with the [original application](https://github.com/Team-silvortex/leselang/commit/a092a96d5fd98584084910be2a4ae3273cbe2aa4).
+
+To repeat that matrix on macOS or Linux, keep this commit in local Git
+history. Set the four paths to the 0.4.9 tarball and executable and the
+two artifacts under test. The [driver](../../scripts/qualification/legacy-node.mjs)
+extracts the pinned JavaScript application, fixtures and generator. It
+uses the checkout's TypeScript compiler and the inventory endpoint,
+lost-reply relay and native job authority built by `node-consumer`.
+Copying the relay next to each application's worker ensures it tests
+the selected worker even if the checkout has another local build.
+
+```sh
+sh scripts/check.sh node-consumer
+node scripts/qualification/legacy-node.mjs --from 0.4.9 \
+  "$OLD_BRIDGE" "$OLD_WORKER" "$NEW_BRIDGE" "$NEW_WORKER"
+```
+
+All four SDK and worker pairings passed 176 tests each with zero skips.
+The rebuilt and released tarballs were byte-identical. Only the worker
+varied in this run. All six operation evidence and four interruption
+records matched the pinned expected values on every run. Exit or cancellation before
+commit left zero writes. After commit each left one write, no successful
+run report and no tail read. A fresh lookup found only the committed
+receipt. The inventory cases checked revocation, cancellation, lost replies,
+fresh grants and Effect order. A return visit and a changed login rejected
+late evidence. The [0.4.0 caller](portable-tasks.md#run-040-callers)
+also passed 84 cases in each pairing of the 0.4.0 and 0.4.9 SDKs with
+the 0.4.0 and local workers.
+
+The [output tests](../../hosts/registered/src/worker/output/tests.rs)
+first observed two channels for small local frames. Under pressure
+`MSG_DONTWAIT` alone waited for the socket timeout on macOS. An expired
+direct write also returned success. After the fixes the focused tests
+passed, including a forced short write, byte-for-byte suffix delivery,
+restored descriptor flags and a late flush. The large frame exercises the
+output layer below the protocol. Wire limits are unchanged.
+
+```sh
+cargo test --manifest-path hosts/registered/Cargo.toml --locked --offline --profile lean --target-dir target --lib worker::output
+node --test benchmarks/inventory/*.test.mjs
+```
+
+This evidence covers macOS arm64. Linux and Windows need their own runs.
+Qualification of a clean release candidate remains open.
+
+## 2026-12-20 — Inventory baseline for 0.5.0
+
+These measurements compare modes of **the same 0.4.9 build**. The driver
+ran on clean [v0.4.9](https://github.com/Team-silvortex/leselang/commit/a092a96d5fd98584084910be2a4ae3273cbe2aa4).
+The Release worker and the packed SDK used for the compilation trials
+match the [macOS arm64 inventory](0.4.9-macos-arm64.json) for `8481f25`.
+The binding and lifetime trials used the same compiled SDK tree. The host
+was an Apple M2 on macOS 27.0.1 with Rust 1.98.0, Node 24.6.0 and TypeScript
+5.9.3. All 14 runs kept their [samples and summaries](../../benchmarks/baselines/2026-12-20-macos-arm64/portable-tasks/).
+
+Replay the archive and print pooled results without launching a worker
+or timing the local machine. Durations in the test output are nanoseconds.
+
+```sh
+node --test --test-name-pattern='0[.]4[.]9 inventory baseline' scripts/qualification/portable-costs.test.mjs
+```
+
+To measure a new build, run [binding](../../benchmarks/inventory/README.md#reproduce) and
+[lifetime](../../benchmarks/worker-reuse/README.md#reproduce) measurements
+three times each, then [repeat and alternate tasks](../../benchmarks/worker-reuse/README.md#compare-compilation-on-repeated-tasks)
+in both orders twice using the same packed SDK. Keep builds and timings
+separate. In each table, pool the individual observations for the same
+comparison. Each cell shows p50 / p95. The last column is the median of
+`100 × (second − first) / first` computed within each pair.
+
+### Binding and process lifetime
+
+Each row has 300 pairs after 20 warmups per run. Rust observations are
+means of 100 calls. Node observations are single calls. Both bindings in
+the first table use the same execution mode within their host.
+
+| Host, task and unit | Manual | Generated | Change |
+| --- | ---: | ---: | ---: |
+| Rust read, ns | 438.78 / 856.74 | 438.73 / 862.50 | +0.18% |
+| Rust reserve and read, ns | 1756.04 / 3368.73 | 1750.21 / 3337.09 | −0.60% |
+| Node read, ms | 2.952 / 9.955 | 3.012 / 10.040 | +1.31% |
+| Node reserve and read, ms | 3.050 / 9.678 | 3.122 / 9.380 | +0.51% |
+
+The first Node reservation trial was slow on both arms. The generated
+median was 7.286 ms, then 2.898 and 2.898 ms in the two repeats. The
+pooled tail includes this variation. We did not isolate its cause.
+
+| Node task and series, ms | Fresh process | Sequential v1 | Change |
+| --- | ---: | ---: | ---: |
+| Read, first call | 2.836 / 3.739 | 2.488 / 3.049 | −12.10% |
+| Reserve and read, first call | 2.987 / 4.429 | 2.642 / 4.025 | −11.77% |
+| Read, sustained | 2.809 / 4.277 | 0.235 / 0.491 | −91.89% |
+| Reserve and read, sustained | 3.281 / 6.743 | 0.373 / 0.876 | −89.42% |
+
+Each first-call arm launched 300 processes per task. The sustained series
+launched 300 versus six. [Timer boundaries](../../benchmarks/worker-reuse/README.md#what-the-timer-includes)
+also differ at shutdown. Keep worker lifetime fixed when comparing builds.
+
+In a [separate profiled replay](../../benchmarks/inventory/README.md#timer-boundaries)
+of generated reservations, the median of `startup_ns / worker_ns` was
+75.8%. The synchronous `spawn()` call took 0.378 ms at p50. The remaining
+wait for readiness, `startup_ns − spawn_call_ns` per observation, took
+1.839 / 4.688 ms. This interval includes process and transport work.
+The ordinary call does not request that timing handshake.
+
+### Program reuse
+
+Each row has 4,096 pairs after 128 warmups per task per run. Both arms
+launched 64 processes per task across four runs. With consecutive repeats,
+v2 reused a compiled program on 4,032 calls per task. Alternating the two
+tasks yielded zero program hits even when the same process served both.
+
+| Workload, µs | Sequential v1 | Sequential v2 | Change |
+| --- | ---: | ---: | ---: |
+| Repeated read | 181.58 / 399.25 | 176.33 / 394.79 | −2.81% |
+| Repeated reserve and read | 241.81 / 507.92 | 227.08 / 480.17 | −6.11% |
+| Alternating read | 139.17 / 345.63 | 138.10 / 330.75 | +0.15% |
+| Alternating reserve and read | 206.13 / 485.38 | 204.85 / 480.71 | +0.24% |
+
+The [fixture](../../fixtures/application-operations/direct-task-outcomes.json)
+requires a read to retain zero reservations and 9,998 Fuel, and a
+reservation to retain one ticket and 9,988 Fuel. The drivers checked each
+ledger and result. The [separate release checks](README.md#2026-12-20--leselang-049-source-release)
+cover interruptions. These timings measure successful local tasks only.
+
 ## 2026-12-13 — Prepared tasks and alternating calls
 
 The Node SDK now checks a generated task's fixed source, summary and
@@ -204,7 +438,7 @@ the 63 warm triples in a 64-call block, then rejected the launch column.
 ```sh
 npm run build --prefix packages/javascript
 node --test packages/javascript/test/{operation-host,task-host,operations,generate-interface,worker-reuse}.test.mjs \
-  consumer/javascript/agent/{worker-reuse,package}.test.mjs benchmarks/worker-reuse/abort.test.mjs
+  consumer/javascript/tests/{worker-reuse,package}.test.mjs benchmarks/worker-reuse/abort.test.mjs
 node --test --test-name-pattern='Node cancellation trials' scripts/qualification/portable-costs.test.mjs
 ```
 
@@ -831,7 +1065,7 @@ compilation metadata.
 
 ```sh
 cargo test --locked --offline --profile lean --target-dir "$PWD/target" --manifest-path hosts/registered/Cargo.toml --test worker_reuse compiled_
-node --test --test-name-pattern=sequential-v2 packages/javascript/test/worker-reuse.test.mjs consumer/javascript/agent/worker-reuse.test.mjs
+node --test --test-name-pattern=sequential-v2 packages/javascript/test/worker-reuse.test.mjs consumer/javascript/tests/worker-reuse.test.mjs
 node --test --test-name-pattern=compilation benchmarks/worker-reuse/run.test.mjs
 ```
 
@@ -932,7 +1166,7 @@ a registered GUI click completed the record and the generated one-Effect
 read verified it without another click. A simulated display that stayed
 pending after a real write failed application verification.
 
-The [controlled pauses](../../consumer/javascript/agent/context-bound-tasks.test.mjs)
+The [controlled pauses](../../consumer/javascript/tests/context-bound-tasks.test.mjs)
 held an actual dispatch, handler reply or successful verification. At each
 pause the test left the inbox for Tools and returned to the same owner,
 ID and record. Counts include the operation waiting to commit.
@@ -961,7 +1195,7 @@ cancel during that read. A separate preflight test detected one control
 read after navigation or loss of read authority. Both now sample zero.
 
 After the [build and generation checks](../operation-interface.md#bind-a-review-task-to-one-visit),
-`node --test consumer/javascript/agent/context-bound-tasks.test.mjs` passed
+`node --test consumer/javascript/tests/context-bound-tasks.test.mjs` passed
 28 cases. The `javascript`, `node-consumer` and `registered-gui` groups passed.
 The Node Consumer ran 290 tests including the 28 above. The separate
 15-case registered GUI comparison still matched Rust, Node and C#.
@@ -979,7 +1213,7 @@ The two applications used separate in-memory ledgers. No model service,
 installed GUI, durable restart or performance measurement was involved.
 
 The [caller](../../consumer/javascript/agent/direct-tasks.mjs) selected
-the unique task with the requested effect. The [test driver](../../consumer/javascript/agent/direct-task-parity.test.mjs)
+the unique task with the requested effect. The [test driver](../../consumer/javascript/tests/direct-task-parity.test.mjs)
 changed only the launch command, compared the two records and checked the
 [expected values](../../fixtures/application-operations/direct-task-outcomes.json).
 It also sent an undeclared operation ID directly to test host rejection.
@@ -1018,7 +1252,7 @@ were run from the repository root.
 ```sh
 node --test --test-name-pattern='missing task grants' packages/javascript/test/task-host.test.mjs
 cargo test --manifest-path consumer/Cargo.toml --locked --offline --profile lean --target-dir target --example inventory_endpoint
-node --test consumer/javascript/agent/direct-task-parity.test.mjs
+node --test consumer/javascript/tests/direct-task-parity.test.mjs
 ```
 
 Initially the Rust endpoint lacked its command loop and the relay refused
@@ -1125,7 +1359,7 @@ changed version token. Regeneration followed by `--check` passed.
 
 ```sh
 node --test packages/javascript/test/interface-v1.test.mjs packages/javascript/test/generate-interface.test.mjs
-node --test consumer/javascript/agent/interface-v1.test.mjs consumer/javascript/agent/stock-tasks.test.mjs consumer/javascript/agent/package.test.mjs
+node --test consumer/javascript/tests/interface-v1.test.mjs consumer/javascript/tests/stock-tasks.test.mjs consumer/javascript/tests/package.test.mjs
 ```
 
 The `javascript` group passed 538 SDK and 115 Tauri frontend tests.
@@ -1168,8 +1402,8 @@ fixture and passed both cases once the test copied the helper.
 
 ```sh
 node --test packages/javascript/test/operation-interface.test.mjs packages/javascript/test/typescript-source.test.mjs packages/javascript/test/generate-interface.test.mjs packages/javascript/test/task-host.test.mjs
-node --test consumer/javascript/agent/stock-tasks.test.mjs
-node --test consumer/javascript/agent/sdk-copies.test.mjs
+node --test consumer/javascript/tests/stock-tasks.test.mjs
+node --test consumer/javascript/tests/sdk-copies.test.mjs
 ```
 
 The `javascript`, `node-consumer` and `tauri-portable` groups passed.
@@ -1200,13 +1434,13 @@ source pin remains separate from these development builds.
 
 Before the change, releasing a verified `pending` check after leaving
 and returning to the same item caused one click and one write. In the
-[six pauses](../../consumer/javascript/agent/registered-task.test.mjs),
+[six pauses](../../consumer/javascript/tests/registered-task.test.mjs),
 leaving during discovery or the initial check now produces zero clicks.
 Leaving in the click handler before commit retains zero writes. Leaving
 after commit preserves one write and its verified receipt while withholding
 the old view's result. The host also refuses a Promise as authorization.
 
-The [report handoff](../../consumer/javascript/agent/report-handoff.test.mjs)
+The [report handoff](../../consumer/javascript/tests/report-handoff.test.mjs)
 initially accepted a replacement with identical bytes and a different ID.
 After pinning the GUI observation, a mismatched manifest caused zero page
 reads. Retiring an empty report or the final page withheld the body.
@@ -1224,8 +1458,8 @@ ID check starts no worker. This trial measured counts only.
 After [building the Consumer](../node-agent-host.md#build-and-run), run
 
 ```sh
-node --test --test-name-pattern='intent|late review check' consumer/javascript/agent/registered-task.test.mjs
-node --test consumer/javascript/agent/report-handoff.test.mjs
+node --test --test-name-pattern='intent|late review check' consumer/javascript/tests/registered-task.test.mjs
+node --test consumer/javascript/tests/report-handoff.test.mjs
 ```
 
 ## 2026-12-13 — Read-only review across worker versions
@@ -1258,8 +1492,8 @@ versions accepted separate synthetic registries of 32, 8, 2 and 4 operations
 and refused 33 in one registry. The 0.4.0 worker advertised scalar
 diagnostics v1. The GUI catalog query worked on both workers.
 
-Six [independent review cases](../../consumer/javascript/agent/scalar-review.test.mjs)
-and eight [directory cases](../../consumer/javascript/agent/report-directory.test.mjs)
+Six [independent review cases](../../consumer/javascript/tests/scalar-review.test.mjs)
+and eight [directory cases](../../consumer/javascript/tests/report-directory.test.mjs)
 passed with both the released 0.4.0 pair and the development pair. The
 directory used a smaller synthetic JSON envelope than Studio's. Two
 700-character CJK paths took 4,308 bytes together and 2,179 and 2,182
@@ -1267,7 +1501,7 @@ bytes on separate pages. A 1,400-character path and a 1,070-character
 path with 256 indices each failed as a single row. The reference reader
 kept every index intact and refused delivery after loss of the grant.
 
-Run `node --test consumer/javascript/agent/report-directory.test.mjs consumer/javascript/agent/scalar-review.test.mjs`
+Run `node --test consumer/javascript/tests/report-directory.test.mjs consumer/javascript/tests/scalar-review.test.mjs`
 with the built SDK and worker. The directory tests initially lacked a
 reader, then exposed a missing oversize reason, refusal of an empty
 directory and delivery after revocation during verification. All 14
@@ -1309,7 +1543,7 @@ late compile diagnostic after dispatch and retained the single committed
 write.
 
 [Worker profile assertions](../../hosts/registered/tests/worker_operation_profile.rs)
-· [Independent Node checks](../../consumer/javascript/agent/operations-conformance.test.mjs)
+· [Independent Node checks](../../consumer/javascript/tests/operations-conformance.test.mjs)
 · [Diagnostic contract](../operations-host-protocol.md#identify-compile-limits-before-dispatch)
 
 ## 2026-12-12 — Cross-host operation evidence
@@ -1395,7 +1629,7 @@ version, with no receipt from the earlier write.
 ```sh
 npm run build --prefix packages/javascript
 node --test packages/javascript/test/operations.test.mjs packages/javascript/test/operation-host.test.mjs
-node --test consumer/javascript/agent/operations.test.mjs consumer/javascript/agent/operation-receipts.test.mjs
+node --test consumer/javascript/tests/operations.test.mjs consumer/javascript/tests/operation-receipts.test.mjs
 sh scripts/check.sh javascript
 sh scripts/check.sh node-consumer
 sh scripts/check.sh tauri-portable
@@ -1542,7 +1776,7 @@ npm run build --prefix packages/javascript
 cargo build --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
 node --test --test-name-pattern='project switch after click admission' packages/javascript/test/dynamic-application.test.mjs
 node --test --test-name-pattern='binding changes fence a custom host' packages/javascript/test/registered-host.test.mjs
-node --test --test-name-pattern='remount after text admission' consumer/javascript/agent/dynamic-dom.test.mjs
+node --test --test-name-pattern='remount after text admission' consumer/javascript/tests/dynamic-dom.test.mjs
 ```
 
 The regression groups passed with 482 SDK tests, 115 Tauri frontend tests,
@@ -1661,7 +1895,7 @@ closure, while retaining the failure. Run the focused real-worker cases
 after building the SDK and lean worker.
 
 ```sh
-node --test --test-name-pattern='per-run profiling|cancelling a real profiled' consumer/javascript/agent/operations-conformance.test.mjs
+node --test --test-name-pattern='per-run profiling|cancelling a real profiled' consumer/javascript/tests/operations-conformance.test.mjs
 cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_operation_profile
 ```
 
@@ -1762,7 +1996,7 @@ Each result carried the scope seen by its transport, a different session
 ID, and its own successful verification. The trace contained one
 `gui.find` and one `gui.observe` per run. The application recorded four
 independent observations and its model stayed unchanged.
-[Node Consumer](../../consumer/javascript/agent/verification.test.mjs)
+[Node Consumer](../../consumer/javascript/tests/verification.test.mjs)
 
 The first SDK and independent Consumer runs failed because the host lacked
 `executeVerified`. After implementation, a callback queued during detach
@@ -1779,14 +2013,14 @@ of the existing `RegisteredAgentHost` interface. A separate smoke check
 ran the two reads with the Wasm VM under Node JSPI, obtaining `run_1` and
 `run_2`, two Effects and 9,942 Fuel remaining each. The Chrome/Wasm
 cross-tab suite also passed.
-[Package Consumer](../../consumer/javascript/agent/package.test.mjs)
+[Package Consumer](../../consumer/javascript/tests/package.test.mjs)
 
 Run the focused checks after building the SDK and reference worker.
 
 ```sh
 node --test --test-name-pattern=executeVerified packages/javascript/test/registered-host.test.mjs
-node --test --test-name-pattern='identical read reports' consumer/javascript/agent/verification.test.mjs
-node --test --test-name-pattern='an external installed Node SDK consumer' consumer/javascript/agent/package.test.mjs
+node --test --test-name-pattern='identical read reports' consumer/javascript/tests/verification.test.mjs
+node --test --test-name-pattern='an external installed Node SDK consumer' consumer/javascript/tests/package.test.mjs
 ```
 
 ## 2026-12-07 — Session ownership at admission and verification
@@ -1870,7 +2104,7 @@ The Node read-only Consumer also rejected a failed execution that carried
 a leftover string result and Effect count. A failure marker missing its
 status failed admission in the primary run. A well-formed primary failure
 report remained available for diagnosis.
-[Node Consumer tests](../../consumer/javascript/agent/registered-gui.test.mjs) ·
+[Node Consumer tests](../../consumer/javascript/tests/registered-gui.test.mjs) ·
 [C# Consumer tests](../../consumer/dotnet/GuiPublicationChecks.cs)
 
 The Rust, Node and C# Consumers agreed on all 15 registered publication
@@ -1887,7 +2121,7 @@ then compares the three Consumers against the same publication fixture.
 npm run build --prefix packages/javascript
 node --test --test-name-pattern='a refused GUI request|registered verification preserves the GUI receipt|overlapping GUI requests|carrier can issue the next GUI' packages/javascript/test/registered-host.test.mjs
 node --test --test-name-pattern='an embedded report preserves' packages/javascript/test/worker-protocol.test.mjs
-node --test --test-name-pattern='primary and readback GUI reports|a failed GUI execution cannot' consumer/javascript/agent/registered-gui.test.mjs
+node --test --test-name-pattern='primary and readback GUI reports|a failed GUI execution cannot' consumer/javascript/tests/registered-gui.test.mjs
 sh scripts/check.sh dotnet-consumer
 sh scripts/check.sh registered-gui
 sh scripts/check.sh browser-wasm
@@ -1977,7 +2211,7 @@ read. The tests compare application observations with the
   an existing host source file. The same test now rejects it. The original
   embedding entry and the packed Node SDK passed their independent
   Consumers. [Cargo target check](../../consumer/tests/repository_boundary.rs) ·
-  [Installed Node application](../../consumer/javascript/agent/package.test.mjs)
+  [Installed Node application](../../consumer/javascript/tests/package.test.mjs)
 
 Run the affected suites from the repository root.
 
@@ -2005,14 +2239,14 @@ With 33 declarations, or an extra `entry` field on the v4 start frame, the
 worker emitted an error before any host request. The offline CLI test also
 checked the separate registered-object catalog.
 [Discovery fixture](../../fixtures/application-operations/worker-capabilities-v1.json) ·
-[Consumer test](../../consumer/javascript/agent/worker-capabilities.test.mjs)
+[Consumer test](../../consumer/javascript/tests/worker-capabilities.test.mjs)
 
 Run the two focused checks from the repository root. The Cargo test also
 builds the worker used by the Node probe.
 
 ```sh
 cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test worker_capabilities
-node --test consumer/javascript/agent/worker-capabilities.test.mjs
+node --test consumer/javascript/tests/worker-capabilities.test.mjs
 ```
 
 ## Independent Catalog Agent
@@ -3432,7 +3666,7 @@ These sequential runs exercise a settled first attempt. Reproduce with
 ## 2026-11-27 — scalar host with an externally supplied evaluator
 
 On macOS 27.0.1 arm64, Node 24.6.0 ran the
-[wire probe](../../consumer/javascript/agent/operations-wire.test.mjs) in a
+[wire probe](../../consumer/javascript/tests/operations-wire.test.mjs) in a
 temporary directory containing the probe, a copy of the
 [meter fixture](../../fixtures/application-operations/two-effects.json) and
 the v4 reference worker renamed to `evaluator`. Node was invoked by absolute
@@ -3604,7 +3838,7 @@ frame or after a successful write reply, and fenced a pending handler even
 on a clean exit.
 [Shared fixture](../../fixtures/application-operations/lost-reply.json) ·
 [Rust Consumer](../../consumer/tests/lost_reply.rs) ·
-[Node Consumer](../../consumer/javascript/agent/lost-reply.test.mjs) ·
+[Node Consumer](../../consumer/javascript/tests/lost-reply.test.mjs) ·
 [C# Consumer](../../consumer/dotnet/InterruptionChecks.cs)
 
 ## 2026-12-03 — Windows x64 worker interruption and session logs

@@ -190,9 +190,9 @@ fn encode_frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String>
 
 type Incoming = Result<Option<Value>, String>;
 
-/// Dedicated bounded readers/writers keep both empty and blocked pipes inside
-/// the main thread's deadline. They are deliberately not joined on retirement:
-/// returning from main ends the process even if an OS read is blocked.
+/// A reader and bounded output keep stalled I/O inside the main thread's
+/// deadline. Writable local streams can skip the writer thread. Returning
+/// from main ends the process even if a background OS call is blocked.
 struct StdioTransport {
     version: u32,
     outgoing: output::Output,
@@ -211,21 +211,15 @@ impl StdioTransport {
     ) -> Self {
         let (replies, incoming) = sync_channel(1);
         let replies = Arc::new(replies);
-        let (outgoing, writes) = output::channel(Arc::downgrade(&replies));
         let live = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(Mutex::new(None));
         #[cfg(feature = "bench-exchange")]
         let probe = measure.map(exchange_bench::Probe::new);
-        #[cfg(feature = "bench-exchange")]
-        let writer_clock = probe.as_ref().map(|p| p.clock.clone());
-        thread::spawn(move || {
-            let stdout = std::io::stdout();
-            writes.run(
-                stdout.lock(),
-                #[cfg(feature = "bench-exchange")]
-                writer_clock.as_deref(),
-            );
-        });
+        let outgoing = output::stdout(
+            Arc::downgrade(&replies),
+            #[cfg(feature = "bench-exchange")]
+            probe.as_ref().map(|p| p.clock.clone()),
+        );
         let reader_live = live.clone();
         let reader_pending = pending.clone();
         #[cfg(feature = "bench-exchange")]

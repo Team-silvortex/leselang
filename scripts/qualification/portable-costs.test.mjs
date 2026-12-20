@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { verify as inventory } from "../../benchmarks/inventory/run.mjs";
+import { startup, verify as inventory } from "../../benchmarks/inventory/run.mjs";
 import { verify as reuse } from "../../benchmarks/worker-reuse/run.mjs";
 import { distribution } from "../../benchmarks/registered-gui-stats.mjs";
 
@@ -14,10 +14,127 @@ test("portable task measurements use the same clean candidate and distinct paire
   verifyControls(base, ["inventory-bindings", "worker-reuse"], checkout.revision, artifacts.worker.sha256);
 });
 
+test("0.4.9 inventory baseline ties binding, lifetime and compilation trials to the release", t => {
+  const base = new URL("../../benchmarks/baselines/2026-12-20-macos-arm64/portable-tasks/", import.meta.url);
+  const manifest = new URL("../../docs/acceptance/0.4.9-macos-arm64.json", import.meta.url);
+  const { baseline, checkout, artifacts } = JSON.parse(readFileSync(manifest));
+  const driver = "a092a96d5fd98584084910be2a4ae3273cbe2aa4";
+  assert.equal(baseline.project_version, "0.4.9");
+  assert.deepEqual(checkout, { revision: baseline.source_revision, dirty: false });
+  const samples = new Set();
+  const { shared, bindings, lifetimes } = verifyControls(base, ["inventory-bindings", "worker-reuse"],
+    driver, artifacts.worker.sha256, samples);
+  const repeated = verifyCompilation(t, base, "compilation", { samples, driver });
+  assert.deepEqual(verifyCompilation(t, base, "alternating", { samples, driver }), repeated);
+  assert.equal(repeated.worker, artifacts.worker.sha256);
+  assert.equal(repeated.sdk_tgz, artifacts.bridge.sha256);
+  assert.equal(repeated.bindings, shared.bindings);
+  assert.equal(repeated.cases, shared.cases);
+  assert.equal(samples.size, 14);
+  reportControls(t, bindings, lifetimes);
+});
+
+test("local worker output keeps the released SDK, tasks and two builds across both comparison sets", async t => {
+  const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const root = new URL("../../benchmarks/baselines/2026-12-20-macos-arm64/", import.meta.url);
+  const reference = JSON.parse(readFileSync(new URL("portable-tasks/inventory-bindings/trial/summary.json", root)));
+  const candidate = "f6f20299530d53e67cdd26b3c89719a715599460db5968ae27148c0152ea41d8";
+  const samples = new Set();
+  function load(path) {
+    const bytes = readFileSync(path);
+    if (String(path).endsWith("summary.json")) {
+      const record = JSON.parse(bytes);
+      assert.equal(record.driver_checkout_dirty, true);
+      assert.equal(record.driver_checkout, reference.driver_checkout);
+      assert.ok(!samples.has(record.samples_sha256), "duplicated trial " + path);
+      samples.add(record.samples_sha256);
+    }
+    return bytes;
+  }
+  const sets = ["first", "recheck"];
+  let identity;
+  for (const set of sets) {
+    const base = new URL("worker-output/" + set + "/", root);
+    const result = analyze(fileURLToPath(base), 10_000, load);
+    identity ??= result.identity;
+    assert.deepEqual(result.identity, identity);
+    assert.deepEqual(identity.workers, [reference.sha256.worker, candidate]);
+    for (const key of ["sdk_js", "bindings", "cases"]) assert.equal(identity.shared[key], reference.sha256[key]);
+    for (const mode of ["v1", "v2"]) {
+      for (const [task, { sustained, reused }] of Object.entries(result[mode])) {
+        assert.equal(sustained.pairs, 4096);
+        assert.equal(reused.pairs, 4032);
+        t.diagnostic(JSON.stringify({ set, task, mode, sustained, reused }));
+      }
+    }
+  }
+  // The extra four trials vary only the placement of fresh executables.
+  let freshDriver;
+  for (const set of [...sets, "equal-path"]) {
+    const base = new URL("worker-output/" + set + "/", root);
+    const trials = ["trial", "reverse", "repeat", "reverse-repeat"].map(run => {
+      const read = file => load(new URL("fresh-" + run + "/" + file, base));
+      const summary = JSON.parse(read("summary.json"));
+      const arms = run.startsWith("reverse") ? ["after", "before"] : ["before", "after"];
+      const { before_worker, after_worker, driver, archive, ...shared } = summary.sha256;
+      freshDriver ??= { driver, archive };
+      assert.deepEqual({ driver, archive }, freshDriver);
+      assert.deepEqual({ ...shared, driver: identity.shared.driver }, identity.shared);
+      const workers = { before: before_worker, after: after_worker };
+      assert.deepEqual(arms.map(arm => workers[arm]), identity.workers);
+      assert.deepEqual(summary.machine, identity.machine);
+      assert.deepEqual(summary.configuration, { pairs: 256, warmup: 32 });
+      return startup.verify(summary, read("samples.json.br")).map(row => ({ task: row.task,
+        pair: arms.map(arm => ({ ...row[arm], ready_wait_ns: row[arm].startup_ns - row[arm].spawn_call_ns })) }));
+    });
+    for (const task of ["read_stock", "reserve_stock"]) {
+      const batches = trials.map(rows => rows.filter(row => row.task === task));
+      for (const phase of ["invoke_ns", "spawn_call_ns", "ready_wait_ns", "startup_ns", "exchange_ns", "shutdown_ns"]) {
+        const groups = batches.map(rows => rows.map(row => row.pair.map(arm => arm[phase])));
+        const trial_p95_delta_ns = groups.map(pairs => {
+          assert.equal(pairs.length, 256);
+          return distribution(pairs.map(p => p[1])).p95 - distribution(pairs.map(p => p[0])).p95;
+        });
+        reportPairs(t, { set, task, phase, trial_p95_delta_ns }, groups.flat());
+      }
+    }
+  }
+  assert.equal(samples.size, 28);
+});
+
+function reportControls(t, bindings, lifetimes) {
+  for (const task of ["read_stock", "reserve_stock"]) {
+    function report(comparison, first, second, a, b, phases = {}) {
+      assert.equal(a.length, 300);
+      assert.equal(b.length, a.length);
+      const change = distribution(a.map((ns, i) => 100 * (b[i] - ns) / ns));
+      t.diagnostic(JSON.stringify({ comparison, task, pairs: a.length,
+        [first]: distribution(a), [second]: distribution(b), median_change_pct: change.p50, ...phases }));
+    }
+    for (const host of ["rust", "typescript"]) {
+      const rows = bindings.flatMap(run => run[host]).filter(r => r.task === task);
+      // The profiled replay is separate from invoke_ns. Subtract within each observation.
+      const generated = rows.map(r => r.generated);
+      const phases = host === "typescript" ? {
+        spawn_call_ns: distribution(generated.map(r => r.spawn_call_ns)),
+        after_spawn_ns: distribution(generated.map(r => r.startup_ns - r.spawn_call_ns)),
+        startup_share_pct: distribution(generated.map(r => 100 * r.startup_ns / r.worker_ns)),
+      } : {};
+      report(host, "manual_ns", "generated_ns",
+        rows.map(r => r.manual.invoke_ns), generated.map(r => r.invoke_ns), phases);
+    }
+    for (const series of ["cold", "sustained"]) {
+      const rows = lifetimes.flatMap(run => run[task][series]);
+      report(series, "default_ns", "sequential_ns", rows.map(r => r.default_ns), rows.map(r => r.sequential_ns));
+    }
+  }
+}
+
 function verifyControls(base, suites, revision, worker, archives = new Set()) {
   let shared;
-  for (const [index, verify] of [inventory, reuse].entries()) {
-    const suite = suites[index];
+  const trials = { bindings: [], lifetimes: [] };
+  for (const [suite, verify, runs] of [[suites[0], inventory, trials.bindings], [suites[1], reuse, trials.lifetimes]]) {
     let first;
     for (const run of ["trial", "repeat", "confirm"]) {
       const dir = suite + "/" + run + "/";
@@ -35,12 +152,12 @@ function verifyControls(base, suites, revision, worker, archives = new Set()) {
       first ??= summary;
       assert.deepEqual(summary.sha256, first.sha256);
       assert.deepEqual(summary.machine, first.machine);
-      verify(summary, read("samples.json.br"));
+      runs.push(verify(summary, read("samples.json.br")));
       assert.ok(!archives.has(summary.samples_sha256), dir + " reuses a sample set");
       archives.add(summary.samples_sha256);
     }
   }
-  return shared;
+  return { shared, ...trials };
 }
 
 test("installed SDK comparisons change only the two packages and reverse their order once", t => {
@@ -95,15 +212,18 @@ test("alternating and repeated calls share the prepared SDK, worker and matched 
   assert.deepEqual(repeated, { ...shared, sdk_tgz: after_tgz, driver: repeated.driver });
 });
 
-function verifyCompilation(t, base, mode) {
+function verifyCompilation(t, base, mode, { samples = new Set(), driver } = {}) {
   const prefix = mode ? mode + "-" : "";
   const comparison = mode ?? "compilation";
   const pooled = { read_stock: [], reserve_stock: [] };
-  const samples = new Set();
   let fixed;
   for (const run of ["trial", "reverse", "repeat", "reverse-repeat"]) {
     const read = path => readFileSync(new URL(prefix + run + "/" + path, base));
     const summary = JSON.parse(read("summary.json"));
+    if (driver !== undefined) {
+      assert.equal(summary.driver_checkout, driver);
+      assert.equal(summary.driver_checkout_dirty, false);
+    }
     const { sha256, configuration } = summary;
     assert.deepEqual(configuration, { comparison, pairs: 1024, warmup: 128, reverse: run.startsWith("reverse") });
     fixed ??= sha256;
@@ -324,9 +444,9 @@ async function verifyNodeTrials(t, name) {
   if (name === "node-plan") {
     const released = analyze(fileURLToPath(new URL("release/", root)), 100, path => read(path, false));
     assert.deepEqual(released.identity, { ...identity, sdks: [release("0.4.5").bridge.sha256, baseline] });
-    const controls = verifyControls(root, ["fair", "lifetime"], identity.revision, artifacts.worker.sha256, samples);
+    const { shared } = verifyControls(root, ["fair", "lifetime"], identity.revision, artifacts.worker.sha256, samples);
     const { bindings, cases } = identity.shared;
-    assert.deepEqual(controls, { sdk_js: firstSDK, bindings, cases });
+    assert.deepEqual(shared, { sdk_js: firstSDK, bindings, cases });
   }
 }
 

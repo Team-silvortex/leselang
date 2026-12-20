@@ -131,5 +131,5 @@ session again at any later UI commit. A process-local grant cannot retract
 data already delivered to an application.
 
 See the [shared cases](../fixtures/discovery/delegation-account-v1.json),
-[interruption tests](../consumer/javascript/agent/delegation-account.test.mjs)
+[interruption tests](../consumer/javascript/tests/delegation-account.test.mjs)
 and [local acceptance record](acceptance/javascript.md#2026-12-20--account-pairing-and-late-delivery).

@@ -128,18 +128,35 @@ function batchRegistration(bind, count) {
   return perBind;
 }
 
-export async function measureTypeScript(executable, pairs, warmup, batch) {
-  assert.ok(Number.isSafeInteger(batch) && batch > 0);
+async function pairedCalls(arms, pairs, warmup) {
   const rows = [];
+  const [a, b] = Object.keys(arms);
   for (let pair = -warmup; pair < pairs; pair++) {
     for (const [index, spec] of tasks.entries()) {
-      const order = (pair + index) % 2 ? ["generated", "manual"] : ["manual", "generated"];
+      const order = (pair + index) % 2 ? [b, a] : [a, b];
       const row = { pair, task: spec.expected.task, first: order[0] };
-      for (const key of order) row[key] = await sample(executable, spec, bindings[key]);
-      for (const key of order) Object.assign(row[key], await probe(executable, spec, bindings[key]));
+      for (const key of order) row[key] = await sample(arms[key].executable, spec, arms[key].bind);
+      for (const key of order) Object.assign(row[key], await probe(arms[key].executable, spec, arms[key].bind));
       rows.push(row);
     }
   }
+  return rows;
+}
+
+export async function measureStartup({ before, after }, pairs, warmup) {
+  const rows = await pairedCalls({
+    before: { executable: before, bind: bindOperations },
+    after: { executable: after, bind: bindOperations },
+  }, pairs, warmup);
+  return rows.filter(row => row.pair >= 0);
+}
+
+export async function measureTypeScript(executable, pairs, warmup, batch) {
+  assert.ok(Number.isSafeInteger(batch) && batch > 0);
+  const rows = await pairedCalls({
+    manual: { executable, bind: manualBindings },
+    generated: { executable, bind: bindOperations },
+  }, pairs, warmup);
   // Run the tight loop last so it cannot prime the primary task comparison.
   for (const row of rows) {
     const order = row.first === "manual" ? ["manual", "generated"] : ["generated", "manual"];

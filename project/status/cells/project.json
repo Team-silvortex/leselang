@@ -36,6 +36,11 @@
           "anchor": "fn a_language_crate_cannot_compile_a_host_entry_point_as_its_own_target()"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/tests/repository_boundary.rs",
+          "anchor": "fn both_workspaces_build_the_same_reference_example_sources()"
+        },
+        {
           "kind": "integration-test",
           "path": "tools/leselang-dev/tests/cli.rs",
           "anchor": "fn tool_and_language_resolve_independent_cargo_graphs()"
@@ -229,12 +234,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations-conformance.test.mjs",
+          "path": "consumer/javascript/tests/operations-conformance.test.mjs",
           "anchor": "the Node meter matches the Rust and .NET operation fixture"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/package.test.mjs",
+          "path": "consumer/javascript/tests/package.test.mjs",
           "anchor": "an external installed Node SDK consumer runs real workflows, partial failure and cancellation"
         },
         {
@@ -326,7 +331,7 @@
         {
           "kind": "integration-test",
           "path": "scripts/qualification/legacy-node.mjs",
-          "anchor": "const revision = \"ec683971b77043b3c7cce6278f6706634a27108d\""
+          "anchor": "\"ec683971b77043b3c7cce6278f6706634a27108d\""
         },
         {
           "kind": "integration-test",
@@ -362,6 +367,82 @@
         "A dated candidate record identifies revisions, artifact digests, platforms and skipped cases. It links reproducible build, generation, drift and independent installation checks.",
         "Existing 0.4.0 callers retain the manual APIs, protocol defaults and observable execution semantics. Both generated paths pass the paired cases with no skipped endpoint.",
         "Paired measurements separate generation, setup and discovery, worker startup where applicable, compile and execution, and verification. Report sample counts, median and p95 and resolve unexplained regressions before release."
+      ]
+    },
+    {
+      "id": "project/verification/release-hardening",
+      "architecture": "project",
+      "module": "verification",
+      "function": "release-hardening",
+      "lifecycle": "current",
+      "status": "active",
+      "progress": 75,
+      "priority": "active",
+      "confidence": "high",
+      "contract": "Qualify 0.5.0 by improving an existing execution path under matched workloads and preserving the results, authority and retained effects of 0.4.9 under interruption.",
+      "dependencies": [
+        "project/verification/portable-task-release",
+        "hosts/conformance/write-reconciliation",
+        "hosts/node/worker-transport",
+        "runtime/leselang-vm/execution-session"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.5.0.md",
+          "anchor": "## Performance and reliability before 0.5.0"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "0.4.9 inventory baseline ties binding, lifetime and compilation trials to the release"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "local worker output keeps the released SDK, tasks and two builds across both comparison sets"
+        },
+        {
+          "kind": "integration-test",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
+          "anchor": "interrupted warm reservation and fresh read"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/qualification/legacy-node.mjs",
+          "anchor": "function checkEvidence(dir, tap)"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/application-operations/direct-task-outcomes.json",
+          "anchor": "\"catalog\": \"stock-tasks-v1.json\""
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-20 — Inventory baseline for 0.5.0",
+          "date": "2026-12-20",
+          "version": "v0.4.9 driver a092a96, worker and packed SDK from 8481f25",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-20 — Bounded local worker output",
+          "date": "2026-12-20",
+          "version": "v0.4.9 worker 9f2dce46 and local f6f20299 on a092a96, uncommitted changes",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
+        }
+      ],
+      "next_action": "Qualify one clean candidate against the 0.4.9 baseline. Record worker, SDK and Wasm identities, run the installed Consumers and 0.4.0 and 0.4.9 callers, repeat interruption and timing comparisons, and list platform skips or failures.",
+      "validation_command": "sh scripts/check.sh all && sh scripts/check.sh portable-tasks && sh scripts/check.sh browser-consumer && sh scripts/check.sh browser-wasm",
+      "expected_artifact": "docs/acceptance/agents.md",
+      "acceptance_criteria": [
+        "Retain reproducible 0.4.9 measurements on a clean checkout for both bindings, first and sustained calls, repeated programs and alternating tasks. Verify raw samples, build digests and independent outcomes.",
+        "Show a repeatable improvement on an existing path with matched settings and reversed order. Report the measured phase and end-to-end p50 and p95 with profiling off for the ordinary calls. Explain or resolve regressions.",
+        "Replay interruption cases on the changed builds. Compare Fuel, Effect order, grants, cancellation, worker exit, late replies, visit and login changes and actual retained writes before and after commit. Recovery may not repeat an uncertain write.",
+        "Repeat installation and compatibility checks with one clean candidate and earlier callers. Record artifact identity, platform coverage, skips and any unresolved failures before deciding whether to release."
       ]
     },
     {
@@ -407,6 +488,24 @@
           "kind": "integration-test",
           "path": "scripts/tests/test_doc_links.py",
           "anchor": "def test_root_readmes_check_links_headings_and_inline_brand_images(self):"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/tests/test_doc_links.py",
+          "anchor": "def test_moving_an_example_checks_guides_but_skips_builds_and_imported_history(self):"
+        },
+        {
+          "kind": "integration-test",
+          "path": "scripts/tests/test_doc_links.py",
+          "anchor": "def test_cli_samples_must_have_a_local_link_from_the_example_guide(self):"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/development-tensor.md",
+          "anchor": "2026-12-20 — Shared examples and test ownership",
+          "date": "2026-12-20",
+          "version": "Working tree based on a092a96d5fd98584084910be2a4ae3273cbe2aa4",
+          "platform": "macOS 27.0.1 arm64, Python 3.14.3"
         },
         {
           "kind": "native-acceptance",
@@ -494,7 +593,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/multi-input.test.mjs",
+          "path": "consumer/javascript/tests/multi-input.test.mjs",
           "anchor": "multi-input declarations and source match the independent Rust Consumer fixtures"
         },
         {

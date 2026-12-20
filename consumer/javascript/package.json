@@ -1,13 +1,13 @@
 {
   "name": "leselang-javascript-consumer",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
     "check:catalogs": "node ../../packages/javascript/node_modules/typescript/bin/tsc --project tsconfig.authoring.json",
     "check:handoff": "node ../../packages/javascript/node_modules/typescript/bin/tsc --project tsconfig.handoff.json",
-    "test": "npm run check:catalogs && npm run check:handoff && node --test test.mjs agent/*.test.mjs",
+    "test": "npm run check:catalogs && npm run check:handoff && node --test tests/*.test.mjs",
     "agent-demo": "node agent.mjs"
   },
   "dependencies": {

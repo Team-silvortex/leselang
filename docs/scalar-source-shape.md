@@ -109,5 +109,5 @@ to the field handler. It requires the [built SDK and Consumer dependencies](../s
 
 ```sh
 cargo test --locked --offline --profile lean --manifest-path hosts/registered/Cargo.toml --test worker_operation_profile scalar_nesting
-node --test --test-name-pattern='scalar nesting' consumer/javascript/agent/operations-conformance.test.mjs
+node --test --test-name-pattern='scalar nesting' consumer/javascript/tests/operations-conformance.test.mjs
 ```

@@ -37,7 +37,7 @@ The item travels separately in `plan.arguments.input`. The VM passes the
 reservation ticket to the second operation. The Consumer verifies that the
 reservation count grew by one, its item matches the request, and the observed
 balance fell by one to the reported `9007199254740998`. A
-[translation archive](../consumer/javascript/agent/operations.test.mjs) uses
+[translation archive](../consumer/javascript/tests/operations.test.mjs) uses
 the same provider with different names and a nullable intermediate result.
 Worker v4 starts at `main`. The same source may define typed helper functions
 and call them from `main`. Use `bind` to pass a previous Effect's value to a
@@ -251,7 +251,7 @@ before opting into program reuse.
 
 ### Review a record under one identity
 
-The [read-only review tests](../consumer/javascript/agent/scalar-review.test.mjs)
+The [read-only review tests](../consumer/javascript/tests/scalar-review.test.mjs)
 use a busy record with no revision. A replacement can have exactly the
 same status, revision and generation. The owner supplies a separate
 identity for the pending action. Compare it at admission, again in the
@@ -326,7 +326,7 @@ and pass that same signal to its `verify` call. When collecting receipts,
 the host rejects a reused execution signal with
 `operation_receipt_signal_reused` before entering a handler. This keeps
 identical report strings from sharing a verification identity.
-[Independent Consumer checks](../consumer/javascript/agent/operation-receipts.test.mjs)
+[Independent Consumer checks](../consumer/javascript/tests/operation-receipts.test.mjs)
 · [Shared Rust, Node and C# evidence contract](operations-host-protocol.md#host-interruptions-and-verification-receipts)
 
 ### Identify a host interruption

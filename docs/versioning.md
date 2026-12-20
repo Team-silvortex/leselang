@@ -456,7 +456,7 @@ the SDK development dependencies installed.
 ```sh
 LESE_COMPAT_BRIDGE=/path/to/released-bridge.tgz \
 LESE_COMPAT_WORKER=/path/to/candidate-worker \
-node --test consumer/javascript/agent/package.test.mjs
+node --test consumer/javascript/tests/package.test.mjs
 ```
 
 For 0.4.9, use the 0.4.8 application with both pairings below.
@@ -510,4 +510,4 @@ Each run installs the selected tarball into a fresh application and drives
 the specified executable. The checks cover public imports and declarations,
 scalar Effects, GUI readback, errors after a write, cancellation and late
 replies. Run the downstream's own workflow before adopting the new pin.
-[Installed Consumer](../consumer/javascript/agent/package.test.mjs)
+[Installed Consumer](../consumer/javascript/tests/package.test.mjs)

@@ -81,7 +81,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/multi-input.test.mjs",
+          "path": "consumer/javascript/tests/multi-input.test.mjs",
           "anchor": "multi-input declarations and source match the independent Rust Consumer fixtures"
         },
         {
@@ -135,7 +135,7 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/operations.test.mjs",
+          "path": "consumer/javascript/tests/operations.test.mjs",
           "anchor": "a host interruption identifies the failed Effect without guessing whether its write committed"
         },
         {
@@ -496,12 +496,12 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/node-execution-reports.test.mjs",
+          "path": "consumer/javascript/tests/node-execution-reports.test.mjs",
           "anchor": "a worker3 failure completion remains bound to its exact report and is consumed once"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/node-execution-reports.test.mjs",
+          "path": "consumer/javascript/tests/node-execution-reports.test.mjs",
           "anchor": "worker3 Fuel exhaustion retains one publication and a fresh worker reads it without replay"
         },
         {
@@ -515,7 +515,7 @@
       ],
       "next_action": "Recheck typed Fuel failures on both sides of a completed Effect when the registered driver or metering changes.",
       "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/node-execution-reports.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/node-execution-reports.test.mjs",
       "acceptance_criteria": [
         "A reported runtime failure stops success verification. Callback error strings cannot select the typed cause.",
         "Typed Fuel exhaustion in a poll retains the previous error text, remains distinct from a loop limit and never replays a completed Effect."
@@ -570,17 +570,17 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/verification.test.mjs",
+          "path": "consumer/javascript/tests/verification.test.mjs",
           "anchor": "identical read reports keep their own verified worker scopes"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/verification.test.mjs",
+          "path": "consumer/javascript/tests/verification.test.mjs",
           "anchor": "real worker reports the failed host predicate and stops without retrying a completed publication"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/execution-failure.test.mjs",
+          "path": "consumer/javascript/tests/execution-failure.test.mjs",
           "anchor": "a floating-point observation count cannot verify a committed publication"
         },
         {
@@ -595,17 +595,17 @@
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "path": "consumer/javascript/tests/batch-evidence.test.mjs",
           "anchor": "a verified terminal read can lack a decision"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "path": "consumer/javascript/tests/batch-evidence.test.mjs",
           "anchor": "a worker read followed by a changed control"
         },
         {
           "kind": "consumer-test",
-          "path": "consumer/javascript/agent/batch-evidence.test.mjs",
+          "path": "consumer/javascript/tests/batch-evidence.test.mjs",
           "anchor": "a batch switch, return visit or newer read retires the pending publication"
         },
         {
@@ -624,7 +624,7 @@
       ],
       "next_action": "Recheck both rejected predicates and verified observations with insufficient application evidence. Preserve the original diagnostic, withhold stale findings and count the retained submission.",
       "validation_command": "sh scripts/check.sh node-consumer",
-      "expected_artifact": "consumer/javascript/agent/verification.test.mjs",
+      "expected_artifact": "consumer/javascript/tests/verification.test.mjs",
       "acceptance_criteria": [
         "Surface the failed predicate without exposing its value, and retain the already committed publication exactly once.",
         "A malformed u32 click count in either registered report inventory yields observation_invalid after semantic verification. A fresh task can read back the committed state.",

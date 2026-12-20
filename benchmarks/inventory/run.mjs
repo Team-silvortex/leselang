@@ -1,41 +1,29 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { cpus, release } from "node:os";
-import { join } from "node:path";
-import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import { join, resolve } from "node:path";
 import { root } from "../../scripts/consumer-observations.mjs";
-import { summarize } from "./stats.mjs";
+import { inventoryMetadata, sampleArchive, sha } from "../worker-reuse/archive.mjs";
+import { summarize, summarizeStartup } from "./stats.mjs";
 
-const sha = bytes => createHash("sha256").update(bytes).digest("hex");
-const suite = "inventory-bindings";
+export const { archive, verify } = sampleArchive("inventory-bindings", (raw, config) => summarize(raw, config.pairs));
+const startupSuite = "inventory-worker-startup";
+export const startup = sampleArchive(startupSuite, (raw, config) => summarizeStartup(raw, config.pairs));
 
-export function archive(raw, metadata) {
-  const data = Buffer.from(JSON.stringify(raw) + "\n");
-  const compressed = brotliCompressSync(data);
-  const summary = {
-    schema_version: 1, suite, ...metadata,
-    samples_sha256: sha(data), archive_sha256: sha(compressed),
-    results: summarize(raw, metadata.configuration.pairs),
-  };
-  return { summary, compressed };
-}
-
-export function verify(summary, compressed) {
-  assert.equal(summary.schema_version, 1);
-  assert.equal(summary.suite, suite);
-  assert.equal(sha(compressed), summary.archive_sha256);
-  const bytes = brotliDecompressSync(compressed);
-  assert.equal(sha(bytes), summary.samples_sha256);
-  const raw = JSON.parse(bytes);
-  assert.deepEqual(summarize(raw, summary.configuration.pairs), summary.results);
-  return raw;
+function save({ summary, compressed }) {
+  const parent = join(root, "target/benchmarks");
+  mkdirSync(parent, { recursive: true });
+  const dir = mkdtempSync(join(parent, summary.suite + "."));
+  writeFileSync(join(dir, "samples.json.br"), compressed);
+  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
+  verifyDirectory(dir);
+  return summary.results;
 }
 
 function verifyDirectory(dir) {
   const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8"));
-  verify(summary, readFileSync(join(dir, "samples.json.br")));
+  const replay = summary.suite === startupSuite ? startup.verify : verify;
+  replay(summary, readFileSync(join(dir, "samples.json.br")));
   console.log("Verified paired timings and summary:", dir);
 }
 
@@ -56,37 +44,38 @@ async function run() {
   const suffix = process.platform === "win32" ? ".exe" : "";
   const rust = join(root, "target/release/examples/inventory_bindings" + suffix);
   const worker = join(root, "target/release/leselang-agent-worker" + suffix);
-  const metadata = {
-    measured_utc: new Date().toISOString(),
-    driver_checkout: exec("git", "rev-parse", "HEAD"),
-    driver_checkout_dirty: Boolean(exec("git", "status", "--porcelain")),
-    machine: { cpu: cpus()[0].model, arch: process.arch, platform: process.platform, kernel: release(),
-      rustc: exec("rustc", "--version"), node: process.version,
-      typescript: JSON.parse(read("packages/javascript/node_modules/typescript/package.json")).version },
-    configuration,
-    sha256: {
-      rust: sha(readFileSync(rust)), worker: sha(readFileSync(worker)), sdk_js: tree("packages/javascript/dist", ".js"),
-      driver: tree("benchmarks/inventory", ".mjs"), rust_driver: tree("consumer/examples/inventory_bindings", ".rs"),
-      macro_tests: sha(read("packages/rust/macros/src/tests.rs")),
-      bindings: sha(read("consumer/javascript/agent/generated/bindings.mjs")),
-      cases: sha(read("fixtures/application-operations/direct-task-outcomes.json")),
-    },
-  };
+  const metadata = inventoryMetadata(worker, configuration, undefined, "benchmarks/inventory");
+  metadata.machine.typescript = JSON.parse(read("packages/javascript/node_modules/typescript/package.json")).version;
+  Object.assign(metadata.sha256, {
+    rust: sha(readFileSync(rust)), rust_driver: tree("consumer/examples/inventory_bindings", ".rs"),
+    macro_tests: sha(read("packages/rust/macros/src/tests.rs")),
+  });
   const raw = {
     generation: await measureBuild(pairs, warmup),
     rust: JSON.parse(exec(rust, String(pairs), String(warmup), String(rust_batch))),
     typescript: await measureTypeScript(worker, pairs, warmup, registry_batch),
   };
-  const { summary, compressed } = archive(raw, metadata);
-  const parent = join(root, "target/benchmarks");
-  mkdirSync(parent, { recursive: true });
-  const dir = mkdtempSync(join(parent, suite + "."));
-  writeFileSync(join(dir, "samples.json.br"), compressed);
-  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
-  verifyDirectory(dir);
+  const results = save(archive(raw, metadata));
   for (const host of ["rust", "typescript"]) {
     for (const task of ["read_stock", "reserve_stock"]) {
-      console.log(host, task, "invoke_ns", summary.results[host][task].invoke_ns);
+      console.log(host, task, "invoke_ns", results[host][task].invoke_ns);
+    }
+  }
+}
+
+async function compareWorkers(before, after) {
+  const workers = { before: resolve(before), after: resolve(after) };
+  const configuration = { pairs: 256, warmup: 32 };
+  const metadata = inventoryMetadata(workers.before, configuration, undefined, "benchmarks/inventory");
+  const { worker: before_worker, ...shared } = metadata.sha256;
+  metadata.sha256 = { before_worker, after_worker: sha(readFileSync(workers.after)), ...shared,
+    archive: sha(read("benchmarks/worker-reuse/archive.mjs")) };
+  const { measureStartup } = await import("./typescript.mjs");
+  const raw = await measureStartup(workers, configuration.pairs, configuration.warmup);
+  const results = save(startup.archive(raw, metadata));
+  for (const [task, stats] of Object.entries(results)) {
+    for (const field of ["invoke_ns", "spawn_call_ns", "ready_wait_ns", "exchange_ns", "shutdown_ns"]) {
+      console.log(task, field, stats[field]);
     }
   }
 }
@@ -95,5 +84,6 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (!args.length) await run();
   else if (args.length === 2 && args[0] === "--verify") verifyDirectory(args[1]);
-  else throw new Error("Usage: node benchmarks/inventory/run.mjs [--verify DIRECTORY]");
+  else if (args.length === 3 && args[0] === "--compare-workers") await compareWorkers(args[1], args[2]);
+  else throw new Error("Usage: node benchmarks/inventory/run.mjs [--verify DIRECTORY | --compare-workers BEFORE AFTER]");
 }

@@ -42,7 +42,7 @@ Lese 让 Agent 像使用 CLI 工具一样使用图形应用。应用通过宿主
 
 **按任务选择接口。** 操作已有控件时，可注册对象，提供查找、观察和带修订号的动作。已有稳定业务命令时，可直接声明参数、返回类型和所需权限。例如提交任务后要拿到任务号，就让提交操作直接返回回执。同一次提交只走一个入口，避免点击按钮后又调用一次提交命令。
 
-应用可以用[语义目录](host-semantics.md)说明任务、输入、步骤和验证条件。[核对任务的声明](../consumer/javascript/agent/registered-task.test.mjs)把只读的 `read_review` 和可写的 `complete_review` 分开。这样 Agent 可以先读，也可以在发现目标已达成时结束。目录描述能力，实际授权由宿主在运行时检查。
+应用可以用[语义目录](host-semantics.md)说明任务、输入、步骤和验证条件。[核对任务的声明](../consumer/javascript/tests/registered-task.test.mjs)把只读的 `read_review` 和可写的 `complete_review` 分开。这样 Agent 可以先读，也可以在发现目标已达成时结束。目录描述能力，实际授权由宿主在运行时检查。
 
 ## Agent 如何完成一次请求
 

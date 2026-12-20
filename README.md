@@ -95,7 +95,7 @@ its own [catalog](docs/host-discovery.md) and can describe
 
 | Build | Start here |
 | --- | --- |
-| A Lese program | [Language and CLI](docs/language.md) · [Examples](examples) |
+| A Lese program | [Language and CLI](docs/language.md) · [Examples and expected output](examples/README.md) |
 | An embedded Rust host | [Embedding guide](docs/embedding.md) · [Two-Effect counter](crates/leselang-vm/examples/embedded_counter.rs) |
 | A JavaScript or TypeScript app | [JS SDK](docs/javascript-sdk.md) · [GUI controls](docs/registered-tasks.md) · [Typed commands](docs/application-operations.md) |
 | An agent calling a predefined task | [Generate bindings and a task catalog from Rust or TypeScript](docs/operation-interface.md) |

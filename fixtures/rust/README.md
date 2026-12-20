@@ -7,6 +7,13 @@ so existing test names, including exact subprocess filters, stay valid.
 Keep this directory with the checkout when copying the tests or the
 `protocol_hosts` example. The published host APIs have no fixture dependency.
 
+The three [VM examples](../../crates/leselang-vm/examples/) follow the same
+ownership rule. The [Consumer manifest](../../consumer/Cargo.toml) points to
+those sources directly. [The boundary check](../../consumer/tests/repository_boundary.rs)
+verifies both workspaces still build the same files. The [embedding
+guide](../../docs/embedding.md) runs the counter both ways. The full
+[smoke group](../../scripts/README.md) also needs the AppKit and macOS AX host builds.
+
 | Folder | What belongs here |
 | --- | --- |
 | `runtime-core/` | Dispatch, continuation, ownership and group invariants |

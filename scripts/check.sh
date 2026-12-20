@@ -11,7 +11,7 @@ Usage: sh scripts/check.sh GROUP
        sh scripts/check.sh --list [GROUP]
 
 Groups:
-  docs            Offline local link and heading checks for documentation navigation and acceptance records
+  docs            Offline Markdown links, headings, images and CLI example coverage
   versions        Published source pin, package locks and build-inventory checks
   tensor          Development tensor validation, query tests and strict Clippy
   language        Language workspace: format, all-feature tests, strict Clippy
@@ -188,7 +188,7 @@ check_group() {
             cargo_checked build --manifest-path hosts/registered/tests/consumer/Cargo.toml
             run npm run build --prefix packages/javascript
             build_dotnet_consumer
-            run node --test consumer/javascript/agent/first-gui.test.mjs
+            run node --test consumer/javascript/tests/first-gui.test.mjs
             run node scripts/compare-registered-gui.mjs
             ;;
         operation-evidence)

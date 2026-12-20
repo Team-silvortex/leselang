@@ -166,7 +166,7 @@ v1 aggregation rules.
 * **Cross-host logging** moved from 70 to 75. Three of four checks have
   evidence. [Call tracing](javascript.md#2026-12-20--cross-host-call-logging)
   covered grants, bounded delivery and observer failures. The
-  [native executor tests](../../consumer/javascript/agent/delegation.test.mjs)
+  [native executor tests](../../consumer/javascript/tests/delegation.test.mjs)
   also correlated a discarded reply and an independent reader's sessions.
   Tracing needs a paired comparison in the shared native and browser
   directory, including loss and retirement across a grant-owner restart.
@@ -266,4 +266,80 @@ target/lean/leselang-dev tensor summary --priority active
 target/lean/leselang-dev tensor weakest --priority active
 target/lean/leselang-dev tensor blocked --priority active
 target/lean/leselang-dev tensor next --json
+```
+
+## 2026-12-20 — Performance and reliability for 0.5.0
+
+With `leselang-dev` 0.4.9 on macOS arm64, the original selection on
+`a092a96` was `hosts/consumers/host-directory`. The working tree added
+`project/verification/release-hardening` after the five completed
+portability goals and ahead of the three cross-application trials.
+The default and active-only queries selected the new goal without
+blocked prerequisites. Filtering to hosts still selected the directory.
+Five of nine goals and 99 of 115 registered contracts were closed.
+
+One of the four [candidate checks](../roadmap-0.5.0.md#performance-and-reliability-before-050)
+has evidence, the [0.4.9 baseline](agents.md#2026-12-20--inventory-baseline-for-050).
+This accounts for the new cell's 25 points. A before-and-after improvement,
+interruption tests on the changed builds and qualification of the exact
+candidate remain open. All previous estimates and the 0.4.9 pin are unchanged.
+
+## 2026-12-20 — Local worker comparison and interruption replay
+
+The [worker comparison](agents.md#2026-12-20--bounded-local-worker-output)
+adds evidence for two more checks on macOS arm64. Two sets of reversed
+trials measured the same generated tasks. Both workers passed 176 tests
+each, with matching interruption and operation evidence. Only
+`project/verification/release-hardening` moves from 25 to 75. That figure
+counts three of four checks for this goal. Five of nine goals and 99 of
+115 contracts remain closed. The task stays active until one clean build
+has its own installation, compatibility and platform record.
+
+## 2026-12-20 — Shared examples and test ownership
+
+Working tree based on `a092a96`, macOS 27.0.1 arm64, Node 24.6.0 and
+Python 3.14.3. The [workspace check](../../consumer/tests/repository_boundary.rs)
+first reported two sources for `embedded_counter`. It passed once both
+manifests built the same three [VM examples](../../crates/leselang-vm/examples/).
+The counter returned 42 from two calls in both builds. The protocol example
+retained one submission and two observations for each host.
+
+An offline build in a temporary copy of the sources started with cached
+Cargo dependencies and an empty `target/`. Both workspaces produced
+identical stdout for each of the three examples. The freshly built CLI
+ran seven invocations across the six programs. Sharing the example sources
+removed 37,519 bytes. The 24 test targets and their shared bodies went from
+1,050,352 to 556,758 bytes. These counts cover uncompressed source files.
+
+After sharing twelve [Rust test bodies](../../fixtures/rust/README.md), comparison
+of test names retained the original 2,437 language tests and 1,024 main
+Consumer tests. The language workspace also ran 14 cases previously checked
+only by the Consumer. The new workspace check brought the latter to 1,025.
+The full `language` and `consumer` groups passed 2,451 and 1,111 tests
+respectively. The Consumer group leaves its build-time benchmark probe ignored.
+
+All 791 named Node Consumer tests passed from [their new directory](../../consumer/javascript/tests/).
+With the unmodified 0.4.0 caller, each pairing of the 0.4.0 and 0.4.9 SDKs
+and workers passed 84 tests. Installed portable tasks, registered GUI cases
+and operation evidence checks also passed.
+
+The [guide tests](../../scripts/tests/test_doc_links.py) initially missed both
+a deleted example referenced by component guides and a new CLI program absent
+from the example guide. They now detect both. An extra temporary program
+also passed unnoticed by the original [CLI output check](../../crates/leselang-vm/tests/cli.rs).
+The same probe now fails with the uncovered filename. After removing it,
+all [six CLI programs](../../examples/README.md) produced the documented
+results. Without `stdio`, the two-Effect invocation
+returned status 1 with `LSC0001` and empty stdout. This maintenance pass
+changed no contract scores or release milestones.
+
+Reproduce the focused checks from the repository root with the locked
+dependencies already available.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml \
+  --test repository_boundary both_workspaces_build_the_same_reference_example_sources -- --exact
+python3 -B -m unittest discover -s scripts/tests -p test_doc_links.py
+cargo test --locked --offline --profile lean --target-dir target -p leselang-vm --all-features \
+  --test cli documented_examples_check_and_run_through_the_installed_command_contract -- --exact
 ```

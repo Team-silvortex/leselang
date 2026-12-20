@@ -105,7 +105,7 @@ between reading and verifying, the window withholds the report and the caller
 can request a fresh observation. The Node window checks its current grant
 again before delivering verified data.
 [Receipt-bound view](../consumer/javascript/agent/receipt-view.mjs) ·
-[Joint Consumer regression](../consumer/javascript/agent/guarded-job.test.mjs)
+[Joint Consumer regression](../consumer/javascript/tests/guarded-job.test.mjs)
 
 ## Read related fields from one owner revision
 
@@ -113,7 +113,7 @@ The reference `jobs.observe(receipt)` copies the receipt, status and result
 from one job in a single owner read. A concurrent implementation can take the
 same copy under its read lock, or read all three fields from one immutable
 frame. Once copied, the fields describe one instant even if the job advances
-before the reply arrives. The [readback test](../consumer/javascript/agent/receipt-jobs.test.mjs)
+before the reply arrives. The [readback test](../consumer/javascript/tests/receipt-jobs.test.mjs)
 also covers a job finishing between the observation and its verification.
 
 The [batch reader](batch-evidence.md#read-a-completed-batch-again)
@@ -194,18 +194,18 @@ at a newer manifest. A 64-page snapshot takes nine sessions at the default
 of eight pages per session and still requires 65 separately authorized
 Effects. The application chooses how to respond to a failed read.
 [Owner and reader](../consumer/javascript/agent/report-pages.mjs) ·
-[UTF-8 and verification cases](../consumer/javascript/agent/report-pages.test.mjs) ·
-[Concurrent reads and interruptions](../consumer/javascript/agent/report-page-batch.test.mjs)
+[UTF-8 and verification cases](../consumer/javascript/tests/report-pages.test.mjs) ·
+[Concurrent reads and interruptions](../consumer/javascript/tests/report-page-batch.test.mjs)
 
 Run the example with the locally built worker and Consumer dependencies.
 
 ```sh
-node --test consumer/javascript/agent/report-pages.test.mjs consumer/javascript/agent/report-page-batch.test.mjs
+node --test consumer/javascript/tests/report-pages.test.mjs consumer/javascript/tests/report-page-batch.test.mjs
 ```
 
 ### Pass a GUI snapshot to the reader
 
-The [handoff example](../consumer/javascript/agent/report-handoff.test.mjs)
+The [handoff example](../consumer/javascript/tests/report-handoff.test.mjs)
 in the 0.4.9 Consumer
 registers a read-only control named `report`. Its value is the immutable
 ID issued at publication. The GUI program uses `gui.find` and `gui.observe`.
@@ -244,7 +244,7 @@ On expiry or cancellation discard the pending result. Never append a new
 snapshot to old pages or replay the job that produced them.
 
 ```sh
-node --test consumer/javascript/agent/report-handoff.test.mjs
+node --test consumer/javascript/tests/report-handoff.test.mjs
 ```
 
 ## Read a directory without splitting rows
@@ -279,7 +279,7 @@ An empty directory has one terminal page at offset zero.
 | Verification or delivery fails | The reader withholds this page. No replacement page is fetched. |
 
 The first three codes are local [host interruptions](application-operations.md#identify-a-host-interruption).
-Do not treat a refusal as an empty result. The complete [directory tests](../consumer/javascript/agent/report-directory.test.mjs)
+Do not treat a refusal as an empty result. The complete [directory tests](../consumer/javascript/tests/report-directory.test.mjs)
 include exact 4,096- and 4,097-byte pages and revocation during verification.
 Cancellation during verification preserves the caller's abort reason.
 For rows from several requests, [check each job against the owner's

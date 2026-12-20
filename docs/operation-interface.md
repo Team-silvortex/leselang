@@ -105,8 +105,8 @@ own profile and version.
 | `review` | Resolve `First report` to `doc_1`, mark it once and verify receipt `9007199254740993`. The middle write makes the task a write. The final read reuses the first capability. |
 
 The [SDK checks](../packages/javascript/test/interface-v1.test.mjs) cover
-declarations and admission. The [label and review tests](../consumer/javascript/agent/interface-v1.test.mjs)
-and [installed inventory Consumer](../consumer/javascript/agent/package.test.mjs)
+declarations and admission. The [label and review tests](../consumer/javascript/tests/interface-v1.test.mjs)
+and [installed inventory Consumer](../consumer/javascript/tests/package.test.mjs)
 exercise generated Node bindings on a real worker. The independent
 [Rust Consumer](../consumer/tests/interface_mapping.rs) runs the same cases
 through the embedded VM.
@@ -146,7 +146,7 @@ npm run check:catalogs --prefix consumer/javascript
 node packages/javascript/tools/generate-interface.mjs consumer/javascript/agent/stock.mts consumer/javascript/agent/generated
 node packages/javascript/tools/generate-interface.mjs --check consumer/javascript/agent/stock.mts consumer/javascript/agent/generated
 node consumer/javascript/agent/stock-tasks.mjs
-node --test consumer/javascript/agent/stock-tasks.test.mjs
+node --test consumer/javascript/tests/stock-tasks.test.mjs
 ```
 
 The [existing stock ledger](../consumer/javascript/agent/stock.mts) has
@@ -265,7 +265,7 @@ policy without changing the catalog.
 const { outcome } = await invokeByEffect(endpoint, "write", { item: "Spare parts" });
 ```
 
-The [comparison](../consumer/javascript/agent/direct-task-parity.test.mjs)
+The [comparison](../consumer/javascript/tests/direct-task-parity.test.mjs)
 changes only the launch command between the [embedded Rust application](../consumer/examples/inventory_endpoint/main.rs)
 and the [TypeScript application](../consumer/javascript/agent/stock-endpoint.mjs)
 using worker v4. The test process controls grants and interruptions and
@@ -279,7 +279,7 @@ the focused test from the repository root.
 ```sh
 cargo fetch --manifest-path consumer/Cargo.toml --locked
 cargo build --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --example inventory_endpoint --example lost_reply_relay
-node --test consumer/javascript/agent/direct-task-parity.test.mjs
+node --test consumer/javascript/tests/direct-task-parity.test.mjs
 ```
 
 Read the original outcome and the independent observation together.
@@ -311,7 +311,7 @@ check the generated artifacts and run the trial from the repository root.
 
 ```sh
 node packages/javascript/tools/generate-interface.mjs --check consumer/javascript/agent/review.mts consumer/javascript/agent/generated/review
-node --test consumer/javascript/agent/context-bound-tasks.test.mjs
+node --test consumer/javascript/tests/context-bound-tasks.test.mjs
 ```
 
 In a module alongside the Consumer, bind the host before discovery.

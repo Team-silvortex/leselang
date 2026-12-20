@@ -2,9 +2,10 @@
 
 `leselang-registered-host` owns the portable Rust execution behind registered
 JavaScript application objects. It is a separate Cargo workspace with a library
-and the `leselang-agent-worker` binary. Its only direct dependencies are the
-LeseLang VM, serde and serde_json. No Tauri, WebView, Node or GUI framework is
-needed to build or install the worker.
+and the `leselang-agent-worker` binary. It depends on the LeseLang VM,
+`serde` and `serde_json`. The macOS and Linux builds also use `libc` for
+[local stream output](../../docs/operations-host-protocol.md#delivering-frames-under-pressure).
+The worker builds and runs without Tauri, a WebView, Node or a GUI framework.
 
 The application supplies live objects and verifies their actual state. The
 library owns typed compilation, bounded task admission, native identities,

@@ -52,5 +52,5 @@ exercise the Python host and the real worker start boundary.
 The [process tests](../../../consumer/python/test_meter.py) drive the
 controlled child. Run both and compare the existing Rust-worker scenarios
 across Python, C and C++ with `sh scripts/check.sh scalar-consumers`. The
-[external-worker probe](../../../consumer/javascript/agent/operations-wire.test.mjs)
+[external-worker probe](../../../consumer/javascript/tests/operations-wire.test.mjs)
 separately checks what a supplied evaluator emits during real meter calls.

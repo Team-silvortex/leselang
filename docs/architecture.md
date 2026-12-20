@@ -77,10 +77,10 @@ follows the dependency boundaries:
 | `packages/python/` | Python scalar conversion, dispatch and worker session |
 | `packages/native/` | Bounded worker metadata and decimal integer codec shared by C11 and C++17 |
 | `hosts/` | Independent reference adapters, application contracts and native transports |
-| `consumer/` | Independent applications and public API acceptance suites |
+| [`consumer/`](../consumer/README.md) | Independent applications and public API acceptance suites. Node applications and tests live in `javascript/agent/` and `javascript/tests/` respectively. |
 | `fixtures/host-semantics/` | Shared, versioned catalog bytes and generated source; test data rather than runtime dependencies |
 | [`fixtures/rust/`](../fixtures/rust/README.md) | Common public API tests and example host support compiled separately in each Rust workspace |
-| `examples/` | Small user-facing language examples |
+| [`examples/`](../examples/README.md) | CLI inputs, expected output and routes to application examples. Both Rust workspaces build the [VM examples](../crates/leselang-vm/examples/) from the same sources. |
 | `scripts/` | Shared local and CI check groups; no dependency installation or GUI launch |
 | `docs/acceptance/` | Dated verification evidence, separate from current guides |
 | `target/` and package-local `dist/` | Ignored build outputs; never source ownership boundaries |
@@ -231,7 +231,7 @@ source to stdout or checks exact formatting with `--check`. Neither mode writes
 the input file or invokes an Effect. Syntax validity, formatting conformance and
 host-specific semantic admission remain separate checks.
 
-`serde` is the only registry dependency of production library code.
+`serde` is the only registry dependency of the core language libraries.
 `serde_json` supports tests, executable host reports and host-owned checkpoint fixtures. Neither implies
 a built-in journal, authentic storage or replay protection.
 
@@ -865,6 +865,13 @@ from `hosts/registered/src/worker/`. The old `agent_worker` example delegates
 to the new worker entry. The Node entry uses only built-in modules,
 adds no runtime npm dependency and is excluded from the WebView assets. It
 adds no process scheduler to the language runtime.
+
+The registered host's [local socket adapter](../hosts/registered/src/worker/output/socket.rs)
+uses `libc` on macOS and Linux. It is outside the language crates, the
+JavaScript SDK and the Wasm target. [Output ownership](operations-host-protocol.md#delivering-frames-under-pressure)
+stays with one sender even if a short write requires a permanent switch to
+the bounded writer. The input reader and the VM's acceptance checks remain
+independent of that switch.
 
 Within `hosts/macos-ax`, new profiles fit these existing responsibilities:
 

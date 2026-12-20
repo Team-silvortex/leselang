@@ -2,7 +2,7 @@
 
 [package]
 name = "leselang-native-source-consumer"
-version = "0.4.9"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -24,6 +24,19 @@ leselang-interface = { path = "../packages/rust" }
 inherits = "dev"
 debug = 0
 incremental = false
+
+# Compile the public examples again against this workspace's dependency graph.
+[[example]]
+name = "embedded_counter"
+path = "../crates/leselang-vm/examples/embedded_counter.rs"
+
+[[example]]
+name = "native_counter"
+path = "../crates/leselang-vm/examples/native_counter.rs"
+
+[[example]]
+name = "protocol_hosts"
+path = "../crates/leselang-vm/examples/protocol_hosts.rs"
 
 [[example]]
 name = "lost_reply_relay"

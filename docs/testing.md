@@ -13,6 +13,12 @@ passing portable suite does not establish native desktop behavior; desktop
 procedures are explicit and their dated results belong in
 [the acceptance archive](acceptance/README.md).
 
+For a new [CLI example](../examples/README.md), run `sh scripts/check.sh docs`
+to check the guide and `sh scripts/check.sh language` to check execution.
+The [CLI suite](../crates/leselang-vm/tests/cli.rs) runs `check` and `run`
+with each example's options and compares stdout. It lists any program
+without an expected result.
+
 The Rust, Node, .NET, Python, C and C++ Consumers exercise the same meter program on success
 and failure. The success fixture checks its returned value, accepted Effects
 and Fuel. The failure fixture checks the terminal outcome, write and read
@@ -422,18 +428,18 @@ use the separate `consumer/rust-jobs` workspace. The `consumer` group checks its
 decoder and VM catalog without Node. The `node-consumer` group builds this
 binary, then uses the same fixtures with a Rust or Node executor and a
 JavaScript reader. The bundled SQLite build needs a C compiler. The
-[installed client test](../consumer/javascript/agent/installed-jobs.test.mjs)
+[installed client test](../consumer/javascript/tests/installed-jobs.test.mjs)
 runs the Rust executor with no standalone worker or GUI applications
 installed in the temporary directory. Run SDK builds and Consumer
 tests sequentially because the build cleans `dist` before compilation.
 
-The [recovery proof matrix](../consumer/javascript/agent/delegation-proof.test.mjs)
+The [recovery proof matrix](../consumer/javascript/tests/delegation-proof.test.mjs)
 runs every [shared case](../fixtures/discovery/delegation-v2.json) under
 both proof rules and all four writer and reader-service combinations.
 It checks the original request, the live goal and the actual retained
 documents independently. See [how to run one case](recovery-proof.md#try-a-lost-reply-and-a-second-writer).
 
-The [account pairing tests](../consumer/javascript/agent/delegation-account.test.mjs)
+The [account pairing tests](../consumer/javascript/tests/delegation-account.test.mjs)
 use the [same login transitions](../fixtures/discovery/delegation-account-v1.json)
 with Rust and Node. They pause the executor between reads and the reader
 after verification. The [cold trial](account-pairing.md#try-the-switch)
@@ -449,8 +455,8 @@ swapped owners can preserve every count. Run just these cases and their
 directory checks after [building the Node host](node-agent-host.md#build-and-run).
 
 ```sh
-node --test consumer/javascript/agent/batch-evidence.test.mjs \
-  consumer/javascript/agent/result-sources.test.mjs consumer/javascript/agent/report-directory.test.mjs
+node --test consumer/javascript/tests/batch-evidence.test.mjs \
+  consumer/javascript/tests/result-sources.test.mjs consumer/javascript/tests/report-directory.test.mjs
 ```
 
 The `node-consumer` group builds the standalone `leselang-agent-worker`, the old

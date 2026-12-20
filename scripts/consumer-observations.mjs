@@ -40,3 +40,8 @@ export function verifiedObservations(stdout, expected, name, prefix) {
   assert.deepEqual(observed, expected, `${name}: missing case or observations differ from fixture`);
   return observed;
 }
+
+// Nested TAP tests indent diagnostics. Only diagnostic lines count as evidence.
+export function verifiedTapObservations(tap, expected, name, prefix) {
+  return verifiedObservations(tap.replace(/^[ \t]+# /gm, "# "), expected, name, "# " + prefix);
+}

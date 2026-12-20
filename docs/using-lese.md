@@ -71,7 +71,7 @@ single submission path so a click and a command cannot submit the same job twice
 
 An application can add [task semantics](host-semantics.md) to its catalog
 to describe inputs, steps and verification criteria. The
-[review task declarations](../consumer/javascript/agent/registered-task.test.mjs)
+[review task declarations](../consumer/javascript/tests/registered-task.test.mjs)
 separate `read_review` from `complete_review`. An agent can read first and
 stop if the goal is already satisfied. The catalog describes capabilities.
 The host checks actual grants at execution time.

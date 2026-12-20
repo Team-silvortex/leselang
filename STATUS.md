@@ -13,12 +13,16 @@ A fresh worker per task remains the default. See the
 
 ## 0.5.0 roadmap
 
-The [five goals for 0.5.0](docs/roadmap-0.5.0.md) cover a common interface,
-independent Rust generation, one caller on both hosts, GUI intent lifetime
-and release qualification. The [mainline manifest](project/status/milestones.json)
-keeps these five goals first, then tracks [cross-application trials](docs/development-mainline.md#cross-application-trials)
-for shared discovery, account-bound recovery and call tracing. Use
-[the task selector](docs/development-mainline.md) for the next open prerequisite.
+The [0.5.0 roadmap](docs/roadmap-0.5.0.md) focuses on performance and
+reliability of existing paths. The [0.4.9 measurements](docs/acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
+separate binding cost, process lifetime and compilation. The
+[local worker comparison](docs/acceptance/agents.md#2026-12-20--bounded-local-worker-output)
+found about 7% lower paired median time for repeated v2 reservations on
+macOS arm64. Fresh processes still spend most of their startup waiting
+for readiness. Both builds passed the same interruption checks. The
+remaining step is to repeat qualification on one clean candidate.
+The [task selector](docs/development-mainline.md) places this work before
+further [cross-application trials](docs/development-mainline.md#cross-application-trials).
 
 [Interface v1](docs/operation-interface.md) now has independent
 [TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -31,7 +35,7 @@ The [generated review task](docs/acceptance/agents.md#2026-12-13--generated-revi
 on the in-memory board refused stale writes after a return visit. After
 commit, the board retained one change and the caller received no stale result.
 
-All five goals have passed on the 0.4.3 codebase. The [qualification record](docs/acceptance/portable-tasks.md)
+All five original portability goals passed on the 0.4.3 codebase. The [qualification record](docs/acceptance/portable-tasks.md)
 covers both installed bindings, deliberate signature changes, 0.4.0 callers
 and three comparisons of binding and worker costs. Run
 `sh scripts/check.sh portable-tasks` to repeat the installation checks.

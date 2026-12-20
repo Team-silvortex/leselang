@@ -193,7 +193,7 @@ This pending-request state survives ordinary reply rejection and is checked
 again on re-entry. An adapter supporting multiple outstanding requests must
 keep equivalent validation state per request; a shared latest-target slot would
 not provide that contract. The
-[conformance tests](../crates/leselang-vm/tests/host_protocol.rs) cover dynamic
+[conformance tests](../fixtures/rust/vm/host_protocol.rs) cover dynamic
 routing, aliases, cold type errors and wrong-object replies.
 
 Both workspaces compile the [reference hosts](../crates/leselang-vm/examples/protocol_hosts.rs)

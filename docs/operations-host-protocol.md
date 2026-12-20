@@ -134,6 +134,25 @@ worker's separate `--describe` command describes its registered-object host.
 For repeated calls on one endpoint, workers 0.4.3 through 0.4.9 also offer
 [sequential workers](#sequential-workers). Select that protocol explicitly.
 
+### Delivering frames under pressure
+
+Give the worker exclusive use of its stdout endpoint. Read from the other
+end. Keep application messages and logs off the protocol stream.
+
+The [worker output code](../hosts/registered/src/worker/output.rs) can send
+one frame directly on a connected local Unix stream on macOS and Linux.
+On macOS it temporarily enables nonblocking I/O on a blocking endpoint and
+restores the mode before handing off. Duplicates of that endpoint share its
+flags. A full buffer, interrupted send or partial write moves the unsent
+bytes and all later frames to one bounded writer. Pipes, files and other
+platforms start with that writer.
+
+The request deadline includes delivery and the reply. A response that
+arrives early still needs the complete frame to have been written. A late
+flush cannot confirm a later error frame. A transport failure leaves any
+committed host writes in place. Check the host's evidence before deciding
+what to do next.
+
 ### Query the installed worker
 
 Run the executable that will evaluate the program. This offline mode writes
@@ -496,7 +515,7 @@ the observer and rejected observer promises do not replace the result.
 Startup includes spawn. Exchange time includes handler time. Adding all
 fields together would count these intervals twice. Collect the summary
 with a short callback and let the application choose storage and sampling.
-[Two-Effect and partial-write cases](../consumer/javascript/agent/operations-conformance.test.mjs)
+[Two-Effect and partial-write cases](../consumer/javascript/tests/operations-conformance.test.mjs)
 · [Paged read measurements](../benchmarks/README.md#reading-a-paged-report)
 
 ### Worker lifetime and frame limits
@@ -528,7 +547,7 @@ Run the wire conformance checks from the repository root against an
 independently supplied worker executable.
 
 ```sh
-LESE_WORKER=/absolute/path/to/worker node --test consumer/javascript/agent/operations-wire.test.mjs
+LESE_WORKER=/absolute/path/to/worker node --test consumer/javascript/tests/operations-wire.test.mjs
 ```
 
 The probe uses Node's standard library. To run from a separate directory,

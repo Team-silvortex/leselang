@@ -1,5 +1,11 @@
 # LeseLang benchmarks
 
+The [0.4.9 baseline](../docs/acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
+compares binding, worker lifetime and program reuse on the same two inventory
+tasks. The [worker comparison](inventory/README.md#compare-two-fresh-workers)
+varies only the executable and times ordinary calls separately from readiness.
+Replay the archived trials with Node before measuring a new build.
+
 ## Generated and manual inventory bindings
 
 Run `sh scripts/check.sh benchmark-inventory` to compare a one-Effect
