@@ -12,7 +12,7 @@ In the **0.3.6 release**, a registered application and its host must load
 one shared SDK instance. With two installations, the application can report
 `registered_application_detached` even when the package versions match.
 
-In **0.3.7, 0.3.8 and 0.4.0 through 0.4.9**, the registered GUI connection
+In **0.3.7, 0.3.8 and 0.4.0 through 0.5.0**, the registered GUI connection
 also works when a shell and an application load separate copies of the
 same updated SDK in one JavaScript realm. The shell can pass an application
 created by `createRegisteredApplication` or `createDynamicRegisteredApplication`
@@ -95,9 +95,9 @@ npm pack ./packages/javascript --ignore-scripts --pack-destination target
 Install the tarball from `target/` in the application and
 serve `target/wasm32-unknown-unknown/release/leselang_registered_wasm.wasm`
 as a static asset. Record the Git revision and artifact digests with the
-application's dependency lock. The project baseline is 0.4.9 for this release.
+application's dependency lock. The project baseline is 0.5.0 for this release.
 Verify the installed package version separately.
-This release uses `@leselang/bridge@0.4.9`.
+This release uses `@leselang/bridge@0.5.0`.
 
 Use `build-manifest.mjs create --wasm … --bridge …` to inventory the
 deployed pair and `verify` at installation. [Artifact verification](versioning.md#identify-the-actual-build)
@@ -134,7 +134,7 @@ return an integer for an advance and a string for a read. The [standalone build]
 produces both standalone pages and a [two-page workflow](../consumer/javascript/browser/README.md#call-a-ticket-and-save-it-in-the-other-page)
 that passes a verified ticket into the draft editor.
 
-For separate application instances, the 0.4.9 SDK provides
+For separate application instances, the 0.5.0 SDK provides
 [`createHandoffReceiver`, `readObjectReference` and `readHandoff`](cross-host-handoff.md#reference-implementation).
 The [independent tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs)
 use these helpers to bind a verified string to a particular visit and edit

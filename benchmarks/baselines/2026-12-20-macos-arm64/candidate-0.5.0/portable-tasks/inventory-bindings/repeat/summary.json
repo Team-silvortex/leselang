@@ -1,0 +1,607 @@
+{
+  "schema_version": 1,
+  "suite": "inventory-bindings",
+  "measured_utc": "2026-12-20T13:42:15.393Z",
+  "driver_checkout": "dea5b4e52addb7aa17a43eb6b439f91d85c13aae",
+  "driver_checkout_dirty": false,
+  "machine": {
+    "cpu": "Apple M2",
+    "arch": "arm64",
+    "platform": "darwin",
+    "kernel": "27.0.0",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "node": "v24.6.0",
+    "typescript": "5.9.3"
+  },
+  "configuration": {
+    "pairs": 100,
+    "warmup": 20,
+    "rust_batch": 100,
+    "registry_batch": 250
+  },
+  "sha256": {
+    "worker": "71fccd0fddf69024b9249263fe0ca597b47f830aa8da6b65cca783aea25c05ac",
+    "sdk_js": "c3a69e294d3bb37ec05e1fc6da2398eea7a18c63ea2a690c8d1df38f824c2b55",
+    "driver": "af13c968e33599ccc9cd7342fb8c9f308d2d877ac28244afba0bd5c344ad679e",
+    "stats": "0d5032b20ee7e4ad0f7ddbcb368d63a2c4b679a99a8ea3c6aac0310f4c8a726f",
+    "bindings": "c073ecd488fe9ecacade8ea7964974eaf7cbcccc63a35ff9189033afccd51372",
+    "stock": "fd151ba172abff630c8d61a7773012e4f7e23dd4ac528faf4244f8f402c07821",
+    "verifier": "aba8c4d9ed92c201547eb84afdf6c34d0b9fe3a45814cb32f9ec36872503817e",
+    "operations": "fe818f2359aeca12e39202eb9562867eac28eda69cb1a7f1cc72cf524f4a3519",
+    "cases": "3d617d3ce53481fd9d97e121783608236e5713ec36109cd3edd7efde859f219c",
+    "catalog": "2e9412813604a3d1ea09b396163d254d062877ef3355013ff20f924da7d0dc96",
+    "rust": "7455bf71c93d9297a9c0313ce12c9929e307b0196499faf3499433b5bdc44a49",
+    "rust_driver": "30c3f83816e389de2b3ca2391b81afaa4e44abaf93a938fc0ae3d5ac73557a08",
+    "macro_tests": "19f55577ae1dfbbbda16e56921563bcfa1775158d2f77cc091e9789ee51982fd"
+  },
+  "samples_sha256": "9b0fc89189d617cd015f4ef13f2ec9b847bf1fe8fa2b962089e5eaed23b0099e",
+  "archive_sha256": "04c4209015acb30ccdf5521e4e13dfac04655e8da32324c3d6937dae4bc1790b",
+  "results": {
+    "rust": {
+      "generation_ns": {
+        "p50": 458479,
+        "p95": 1134542
+      },
+      "read_stock": {
+        "setup_ns": {
+          "manual": {
+            "p50": 14413.985,
+            "p95": 30322.12
+          },
+          "generated": {
+            "p50": 14394.82,
+            "p95": 29472.45
+          },
+          "paired_delta_ns": -1.4700000000002547,
+          "paired_change_pct": -0.0105105784835192,
+          "faster_pairs": 52
+        },
+        "discover_ns": {
+          "manual": {
+            "p50": 6.25,
+            "p95": 11.67
+          },
+          "generated": {
+            "p50": 6.25,
+            "p95": 11.66
+          },
+          "paired_delta_ns": 0,
+          "paired_change_pct": 0,
+          "faster_pairs": 41
+        },
+        "invoke_ns": {
+          "manual": {
+            "p50": 477.91,
+            "p95": 1025.83
+          },
+          "generated": {
+            "p50": 481.65,
+            "p95": 944.14
+          },
+          "paired_delta_ns": 0.12000000000000455,
+          "paired_change_pct": 0.030080634840194673,
+          "faster_pairs": 50
+        },
+        "verify_ns": {
+          "manual": {
+            "p50": 25.835,
+            "p95": 37.47
+          },
+          "generated": {
+            "p50": 26.22,
+            "p95": 35.03
+          },
+          "paired_delta_ns": 0.45000000000000107,
+          "paired_change_pct": 1.5726192239249461,
+          "faster_pairs": 45
+        },
+        "compile_ns": {
+          "manual": {
+            "p50": 7467.280000000001,
+            "p95": 16153.77
+          },
+          "generated": {
+            "p50": 7467.115,
+            "p95": 15217.86
+          },
+          "paired_delta_ns": -0.21500000000014552,
+          "paired_change_pct": -0.002885645533288622,
+          "faster_pairs": 51
+        }
+      },
+      "reserve_stock": {
+        "setup_ns": {
+          "manual": {
+            "p50": 14402.085,
+            "p95": 29357.12
+          },
+          "generated": {
+            "p50": 13981.66,
+            "p95": 29521.26
+          },
+          "paired_delta_ns": 5.270000000000437,
+          "paired_change_pct": 0.03788040300448791,
+          "faster_pairs": 47
+        },
+        "discover_ns": {
+          "manual": {
+            "p50": 4.59,
+            "p95": 9.59
+          },
+          "generated": {
+            "p50": 4.59,
+            "p95": 10.41
+          },
+          "paired_delta_ns": 0,
+          "paired_change_pct": 0,
+          "faster_pairs": 37
+        },
+        "invoke_ns": {
+          "manual": {
+            "p50": 2074.98,
+            "p95": 3931.24
+          },
+          "generated": {
+            "p50": 2048.77,
+            "p95": 4156.28
+          },
+          "paired_delta_ns": 1.6549999999997453,
+          "paired_change_pct": 0.07905368460996334,
+          "faster_pairs": 49
+        },
+        "verify_ns": {
+          "manual": {
+            "p50": 27.53,
+            "p95": 54.2
+          },
+          "generated": {
+            "p50": 27.725,
+            "p95": 56.56
+          },
+          "paired_delta_ns": 0.8800000000000008,
+          "paired_change_pct": 2.955703987319091,
+          "faster_pairs": 42
+        },
+        "compile_ns": {
+          "manual": {
+            "p50": 7433.52,
+            "p95": 14967.91
+          },
+          "generated": {
+            "p50": 7105.77,
+            "p95": 15964.57
+          },
+          "paired_delta_ns": 0.18500000000040018,
+          "paired_change_pct": 0.0026638411165235717,
+          "faster_pairs": 50
+        }
+      }
+    },
+    "typescript": {
+      "generation_ns": {
+        "p50": 364625,
+        "p95": 1154625
+      },
+      "read_stock": {
+        "setup_ns": {
+          "manual": {
+            "p50": 226812.5,
+            "p95": 290875
+          },
+          "generated": {
+            "p50": 226146,
+            "p95": 305208
+          },
+          "paired_delta_ns": 458,
+          "paired_change_pct": 0.19457139077318908,
+          "faster_pairs": 49
+        },
+        "discover_ns": {
+          "manual": {
+            "p50": 1083,
+            "p95": 1458
+          },
+          "generated": {
+            "p50": 1083,
+            "p95": 1375
+          },
+          "paired_delta_ns": 0,
+          "paired_change_pct": 0,
+          "faster_pairs": 46
+        },
+        "invoke_ns": {
+          "manual": {
+            "p50": 6285812,
+            "p95": 11227709
+          },
+          "generated": {
+            "p50": 6211937,
+            "p95": 11541916
+          },
+          "paired_delta_ns": -13937.5,
+          "paired_change_pct": -0.2626462311548218,
+          "faster_pairs": 51
+        },
+        "verify_ns": {
+          "manual": {
+            "p50": 10291.5,
+            "p95": 12000
+          },
+          "generated": {
+            "p50": 10271,
+            "p95": 12625
+          },
+          "paired_delta_ns": 42,
+          "paired_change_pct": 0.4821817039490046,
+          "faster_pairs": 45
+        },
+        "compile_ns": {
+          "manual": {
+            "p50": 67812.5,
+            "p95": 91834
+          },
+          "generated": {
+            "p50": 68333,
+            "p95": 81458
+          },
+          "paired_delta_ns": 270.5,
+          "paired_change_pct": 0.3905204710476539,
+          "faster_pairs": 49
+        },
+        "registry_ns": {
+          "manual": {
+            "p50": 44958,
+            "p95": 58375
+          },
+          "generated": {
+            "p50": 47270.5,
+            "p95": 57625
+          },
+          "paired_delta_ns": 3521,
+          "paired_change_pct": 7.507857242986298,
+          "faster_pairs": 32
+        },
+        "registry_batch_ns": {
+          "manual": {
+            "p50": 5565.334,
+            "p95": 41890
+          },
+          "generated": {
+            "p50": 5597.334,
+            "p95": 17481.164
+          },
+          "paired_delta_ns": 69.5,
+          "paired_change_pct": 1.311783226207051,
+          "faster_pairs": 28
+        },
+        "worker_ns": {
+          "manual": {
+            "p50": 5867833.5,
+            "p95": 9618708
+          },
+          "generated": {
+            "p50": 6196125,
+            "p95": 10658208
+          },
+          "paired_delta_ns": 321291.5,
+          "paired_change_pct": 5.472575825680192,
+          "faster_pairs": 38
+        },
+        "startup_ns": {
+          "manual": {
+            "p50": 4607437.5,
+            "p95": 7827375
+          },
+          "generated": {
+            "p50": 4722479,
+            "p95": 8271916
+          },
+          "paired_delta_ns": 189125.5,
+          "paired_change_pct": 4.110432415176346,
+          "faster_pairs": 40
+        },
+        "spawn_call_ns": {
+          "manual": {
+            "p50": 873791.5,
+            "p95": 1926125
+          },
+          "generated": {
+            "p50": 896833.5,
+            "p95": 2310750
+          },
+          "paired_delta_ns": 19333,
+          "paired_change_pct": 2.2978826903970475,
+          "faster_pairs": 45
+        },
+        "shutdown_ns": {
+          "manual": {
+            "p50": 596145.5,
+            "p95": 1572875
+          },
+          "generated": {
+            "p50": 618124.5,
+            "p95": 1649292
+          },
+          "paired_delta_ns": 22604.5,
+          "paired_change_pct": 3.661496718177383,
+          "faster_pairs": 43
+        },
+        "vm_local_ns": {
+          "manual": {
+            "p50": 31125,
+            "p95": 50667
+          },
+          "generated": {
+            "p50": 32709,
+            "p95": 46500
+          },
+          "paired_delta_ns": 770.5,
+          "paired_change_pct": 2.330752190056497,
+          "faster_pairs": 45
+        },
+        "exchange_ns": {
+          "manual": {
+            "p50": 282125,
+            "p95": 525167
+          },
+          "generated": {
+            "p50": 299395.5,
+            "p95": 489791
+          },
+          "paired_delta_ns": 8021,
+          "paired_change_pct": 2.9712180429096517,
+          "faster_pairs": 45
+        },
+        "handler_ns": {
+          "manual": {
+            "p50": 88125,
+            "p95": 125791
+          },
+          "generated": {
+            "p50": 91625,
+            "p95": 127000
+          },
+          "paired_delta_ns": 5416,
+          "paired_change_pct": 6.564873468670914,
+          "faster_pairs": 41
+        },
+        "dispatch_ns": {
+          "manual": {
+            "p50": 31749.5,
+            "p95": 48708
+          },
+          "generated": {
+            "p50": 33083,
+            "p95": 49334
+          },
+          "paired_delta_ns": 1875,
+          "paired_change_pct": 5.434668818436211,
+          "faster_pairs": 44
+        },
+        "probe_verify_ns": {
+          "manual": {
+            "p50": 58146,
+            "p95": 84708
+          },
+          "generated": {
+            "p50": 55791.5,
+            "p95": 77583
+          },
+          "paired_delta_ns": 1270.5,
+          "paired_change_pct": 2.4855601947859287,
+          "faster_pairs": 45
+        }
+      },
+      "reserve_stock": {
+        "setup_ns": {
+          "manual": {
+            "p50": 223083,
+            "p95": 294792
+          },
+          "generated": {
+            "p50": 231541.5,
+            "p95": 282875
+          },
+          "paired_delta_ns": 7396,
+          "paired_change_pct": 3.1132325141593906,
+          "faster_pairs": 36
+        },
+        "discover_ns": {
+          "manual": {
+            "p50": 1375,
+            "p95": 1750
+          },
+          "generated": {
+            "p50": 1458,
+            "p95": 1833
+          },
+          "paired_delta_ns": 42,
+          "paired_change_pct": 2.8870762013985662,
+          "faster_pairs": 43
+        },
+        "invoke_ns": {
+          "manual": {
+            "p50": 6727375,
+            "p95": 10743084
+          },
+          "generated": {
+            "p50": 6615729,
+            "p95": 10536084
+          },
+          "paired_delta_ns": 15791.5,
+          "paired_change_pct": 0.2600336708694041,
+          "faster_pairs": 50
+        },
+        "verify_ns": {
+          "manual": {
+            "p50": 7917,
+            "p95": 9459
+          },
+          "generated": {
+            "p50": 7875,
+            "p95": 9458
+          },
+          "paired_delta_ns": 41.5,
+          "paired_change_pct": 0.5108146908722699,
+          "faster_pairs": 47
+        },
+        "compile_ns": {
+          "manual": {
+            "p50": 96416.5,
+            "p95": 108375
+          },
+          "generated": {
+            "p50": 95021,
+            "p95": 110042
+          },
+          "paired_delta_ns": -729.5,
+          "paired_change_pct": -0.8387524929202139,
+          "faster_pairs": 53
+        },
+        "registry_ns": {
+          "manual": {
+            "p50": 43437.5,
+            "p95": 55292
+          },
+          "generated": {
+            "p50": 48125,
+            "p95": 58708
+          },
+          "paired_delta_ns": 3917,
+          "paired_change_pct": 8.838550670056666,
+          "faster_pairs": 19
+        },
+        "registry_batch_ns": {
+          "manual": {
+            "p50": 5568.166,
+            "p95": 13960.164
+          },
+          "generated": {
+            "p50": 5578.916,
+            "p95": 40323
+          },
+          "paired_delta_ns": 51.164000000000215,
+          "paired_change_pct": 0.934817449652237,
+          "faster_pairs": 29
+        },
+        "worker_ns": {
+          "manual": {
+            "p50": 6290583.5,
+            "p95": 10838792
+          },
+          "generated": {
+            "p50": 6320020.5,
+            "p95": 11100458
+          },
+          "paired_delta_ns": 63541.5,
+          "paired_change_pct": 1.0075758682759122,
+          "faster_pairs": 49
+        },
+        "startup_ns": {
+          "manual": {
+            "p50": 4582417,
+            "p95": 7543792
+          },
+          "generated": {
+            "p50": 4635479,
+            "p95": 8728500
+          },
+          "paired_delta_ns": 41.5,
+          "paired_change_pct": 0.0007874841189877101,
+          "faster_pairs": 50
+        },
+        "spawn_call_ns": {
+          "manual": {
+            "p50": 901395.5,
+            "p95": 1944625
+          },
+          "generated": {
+            "p50": 885458.5,
+            "p95": 1609417
+          },
+          "paired_delta_ns": -20249.5,
+          "paired_change_pct": -2.2395960436435067,
+          "faster_pairs": 56
+        },
+        "shutdown_ns": {
+          "manual": {
+            "p50": 626479.5,
+            "p95": 3877917
+          },
+          "generated": {
+            "p50": 632312.5,
+            "p95": 2019625
+          },
+          "paired_delta_ns": 4104.5,
+          "paired_change_pct": 0.6337312693137951,
+          "faster_pairs": 48
+        },
+        "vm_local_ns": {
+          "manual": {
+            "p50": 52000,
+            "p95": 72292
+          },
+          "generated": {
+            "p50": 50167,
+            "p95": 70083
+          },
+          "paired_delta_ns": 812.5,
+          "paired_change_pct": 1.7362272562382466,
+          "faster_pairs": 47
+        },
+        "exchange_ns": {
+          "manual": {
+            "p50": 459062.5,
+            "p95": 845251
+          },
+          "generated": {
+            "p50": 444291.5,
+            "p95": 680125
+          },
+          "paired_delta_ns": -12770.5,
+          "paired_change_pct": -2.7656955068759603,
+          "faster_pairs": 54
+        },
+        "handler_ns": {
+          "manual": {
+            "p50": 154855,
+            "p95": 262708
+          },
+          "generated": {
+            "p50": 154937.5,
+            "p95": 218458
+          },
+          "paired_delta_ns": -6313,
+          "paired_change_pct": -4.392660259599766,
+          "faster_pairs": 54
+        },
+        "dispatch_ns": {
+          "manual": {
+            "p50": 70249.5,
+            "p95": 113333
+          },
+          "generated": {
+            "p50": 69166.5,
+            "p95": 101792
+          },
+          "paired_delta_ns": -2478.5,
+          "paired_change_pct": -3.7865772575098955,
+          "faster_pairs": 56
+        },
+        "probe_verify_ns": {
+          "manual": {
+            "p50": 50396,
+            "p95": 75417
+          },
+          "generated": {
+            "p50": 49312.5,
+            "p95": 74958
+          },
+          "paired_delta_ns": -1021,
+          "paired_change_pct": -2.158226077935983,
+          "faster_pairs": 55
+        }
+      }
+    }
+  }
+}

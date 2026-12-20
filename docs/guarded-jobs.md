@@ -206,7 +206,7 @@ node --test consumer/javascript/tests/report-pages.test.mjs consumer/javascript/
 ### Pass a GUI snapshot to the reader
 
 The [handoff example](../consumer/javascript/tests/report-handoff.test.mjs)
-in the 0.4.9 Consumer
+in the 0.5.0 Consumer
 registers a read-only control named `report`. Its value is the immutable
 ID issued at publication. The GUI program uses `gui.find` and `gui.observe`.
 The application compares its result and control snapshots with the owner

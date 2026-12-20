@@ -1,12 +1,12 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.9 source baseline](../README.md#leselang).
-[Upgrading from 0.4.8](versioning.md#upgrade-from-048-to-049) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
+These guides cover the [LeseLang 0.5.0 source baseline](../README.md#leselang).
+[Upgrading from 0.4.9](versioning.md#upgrade-from-049-to-050) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
 
 ## Start Here
 
-[0.4.0 Developer Preview](preview-0.4.0.md) covers the source trial,
-upgrade scope and what to check after a missing acknowledgement.
+[0.5.0 candidate evidence](acceptance/README.md#2026-12-20--leselang-050-release-candidate) covers installation, mixed versions,
+worker timings and recovery. The [0.4.0 preview](preview-0.4.0.md) records the original trial.
 
 **[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
 Follow one review request from the user's intent to a verified result.

@@ -101,16 +101,14 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.4.9](docs/versioning.md#upgrade-from-048-to-049) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.4.9 新增了两组实验性 Consumer 示例。在[跨应用恢复示例](docs/host-delegation.md#recover-after-all-participants-exit)里，Rust 或 Node 执行方已经写入，回执还没发出就退出了。所有进程重启后，JavaScript 读取方可以凭新的只读授权查回原结果。若用户[中途切换账号](docs/account-pairing.md)，已经核验过的迟到回执也不会交给新账号。
+[0.5.0 候选版](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)减少了通过本地套接字发送 Effect 时的开销。Node 默认仍为每个任务启动独立进程。同一个端点连续执行标量任务时，可以选择[复用进程](docs/operations-host-protocol.md#sequential-workers)，v2 还可以复用上一次编译的程序。
 
-[批次示例](docs/batch-evidence.md)展示了为什么进度读到 `12/12`、核验也通过了，仍可能缺少结论。应用补齐证据后，调用方只需重新读取，还能逐条核对结果来自哪次请求。
-
-默认仍为每个任务启动独立进程。Node 应用可以通过 `workerReuse: "sequential-v2"` [复用上一次编译的程序](docs/operations-host-protocol.md#reuse-the-last-compiled-program)。
+在[跨应用恢复示例](docs/host-delegation.md#recover-after-all-participants-exit)里，Rust 执行方可能在调用方读到第一条回复前就已退出。启动器现在能保留已发出的启动错误。迟到的就绪消息无法注册已经退出的执行方，新读取方也需要独立授权才能核对结果。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-**项目版本 0.4.9** · [源码提交 `8481f25`](https://github.com/Team-silvortex/leselang/commit/8481f25ebea45b68ec261421afc49f4488c681f3)
+**项目版本 0.5.0** · [源码提交 `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae)
 
-接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
+接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.4.9 升级的说明](docs/versioning.md#upgrade-from-049-to-050)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

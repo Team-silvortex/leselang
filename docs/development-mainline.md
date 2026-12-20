@@ -1,9 +1,9 @@
 # Selecting development work
 
 The [0.5.0 roadmap](roadmap-0.5.0.md) prioritizes performance and reliability
-on existing applications. The mainline keeps the five completed [portability
-goals](#portable-task-qualification), then checks the candidate against the
-0.4.9 baseline. Three further cross-application experiments follow separately.
+on existing applications. After the five [portability goals](#portable-task-qualification)
+and the [local candidate check](#performance-and-reliability), the next
+three goals are cross-application experiments.
 The [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
 remain completed contracts in the inventory.
 
@@ -27,11 +27,11 @@ target/lean/leselang-dev tensor inspect hosts/consumers/cross-host-logging
 The [0.4.9 workload](acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
 and [worker comparison](acceptance/agents.md#2026-12-20--bounded-local-worker-output)
 cover the baseline, one improvement and the replay of interrupted calls.
-For the last [candidate check](roadmap-0.5.0.md#performance-and-reliability-before-050),
-record a clean source revision and artifact hashes. Repeat the installed
-Consumer checks, older caller matrix and measurements against those bytes.
-Preserve the modes, grants, verifier and independent ledger checks. The
-0.4.3 qualification retains its original scope.
+The [0.5.0 check](acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+records a clean revision, its artifact hashes, installed Consumer checks
+and the older caller matrix on macOS arm64. The [measurements](acceptance/agents.md#2026-12-20--050-candidate-inventory)
+retain the same grants, verifier and independent ledger checks. Keep the
+0.4.3 qualification and the newer candidate results separate.
 
 ## Cross-application trials
 

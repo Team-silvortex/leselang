@@ -343,3 +343,17 @@ python3 -B -m unittest discover -s scripts/tests -p test_doc_links.py
 cargo test --locked --offline --profile lean --target-dir target -p leselang-vm --all-features \
   --test cli documented_examples_check_and_run_through_the_installed_command_contract -- --exact
 ```
+
+## 2026-12-20 — Local 0.5.0 candidate qualification
+
+The [clean macOS arm64 run](README.md#2026-12-20--leselang-050-release-candidate)
+and the [paired comparison](agents.md#2026-12-20--050-candidate-inventory)
+close the fourth check for `project/verification/release-hardening`.
+This one cell moves from 75 to 100. The result covers the four planned
+checks on the recorded build. First-call and concurrent p95 still vary.
+Windows, Linux and the interactive two-WebView test remain outside this run.
+
+The 0.5.0 tool validated 115 cells. It reported 100 closed contracts and
+six of nine closed goals. Both `tensor next --json` and
+`tensor next --priority active --json` selected `hosts/consumers/host-directory`.
+The other two cross-application trials retain their earlier status.

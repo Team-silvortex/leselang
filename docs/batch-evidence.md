@@ -8,7 +8,7 @@ can distinguish them.
 
 These two independent Node examples use the existing Rust worker and the
 public JavaScript Bridge. They ship as source examples in
-0.4.9. Follow [Build and run](node-agent-host.md#build-and-run), then run
+0.5.0. Follow [Build and run](node-agent-host.md#build-and-run), then run
 either command from the repository root. Both use [synthetic application
 records](../fixtures/application-operations/batch-evidence.json).
 

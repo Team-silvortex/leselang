@@ -375,9 +375,9 @@
       "module": "verification",
       "function": "release-hardening",
       "lifecycle": "current",
-      "status": "active",
-      "progress": 75,
-      "priority": "active",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
       "confidence": "high",
       "contract": "Qualify 0.5.0 by improving an existing execution path under matched workloads and preserving the results, authority and retained effects of 0.4.9 under interruption.",
       "dependencies": [
@@ -433,9 +433,30 @@
           "date": "2026-12-20",
           "version": "v0.4.9 worker 9f2dce46 and local f6f20299 on a092a96, uncommitted changes",
           "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
+        },
+        {
+          "kind": "benchmark",
+          "path": "scripts/qualification/portable-costs.test.mjs",
+          "anchor": "0.5.0 inventories bind the clean trials to one candidate and the 0.4.9 control"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-20 — LeseLang 0.5.0 release candidate",
+          "date": "2026-12-20",
+          "version": "0.5.0 candidate dea5b4e52addb7aa17a43eb6b439f91d85c13aae",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/agents.md",
+          "anchor": "## 2026-12-20 — 0.5.0 candidate inventory",
+          "date": "2026-12-20",
+          "version": "0.5.0 candidate dea5b4e52addb7aa17a43eb6b439f91d85c13aae",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Rust 1.98.0, Node 24.6.0, TypeScript 5.9.3"
         }
       ],
-      "next_action": "Qualify one clean candidate against the 0.4.9 baseline. Record worker, SDK and Wasm identities, run the installed Consumers and 0.4.0 and 0.4.9 callers, repeat interruption and timing comparisons, and list platform skips or failures.",
+      "next_action": "Repeat the four checks for any replacement build. Keep cold-start and concurrent tail measurements separate from sequential medians and record new platform coverage explicitly.",
       "validation_command": "sh scripts/check.sh all && sh scripts/check.sh portable-tasks && sh scripts/check.sh browser-consumer && sh scripts/check.sh browser-wasm",
       "expected_artifact": "docs/acceptance/agents.md",
       "acceptance_criteria": [

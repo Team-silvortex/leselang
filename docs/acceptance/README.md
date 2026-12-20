@@ -18,13 +18,14 @@ when reproducing a historical run from its revision.
 
 ### Releases
 
+- [0.5.0 release candidate](#2026-12-20--leselang-050-release-candidate) · [Candidate inventory](0.5.0-candidate-macos-arm64.json) · [Registered inventory](0.5.0-macos-arm64.json)
 - Source releases in the 0.4 series — [0.4.9](#2026-12-20--leselang-049-source-release) · [0.4.8](#2026-12-20--leselang-048-source-release) · [0.4.7](#2026-12-13--leselang-047-source-release) · [0.4.6](#2026-12-13--leselang-046-source-release) · [0.4.5](#2026-12-13--leselang-045-source-release) · [0.4.4](#2026-12-13--leselang-044-source-release) · [0.4.3](#2026-12-13--leselang-043-source-release) · [0.4.2](#2026-12-13--leselang-042-source-release) · [0.4.1](#2026-12-13--leselang-041-source-release) · [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
 - Preview qualification — [0.4.0 source candidate](#2026-12-13--leselang-040-source-candidate) · [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision) · [read-only review across worker versions](agents.md#2026-12-13--read-only-review-across-worker-versions)
 - Earlier upgrades — [0.3.8](#2026-12-12--leselang-038-downstream-upgrade) · [0.3.8 artifacts](0.3.8-macos-arm64.json) · [0.3.7](#2026-12-12--leselang-037-downstream-upgrade) · [0.3.6](#2026-12-12--leselang-036-downstream-upgrade)
 
 ### Performance
 
-Start with the [0.4.9 inventory baseline](agents.md#2026-12-20--inventory-baseline-for-050)
+Start with the [0.5.0 candidate results](agents.md#2026-12-20--050-candidate-inventory). Compare the [0.4.9 inventory baseline](agents.md#2026-12-20--inventory-baseline-for-050)
 and the [local worker comparison](agents.md#2026-12-20--bounded-local-worker-output)
 for 0.5.0. The [benchmark guide](../../benchmarks/README.md) explains how to repeat them.
 
@@ -72,6 +73,148 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-20 — LeseLang 0.5.0 release candidate
+
+**The local macOS arm64 candidate passed all four qualification groups.**
+The [upgrade guide](../versioning.md#upgrade-from-049-to-050) covers
+the worker change and the startup diagnostic. The [timings](agents.md#2026-12-20--050-candidate-inventory)
+separate first calls, reuse and concurrent drivers. No release, remote
+tag or hosted CI run was part of this local qualification.
+
+### Build identity
+
+We built from a clean, full local Git checkout of
+`dea5b4e52addb7aa17a43eb6b439f91d85c13aae` with locked dependencies
+on an Apple M2 running macOS 27.0.1, Rust 1.98.0, Node 24.6.0 and
+TypeScript 5.9.3. The [first inventory](0.5.0-candidate-macos-arm64.json)
+still names 0.4.9 as its baseline. As expected, `--require-baseline`
+refused that pairing. After registration the [0.5.0 inventory](0.5.0-macos-arm64.json)
+passed the same check against the original checkout and the same three
+files. The Release worker, packed Bridge and Wasm module have identical
+sizes and SHA-256 digests in both inventories.
+
+The GUI and scalar worker descriptions matched [0.4.9](0.4.9-macos-arm64.json)
+byte for byte. The packed Bridge changed its package version. The
+compiled JavaScript files matched. The independent Rust application used
+the [documented dependency](../embedding.md#dependency-setup) with a
+local Git mirror. All five Lese packages resolved to the full candidate
+revision. The locked, offline counter returned 42 after two Effects
+with 977 Fuel left.
+
+### Calls, interruption and recovery
+
+- The [installed tasks](portable-tasks.md#install-and-change-one-signature)
+  passed 47 checks with the recorded worker and Bridge. Both mappers
+  detected the changed reservation argument. A withheld grant stopped the
+  write. Losing the reply after commit left one reservation and no verified
+  success. A fresh read could inspect the ledger without another write.
+- An independent installation passed 794 Node tests with zero skips.
+  The three commands in both READMEs returned `rejected`, `ok` and
+  `uncertain`. The application counted 0, 1 and 1 completions. Only
+  the second call verified. The two failures returned exit status 1.
+- With the same Rust job authority, the [startup control](javascript.md#2026-12-20--native-exit-before-startup-delivery)
+  reproduced the lost `job_store_exists` error three times with the old
+  launcher. All three controls passed on each of 24 candidate runs. An
+  error already sent survived exit. A delayed `ready` could not register
+  a dead participant and an existing grant expired before a pending read
+  drained. The separate test authority `leselang-job-authority` had SHA-256
+  `68708f16e5c8edf95715cfe9b52aa247d122658164ef958a17638ae1e594f8b4`.
+  The recovery tests used test identities and a private SQLite store.
+- The four [0.4.9 pairings](../versioning.md#check-a-mixed-version-deployment)
+  agreed on all four interruption and six operation records. The caller
+  checked grants, Fuel, Effect order and retained state across refusal,
+  cancellation, revocation, worker exit and late replies. Returning
+  to the same page or switching accounts could not revive an old grant.
+
+### Earlier applications
+
+For each caller we varied the SDK and worker independently. Each row
+covers old/old, old/new, new/old and new/new.
+
+| Caller | Node tests per pairing | .NET checks per pairing | Python checks per pairing |
+| --- | ---: | ---: | ---: |
+| [0.4.0](portable-tasks.md#run-040-callers) `ec68397` | 84 | 15 GUI + 6 operation | 7 scalar + 5 meter |
+| [0.4.9](#2026-12-20--leselang-049-source-release) `a092a96` | 176 | 15 GUI + 6 operation | 7 scalar + 5 meter |
+
+The 0.4.9 controls used the recorded Release worker and tarball.
+For 0.4.0 we used the [recorded tarball](0.4.0-macos-arm64.json)
+and the earlier compatibility suite's lean worker
+`dd2ae1c6ece51127f02c90187244a99fb8a57decc800a8f318be07382d90bcae`.
+A second run of the four Node pairs passed 84 tests each with a local
+Release rebuild of 0.4.0
+(`32616fe2ec3e8aa7e499f488726bceae7ad3101c1a9c65666f280ef46df29c21`).
+Neither older worker has the archived 0.4.0 Release digest. These checks
+qualify the pinned callers and identify which worker bytes they used.
+
+The original Rust repository checks passed 12/12 and 13/13. Swapping only
+the language workspace updated five path versions in each temporary
+lock. We filtered the one [whole-repository version equality assertion](portable-tasks.md#run-040-callers)
+in each mixed tree. The older Consumers passed 995 and 1,023 tests,
+plus 59 catalog and 12 native counter tests each. Ten example invocations
+per caller matched the originals byte for byte, including refusal and
+revocation. CPython 3.14.3, C11 and C++17 agreed on five meter cases.
+The C# cases used .NET 10.
+
+### Local package installations
+
+We also built two extra packages from the candidate for offline
+installation checks. Their digests are recorded separately from the
+three roles in the build inventory.
+
+- [NuGet](../../packages/dotnet/README.md), SHA-256
+  `6da9c1cd2112ffbf00daf834117b7ac2deaae4c537a61e30107a6da12ca93cc2`.
+  A fresh copy of the Consumer replaced the project reference with
+  `[0.5.0]`, restored from a local feed and repeated restore in locked
+  mode. The installed assembly matched the one in the compatibility
+  matrix. It passed the 15 GUI and six operation cases. With the Release
+  worker the two-Effect balance was 9,007,199,254,740,993 with 9,994 Fuel
+  left. Losing a request left zero writes. Losing a reply left one write.
+  Retrying with the same host key kept it at one. Deliberate blind replay
+  left two.
+- [Python wheel](../../packages/python/README.md), SHA-256
+  `55b47c0cb01dc11ffcd019fef20782a4c1d769a54a2c7209d93745eec61143cf`.
+  Python 3.9.6 built the wheel offline. CPython 3.14.3 installed it in an
+  empty directory and checked the distribution version and module bytes.
+  The independent caller passed seven scalar probes, five meter cases
+  and 21 tests with the same Release worker.
+
+### Browser and platform coverage
+
+Chrome 159.0.8154.112 ran both the loopback and offline Wasm drafts
+using the installed artifacts. A confirmed save and a save with a missing
+acknowledgement each left one change. Both paths consumed ten Effects,
+leaving 9,535 and 9,525 Fuel respectively. Only the confirmed save
+verified. Five stale directory plans stopped. The live plan saved
+`document-7` once. The native handoff saved one `A001` ticket. Revocation
+before and after saving left zero and one saves respectively. The guarded
+job preserved `37 N`, submitted once and showed no previous result on
+reopening a failed job.
+
+From the clean source checkout we ran these groups in order.
+
+```sh
+sh scripts/check.sh all
+sh scripts/check.sh portable-tasks
+sh scripts/check.sh browser-consumer
+sh scripts/check.sh browser-wasm
+```
+
+The first group included 2,451 language tests, 1,111 Rust Consumer checks,
+578 JavaScript SDK tests, 115 Tauri frontend tests and 794 Node tests.
+Rust, Node and C# agreed on 15 GUI and six operation cases. The browser
+groups passed five relay tests, two launcher tests and 58 Wasm checks.
+These counts overlap the independent installation above. The three
+stdio fixture tests ran explicitly. The Release benchmarks exercised
+the two timing probes that ordinary tests leave out.
+
+Tests needing a local server ran with loopback access. An early isolated
+copy omitted the schema files and failed four tests. Copying the original
+schemas restored the full suite. Local previews of the two READMEs used
+light and dark styles at 360 and 920 CSS pixels. GitHub rendering and
+repository settings remain unverified. We did not run Windows, Linux,
+the unlocked two-WebView test, installed desktop GUI automation, a
+downstream product or a live model.
 
 ## 2026-12-20 — LeseLang 0.4.9 source release
 

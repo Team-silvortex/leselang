@@ -12,7 +12,7 @@ whether a job exists and how it ended.
 
 The independent JavaScript Consumer runs A and D in separate Node
 processes. By default B is a Node application using the real Rust worker.
-The 0.4.9 Consumer also has a [native Rust B](#compare-rust-and-node-executors)
+The 0.5.0 Consumer also has a [native Rust B](#compare-rust-and-node-executors)
 that embeds the VM. Both use the
 [live directory](host-directory.md) and the existing
 [receipt-based job service](guarded-jobs.md#keep-the-intent-and-the-receipt-distinct).
@@ -22,7 +22,7 @@ If **B also exits**, skip to [recover after an executor restart](#recover-after-
 That variant stores the job and its local business change in the same
 transaction. It still requires D and the pairing owner to stay alive.
 If **all participants can exit**, [reserve a successor before submission](#recover-after-all-participants-exit).
-The 0.4.9 Consumer includes this opt-in experiment.
+The 0.5.0 Consumer includes this opt-in experiment.
 If **someone else can reach the same goal**, [choose what the read
 must prove](recovery-proof.md) before submitting. The v2 declaration
 keeps the current state separate from the outcome of A's request.
@@ -321,7 +321,7 @@ and the [process checks](acceptance/javascript.md#2026-12-20--recovery-after-all
 
 ## Compare Rust and Node executors
 
-Keep D in JavaScript and change only B. In 0.4.9, run these commands
+Keep D in JavaScript and change only B. In 0.5.0, run these commands
 from the repository root with Node 24.6+,
 the pinned Rust toolchain and a C compiler for bundled SQLite. The
 Rust-only executor path uses one binary with the VM embedded.

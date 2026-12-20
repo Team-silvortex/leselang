@@ -1,28 +1,20 @@
 # LeseLang development status
 
-The [0.4.9 project revision](README.md#leselang) includes experimental
-[recovery across application restarts](docs/host-delegation.md#recover-after-all-participants-exit).
-A JavaScript reader can query a Rust or Node executor under a fresh grant.
-The [account example](docs/account-pairing.md) discards an in-flight reply
-when the login changes. The [batch examples](docs/batch-evidence.md)
-check decision evidence and the origin of individual rows.
-
-A fresh worker per task remains the default. See the
-[upgrade guide](docs/versioning.md#upgrade-from-048-to-049) and
-[compatibility results](docs/acceptance/README.md#2026-12-20--leselang-049-source-release).
+The [0.5.0 project revision](README.md#leselang) keeps the current host
+protocols and permission checks. Local streams can deliver an Effect
+without a writer thread. The experimental [native job launcher](docs/acceptance/javascript.md#2026-12-20--native-exit-before-startup-delivery)
+preserves a startup error if exit arrives first. See the [upgrade guide](docs/versioning.md#upgrade-from-049-to-050)
+and [candidate checks](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate).
 
 ## 0.5.0 roadmap
 
-The [0.5.0 roadmap](docs/roadmap-0.5.0.md) focuses on performance and
-reliability of existing paths. The [0.4.9 measurements](docs/acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
-separate binding cost, process lifetime and compilation. The
-[local worker comparison](docs/acceptance/agents.md#2026-12-20--bounded-local-worker-output)
-found about 7% lower paired median time for repeated v2 reservations on
-macOS arm64. Fresh processes still spend most of their startup waiting
-for readiness. Both builds passed the same interruption checks. The
-remaining step is to repeat qualification on one clean candidate.
-The [task selector](docs/development-mainline.md) places this work before
-further [cross-application trials](docs/development-mainline.md#cross-application-trials).
+The [0.5.0 checks](docs/roadmap-0.5.0.md) cover repeat invocations,
+interruption and the data that remains in the host. Read the
+[0.4.9 baseline](docs/acceptance/agents.md#2026-12-20--inventory-baseline-for-050),
+[development comparison](docs/acceptance/agents.md#2026-12-20--bounded-local-worker-output)
+and [candidate timings](docs/acceptance/agents.md#2026-12-20--050-candidate-inventory).
+The [cross-application trials](docs/development-mainline.md#cross-application-trials)
+remain separate experiments.
 
 [Interface v1](docs/operation-interface.md) now has independent
 [TypeScript](docs/acceptance/agents.md#2026-12-13--shared-interface-cases-and-typescript-binding)
@@ -39,9 +31,9 @@ All five original portability goals passed on the 0.4.3 codebase. The [qualifica
 covers both installed bindings, deliberate signature changes, 0.4.0 callers
 and three comparisons of binding and worker costs. Run
 `sh scripts/check.sh portable-tasks` to repeat the installation checks.
-The [0.4.9 qualification](docs/acceptance/README.md#2026-12-20--leselang-049-source-release) repeated the installed task checks on the new artifacts.
+The [0.5.0 candidate](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate) repeated them on the exact Release worker and packed SDK, including both 0.4.0 and 0.4.9 callers.
 
-The 0.4.9 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+The 0.5.0 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 for consecutive scalar tasks on one endpoint. The [paired inventory trial](docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
 compares this opt-in mode with recompiling every task on an existing worker.
 

@@ -1,7 +1,6 @@
 # Release lines and downstream upgrades
 
-**`0.4.x` is the current integration line.** Its registered source
-baseline is [recorded in JSON](../project/version.json). An application can
+**`0.5.0` is the candidate for the `0.5.x` line.** Its source pin is [recorded in JSON](../project/version.json). An application can
 keep a previous pin until its own workflow passes against an upgrade.
 The scope of each compatibility claim is the interface and the Consumer
 tested. Platform qualification and feature maturity have their own
@@ -11,7 +10,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.4.9 source baseline | `8481f25ebea45b68ec261421afc49f4488c681f3` | [Source release](acceptance/README.md#2026-12-20--leselang-049-source-release). Rust and Node recovery after a cold restart, login changes and batch evidence. |
+| 0.5.0 candidate | `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` | [Qualification](acceptance/README.md#2026-12-20--leselang-050-release-candidate). Bounded worker output and native recovery diagnostics. |
+| Previous 0.4.9 source baseline | `8481f25ebea45b68ec261421afc49f4488c681f3` | [Source release](acceptance/README.md#2026-12-20--leselang-049-source-release). Rust and Node recovery after a cold restart, login changes and batch evidence. |
 | Previous 0.4.8 source baseline | `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd` | [Source release](acceptance/README.md#2026-12-20--leselang-048-source-release). Native Rust handoff, live discovery and query-only job recovery examples. |
 | Previous 0.4.7 source baseline | `352ec9c2c515decc25edb15f519ab1a99555c01e` | [Source release](acceptance/README.md#2026-12-13--leselang-047-source-release). Cross-host object handoffs and faster preparation of named tasks. |
 | Previous 0.4.6 source baseline | `f2eaeea0e777c517de8215689e172a9e25bd8a23` | [Source release](acceptance/README.md#2026-12-13--leselang-046-source-release). Faster report handling and commit-only TypeScript bindings for Node. |
@@ -33,6 +33,29 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.4.9 to 0.5.0
+
+Keep existing bindings, permissions and worker lifetime settings.
+The [GUI v3](host-protocol.md) and [scalar v4](operations-host-protocol.md)
+worker protocols are unchanged. Both macOS builds returned identical
+bytes for `--describe` and `--describe-operations`. The
+[0.5.0 results](acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+cover both SDK upgrade orders with callers from 0.4.0 and 0.4.9.
+
+- Rebuild the worker for [bounded local output](operations-host-protocol.md#delivering-frames-under-pressure).
+  A writable local stream can send a complete frame without a writer thread.
+  Pipes and backpressure retain the bounded path. A fresh worker is still the
+  default. Keep the same grants, Fuel and receipt checks when opting into reuse.
+- Applications using the [experimental launcher](host-delegation.md#compare-rust-and-node-executors)
+  should update the Consumer source. If the Rust executor reports `job_store_exists`
+  and exits, the launcher preserves that diagnostic. Reopen with new read
+  authority. A startup error gives no evidence that a job completed.
+- Update the [Rust dependency](embedding.md#dependency-setup) and application
+  lockfiles. Use `Version="[0.5.0]"` with a local NuGet feed. For Node,
+  install the packed Bridge and verify the actual worker and Wasm files you ship.
+  Source-based test commands now use `consumer/javascript/tests/`.
+  Cargo example names stay the same.
 
 ## Upgrade from 0.4.8 to 0.4.9
 
@@ -365,7 +388,7 @@ be reproduced from Git.
 ## Check a coordinated candidate
 
 For a release that advances all first-party packages together, run
-`node scripts/check-version.mjs --candidate 0.4.9` with the intended
+`node scripts/check-version.mjs --candidate 0.5.0` with the intended
 version. It checks Rust and npm manifests and lockfiles, the Tauri app
 configuration, both .NET project versions and Python package metadata.
 It leaves the published source pin in place. Independent SDK builds can
@@ -430,11 +453,11 @@ and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
 inventory and the exact files being installed. The example uses the
-0.4.9 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
+0.5.0 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.9.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.5.0.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -459,9 +482,21 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/tests/package.test.mjs
 ```
 
-For 0.4.9, use the 0.4.8 application with both pairings below.
-Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.4.8 artifacts and
-`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.9 artifacts.
+For 0.5.0, build the [Node Consumer](node-agent-host.md#build-and-run)
+and the [Rust executor](host-delegation.md#compare-rust-and-node-executors)
+using `sh scripts/check.sh node-consumer`. With full Git history, set
+`OLD_BRIDGE` and `OLD_WORKER` to the earlier pair and `NEW_BRIDGE` and
+`NEW_WORKER` to the 0.5.0 pair. Run once for each earlier caller with
+its own artifacts.
+
+```sh
+node scripts/qualification/legacy-node.mjs --from 0.4.9 "$OLD_BRIDGE" "$OLD_WORKER" "$NEW_BRIDGE" "$NEW_WORKER"
+```
+
+For the [0.4.0 matrix](acceptance/portable-tasks.md#run-040-callers),
+select `--from 0.4.0`. These commands test all four pairings. The manual
+two-way example below uses the 0.4.8 application with 0.4.9.
+
 For 0.4.7 and 0.4.8, set
 `consumer_rev=352ec9c2c515decc25edb15f519ab1a99555c01e` and use that pair.
 For 0.4.6 and 0.4.7, set

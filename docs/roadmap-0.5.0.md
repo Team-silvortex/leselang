@@ -8,11 +8,13 @@ over decisions, writes and recovery.
 
 ## Performance and reliability before 0.5.0
 
-The first three checks have local evidence on macOS arm64. The
-[worker comparison and interruption replay](acceptance/agents.md#2026-12-20--bounded-local-worker-output)
-found a repeatable gain for sequential calls. Waiting for readiness still
-accounts for most of the profiled first call. The remaining check needs
-one clean candidate and its exact artifacts.
+All four checks have local evidence on macOS arm64. The
+[clean candidate](acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+repeated the installation, older caller and interruption checks. The
+[candidate comparison](acceptance/agents.md#2026-12-20--050-candidate-inventory)
+covers fresh processes, sequential calls and concurrent drivers. Waiting
+for readiness remains the largest part of the profiled first call.
+Platform coverage and publication are separate decisions.
 
 1. **Establish the comparison.** The [0.4.9 inventory baseline](acceptance/agents.md#2026-12-20--inventory-baseline-for-050)
    measures an in-process Rust call and a Node call to a real worker.
@@ -53,16 +55,12 @@ per host. Keep failure variants in tests, measurements in the
 [acceptance records](acceptance/README.md). Check links and rerun the same
 commands when moving sources.
 
-After candidate qualification, redesign the GitHub landing page around a
-single verified interaction. Keep the pulsar identity and show the grant,
-the action and the independent readback together. Use the same example and
-version in English and Chinese. A reader should be able to run it, choose a
-host and see which paths are experimental without reading the release history.
-
-Use the qualified build for any screenshots and performance claims. Link to
-the measured workloads, compatibility results and release notes. Check both
-READMEs at narrow widths and in light and dark themes, then align the repository
-description, topics and social preview with the released scope.
+The [English](../README.md) and [Chinese](../README.zh-CN.md) landing
+pages use the same review button. The installed candidate reproduced all
+three outcomes. Local previews checked the pulsar artwork and both layouts
+at narrow and wide widths in light and dark themes. On publication,
+check the live GitHub rendering, description, topics and social preview
+against the released scope.
 
 ## Portable task results
 

@@ -21,7 +21,7 @@ That read-only comparison uses independent owner records and leaves
 both recovery rules unchanged.
 
 This is an opt-in [delegation](host-delegation.md) experiment in
-0.4.9. It reuses the existing VM, worker and
+0.5.0. It reuses the existing VM, worker and
 SDK. The v1 delegation and restart formats still work without a proof rule.
 
 ## Try a lost reply and a second writer

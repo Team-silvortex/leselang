@@ -7,6 +7,166 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-20 — 0.5.0 candidate inventory
+
+**Repeated calls took less time at the paired median. Cold starts and
+p95 remain variable.** Every sequential comparison favored the candidate
+at the paired median, across two sets, four trials, two tasks and two
+modes. The gain ranged from 3.70% to 6.68% in the first set and 1.44% to
+1.88% on a busier recheck. A new worker per task remains the default.
+
+### Comparing the workers
+
+We used the [clean candidate](README.md#2026-12-20--leselang-050-release-candidate)
+as driver and changed only the Release executable. The [0.4.9 worker](0.4.9-macos-arm64.json)
+was `9f2dce46` and the [0.5.0 worker](0.5.0-macos-arm64.json) was
+`71fccd0f`. Both ran with the same compiled SDK JavaScript (`c3a69e29`),
+bindings, operations, stock ledger, fixtures and verifier on the Apple M2.
+The commands reversed the executable arguments on trials two and four.
+The two executables traded equal-length paths before trial three.
+Each task kept its grants, expected Effect count and ledger checks.
+
+Tables show p50 / p95 in microseconds. Each percentage is the median
+of per-pair percentage changes. The ordinary invocation includes
+verification with profiling off. The first set and the recheck used
+one driver at a time. Other system load varied, so compare the two
+arms within each set. Each fresh row contains four trials of 256 pairs.
+Each sequential row has four trials of 1,024 pairs including 64 planned
+process starts per arm.
+
+| Task | Worker mode | First set, 0.4.9 → 0.5.0 | Paired | Recheck, 0.4.9 → 0.5.0 | Paired |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Read | Fresh | 2870 / 6264 → 2786 / 6384 | −0.91% | 6309 / 12795 → 6332 / 12971 | −0.12% |
+| Read | v1 | 183 / 386 → 162 / 383 | −4.92% | 328 / 709 → 325 / 771 | −1.44% |
+| Read | v2 | 194 / 402 → 172 / 403 | −5.37% | 315 / 1045 → 312 / 962 | −1.88% |
+| Reserve + read | Fresh | 2970 / 6773 → 2908 / 6556 | −0.77% | 6521 / 12401 → 6563 / 12727 | +0.10% |
+| Reserve + read | v1 | 249 / 482 → 227 / 484 | −6.68% | 458 / 1431 → 454 / 1552 | −1.59% |
+| Reserve + read | v2 | 266 / 558 → 245 / 547 | −3.70% | 417 / 1038 → 408 / 1153 | −1.72% |
+
+The largest sequential p95 increase was 121 µs for v1 reservations on the
+recheck. Its 95% interval ranged from −100 to +402 µs. All eight sequential
+p95 differences had intervals spanning zero with 10,000 [process-block
+resamples](../../benchmarks/worker-reuse/tail.mjs). Fresh read p95 rose
+by 119 and 176 µs when pooling each set. In the first set the four
+individual read p95 differences were −968, −747, −68 and −2 µs. The
+control p95 ranged from 2,725 to 9,408 µs. Pooling ranks the individual
+calls across those different conditions. In the recheck the four
+differences were +2,547, −5,884, −606 and +586 µs.
+
+### Launch, delivery and exit
+
+A separate replay with a new process and ledger measured these phases.
+The wait starts when the synchronous spawn call returns and ends on
+readiness. The phase quantiles cannot be added to reconstruct an
+ordinary invocation.
+
+| Task | Phase | First set, 0.4.9 → 0.5.0 | Paired | Recheck, 0.4.9 → 0.5.0 | Paired |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Read | Spawn | 356 / 833 → 357 / 844 | −0.36% | 873 / 3650 → 877 / 3682 | +0.54% |
+| Read | Wait | 1806 / 3734 → 1815 / 3664 | +0.94% | 3676 / 7439 → 3675 / 6466 | +0.09% |
+| Read | Exchange | 118 / 294 → 108 / 287 | −2.16% | 274 / 560 → 270 / 527 | −1.72% |
+| Read | Shutdown | 371 / 678 → 294 / 646 | −7.95% | 668 / 2517 → 599 / 2118 | −9.61% |
+| Reserve + read | Spawn | 361 / 828 → 364 / 855 | −0.32% | 883 / 3766 → 885 / 3528 | −0.19% |
+| Reserve + read | Wait | 1825 / 3674 → 1839 / 3715 | +0.72% | 3689 / 7498 → 3709 / 6779 | −0.06% |
+| Reserve + read | Exchange | 197 / 466 → 182 / 453 | −2.17% | 444 / 1318 → 445 / 1166 | +0.75% |
+| Reserve + read | Shutdown | 373 / 698 → 297 / 643 | −8.70% | 668 / 2180 → 614 / 2653 | −7.93% |
+
+Waiting for readiness remained the largest part of a fresh call. The
+shutdown median fell consistently. The reservation shutdown p95 rose
+473 µs on the recheck. The first set had fallen 55 µs.
+
+For each of two extra waves we launched the four fresh comparisons
+concurrently with a barrier, one pair of executable paths per driver.
+Their [wall-clock intervals](../../benchmarks/baselines/2026-12-20-macos-arm64/candidate-0.5.0/concurrency.json)
+overlapped for 99.0% and 99.6% of the total span. Each row again has
+1,024 ordinary pairs per wave. The four drivers share a machine, so the
+rows describe these waves without a claim of independent samples.
+
+| Task | Wave 1, 0.4.9 → 0.5.0 | Paired | Wave 2, 0.4.9 → 0.5.0 | Paired |
+| --- | ---: | ---: | ---: | ---: |
+| Read | 6728 / 11425 → 6598 / 11058 | −1.82% | 6459 / 11415 → 6328 / 11117 | −2.87% |
+| Reserve + read | 6916 / 11888 → 6909 / 11114 | −1.07% | 6610 / 11689 → 6599 / 11252 | +0.08% |
+
+All four end-to-end p95 values fell. Phase p95 still moved both ways.
+For example, read shutdown rose from 1,894 to 2,587 µs in the first
+wave and fell from 1,823 to 1,653 µs in the second.
+
+### Binding and reuse controls
+
+Six [inventory runs](../../benchmarks/inventory/README.md) used the
+candidate worker. Each had 100 measured pairs per task after 20 warmups.
+Rust reports a per-call average inside each 100-call batch. TypeScript
+times individual invocations. This binding table pools 600 pairs per
+task and host. Compare bindings within a host.
+
+| Host and task | Manual p50 / p95 | Generated p50 / p95 | Paired |
+| --- | ---: | ---: | ---: |
+| Rust read | 0.474 / 1.047 | 0.475 / 1.049 | −0.13% |
+| Rust reserve + read | 1.980 / 4.222 | 1.988 / 4.122 | +0.29% |
+| TypeScript read | 6914 / 12467 | 6999 / 13562 | +0.40% |
+| TypeScript reserve + read | 7315 / 12261 | 7121 / 12013 | −1.00% |
+
+In-process generation took 431 / 1070 µs for Rust and 340 / 1530 µs
+for TypeScript across 600 observations each. The generated path breaks
+down as follows. The Rust compilation control covers both programs.
+Node compilation comes from a separate worker replay. Setup includes
+registration. Verification is part of invocation.
+
+| Host and task | Setup | Discovery | Compilation | Verification |
+| --- | ---: | ---: | ---: | ---: |
+| Rust read | 13.7 / 33.4 | 0.006 / 0.012 | 7.0 / 16.7 | 0.025 / 0.036 |
+| Rust reserve + read | 13.7 / 39.8 | 0.005 / 0.011 | 7.1 / 18.1 | 0.028 / 0.057 |
+| TypeScript read | 233 / 320 | 1.125 / 1.500 | 70 / 83 | 10.625 / 13.125 |
+| TypeScript reserve + read | 233 / 311 | 1.417 / 1.875 | 99 / 117 | 7.708 / 9.500 |
+
+**The generated TypeScript read had a higher p95 in all six trials.**
+The difference was 1,728 µs in the first 300 pairs and 1,325 µs in the
+next 300. On the profiled replay dispatch p95 went from 52.2 to 50.8 µs.
+To check the effect of order, a separate local diagnostic called the same
+[paired loop](../../benchmarks/inventory/typescript.mjs) with manual
+and generated methods in both argument positions and with identical
+bindings in both slots. Each of eight runs had 128 pairs after 32 warmups.
+In order, the arms were M/G, G/M, M/M, G/G, G/G, M/M, G/M and M/G.
+Across the 512 mixed pairs read p95 moved from 15,201 to 14,919 µs.
+Across the 256 pairs per identical control, second-slot p95 exceeded
+first-slot p95 by 2,460 µs for manual and 2,553 µs for generated.
+The extra runs leave the source of the tail difference unresolved. We
+kept the six original trials and made no binding or permission change.
+
+The first four rows below use 300 pairs per task. The last four use
+4,096 pairs per task and retain worker rotations. Both modes compile
+on the first call. Repeating one task gave v2 4,032 hits. Alternation
+gave it zero. In those alternating trials v2 took slightly longer at the
+paired median.
+
+| Comparison | Task | First arm → second arm | Paired |
+| --- | --- | ---: | ---: |
+| Default → v1, first call | Read | 7323 / 12880 → 6445 / 12161 | −10.24% |
+| Default → v1, first call | Reserve + read | 5687 / 11228 → 5055 / 8704 | −11.50% |
+| Default → v1, sustained | Read | 5663 / 10501 → 442 / 1233 | −92.38% |
+| Default → v1, sustained | Reserve + read | 5651 / 9630 → 531 / 914 | −90.55% |
+| v1 → v2, repeated | Read | 263 / 418 → 252 / 381 | −4.10% |
+| v1 → v2, repeated | Reserve + read | 363 / 533 → 336 / 506 | −6.99% |
+| v1 → v2, alternating | Read | 267 / 573 → 268 / 513 | +0.38% |
+| v1 → v2, alternating | Reserve + read | 393 / 760 → 394 / 782 | +0.18% |
+
+### Replay the candidate measurements
+
+The [49 archived trials](../../benchmarks/baselines/2026-12-20-macos-arm64/candidate-0.5.0/)
+contain 14 initial binding, lifetime and compilation controls, three
+more binding controls, 24 worker comparisons and eight concurrent
+runs. The extra eight order diagnostics above were local checks outside
+this set. From the registration checkout, the following commands verify
+the two inventories, distinct raw samples, trial configuration, build
+identities and summaries, then replay the sequential tail analysis.
+
+```sh
+node --test --test-name-pattern="0.5.0 inventories" scripts/qualification/portable-costs.test.mjs
+base=benchmarks/baselines/2026-12-20-macos-arm64/candidate-0.5.0
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/workers"
+node benchmarks/worker-reuse/tail.mjs --resamples 10000 "$base/recheck/workers"
+```
+
 ## 2026-12-20 — Bounded local worker output
 
 **Repeated reservations benefited most.** Sending a frame on a writable

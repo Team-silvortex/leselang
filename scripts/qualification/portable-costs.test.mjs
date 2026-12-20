@@ -34,6 +34,84 @@ test("0.4.9 inventory baseline ties binding, lifetime and compilation trials to 
   reportControls(t, bindings, lifetimes);
 });
 
+test("0.5.0 inventories bind the clean trials to one candidate and the 0.4.9 control", async t => {
+  const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const readJson = url => JSON.parse(readFileSync(url));
+  const manifest = name => readJson(new URL("../../docs/acceptance/" + name + "-macos-arm64.json", import.meta.url));
+  const previous = manifest("0.4.9");
+  const release = manifest("0.5.0");
+  const { baseline, checkout, artifacts } = release;
+  assert.equal(baseline.project_version, "0.5.0");
+  assert.deepEqual(checkout, { revision: baseline.source_revision, dirty: false });
+  assert.deepEqual(manifest("0.5.0-candidate"), { ...release, baseline: previous.baseline });
+
+  const root = new URL("../../benchmarks/baselines/2026-12-20-macos-arm64/candidate-0.5.0/", import.meta.url);
+  const base = new URL("portable-tasks/", root);
+  const samples = new Set();
+  const driver = checkout.revision;
+  const { shared, bindings, lifetimes } = verifyControls(base, ["inventory-bindings", "worker-reuse"],
+    driver, artifacts.worker.sha256, samples);
+  const compiled = verifyCompilation(t, base, "compilation", { samples, driver });
+  assert.deepEqual(verifyCompilation(t, base, "alternating", { samples, driver }), compiled);
+  assert.equal(compiled.worker, artifacts.worker.sha256);
+  assert.equal(compiled.sdk_tgz, artifacts.bridge.sha256);
+  for (const key of ["bindings", "cases"]) assert.equal(compiled[key], shared[key]);
+  reportControls(t, bindings, lifetimes);
+
+  function load(path) {
+    const bytes = readFileSync(path);
+    if (String(path).endsWith("summary.json")) {
+      const summary = JSON.parse(bytes);
+      assert.equal(summary.driver_checkout, driver);
+      assert.equal(summary.driver_checkout_dirty, false);
+      assert.ok(!samples.has(summary.samples_sha256), "duplicated trial " + path);
+      samples.add(summary.samples_sha256);
+    }
+    return bytes;
+  }
+  const reference = readJson(new URL("inventory-bindings/trial/summary.json", base));
+  for (const run of ["trial", "repeat", "confirm"]) {
+    const read = name => load(new URL("recheck/bindings/" + run + "/" + name, root));
+    const summary = JSON.parse(read("summary.json"));
+    for (const key of ["configuration", "machine", "sha256"]) assert.deepEqual(summary[key], reference[key]);
+    inventory(summary, read("samples.json.br"));
+  }
+  const compare = dir => analyze(fileURLToPath(new URL(dir, root)), 10_000, load);
+  const { identity } = compare("workers/");
+  assert.deepEqual(compare("recheck/workers/").identity, identity);
+  // Only the binding benchmark runs the TypeScript source mapper.
+  assert.deepEqual(reference.machine, { ...identity.machine, typescript: "5.9.3" });
+  assert.deepEqual(identity.workers, [previous.artifacts.worker.sha256, artifacts.worker.sha256]);
+  for (const key of Object.keys(shared)) assert.equal(identity.shared[key], shared[key]);
+  let harness;
+  const concurrent = readJson(new URL("concurrency.json", root));
+  for (const set of ["workers", "recheck/workers", "load-1", "load-2"]) {
+    const spans = [];
+    for (const run of ["trial", "reverse", "repeat", "reverse-repeat"]) {
+      const read = file => load(new URL(set + "/fresh-" + run + "/" + file, root));
+      const summary = JSON.parse(read("summary.json"));
+      const { before_worker, after_worker, driver, archive, ...common } = summary.sha256;
+      harness ??= { driver, archive };
+      assert.deepEqual({ driver, archive }, harness);
+      assert.deepEqual({ ...common, driver: identity.shared.driver }, identity.shared);
+      const workers = [before_worker, after_worker];
+      assert.deepEqual(run.startsWith("reverse") ? workers.reverse() : workers, identity.workers);
+      assert.deepEqual(summary.machine, identity.machine);
+      assert.deepEqual(summary.configuration, { pairs: 256, warmup: 32 });
+      startup.verify(summary, read("samples.json.br"));
+      if (set.startsWith("load-")) {
+        const span = concurrent[set + "/fresh-" + run];
+        assert.equal(span.samples, summary.samples_sha256);
+        spans.push(span);
+      }
+    }
+    if (spans.length) assert.ok(Math.max(...spans.map(s => s.start)) < Math.min(...spans.map(s => s.end)),
+      set + " requires four overlapping drivers");
+  }
+  assert.equal(samples.size, 49);
+});
+
 test("local worker output keeps the released SDK, tasks and two builds across both comparison sets", async t => {
   const { analyze } = await import("../../benchmarks/worker-reuse/tail.mjs");
   const { fileURLToPath } = await import("node:url");

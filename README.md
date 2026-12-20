@@ -151,33 +151,29 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.9](docs/versioning.md#upgrade-from-048-to-049) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-LeseLang 0.4.9 adds two experimental Consumer workflows. In the
-[cold restart demo](docs/host-delegation.md#recover-after-all-participants-exit),
-a Rust or Node application commits a job and exits before replying.
-After every participant has exited, a JavaScript reader can recover
-the result with a fresh read grant. [Switching accounts](docs/account-pairing.md)
-withholds even an already verified reply.
+The [0.5.0 candidate](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)
+reduces the work needed to deliver an Effect on a local stream. Node still
+starts a fresh worker by default. For repeated scalar tasks on one endpoint,
+[sequential workers](docs/operations-host-protocol.md#sequential-workers)
+can reuse a process and, with v2, the last compiled program.
 
-The [batch examples](docs/batch-evidence.md) show why a verified `12/12`
-can still leave a question open. They read the missing decision later
-and check which request contributed each result.
-
-A fresh process per task remains the default. Node applications
-can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
-with `workerReuse: "sequential-v2"`.
+In the [recovery example](docs/host-delegation.md#recover-after-all-participants-exit),
+the Rust executor can exit before the caller reads its first reply. The launcher
+now preserves a pending startup error. A late readiness message cannot register
+a dead executor. A new reader needs its own grant to check what happened.
 
 [One offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
 ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.9** · [Source revision `8481f25`](https://github.com/Team-silvortex/leselang/commit/8481f25ebea45b68ec261421afc49f4488c681f3)
+**Project version 0.5.0** · [Source revision `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)
-and [upgrading from 0.3.8](docs/versioning.md#upgrade-from-038-to-040).
+and the [upgrade checklist](docs/versioning.md#upgrade-from-049-to-050).
 The independent Rust Consumer exercises [lost replies](docs/architecture.md#reconciling-an-independently-committed-operation)
 and [interrupted cancellation](docs/architecture.md#interrupted-cancellation-intent).
 
