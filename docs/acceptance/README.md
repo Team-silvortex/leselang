@@ -5,10 +5,13 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [0.4.9 source release](#2026-12-20--leselang-049-source-release)
+checks the packed SDK and workers against earlier callers, then exercises
+cold recovery, login changes and batch evidence in isolated installations.
 The [0.4.8 source release](#2026-12-20--leselang-048-source-release)
 records the native handoff, installed directory and recovery checks, and
 the old-caller matrix across independently upgraded SDKs and workers.
-The subsequent [cold restart trial](javascript.md#2026-12-20--recovery-after-all-participants-exit)
+The [cold restart trial](javascript.md#2026-12-20--recovery-after-all-participants-exit)
 checks a new launcher, a freshly paired reader, concurrent queries and
 the persisted job after the original participants exit.
 The [cross-language trial](javascript.md#2026-12-20--cross-language-job-recovery)
@@ -182,6 +185,82 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-20 — LeseLang 0.4.9 source release
+
+The [implementation](https://github.com/Team-silvortex/leselang/commit/8481f25ebea45b68ec261421afc49f4488c681f3)
+is pinned at `8481f25ebea45b68ec261421afc49f4488c681f3`. The `v0.4.9` tag
+includes its registration and [upgrade guide](../versioning.md#upgrade-from-048-to-049).
+The [candidate](0.4.9-candidate-macos-arm64.json) and [registered inventory](0.4.9-macos-arm64.json)
+identify the same clean implementation checkout. The macOS arm64 Release
+worker, packed Bridge and Wasm module were byte-identical across the two
+inventories and passed `--require-baseline` verification against the
+registered one.
+
+### Recovery and batch evidence
+
+On macOS 27.0.1 arm64 with Rust 1.98.0 and Node 24.6.0, an isolated
+Consumer installed the tarball offline and ran with the Release worker
+and Rust job executor. All 518 selected checks passed with zero skips.
+They covered the directory, delegation, [account changes](javascript.md#2026-12-20--account-pairing-and-late-delivery),
+receipt jobs, page links, verification and [batch evidence](javascript.md#2026-12-20--batch-observations-and-result-sources).
+One submission left one job. Its first verified read lacked a selection.
+The next read established D2. The row reader rejected duplicates and
+swapped owners even when the request counts still read 2, 2 and 8.
+
+A [separate installation](../../consumer/javascript/agent/installed-jobs.test.mjs)
+used the same tarball and only the embedded Rust executor. The SHA-256
+of `leselang-job-authority` was
+`6fe2de642fc3f2a1d1b5bfc4e4d8c8f162d9d0adc1dfe4d3777d83d6b93a9c11`.
+The client ran three cold restart cases, 16 combinations of request
+history and [proof rule](../recovery-proof.md), and a login switch
+after verification. Recovery submitted zero jobs. The account switch
+withheld the delayed receipt. These trials used a local supervisor,
+a test identity source and a private SQLite store.
+
+### Upgrading individual components
+
+The 0.4.8 and 0.4.9 workers returned byte-identical `--describe` and
+`--describe-operations` catalogs. We kept the [0.4.8 application
+sources](https://github.com/Team-silvortex/leselang/commit/ba9a4a4f7caf61782ab362aa76f440c1dcb399fd)
+fixed and changed the SDK and worker independently.
+
+- Each of the four Node pairings passed 80 tests. The [0.4.0 caller](portable-tasks.md#run-040-callers)
+  passed 84 per pairing with 0.4.0 and 0.4.9. The installed 0.4.9
+  application passed 79 task and GUI checks. Its plain JavaScript entry
+  committed one review and verified it with TypeScript loading disabled.
+- The Rust counter on both VMs returned 42 after two calls with 977
+  Fuel left. CPython 3.14.3 passed seven scalar probes and five meter
+  cases per pairing.
+- The same .NET 10 caller assembly passed 15 GUI and six operation
+  cases in each of the four library and worker pairings. The initial
+  test archive lacked the old GUI program. Including the original
+  `fixtures/host-semantics` directory fixed the setup.
+
+### Browser and build checks
+
+Chrome 159.0.8154.112 used the packed SDK, Release worker and Wasm
+module in an isolated application. The native and Wasm drafts agreed
+on saved content, Effect counts and remaining Fuel for success and
+failure after a write. Both retained one save in each case. The
+offline directory stopped five stale plans and saved `document-7`
+once. The [native handoff](../cross-host-handoff.md#native-rust-source)
+issued one A001 ticket and saved it once.
+
+The [installed task checks](portable-tasks.md#install-and-change-one-signature)
+passed 47 tests with the SDK and worker digests recorded in the inventory.
+Both mappers detected a changed reservation argument. The browser groups
+passed five relay checks, two launcher checks and 58 Wasm transport and
+workflow tests alongside the live Chrome flows. The guarded job kept the
+user's `37 N` draft, submitted once after confirmation and displayed no
+previous result when the reopened job failed.
+
+All groups in `sh scripts/check.sh all` passed locally. They included
+2,437 language tests, 1,110 checks in the Rust Consumer group, 578
+JavaScript SDK tests, 115 Tauri frontend tests and 791 Node application
+tests. Rust, Node and C# agreed on 15 GUI and six operation cases.
+Python, C and C++ agreed on five meter cases. The cleanup tools passed
+ten tests in temporary directories. No installed Tauri GUI was driven.
 
 ## 2026-12-20 — LeseLang 0.4.8 source release
 

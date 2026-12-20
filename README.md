@@ -151,14 +151,18 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.4.8](docs/versioning.md#upgrade-from-047-to-048) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.4.9](docs/versioning.md#upgrade-from-048-to-049) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
 
-LeseLang 0.4.8 includes a [Rust queue and TypeScript editor](docs/cross-host-handoff.md#native-rust-source)
-and a [live directory](docs/host-directory.md) for explicitly paired applications.
-In the [Node restart demo](docs/host-delegation.md#recover-after-an-executor-restart),
-a job commits and the executor dies before replying. A separately authorized
-reader finds the original result without submitting the job again. The
-directory and delegation examples are experimental Consumer code.
+LeseLang 0.4.9 adds two experimental Consumer workflows. In the
+[cold restart demo](docs/host-delegation.md#recover-after-all-participants-exit),
+a Rust or Node application commits a job and exits before replying.
+After every participant has exited, a JavaScript reader can recover
+the result with a fresh read grant. [Switching accounts](docs/account-pairing.md)
+withholds even an already verified reply.
+
+The [batch examples](docs/batch-evidence.md) show why a verified `12/12`
+can still leave a question open. They read the missing decision later
+and check which request contributed each result.
 
 A fresh process per task remains the default. Node applications
 can still [reuse the last compiled program](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
@@ -169,7 +173,7 @@ ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
 
-**Project version 0.4.8** · [Source revision `ba9a4a4`](https://github.com/Team-silvortex/leselang/commit/ba9a4a4f7caf61782ab362aa76f440c1dcb399fd)
+**Project version 0.4.9** · [Source revision `8481f25`](https://github.com/Team-silvortex/leselang/commit/8481f25ebea45b68ec261421afc49f4488c681f3)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

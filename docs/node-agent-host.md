@@ -119,7 +119,7 @@ original job and withholds replies from a previous visit.
 
 ### When the user leaves and comes back
 
-The 0.4.8 Consumer includes this example and also
+The 0.4.9 Consumer includes this example and also
 [binds a generated task to the same review board](operation-interface.md#bind-a-review-task-to-one-visit).
 The application owns the generation and the `stale_intent` reason.
 

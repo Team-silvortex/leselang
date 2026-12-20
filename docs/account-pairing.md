@@ -5,8 +5,8 @@ already verified the receipt when a different user signs in to D.
 **Who may receive it?** The read belonged to the previous login. D
 discards the reply, even if the original user returns before delivery.
 
-This is an opt-in [Consumer experiment](host-delegation.md) in the
-development checkout after 0.4.8. The [directory](host-directory.md)
+This is an opt-in [Consumer experiment](host-delegation.md) in
+0.4.9. The [directory](host-directory.md)
 and application adapters enforce it. The VM, worker protocol and released
 SDK have no account or login dependency.
 

@@ -11,7 +11,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| Registered 0.4.8 source baseline | `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd` | [Source release](acceptance/README.md#2026-12-20--leselang-048-source-release). Native Rust handoff, live discovery and query-only job recovery examples. |
+| Registered 0.4.9 source baseline | `8481f25ebea45b68ec261421afc49f4488c681f3` | [Source release](acceptance/README.md#2026-12-20--leselang-049-source-release). Rust and Node recovery after a cold restart, login changes and batch evidence. |
+| Previous 0.4.8 source baseline | `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd` | [Source release](acceptance/README.md#2026-12-20--leselang-048-source-release). Native Rust handoff, live discovery and query-only job recovery examples. |
 | Previous 0.4.7 source baseline | `352ec9c2c515decc25edb15f519ab1a99555c01e` | [Source release](acceptance/README.md#2026-12-13--leselang-047-source-release). Cross-host object handoffs and faster preparation of named tasks. |
 | Previous 0.4.6 source baseline | `f2eaeea0e777c517de8215689e172a9e25bd8a23` | [Source release](acceptance/README.md#2026-12-13--leselang-046-source-release). Faster report handling and commit-only TypeScript bindings for Node. |
 | Previous 0.4.5 source baseline | `d75e82ece77d4b94a8488b8a32f8ee9b32f3f14a` | [Source release](acceptance/README.md#2026-12-13--leselang-045-source-release). Lower worker handoff and JSON framing costs, with per-call timing tools. |
@@ -32,6 +33,32 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.4.8 to 0.4.9
+
+Keep existing bindings and worker settings. Both versions advertise
+the same GUI v3 and scalar v4 operations. Refresh the
+[Rust source pin](embedding.md#dependency-setup) and your application
+lockfile. Use `Version="[0.4.9]"` for a local NuGet feed. The following
+examples are opt-in and ship in the source tree.
+
+- For [recovery after all participants exit](host-delegation.md#recover-after-all-participants-exit),
+  reserve the successor before submission. Reopen the store with fresh
+  read authority. Use Node 24.6+ for the reference launcher. The separate
+  [Rust executor](host-delegation.md#compare-rust-and-node-executors)
+  needs the locked `consumer/rust-jobs` dependencies and a C compiler for
+  bundled SQLite. Existing hosts can keep their original v1 records.
+- [Declare what the read must prove](recovery-proof.md). Another writer
+  can satisfy the goal while the first request remains unresolved.
+  The [account example](account-pairing.md) retires a delayed reply on
+  logout or account switch. The application supplies the login identity.
+- [Check batch evidence](batch-evidence.md) before using a completed
+  count to make a decision. The Node directory reader now preserves
+  the caller's abort reason when cancellation occurs during verification.
+  An ordinary failed verification still yields `unverified_directory`.
+  The SDK's `verified` result retains its existing meaning.
+
+[Compatibility checks and artifact inventories](acceptance/README.md#2026-12-20--leselang-049-source-release)
 
 ## Upgrade from 0.4.7 to 0.4.8
 
@@ -338,7 +365,7 @@ be reproduced from Git.
 ## Check a coordinated candidate
 
 For a release that advances all first-party packages together, run
-`node scripts/check-version.mjs --candidate 0.4.8` with the intended
+`node scripts/check-version.mjs --candidate 0.4.9` with the intended
 version. It checks Rust and npm manifests and lockfiles, the Tauri app
 configuration, both .NET project versions and Python package metadata.
 It leaves the published source pin in place. Independent SDK builds can
@@ -403,11 +430,11 @@ and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
 inventory and the exact files being installed. The example uses the
-0.4.8 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
+0.4.9 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.8.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.4.9.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -432,9 +459,11 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/agent/package.test.mjs
 ```
 
-For 0.4.8, use the 0.4.7 application with both pairings below.
-Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.4.7 artifacts and
-`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.8 artifacts.
+For 0.4.9, use the 0.4.8 application with both pairings below.
+Set `OLD_BRIDGE` and `OLD_WORKER` to the 0.4.8 artifacts and
+`NEW_BRIDGE` and `NEW_WORKER` to the 0.4.9 artifacts.
+For 0.4.7 and 0.4.8, set
+`consumer_rev=352ec9c2c515decc25edb15f519ab1a99555c01e` and use that pair.
 For 0.4.6 and 0.4.7, set
 `consumer_rev=f2eaeea0e777c517de8215689e172a9e25bd8a23` and use that pair.
 For 0.4.5 and 0.4.6, set
@@ -466,7 +495,7 @@ Use absolute paths for all four artifacts. The Consumer uses the pinned TypeScri
 compiler already installed under `packages/javascript`.
 
 ```sh
-consumer_rev=352ec9c2c515decc25edb15f519ab1a99555c01e
+consumer_rev=ba9a4a4f7caf61782ab362aa76f440c1dcb399fd
 mkdir -p target
 compat_dir=$(mktemp -d "$PWD/target/compat-consumer.XXXXXX")
 git archive "$consumer_rev" consumer/javascript | tar -xf - -C "$compat_dir"

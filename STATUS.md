@@ -1,15 +1,15 @@
 # LeseLang development status
 
-The [0.4.8 project revision](README.md#leselang) includes the
-[native queue and TypeScript editor](docs/cross-host-handoff.md#native-rust-source).
-The experimental [directory](docs/host-directory.md) tracks live applications
-and scoped approvals. The [Node restart demo](docs/host-delegation.md#recover-after-an-executor-restart)
-recovers a committed job through an independently authorized reader after
-the submitting caller and executor exit. The reader and launcher stay alive.
+The [0.4.9 project revision](README.md#leselang) includes experimental
+[recovery across application restarts](docs/host-delegation.md#recover-after-all-participants-exit).
+A JavaScript reader can query a Rust or Node executor under a fresh grant.
+The [account example](docs/account-pairing.md) discards an in-flight reply
+when the login changes. The [batch examples](docs/batch-evidence.md)
+check decision evidence and the origin of individual rows.
 
 A fresh worker per task remains the default. See the
-[upgrade guide](docs/versioning.md#upgrade-from-047-to-048) and
-[compatibility results](docs/acceptance/README.md#2026-12-20--leselang-048-source-release).
+[upgrade guide](docs/versioning.md#upgrade-from-048-to-049) and
+[compatibility results](docs/acceptance/README.md#2026-12-20--leselang-049-source-release).
 
 ## 0.5.0 roadmap
 
@@ -35,9 +35,9 @@ All five goals have passed on the 0.4.3 codebase. The [qualification record](doc
 covers both installed bindings, deliberate signature changes, 0.4.0 callers
 and three comparisons of binding and worker costs. Run
 `sh scripts/check.sh portable-tasks` to repeat the installation checks.
-The [0.4.8 qualification](docs/acceptance/README.md#2026-12-20--leselang-048-source-release) repeated the installed task checks on the new artifacts.
+The [0.4.9 qualification](docs/acceptance/README.md#2026-12-20--leselang-049-source-release) repeated the installed task checks on the new artifacts.
 
-The 0.4.8 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
+The 0.4.9 worker and Node SDK offer [compiled program reuse](docs/operations-host-protocol.md#reuse-the-last-compiled-program)
 for consecutive scalar tasks on one endpoint. The [paired inventory trial](docs/acceptance/agents.md#2026-12-13--compiled-program-reuse)
 compares this opt-in mode with recompiling every task on an existing worker.
 
@@ -98,7 +98,7 @@ reply. A [read-only restart](docs/host-delegation.md#recover-after-an-executor-r
 required a fresh grant and returned the same receipt twice with zero new
 submissions. D and the pairing owner stayed alive.
 
-In the development checkout after `v0.4.8`, an optional
+In 0.4.9, an optional
 [restart record](docs/host-delegation.md#recover-after-all-participants-exit)
 lets the owner reserve a future reader before the write. The
 [cold restart trial](docs/acceptance/javascript.md#2026-12-20--recovery-after-all-participants-exit)
@@ -115,7 +115,7 @@ request can settle the operation. In the [two-writer checks](docs/acceptance/jav
 another application could reach the goal while the first request stayed
 unknown or had a confirmed failure. Recovery performed zero submissions.
 
-The development [account pairing trial](docs/account-pairing.md) binds a
+The [account pairing trial](docs/account-pairing.md) binds a
 reader to an issuer, subject and live login. Switching accounts in the
 same process withheld an already verified receipt. A new approval alone
 could not recover the previous user's job. The [local checks](docs/acceptance/javascript.md#2026-12-20--account-pairing-and-late-delivery)

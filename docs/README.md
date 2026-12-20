@@ -1,8 +1,9 @@
 # Documentation
 
-These guides cover the [LeseLang 0.4.8 source baseline](../README.md#leselang).
-Use the [upgrade guide](versioning.md#upgrade-from-047-to-048) to move an
-existing application from 0.4.7. Earlier instructions cover
+These guides cover the [LeseLang 0.4.9 source baseline](../README.md#leselang).
+Use the [upgrade guide](versioning.md#upgrade-from-048-to-049) to move an
+existing application from 0.4.8. Earlier instructions cover
+[0.4.7](versioning.md#upgrade-from-047-to-048),
 [0.4.6](versioning.md#upgrade-from-046-to-047),
 [0.4.5](versioning.md#upgrade-from-045-to-046),
 [0.4.4](versioning.md#upgrade-from-044-to-045),
@@ -42,11 +43,11 @@ Use [project status](../STATUS.md) for current capability state, the
 | Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs) and [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) (experimental) |
 | Recover a result after the submitting application exits | [Query-only delegation](host-delegation.md) and [three-process demo](../consumer/javascript/agent/delegation-demo.mjs) (experimental) |
 | Check a job after the executor commits and crashes | [Read-only restart](host-delegation.md#recover-after-an-executor-restart) and [process crash demo](../consumer/javascript/agent/delegation-restart-demo.mjs) (experimental) |
-| Query a job after every application and the launcher exit | [Pair a fresh reader](host-delegation.md#recover-after-all-participants-exit) and [cold restart demo](../consumer/javascript/agent/delegation-cold-demo.mjs) (experimental, development checkout after 0.4.8) |
+| Query a job after every application and the launcher exit | [Pair a fresh reader](host-delegation.md#recover-after-all-participants-exit) and [cold restart demo](../consumer/javascript/agent/delegation-cold-demo.mjs) (experimental) |
 | Check a Rust executor's retained writes from JavaScript | [Compare Rust and Node executors](host-delegation.md#compare-rust-and-node-executors) with the same reader and failure cases (experimental) |
 | Decide what a lost reply can prove when someone else reached the same goal | [Goal state and per-request evidence](recovery-proof.md) with a [shared fixture](../fixtures/discovery/delegation-v2.json) (experimental) |
-| Withhold a verified receipt when the reader switches accounts | [Account pairing and delayed reads](account-pairing.md) (experimental, development checkout after 0.4.8) |
-| Decide when a completed batch has enough evidence and trace each row to its request | [Batch observations and result sources](batch-evidence.md) (Node examples after 0.4.8) |
+| Withhold a verified receipt when the reader switches accounts | [Account pairing and delayed reads](account-pairing.md) (experimental) |
+| Decide when a completed batch has enough evidence and trace each row to its request | [Batch observations and result sources](batch-evidence.md) (Node examples) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
 | Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limit diagnostics](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |
@@ -80,7 +81,7 @@ These references serve different layers:
 | [Registered GUI task declarations](registered-tasks.md) | Reusable read, set-text and click sequences with explicit application verification |
 | [Guarded submission and long-running jobs](guarded-jobs.md) | Machine-readable draft conflicts, single submission and read-only tracking after reopening a window |
 | [JavaScript sequential workflows](agent-workflows.md) | `AgentWorkflowSession`, complete-plan admission, verified result bindings and [agent-selected final steps](agent-workflows.md#let-the-agent-choose-the-final-step) |
-| [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering, host-owned storage and [cross-host call tracing](host-directory.md#trace-calls-and-grants) in the development Consumer |
+| [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering, host-owned storage and [cross-host call tracing](host-directory.md#trace-calls-and-grants) in the experimental Consumer |
 | [Verification diagnostics](verification-diagnostics.md) | Optional detailed verification, bounded failure reasons and unchanged stop/authority boundaries |
 | [Execution failure reports](execution-reports.md) | Explicit report contract, typed host failure causes and terminal-failure rejection before success evidence |
 | [Model provider](model-provider.md) | Natural-language task selection through an application-owned transport |

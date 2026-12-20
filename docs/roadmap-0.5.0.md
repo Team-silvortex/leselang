@@ -27,6 +27,10 @@ pairs a native Rust queue with a TypeScript editor. Its independent
 Consumers also exercise [live discovery](host-directory.md) and
 [query-only delegation](host-delegation.md). These experiments leave
 the public workflow and worker contracts intact.
+The [0.4.9 release](acceptance/README.md#2026-12-20--leselang-049-source-release)
+tests a fresh login after all processes exit, changing accounts during
+delivery and [attributing a result to several requests](batch-evidence.md).
+These are experimental Consumer examples.
 
 ## The application contract
 

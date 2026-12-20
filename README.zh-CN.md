@@ -101,14 +101,16 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.4.8](docs/versioning.md#upgrade-from-047-to-048) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.4.9](docs/versioning.md#upgrade-from-048-to-049) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
 
-0.4.8 加入了 [Rust 叫号台与 TypeScript 编辑器的交接示例](docs/cross-host-handoff.md#native-rust-source)，也提供了[多应用实时目录](docs/host-directory.md)。在 [Node 重启演示](docs/host-delegation.md#recover-after-an-executor-restart)中，执行方已经写入，却在发送回执前崩溃。另一个应用获得新的只读授权后，可以查回原任务的结果，全程没有重复提交。目录与委托仍是独立 Consumer 中的实验性实现。
+0.4.9 新增了两组实验性 Consumer 示例。在[跨应用恢复示例](docs/host-delegation.md#recover-after-all-participants-exit)里，Rust 或 Node 执行方已经写入，回执还没发出就退出了。所有进程重启后，JavaScript 读取方可以凭新的只读授权查回原结果。若用户[中途切换账号](docs/account-pairing.md)，已经核验过的迟到回执也不会交给新账号。
+
+[批次示例](docs/batch-evidence.md)展示了为什么进度读到 `12/12`、核验也通过了，仍可能缺少结论。应用补齐证据后，调用方只需重新读取，还能逐条核对结果来自哪次请求。
 
 默认仍为每个任务启动独立进程。Node 应用可以通过 `workerReuse: "sequential-v2"` [复用上一次编译的程序](docs/operations-host-protocol.md#reuse-the-last-compiled-program)。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-**项目版本 0.4.8** · [源码提交 `ba9a4a4`](https://github.com/Team-silvortex/leselang/commit/ba9a4a4f7caf61782ab362aa76f440c1dcb399fd)
+**项目版本 0.4.9** · [源码提交 `8481f25`](https://github.com/Team-silvortex/leselang/commit/8481f25ebea45b68ec261421afc49f4488c681f3)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.3.8 升级的说明](docs/versioning.md#upgrade-from-038-to-040)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

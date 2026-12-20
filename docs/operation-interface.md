@@ -5,7 +5,7 @@ connects. The agent reads the catalog and supplies a task ID and arguments.
 The host already knows which operations to run, which grants they require
 and how to verify the result.
 
-Source mapping is optional in LeseLang 0.4.8. The interface
+Source mapping is optional in LeseLang 0.4.9. The interface
 format is language independent. The [Rust mapper](../packages/rust/README.md)
 generates in-process bindings during compilation. The TypeScript mapper
 generates Node bindings for the existing [scalar host contract](operations-host-protocol.md)
@@ -296,7 +296,7 @@ that attempt. The caller never repeats the reservation.
 
 ## Bind a review task to one visit
 
-The 0.4.8 Consumer uses the same [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
+The 0.4.9 Consumer uses the same [offline caller](../consumer/javascript/agent/direct-tasks.mjs)
 on an in-memory [review board](../consumer/javascript/agent/review-board.mjs).
 The [first GUI workflow](node-agent-host.md#first-gui-workflow) uses the
 JavaScript board directly. For generated tasks, the TypeScript mapper reads
