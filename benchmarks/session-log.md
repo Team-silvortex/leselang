@@ -252,3 +252,42 @@ preflight, scope restoration, reply binding and request preparation. With
 zero arguments, restoration and binding were the largest interval. With
 one integer, preparing the request took the largest share.
 [Second-poll breakdown and whole-session comparison](second-poll/README.md)
+
+## Three-application directory
+
+After the [Node build](../docs/node-agent-host.md#build-and-run), run the
+[standalone benchmark](directory-log.mjs) from the repository root.
+It prints raw millisecond samples and a summary to stdout.
+
+```sh
+node benchmarks/directory-log.mjs
+node benchmarks/directory-log.mjs --warmup 0 --samples 6
+```
+
+Each mode owns three long-lived Node applications, with a fresh registered
+Rust worker for each task. The driver rotates through all six orders of
+`off`, `info` and `debug`. Timing starts before preparing the route and
+ends when the caller has its verified result. Every route reads a selection,
+checks a service and saves the title. Every sample must use 2, 2 and 10
+Effects and deliver exactly the expected event counts. The driver checks
+the editors' independent edit and save totals after the run. Only the
+reporting subscribers count records. Disk storage, UI rendering, initial
+application startup, pairing and granting are outside the measurement.
+
+On 2026-12-20, three invocations with default settings each discarded six
+warmups per mode and measured 30 workflows per mode. This development tree
+was based on `dd6eeb0` on macOS arm64 with Node 24.6.0, Rust 1.98.0 and
+the `lean` registered worker. The table pools the 90 raw samples per mode.
+The median averages the middle pair and p95 uses nearest rank.
+
+| Subscription | Events per route | Of which VM records | Median (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 0 | 0 | 29.075 | 33.997 |
+| Info | 14 | 6 | 29.589 | 33.896 |
+| Debug | 76 | 62 | 29.628 | 34.636 |
+
+Each mode retained 108 edits and 108 saves including warmups. The debug
+median was 1.9% above the disabled median. Individual debug run medians were
+28.771, 29.802 and 30.654 ms. Scheduling and process startup contribute
+to the observed variation. These values describe one local setup and do
+not measure an isolated logging cost or establish a performance budget.

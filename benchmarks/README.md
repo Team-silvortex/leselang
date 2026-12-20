@@ -276,6 +276,9 @@ success events filtered, with a counting subscriber, and with a subscriber
 that encodes each event as JSON Lines in memory.
 [Method and measurements](session-log.md)
 
+The [three-application comparison](session-log.md#three-application-directory)
+also measures tracing across independent Node processes and real workers.
+
 ## Two-Effect VM sessions
 
 These Rust benchmarks compile before timing and start a fresh session for

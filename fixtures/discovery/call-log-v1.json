@@ -1,0 +1,13 @@
+{
+  "profile": "lese.call",
+  "schema_version": 1,
+  "workflow": [
+    { "host": "catalog", "task": "inspect", "effects": 2 },
+    { "host": "service", "task": "inspect", "effects": 2 },
+    { "host": "editor", "task": "save_draft", "effects": 10 }
+  ],
+  "verified": ["call_requested", "call_authorized", "call_dispatched", "call_verified"],
+  "rejected": ["call_requested", "call_rejected"],
+  "revoked": ["call_requested", "call_authorized", "call_dispatched", "delivery_cancelled", "late_reply_discarded"],
+  "unconfirmed": ["call_requested", "call_authorized", "call_dispatched", "call_unconfirmed"]
+}

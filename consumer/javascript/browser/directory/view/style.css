@@ -1,0 +1,9 @@
+body { color: #425c60; font: 14px/1.5 system-ui; padding: 14px; margin: 0; }
+output { display: block; color: #153c3b; font: 600 24px/1.5 ui-monospace, monospace; margin-top: 16px; }
+#status { color: #10614f; }
+#editor div { display: flex; gap: 5px; margin: 8px 0; }
+input, button { min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid #bacec9; border-radius: 5px; background: white; color: #172f35; }
+input { flex: 1; }
+button { cursor: pointer; }
+#saved-title { color: #10614f; overflow-wrap: anywhere; }
+#error { color: #933416; }

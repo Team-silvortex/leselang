@@ -37,6 +37,8 @@ several ordinary host sessions inside an application.
 | `examples/catalog_agent/calculator.rs` | Retained Calculator compatibility strategy |
 | `javascript/` | Original Rust-launched Node application and its public API acceptance suite |
 | `javascript/agent/`, `javascript/agent.mjs` | Node-owned model, semantic tasks and offline workflow using the public Node transport |
+| [`javascript/agent/directory/`](javascript/agent/directory/) | [Live host discovery](../docs/host-directory.md), per-instance grants and a three-application workflow shared with the offline browser |
+| [`javascript/agent/delegation/`](javascript/agent/delegation/) | [Query-only recovery](../docs/host-delegation.md) after the caller exits and an optional [read-only restart demo](javascript/agent/delegation-restart-demo.mjs) after the executor commits and crashes |
 
 Shared catalogs and generated-program goldens live in
 [`fixtures/host-semantics/`](../fixtures/host-semantics/README.md). Consumers,

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>宿主目录 · LeseLang</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><strong>LeseLang</strong><span>跨宿主实验</span><small>离线 · Wasm</small>
+      <a id="trace-link" href="?trace=1" target="_blank" rel="noopener noreferrer">在新窗口追踪调用 ↗</a>
+    </header>
+    <div class="toolbar">
+      <h1>宿主目录 <span id="count">0</span></h1>
+      <nav aria-label="添加独立实例">
+        <button id="join-catalog">＋ 资源目录</button>
+        <button id="join-service">＋ 状态服务</button>
+        <button id="join-editor">＋ 编辑器</button>
+      </nav>
+    </div>
+    <p>加入状态服务，分别授权三个实例。准备交接后，试试重启其中一个，再执行原任务。</p>
+    <section id="participants" aria-label="已加入的应用"></section>
+    <section class="workflow">
+      <div class="toolbar">
+        <div><h2>保存所选文档</h2><p>读取选择 → 核对服务 → 填写并保存标题</p></div>
+        <nav><button id="prepare">准备交接</button><button id="run" disabled>执行一次</button></nav>
+      </div>
+      <p role="status" id="outcome" data-status="idle">等待准备交接</p>
+      <details><summary>查看对象引用与执行结果</summary><pre id="report"></pre></details>
+    </section>
+    <section class="workflow" id="trace" hidden>
+      <div class="toolbar">
+        <div><h2>调用追踪</h2><p id="trace-summary"></p></div>
+        <button id="trace-clear">清空记录</button>
+      </div>
+      <ol id="trace-list"></ol>
+      <details><summary>查看事件元数据</summary><pre id="trace-records"></pre></details>
+    </section>
+  </main>
+  <template id="card">
+    <article>
+      <div class="title"><h2></h2><button class="pick" hidden>选用</button><code></code></div>
+      <div class="address"></div>
+      <iframe sandbox="allow-scripts"></iframe>
+      <div class="controls">
+        <button class="approve" disabled>连接中</button>
+        <button class="restart">重启</button>
+        <button class="leave">退出</button>
+      </div>
+    </article>
+  </template>
+</body>
+</html>

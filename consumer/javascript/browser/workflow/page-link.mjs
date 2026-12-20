@@ -1,6 +1,8 @@
 // The trusted offline launcher embeds each page in its own opaque-origin iframe.
 // Only the initial ready message uses the window. Subsequent calls stay on the
 // port created by that document, including when its WindowProxy is reused.
+import { collectLog, deliverLog, logRequest } from "../../agent/remote-log.mjs";
+
 const protocol = "lese-workflow-page-v1";
 const deadlineMs = 20_000;
 const catalogLimit = 256 * 1024;
@@ -22,7 +24,7 @@ function validPair(page, key) {
 
 // A document owns its host and its end of the RPC channel. The embedding
 // frame and the explicitly granted tab use different introduction protocols.
-export function servePagePort(host, port, onClose = () => {}) {
+export function servePagePort(host, port, onClose = () => {}, { runtimeLogs = false } = {}) {
   const owner = window;
   let closed = false;
   let active;
@@ -64,6 +66,7 @@ export function servePagePort(host, port, onClose = () => {}) {
     const deadline = Math.min(data.deadline, clock() + deadlineMs);
     const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - clock()));
     active = { id, controller, timer };
+    let capture;
     try {
       if (cancelledId === id) throw new Error("page_link_cancelled");
       if (!Number.isFinite(deadline) || clock() >= deadline) throw new Error("page_link_timeout");
@@ -78,11 +81,12 @@ export function servePagePort(host, port, onClose = () => {}) {
           break;
         case "execute": {
           const plan = JSON.parse(boundedText(data.plan, runLimit));
+          if (runtimeLogs === true && !host.executeHandoff && data.log) capture = collectLog(data.log);
           // The document chooses the admission path. Omitting the envelope
           // cannot fall back to a plain execute on a handoff-only grant.
           value = boundedText(await (host.executeHandoff
             ? host.executeHandoff(plan, controller.signal, data.handoff, ports)
-            : host.execute(plan, controller.signal)), runLimit);
+            : host.execute(plan, controller.signal, capture?.log)), runLimit);
           break;
         }
         case "verify":
@@ -94,10 +98,11 @@ export function servePagePort(host, port, onClose = () => {}) {
       }
       controller.signal.throwIfAborted();
       if (clock() >= deadline) throw new Error("page_link_timeout");
-      if (!closed) port.postMessage({ kind: "result", id, value });
+      if (!closed) port.postMessage({ kind: "result", id, value, ...(capture && { lines: capture.lines }) });
     } catch (error) {
       for (const peer of ports) peer.close();
-      if (!closed) port.postMessage({ kind: "error", id, message: String(error?.message ?? "page_host_failed").slice(0, 512) });
+      if (!closed) port.postMessage({ kind: "error", id, ...(capture && { lines: capture.lines }),
+        message: String(error?.message ?? "page_host_failed").slice(0, 512) });
     } finally {
       clearTimeout(timer);
       active = undefined;
@@ -107,11 +112,11 @@ export function servePagePort(host, port, onClose = () => {}) {
   return close;
 }
 
-export function exposePage(host, page, key) {
+export function exposePage(host, page, key, options) {
   const owner = window;
   if (owner.parent === owner || !validPair(page, key)) throw new Error("invalid_workflow_page");
   const { port1, port2 } = new MessageChannel();
-  const close = servePagePort(host, port1, () => owner.removeEventListener("load", ready));
+  const close = servePagePort(host, port1, () => owner.removeEventListener("load", ready), options);
   function ready() {
     owner.parent.postMessage({ protocol, page, key }, "*", [port2]);
   }
@@ -144,12 +149,13 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     if (data?.kind === "closed") return close(new Error(data.reason === "revoked" ? "revoked" : "document_left"));
     if (!pending || pending.id !== data?.id) return;
     if (clock() >= pending.deadline) return close(new Error("page_link_timeout"));
+    if (pending.log && (data.kind === "result" || data.kind === "error")) deliverLog(pending.log, data.lines);
     if (data.kind === "result") pending.resolve(data.value);
     else if (data.kind === "error") pending.reject(new Error(String(data.message).slice(0, 512)));
     else retired();
   };
 
-  async function call(method, plan, report, signal, handoff, peer) {
+  async function call(method, plan, report, signal, { handoff, peer, log } = {}) {
     signal.throwIfAborted();
     if (closed || !isLive() || serial === Number.MAX_SAFE_INTEGER) throw new Error("page_link_closed");
     if (pending) throw new Error("page_link_busy");
@@ -166,9 +172,10 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
     // Keep this slot until the child actually settles or the port is retired.
     const timer = setTimeout(() => close(new Error("page_link_timeout")), deadlineMs);
     try {
-      const result = new Promise((resolve, reject) => { pending = { id, deadline, resolve, reject }; });
+      const result = new Promise((resolve, reject) => { pending = { id, deadline, resolve, reject, log }; });
       lifetime.addEventListener("abort", cancel, { once: true });
       const packet = { kind: "call", id, method, deadline, plan, report };
+      if (log) packet.log = logRequest(log);
       if (handoff !== undefined) packet.handoff = handoff;
       port.postMessage(packet, peer ? [peer] : []);
       let value;
@@ -192,17 +199,17 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
   return Object.freeze({
     executionReports: "v1",
     describe: (signal) => call("describe", undefined, undefined, signal),
-    execute: (plan, signal) => call("execute", planText(plan), undefined, signal),
-    reserveHandoff: (visit, peer, signal) => call("reserve", undefined, undefined, signal, visit, peer),
+    execute: (plan, signal, log) => call("execute", planText(plan), undefined, signal, { log }),
+    reserveHandoff: (visit, peer, signal) => call("reserve", undefined, undefined, signal, { handoff: visit, peer }),
     discardHandoff(id) { if (!closed) port.postMessage({ kind: "discard", id }); },
-    executeHandoff: (plan, signal, handoff, peer) => call("execute", planText(plan), undefined, signal, handoff, peer),
+    executeHandoff: (plan, signal, handoff, peer) => call("execute", planText(plan), undefined, signal, { handoff, peer }),
     verifyDetailed,
     verify: async (report, plan, signal) => (await verifyDetailed(report, plan, signal)).verified === true,
     close: retired,
   });
 }
 
-export function connectPage(frame, page, key) {
+export function connectPage(frame, page, key, { onRetired = () => {}, signal } = {}) {
   if (!frame.contentWindow || !validPair(page, key)) throw new Error("invalid_workflow_page");
   const owner = window;
   return new Promise((resolve, reject) => {
@@ -214,6 +221,7 @@ export function connectPage(frame, page, key) {
       clearTimeout(timer);
       owner.removeEventListener("message", ready);
       owner.removeEventListener("pagehide", leave);
+      signal?.removeEventListener("abort", leave);
     }
     function leave() {
       cleanup();
@@ -223,11 +231,15 @@ export function connectPage(frame, page, key) {
       if (event.source !== frame.contentWindow || event.origin !== "null" || event.data?.protocol !== protocol
         || event.data.page !== page || event.data.key !== key || event.ports.length !== 1) return;
       cleanup();
-      const endpoint = createPageProxy(event.ports[0], () => frame.isConnected,
-        () => frame.removeEventListener("load", endpoint.close));
+      const endpoint = createPageProxy(event.ports[0], () => frame.isConnected, reason => {
+        frame.removeEventListener("load", endpoint.close);
+        onRetired(reason);
+      });
       frame.addEventListener("load", endpoint.close, { once: true });
       resolve(endpoint);
     }
+    if (signal?.aborted) return leave();
+    signal?.addEventListener("abort", leave, { once: true });
     owner.addEventListener("message", ready);
     owner.addEventListener("pagehide", leave, { once: true });
   });

@@ -1762,6 +1762,254 @@
       ]
     },
     {
+      "id": "hosts/consumers/cross-host-logging",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "cross-host-logging",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 70,
+      "priority": "active",
+      "confidence": "medium",
+      "contract": "Optional Consumer tracing associates explicit caller and callee identities, per-context grant lifetimes and nested calls with bounded VM session logs. Host-owned subscriptions have no authority. Revocation, late delivery and missing replies remain distinguishable across trusted local transports.",
+      "dependencies": [
+        "hosts/consumers/host-directory",
+        "runtime/leselang-vm/session-logging"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/directory/call-log.mjs",
+          "anchor": "export function createCallLog("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/call-log-v1.json",
+          "anchor": "\"profile\": \"lese.call\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-log.test.mjs",
+          "anchor": "A to B to C links the actual callers without forwarding authority"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-log-process.test.mjs",
+          "anchor": "real worker records join the exact call, its grant and one three-application workflow"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/acceptance.mjs",
+          "anchor": "const calls = checkVerifiedTrace(rows)"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/directory-log.mjs",
+          "anchor": "async function group(level, events, runtime)"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/host-directory.md",
+          "anchor": "## Trace calls and grants"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Cross-host call logging",
+          "date": "2026-12-20",
+          "version": "Development checkout based on dd6eeb0",
+          "platform": "macOS arm64, Node 24.6.0, Rust 1.98.0 and offline Chrome 159.0.8154.112"
+        }
+      ],
+      "next_action": "Qualify an independently implemented participant in a mixed directory and compare its correlation and retained state across lost replies, caller retirement and restarted grant owners.",
+      "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm && node benchmarks/directory-log.mjs --warmup 0 --samples 6",
+      "expected_artifact": "consumer/javascript/agent/directory/check-trace.mjs",
+      "acceptance_criteria": [
+        "Correlate calls and VM phases with scoped grant and context labels while withholding application values and authority.",
+        "Distinguish lost delivery from a discarded late reply. Observer failure and truncation leave verified outcomes and actual writes unchanged.",
+        "Require independent authorization for each caller and prove that a recorded label cannot authorize a new call.",
+        "Verify the same observations on a mixed directory with a separately implemented native participant."
+      ]
+    },
+    {
+      "id": "hosts/consumers/delegated-recovery",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "delegated-recovery",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 65,
+      "priority": "active",
+      "confidence": "medium",
+      "contract": "A paired caller submits one intent. A designated reader uses its own current grant to query that exact intent after caller exit and receipt loss. If the executor exits after a local transactional write, the original reader may explicitly bind a new read-only authority to the saved declaration after process exit. Recovery requires a fresh grant and matching application evidence. It cannot resubmit work, inherit a grant or infer success from the trace.",
+      "dependencies": [
+        "hosts/consumers/host-directory",
+        "hosts/javascript/scalar-operations"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/contract.mjs",
+          "anchor": "export function checkBinding("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/jobs.mjs",
+          "anchor": "export function openJobAuthority("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/store.mjs",
+          "anchor": "export function openJobStore("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/process.mjs",
+          "anchor": "async rebindRecovery("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-v1.json",
+          "anchor": "\"lost_reply\":"
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-restart-v1.json",
+          "anchor": "\"reopened_tasks\":"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-restart.test.mjs",
+          "anchor": "B dies between the SQLite commit and its very first Effect reply"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-restart.test.mjs",
+          "anchor": "a fresh grant cannot release a verified reply waiting in D"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "anchor": "A exits after commit without its receipt, D recovers only by its own query grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation.test.mjs",
+          "anchor": "revocation after B verifies the query but before D receives it withholds the result"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/delegation-demo.test.mjs",
+          "anchor": "the demo distinguishes missing evidence from an authoritative failure"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/host-delegation.md",
+          "anchor": "## Declare the recovery route"
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/host-delegation.md",
+          "anchor": "## Recover after an executor restart"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Recovery after executor restart",
+          "date": "2026-12-20",
+          "version": "Development checkout based on dd6eeb0",
+          "platform": "macOS arm64, Node 24.6.0 applications, SQLite and the Rust 1.98.0 worker"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Delegated job recovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on dd6eeb0",
+          "platform": "macOS arm64, three Node 24.6.0 applications and the Rust 1.98.0 worker"
+        }
+      ],
+      "next_action": "Repeat the delegated recovery and restart fixtures with an independent native authority. Compare receipt identity, retained writes and read revocation across the transport boundary, including a crash between commit and delivery.",
+      "validation_command": "sh scripts/check.sh node-consumer",
+      "expected_artifact": "consumer/javascript/agent/delegation-demo.mjs",
+      "acceptance_criteria": [
+        "Register the caller, exact authority object, submitting task and distinct query-only reader before the write. Require live grants and compare actual paired identities independently of logging.",
+        "Interrupt on both sides of submission. Report unknown for missing evidence and preserve verified failure. A retained job has exactly one submission even after fresh grants and repeated queries.",
+        "Withhold revoked results through final publication. Reject stale addresses, same-name replacements and cross-intent lookups without changing the executor's job count.",
+        "Kill the writer between local commit and the first Effect reply. Require a fresh read grant after physical exit, check the saved declaration and business row, and expose no submit task on restart.",
+        "An independent native authority matches the Node authority's observations and side effects for the same cases."
+      ]
+    },
+    {
+      "id": "hosts/consumers/host-directory",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "host-directory",
+      "lifecycle": "current",
+      "status": "usable",
+      "progress": 70,
+      "priority": "active",
+      "confidence": "medium",
+      "contract": "Independent applications on trusted local connections publish addressable tasks. A caller discovers live instances, follows bounded membership changes and invokes only with its own explicit grants. Replacement and departure retire affected addresses, grants and pending deliveries across Node processes and offline Wasm documents.",
+      "dependencies": [
+        "hosts/javascript/registered-sdk",
+        "hosts/node/worker-transport",
+        "hosts/wasm/registered-transport"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/directory/directory.mjs",
+          "anchor": "export function createHostDirectory("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/v1.json",
+          "anchor": "\"profile\": \"lese.discovery\""
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory.test.mjs",
+          "anchor": "bounded discovery can page thousands of overlapping hosts without mixing membership snapshots"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory-process.test.mjs",
+          "anchor": "an editor process discovers its source and reads only with its own still-live grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/acceptance.mjs",
+          "anchor": "export async function runDirectory("
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/host-directory.md",
+          "anchor": "# Discover live application objects"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-20 — Dynamic host discovery",
+          "date": "2026-12-20",
+          "version": "Development checkout based on dd6eeb0",
+          "platform": "macOS arm64, Node 24.6.0, Rust 1.98.0 and offline Chrome 159.0.8154.112"
+        }
+      ],
+      "next_action": "Repeat the membership and restart fixture with an independently implemented native participant on the same directory as a browser editor. Compare retained writes and prove that old addresses and grants never cross the transport change.",
+      "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm",
+      "expected_artifact": "consumer/javascript/agent/directory-process.test.mjs",
+      "acceptance_criteria": [
+        "Discover late arrivals and duplicate labels without selecting a replacement by name. Expired membership history requires fresh discovery.",
+        "Retire an instance as both caller and callee. Reject stale references and old permissions even when application, object and visible contents repeat.",
+        "Count actual edits and saves before and after interruption. A plan cannot accept late success or replay a prior write.",
+        "Qualify one mixed native and browser directory against the same lifecycle cases without adding a platform dependency to the VM."
+      ]
+    },
+    {
       "id": "hosts/consumers/independent-applications",
       "architecture": "hosts",
       "module": "consumers",

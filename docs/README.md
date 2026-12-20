@@ -38,6 +38,9 @@ Use [project status](../STATUS.md) for current capability state, the
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
 | Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) |
 | Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md), [offline tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) and [Rust to TypeScript](cross-host-handoff.md#native-rust-source) (development) |
+| Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs) and [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) (development) |
+| Recover a result after the submitting application exits | [Query-only delegation](host-delegation.md) and [three-process demo](../consumer/javascript/agent/delegation-demo.mjs) (development) |
+| Check a job after the executor commits and crashes | [Read-only restart](host-delegation.md#recover-after-an-executor-restart) and [process crash demo](../consumer/javascript/agent/delegation-restart-demo.mjs) (development) |
 | Use a language SDK or implement a new binding | [Host SDKs and support by language](../packages/README.md) → [scalar host contract and optional stdio binding](operations-host-protocol.md) |
 | Plan a scalar task | [Check each target's catalog capacity](scalar-catalog-capacity.md) → [compare nesting and helper expansion](scalar-source-shape.md) → [opt-in compiler limit diagnostics](operations-host-protocol.md#identify-compile-limits-before-dispatch) |
 | Embed the compiler and VM in Rust | [Rust embedding](embedding.md) → [host protocol](host-protocol.md) for native objects |
@@ -71,7 +74,7 @@ These references serve different layers:
 | [Registered GUI task declarations](registered-tasks.md) | Reusable read, set-text and click sequences with explicit application verification |
 | [Guarded submission and long-running jobs](guarded-jobs.md) | Machine-readable draft conflicts, single submission and read-only tracking after reopening a window |
 | [JavaScript sequential workflows](agent-workflows.md) | `AgentWorkflowSession`, complete-plan admission, verified result bindings and [agent-selected final steps](agent-workflows.md#let-the-agent-choose-the-final-step) |
-| [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering and host-owned storage |
+| [Session logging](session-logging.md) | Optional per-session agent and VM records, severity filtering, host-owned storage and [cross-host call tracing](host-directory.md#trace-calls-and-grants) in the development Consumer |
 | [Verification diagnostics](verification-diagnostics.md) | Optional detailed verification, bounded failure reasons and unchanged stop/authority boundaries |
 | [Execution failure reports](execution-reports.md) | Explicit report contract, typed host failure causes and terminal-failure rejection before success evidence |
 | [Model provider](model-provider.md) | Natural-language task selection through an application-owned transport |

@@ -89,6 +89,17 @@ paths and platforms have been exercised.
 
 ## Host evidence, cross-tab workflows and session logging
 
+In the development tree, the [live directory](docs/host-directory.md)
+binds grants to individual callers and objects. The [delegated recovery
+trial](docs/acceptance/javascript.md#2026-12-20--delegated-job-recovery)
+used three Node application processes. After the caller exited without
+its receipt, a separately authorized reader found the original job.
+The executor retained one submission. In a [second trial](docs/acceptance/javascript.md#2026-12-20--recovery-after-executor-restart)
+the executor died after a local SQLite commit, before the first Effect
+reply. A [read-only restart](docs/host-delegation.md#recover-after-an-executor-restart)
+required a fresh grant and returned the same receipt twice with zero new
+submissions. D and the pairing owner stayed alive.
+
 The [0.4.0 preview](docs/preview-0.4.0.md) passed
 [upgrade checks](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
 with Rust, Node, C# and Python Consumers from 0.3.8. The independent Rust

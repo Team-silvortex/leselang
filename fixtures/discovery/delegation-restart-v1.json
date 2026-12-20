@@ -1,0 +1,42 @@
+{
+  "profile": "lese.delegation",
+  "schema_version": 1,
+  "cases": {
+    "lost_delivery": {
+      "pause": "after-submit",
+      "status": "succeeded",
+      "result": "validated-document-7",
+      "submissions": 1,
+      "documents": 1,
+      "read_effects": 2
+    },
+    "unknown": {
+      "pause": "before-submit",
+      "status": "unknown",
+      "result": null,
+      "submissions": 0,
+      "documents": 0,
+      "read_effects": 1
+    },
+    "success": {
+      "pause": "after-commit",
+      "status": "succeeded",
+      "result": "validated-document-7",
+      "submissions": 1,
+      "documents": 1,
+      "read_effects": 2
+    },
+    "failure": {
+      "pause": "after-commit",
+      "input": "",
+      "status": "failed",
+      "result": null,
+      "submissions": 1,
+      "documents": 0,
+      "read_effects": 2
+    }
+  },
+  "reopened_tasks": [{ "id": "recover", "inputs": [], "effect": "read" }],
+  "inconsistent": { "status": "rejected", "error": "evidence_mismatch", "possiblePartialEffects": false },
+  "interrupted": { "status": "cancelled", "error": "host_left", "possiblePartialEffects": true }
+}

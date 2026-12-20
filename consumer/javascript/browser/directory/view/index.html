@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <section id="catalog" hidden>当前文档 <output id="selection">document-7</output></section>
+  <section id="service" hidden>服务状态 <output id="status">ready</output></section>
+  <section id="editor" hidden>
+    <label for="draft-title">草稿标题</label>
+    <div><input id="draft-title" type="text" maxlength="4096" placeholder="等待交接"><button id="save" type="button">保存</button></div>
+    <span id="saved-title"></span> <span id="save-count">0</span> 次保存 · <span id="acknowledgement">idle</span>
+  </section>
+  <div id="error" role="alert"></div>
+</body>
+</html>

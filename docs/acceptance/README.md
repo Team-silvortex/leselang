@@ -5,6 +5,17 @@ Dates, application versions, source flows, Effect/Fuel counts and failure scope
 belong to those runs. Historical test totals are not the current suite size.
 Current setup and contract instructions remain in the linked guides.
 
+The [executor restart trial](javascript.md#2026-12-20--recovery-after-executor-restart)
+checks a process killed between commit and reply, a read-only restart,
+fresh authorization and the actual document and receipt retained in SQLite.
+The [delegated job recovery trial](javascript.md#2026-12-20--delegated-job-recovery)
+checks a lost submission reply, a separately authorized reader, late revocation
+and the job count retained by the executor.
+The [cross-host logging trial](javascript.md#2026-12-20--cross-host-call-logging)
+checks caller identity, grant retirement, bounded VM logs and actual writes.
+The [dynamic host directory trial](javascript.md#2026-12-20--dynamic-host-discovery)
+checks late joins, duplicate instances, restarts and retained writes in
+independent Node processes and offline Wasm documents.
 The [0.4.7 source release](#2026-12-13--leselang-047-source-release)
 records the installed task and mixed-version checks for the new handoff and
 named task preparation.

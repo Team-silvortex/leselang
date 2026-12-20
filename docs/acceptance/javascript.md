@@ -7,6 +7,216 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-20 — Recovery after executor restart
+
+Development checkout based on `dd6eeb0`, macOS arm64, Node 24.6.0 with
+`node:sqlite` and the real Rust 1.98.0 worker (protocol v4). The
+[restart demo](../../consumer/javascript/agent/delegation-restart-demo.mjs)
+ran A, B and D on private IPC pipes. It killed B at a controlled barrier,
+closed A and started a new read-only B over the same application database.
+D and the launcher remained alive. The [guide](../host-delegation.md#recover-after-an-executor-restart)
+describes how D rebinds the original intent and obtains a new grant.
+
+| Interruption or fault | Caller and reader | Application evidence |
+| --- | --- | --- |
+| B killed immediately after commit, before the first Effect reply | A received `cancelled / host_left` with possible partial effects. D read `succeeded` and `validated-document-7` twice. | One submit, one job, one document. The receipt matched an independent SQL read. |
+| A exited first at the same barrier, then B was killed | A's call remained `unconfirmed`. Its write grant ended first. D's old read grant ended when B exited. | D verified the same successful job after fresh approval. The stored rows did not change. |
+| B killed after the VM accepted the Effect but before the IPC reply | The original address was stale. On the new address the old read and write permits were denied. | Two fresh queries used four read Effects and zero submissions. The database bytes were unchanged. |
+| B killed after recording an empty document's failure | D verified `failed` with a receipt and a null result. | One job, zero documents. A different intent's success stayed separate. |
+| B killed before submit or document insert rolled back | D verified `unknown` without a receipt or result. | One reservation, zero jobs and zero documents. No write on restart. |
+| Mismatched binding, changed receipt, missing document or changed result | Rebinding or verification failed with `evidence_mismatch`. | No successful observation or repair write. A missing table at startup prevented registration. |
+| Original directory entry retired while B remained alive | `authority_live` until actual process exit. | The original job and document survived. |
+| Read revoked between lookup and observation | No result. A new query required a new grant. | One read Effect before cancellation, two more for the new query. |
+| Replacement killed after verification, before publication by D | A later grant let D query a second replacement. The held reply was still cancelled. | One original job, zero replacement submissions. |
+
+The [fixture](../../fixtures/discovery/delegation-restart-v1.json),
+[process tests](../../consumer/javascript/agent/delegation-restart.test.mjs)
+and [CLI checks](../../consumer/javascript/agent/delegation-restart-demo.test.mjs)
+compare the outcome, submit handler entries, receipt identity and retained
+business rows. Reads cannot invoke `submit` through the new directory
+entry, the VM catalog or the store. This covers process death and a trusted
+local transaction. It does not establish recovery after loss of D or the
+launcher, power failure, store rollback or an external side effect.
+
+### Reproduce executor restart
+
+```sh
+node --test --test-name-pattern='killing B' consumer/javascript/agent/delegation-restart.test.mjs
+node --test consumer/javascript/agent/delegation-restart*.test.mjs
+node consumer/javascript/agent/delegation-restart-demo.mjs
+sh scripts/check.sh node-consumer
+```
+
+The first test failed with `unable to open database file` after the
+in-memory executor died. Later failures included a verified result with
+a missing business row, an accessible write method on the reader and a
+replacement accepted before process exit. The corrected restart suite
+passed 33 tests. Eleven timing cases passed ten consecutive rounds (110 of
+110). The combined delegation, directory, job and page-link suite passed
+124 tests. The Node application suite passed 441 tests. The JavaScript
+SDK and Tauri frontend passed 578 and 115 respectively. The six existing
+`operation-evidence` cases agreed across Rust, Node and C#. The new
+restart cases ran on the Node applications only.
+
+## 2026-12-20 — Delegated job recovery
+
+Development checkout based on `dd6eeb0`, macOS arm64, Rust 1.98.0,
+Node 24.6.0 and the local 0.4.7 worker using protocol v4. The
+[query-only delegation prototype](../host-delegation.md) used three
+independent Node application processes on private pipes. A submitted
+through B. D kept the route before the write and obtained its own read
+grant after A exited. B's job service and the pairing process stayed live.
+The harness controlled job completion. No installed applications or
+external jobs participated.
+
+| Controlled interruption | Delivered evidence | State retained by B |
+| --- | --- | --- |
+| Kill A after submission and before returning the receipt | A's call was unconfirmed. D read `queued`, then `succeeded` twice for the same receipt. | One submit handler entry, one job, six verified read Effects. |
+| Close A before B starts submission | D verified `unknown` with neither receipt nor result. | Zero submissions, zero jobs, one verified lookup. |
+| B records a failure | D verified `failed` with a null result. A prior success on a different object remained separate. | One submission per intent. No replay. |
+| Revoke after the lookup or after observation | No snapshot reached the reader. A fresh grant could query after the old request drained. | One job and respectively one or two completed read Effects before the stop. |
+| Revoke between directory verification and forwarding or final publication | The next boundary withheld the verified payload. | One job, two completed read Effects. |
+| Wrong caller, altered reader, copied grant label, stale visit or replacement process | No new job and no redirected result. | A replacement B started empty. |
+
+The [shared fixture](../../fixtures/discovery/delegation-v1.json) and
+[process tests](../../consumer/javascript/agent/delegation.test.mjs)
+compare callback entries with distinct stored jobs. The separate
+[CLI test](../../consumer/javascript/agent/delegation-demo.test.mjs)
+queried twice in the successful run. With tracing disabled and enabled
+the reports matched byte for byte.
+
+### Reproduce delegated recovery
+
+```sh
+node --test consumer/javascript/agent/delegation*.test.mjs
+node consumer/javascript/agent/delegation-demo.mjs --trace
+sh scripts/check.sh node-consumer
+```
+
+The first focused run stopped at `unknown_application`. Later red cases
+showed one real submission with a mismatched recovery copy, a verified
+snapshot still published after revocation, and an object coerced into a
+valid string by IPC. The corrected paths rejected the mismatched copy
+and non-string input before dispatch and withheld the revoked snapshot.
+All 25 focused tests passed. The combined run with directory, job and page
+link tests passed 91. Nine cases covering exits, concurrent intents and
+revocation passed ten consecutive runs (90 of 90). The Node application
+suite passed 408 tests. The JavaScript SDK and Tauri frontend passed 578
+and 115 tests. The six existing `operation-evidence` cases still agreed
+across Rust, Node and C#.
+
+The shared directory also passed `browser-wasm` (2 launcher and 58
+transport and grant tests, then live Chrome) and `browser-consumer`
+(5 relay tests and both live runs) on Chrome 159.0.8154.112. Those
+checks covered existing browser workflows. Delegation was tested on Node.
+The trial makes no durability claim across loss of the authority's store.
+
+## 2026-12-20 — Cross-host call logging
+
+Development checkout based on `dd6eeb0` on macOS arm64, Node 24.6.0,
+Rust 1.98.0, registered worker v4 and offline Chrome 159.0.8154.112.
+The [directory subscription](../host-directory.md#trace-calls-and-grants)
+linked existing session records to live application calls. The experiment
+used private pipes and opaque-origin documents. The launcher held the local
+permissions. It used no external identity system or durable audit store.
+
+| Case | Observation |
+| --- | --- |
+| Same workflow on Node and Wasm | Three calls under one root produced 14 accepted Effects. Each mode with debug tracing produced 62 VM records. The [common check](../../consumer/javascript/agent/directory/check-trace.mjs) matched the four phases of every Effect by session and call. The editor saved `document-7` once. |
+| Restarted IPC caller | Two editor instances read the same catalog context using different grants. Neither could use the launcher's grant. Both left the draft unchanged. |
+| Nested in-memory calls | B could not reuse A's permission to invoke C. B used its own grant. A exited while C was working. The original delivery was cancelled, the child verified and its parent's late response was discarded. |
+| Interrupted real editor | A snapshot taken before interruption showed one save. Revocation yielded a discarded late reply. Forced exit yielded no reply. Neither produced verified delivery. The logged grant label could not write into the fresh editor, which retained zero saves. |
+| Browser on and off | Both runs stopped five stale routes at zero steps. The trace distinguished two missing approvals before dispatch. Clearing the view retained the manual title and one prior save. |
+| Bounds | 2,048 refused calls in one burst produced 255 rows and one marker reporting 3,841 omitted records. A subsequent authorized write succeeded once. A separate oversized VM stream ended with a truncation marker in the 64th slot. |
+
+The [fixture](../../fixtures/discovery/call-log-v1.json) describes expected
+observations. The [process tests](../../consumer/javascript/agent/directory-log-process.test.mjs)
+and [browser check](../../consumer/javascript/browser/directory/acceptance.mjs)
+also inspect the applications independently. These records cannot issue
+grants, decide a business result or recover a lost job.
+
+### Reproduce tracing
+
+Use the Node and browser prerequisites in the directory record below.
+
+```sh
+node --test consumer/javascript/agent/directory*.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
+node consumer/javascript/agent/directory-demo.mjs --trace
+node benchmarks/directory-log.mjs --warmup 0 --samples 6
+sh scripts/check.sh javascript
+sh scripts/check.sh node-consumer
+sh scripts/check.sh browser-wasm
+sh scripts/check.sh browser-consumer
+```
+
+Focused failures started with no observed calls, zero workflow roots and
+zero of ten required VM events for the first read. The old planner accepted
+a mismatched grant wrapper. A page initially honored a logging request
+without its own opt-in. Forced exit was also reported as a late reply.
+The revised assertions distinguish all of these cases. All 60 focused
+tests passed. The SDK and frontend suites passed 578 and 115 tests, the
+Node application suite passed 383, and the Wasm group passed 2 native
+launcher and 58 transport and grant tests followed by the Chrome checks.
+The browser Consumer passed five relay tests and both live runs.
+The [benchmark](../../benchmarks/session-log.md#three-application-directory)
+separately compared three subscriptions with 90 timed workflows each.
+
+## 2026-12-20 — Dynamic host discovery
+
+Development checkout based on `dd6eeb0` on macOS arm64 with Rust 1.98.0,
+Node 24.6.0, registered worker v4 and Chrome 159.0.8154.112. The
+[host directory](../host-directory.md) paired known participant processes
+or sandboxed documents. The [shared cases](../../fixtures/discovery/v1.json)
+describe three roles. Only the example caller knows the order of tasks.
+The launcher chose the programs and held the local grants. This trial used
+no external applications, OS discovery, model services or durable storage.
+
+| Run | Observed outcome |
+| --- | --- |
+| Three local processes | Service joined last. Restarting the selected editor cancelled the pinned route at zero steps. The old address failed as `stale_reference` and a fresh address with the old grant failed as `permission_denied`. Fresh approval saved `document-7` once. The selection, status and save used 2, 2 and 10 Effects. |
+| Twelve local processes | Ten editors shared the same host and object labels. Nine retained zero saves. Only the explicitly selected replacement saved once. The change feed showed service join, editor exit and editor join. |
+| Editor-initiated preview | The editor process found the catalog and requested a read through its private pipe. The launcher's grant was refused. Its own grant allowed a two-Effect read. Restarting either peer prevented reuse. A second catalog made a fresh lookup ambiguous. No edits or saves. |
+| Interrupted write | Departure before input, before save or after save retained respectively 0 edits / 0 saves, 1 / 0 and 1 / 1 in the old process. Replacements stayed empty. A forced exit after an observed save yielded no verified response and no repeat on the surviving peer. |
+| Offline browser | Two initial documents grew to three, then four. One verified save reached the actual DOM. Revocation followed by renewed approval, restart, selection change and return, frame reload and manual input each stopped a plan at zero steps. The editor retained `保留手写草稿` and the previously confirmed save. |
+| Synthetic directory | 2,048 registrations paged without omissions. A separate 128 × 16 object case selected one exact match and kept it live through 125 unrelated exits. A gap exceeding the 256-transition history required resynchronization. These counts measure directory behavior only. |
+
+The [process tests](../../consumer/javascript/agent/directory-process.test.mjs)
+use application-owned snapshots. The [browser check](../../consumer/javascript/browser/directory/acceptance.mjs)
+inspects the DOM in isolated frames while offline. The trial covers interactive
+membership and scoped authority. It makes no claim about persistence, mixed
+native/browser membership or independent handoff v1 evidence.
+
+### Reproduce the checks
+
+After the [Node build](../node-agent-host.md#build-and-run) and the
+[browser prerequisites](../../consumer/javascript/browser/README.md#open-the-standalone-file-offline),
+run from the repository root.
+
+```sh
+node --test consumer/javascript/agent/directory.test.mjs consumer/javascript/agent/directory-process.test.mjs consumer/javascript/browser/workflow/page-link.test.mjs
+node consumer/javascript/agent/directory-demo.mjs
+node consumer/javascript/agent/directory-demo.mjs --editors 10
+sh scripts/check.sh javascript
+sh scripts/check.sh node-consumer
+sh scripts/check.sh browser-wasm
+sh scripts/check.sh browser-consumer
+```
+
+The first focused runs lacked the directory and process adapter. Later
+failures included an absent change checkpoint and no editor-initiated
+lookup. Revoking during a paused save allowed a new read to return
+`verified` before the callback drained. The corrected test waits for the worker
+request to settle and expects `busy` until release. A closing frame
+left two pairing listeners attached and changing the selected peer twice
+allowed an old browser plan to return `verified`. The same assertions now
+require zero listeners and zero steps respectively.
+
+All 39 focused tests passed. The JavaScript and frontend groups passed 578
+and 115 tests. The Node application suite passed 364. The Wasm group passed
+2 native launcher tests and 56 transport and grant tests, followed by the
+offline and loopback Chrome checks. The browser Consumer passed its five
+relay tests and both live Chrome runs.
+
 ## 2026-12-13 — Native Rust queue and TypeScript editor
 
 Development checkout after `c9fa77e` on macOS arm64, Rust 1.98.0,

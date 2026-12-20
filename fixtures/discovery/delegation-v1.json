@@ -1,0 +1,44 @@
+{
+  "profile": "lese.delegation",
+  "schema_version": 1,
+  "roles": { "caller": "catalog", "authority": "jobs", "reader": "editor" },
+  "tasks": [
+    { "id": "submit", "inputs": ["value"], "effect": "write" },
+    { "id": "recover", "inputs": [], "effect": "read" }
+  ],
+  "contract": {
+    "profile": "lese.delegation",
+    "schema_version": 1,
+    "caller": "instance-A",
+    "authority": { "host": "jobs", "instance": "instance-B", "object": "intent-7", "visit": "visit-1", "revision": "0" },
+    "submit_task": "submit",
+    "recovery": { "reader": "instance-D", "mode": "query_only", "task": "recover" }
+  },
+  "input": "document-7",
+  "result": "validated-document-7",
+  "lost_reply": {
+    "pause": "after-submit",
+    "action": { "status": "unconfirmed", "error": "participant_closed", "possiblePartialEffects": true },
+    "committed": { "submissions": 1, "jobs": 1, "reads": 0 },
+    "observations": ["queued", "succeeded", "succeeded"],
+    "retained": { "submissions": 1, "jobs": 1, "reads": 6 }
+  },
+  "denied": { "status": "rejected", "error": "permission_denied", "possiblePartialEffects": false },
+  "before_submit": {
+    "pause": "before-submit",
+    "before": { "submissions": 0, "jobs": 0, "reads": 0 },
+    "reply": {
+      "status": "verified", "possiblePartialEffects": false, "effects": 1,
+      "observation": { "status": "unknown", "receipt": null, "result": null }
+    },
+    "after": { "submissions": 0, "jobs": 0, "reads": 1 }
+  },
+  "failed": { "status": "failed", "result": null },
+  "revoked": [
+    { "pause": "after-lookup", "reads": 1 },
+    { "pause": "after-observe", "reads": 2 }
+  ],
+  "wrong_actor": { "status": "rejected", "error": "delegation_mismatch", "possiblePartialEffects": false },
+  "replay": { "status": "rejected", "error": "already_submitted", "possiblePartialEffects": false },
+  "unbound": { "status": "rejected", "error": "delegation_required", "possiblePartialEffects": false }
+}

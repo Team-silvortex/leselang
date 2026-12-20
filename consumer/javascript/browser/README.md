@@ -20,11 +20,11 @@ npm ci --prefix consumer/javascript/browser/offline --ignore-scripts
 sh scripts/check.sh browser-wasm-build
 ```
 
-The build writes four offline examples under `target/browser-wasm/`. Open them in a
-browser with WebAssembly JS Promise Integration (JSPI). The draft, queue
-and embedded workflow each fit in a single file. The independent-tab
+The build writes five offline examples under `target/browser-wasm/`. Open them in a
+browser with WebAssembly JS Promise Integration (JSPI). The draft, queue,
+embedded workflow and live directory each fit in a single file. The independent-tab
 launcher opens the adjacent `queue.html` and `draft.html`. Keep these two
-files beside `tab-workflow.html` when copying the example. All four work
+files beside `tab-workflow.html` when copying the example. All five work
 on first open offline.
 
 In the draft editor, submit `task save_draft:Review notes`. Inspect the generated
@@ -45,6 +45,34 @@ The [shared form](agent-form.mjs) passes an application's declarations to
 `createWasmTransport(module, { semantics })`. The SDK attaches them to the
 real operation catalog exported by Wasm. Compare the [queue declarations](queue/catalog.mjs)
 and [draft declarations](catalog.mjs), or see the [public embedding API](../../../docs/javascript-sdk.md#embed-the-registered-runtime-in-a-web-page).
+
+## Discover live applications
+
+Open `target/browser-wasm/directory.html`. The [directory](../../../docs/host-directory.md)
+starts with a catalog and an editor. Each card contains an independent,
+sandboxed application document with its own Wasm VM.
+
+1. Click **＋ 状态服务** to add the missing service. Approve **授权读取**
+   on the catalog and service and **授权保存** on the editor.
+2. Click **准备交接** to pin the three addresses. Restart the editor
+   (**重启**), then click **执行一次**. The old route stops before its
+   first request. The replacement editor still shows zero saves.
+3. Approve the new editor, prepare again and run once. The editor shows
+   `document-7`, one save and `confirmed`. Expand **查看对象引用与执行结果**
+   to inspect all three addresses and the verified results.
+4. Add another service. Use **选用** to choose between identical roles.
+   Switching the selection invalidates a pending plan even if you switch
+   back. **退出** removes just that instance. Typing in the editor ends its
+   remote session while leaving the local draft available.
+
+Click **在新窗口追踪调用 ↗** or open `directory.html?trace=1` to start
+a separate directory with tracing enabled. Approve its fresh instances.
+**调用追踪** shows the caller, per-step destination, grant labels and
+accepted Effect counts. **查看事件元数据** shows up to 256 recent local
+records. **清空记录** clears this view without changing any grant or
+application state. This view contains only [call metadata](../../../docs/host-directory.md#trace-calls-and-grants).
+The separate execution report can include application values.
+Both an opted-in page and a caller subscription are needed for VM records.
 
 ## Call a ticket and save it in the other page
 
@@ -195,6 +223,8 @@ On the queue it submits an undeclared draft task, then the two declared queue
 tasks, and independently inspects the actual counter and display. It opens
 the composite workflow, runs two consecutive transfers and a stalled display,
 and counts actual input and click events in the isolated draft document.
+The [directory check](directory/acceptance.mjs) adds and replaces applications,
+changes the selected instance, reloads a service and types in the editor.
 The independent-tab test then grants each page in its own top-level browsing
 context, interrupts pending saves with a real refresh or close, and checks
 the replacement documents for input events and save clicks. The

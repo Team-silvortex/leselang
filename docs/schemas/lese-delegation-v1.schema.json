@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:leselang:delegation:v1",
+  "title": "LeseLang query-only delegation v1 (Consumer prototype)",
+  "description": "One caller may submit one intent to its execution and result authority. A distinct reader may query that exact intent. The owner validates live roles and task effects separately. Each call requires its own current grant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "schema_version", "caller", "authority", "submit_task", "recovery"],
+  "properties": {
+    "profile": { "const": "lese.delegation" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "caller": {
+      "description": "The paired instance authorized separately to request submission.",
+      "$ref": "#/$defs/identifier"
+    },
+    "authority": {
+      "description": "The live object reserved by the executor for this one intent, before any submission.",
+      "$ref": "#/$defs/objectReference"
+    },
+    "submit_task": { "$ref": "#/$defs/identifier" },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reader", "mode", "task"],
+      "properties": {
+        "reader": {
+          "description": "The paired instance eligible for independent read approval.",
+          "$ref": "#/$defs/identifier"
+        },
+        "mode": { "const": "query_only" },
+        "task": { "$ref": "#/$defs/identifier" }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "not": { "pattern": "[^A-Za-z0-9_-]" }
+    },
+    "objectReference": {
+      "description": "The host identifies a local object in one live instance and visit. Compare all five opaque fields exactly. The host changes the visit on re-entry and the revision when the relevant state changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "instance", "object", "visit", "revision"],
+      "properties": {
+        "host": { "$ref": "#/$defs/identifier" },
+        "instance": { "$ref": "#/$defs/identifier" },
+        "object": { "$ref": "#/$defs/identifier" },
+        "visit": { "$ref": "#/$defs/identifier" },
+        "revision": { "$ref": "#/$defs/identifier" }
+      }
+    }
+  }
+}

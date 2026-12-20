@@ -6,6 +6,10 @@ submit a human-confirmed value, and observe an individual job. The host owns
 the draft, the decision to admit a mutation, the job executor, and the stored
 result. An agent chooses whether to wait, ask the user, read again or stop.
 
+For a different application taking over the read after the submitting
+process exits, see [query-only delegation](host-delegation.md). It uses
+these same submit, lookup and observation programs.
+
 ## Use one rule for the button, the observation and the write
 
 The application registers `submit` as a button. Its `gui.observe` snapshot

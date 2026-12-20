@@ -7,6 +7,7 @@ import { worker } from "./worker.mjs";
 
 const { sources } = JSON.parse(await readFile(
   new URL("../../../fixtures/application-operations/receipt-jobs.json", import.meta.url), "utf8"));
+export const jobPrograms = Object.freeze(sources);
 
 // The application owns this service across window lifetimes. Its executor
 // records progress even while no Lese session is attached.
@@ -58,7 +59,7 @@ function readSnapshot(jobs, receipt) {
 
 // Each window has its own live grants. The three plans are independently
 // callable; launching a read never submits or schedules work.
-export function openJobWindow(jobs, { grants = () => [] } = {}) {
+export function openJobWindow(jobs, { grants = () => [], beforeSubmitReply } = {}) {
   let closed = false;
   function canDeliver(source) {
     if (closed) return false;
@@ -69,14 +70,23 @@ export function openJobWindow(jobs, { grants = () => [] } = {}) {
       return false;
     }
   }
-  const registry = createOperationRegistry([
-    { name: "jobs.submit", parameters: { key: "string", value: "string" }, result: "string", capability: "jobs.submit",
-      handle({ key, value }, context) { return context.commit(() => jobs.submit(key, value)); } },
+  const operations = [
     { name: "jobs.lookup", parameters: { key: "string" }, result: "optional_string", capability: "jobs.read",
       handle({ key }) { return jobs.lookup(key); } },
     { name: "jobs.observe", parameters: { receipt: "string" }, result: "optional_string", capability: "jobs.read",
       handle({ receipt }) { return readSnapshot(jobs, receipt); } },
-  ]);
+  ];
+  const writable = typeof jobs.submit === "function";
+  if (writable) operations.unshift({
+    name: "jobs.submit", parameters: { key: "string", value: "string" }, result: "string", capability: "jobs.submit",
+    handle({ key, value }, context) {
+      const receipt = context.commit(() => jobs.submit(key, value));
+      // The test host can hold the reply after the synchronous commit.
+      return beforeSubmitReply ? beforeSubmitReply().then(() => receipt) : receipt;
+    },
+  });
+  const registry = createOperationRegistry(operations);
+  const programs = writable ? Object.values(sources) : [sources.lookup, sources.observe];
   const host = createNodeOperationHost({
     executable: process.platform === "win32" ? worker + ".exe" : worker, profile: "lese.operations", registry, grants,
     verify({ plan, report }) {
@@ -88,12 +98,13 @@ export function openJobWindow(jobs, { grants = () => [] } = {}) {
     },
   });
   return {
-    async run(source, args) {
+    describe: registry.describe,
+    async run(source, args, log) {
       const session = new AgentSession({ host, provider: { plan() {
-        if (!Object.values(sources).includes(source)) throw new Error("unknown_job_program");
+        if (!programs.includes(source)) throw new Error("unknown_job_program");
         return { source, arguments: args, inputMode: "named_strings", summary: "Execute the selected job operation" };
       } } });
-      const outcome = await session.submit("Run the selected job program");
+      const outcome = await session.submit("Run the selected job program", log);
       if (outcome.report === undefined || (outcome.status === "verified" && canDeliver(source))) return outcome;
       // The SDK retains raw execution evidence on verification failure.
       // This window publishes only verified reports under a live grant.

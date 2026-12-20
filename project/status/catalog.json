@@ -299,7 +299,10 @@
           "owner": "consumer/ and installed JS/TS and .NET applications",
           "functions": [
             "context-bound-tasks",
+            "cross-host-logging",
+            "delegated-recovery",
             "first-gui-workflow",
+            "host-directory",
             "independent-applications"
           ]
         },

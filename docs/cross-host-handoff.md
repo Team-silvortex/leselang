@@ -11,6 +11,10 @@ LeseLang 0.4.7 provides a JavaScript implementation and an
 The development tree also pairs a [native Rust queue with a TypeScript editor](#native-rust-source).
 The VM, Effect protocol and ordinary workflow plan remain unchanged.
 
+The separate [live directory prototype](host-directory.md) explores how to
+find and retire those object references when applications join or restart.
+Discovery alone supplies no transfer evidence.
+
 ## Data contract
 
 Use the [v1 JSON Schema](schemas/lese-handoff-v1.schema.json) together with

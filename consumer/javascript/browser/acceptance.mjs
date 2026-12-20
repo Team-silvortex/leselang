@@ -10,6 +10,7 @@ import { runDraftDecisions } from "./draft-decision-acceptance.mjs";
 import { runQueue } from "./queue-acceptance.mjs";
 import { runIndependentTabs } from "./tabs-acceptance.mjs";
 import { runPageWorkflow } from "./workflow-acceptance.mjs";
+import { runDirectory } from "./directory/acceptance.mjs";
 
 async function runScenario(browser, url, { title, expected, acknowledgement }, browserContextId) {
   return withAgentPage(browser, url, browserContextId, async ({ read, submit }) => {
@@ -106,6 +107,7 @@ try {
       for (const name of ["success", "failure"]) {
         output.workflow[name] = await runPageWorkflow(browser, scenarioUrl(workflow, name), browserContextId, name);
       }
+      output.directory = await runDirectory(browser, new URL("directory.html", artifact), browserContextId);
     } finally { await browser.command("Target.disposeBrowserContext", { browserContextId }); }
     output.tabs = await runIndependentTabs(browser, new URL("tab-workflow.html", artifact));
     const { runNativeDraft } = await import("./native/acceptance.mjs");

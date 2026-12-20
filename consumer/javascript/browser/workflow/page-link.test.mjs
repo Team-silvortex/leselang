@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { getEventListeners, once } from "node:events";
 import { test } from "node:test";
 import { connectPage, createPageProxy, exposePage, servePagePort } from "./page-link.mjs";
 
 // Browser shell fixture with real MessagePorts. Window routing is explicit so
 // a different document can attempt to introduce its own port during pairing.
-async function pair(host, introduce) {
+async function pair(host, introduce, onRetired, options) {
   const owner = new EventTarget();
   const child = new EventTarget();
   const frame = Object.assign(new EventTarget(), { contentWindow: child, isConnected: true });
@@ -22,16 +22,42 @@ async function pair(host, introduce) {
   };
   try {
     globalThis.window = owner;
-    const pending = connectPage(frame, "test", key);
+    const pending = connectPage(frame, "test", key, { onRetired });
     globalThis.window = child;
     globalThis.document = { readyState: "complete" };
-    exposePage(host, "test", key);
+    exposePage(host, "test", key, options);
     return { frame, endpoint: await pending };
   } finally {
     delete globalThis.window;
     delete globalThis.document;
   }
 }
+
+test("a document replacement retires its discovery registration exactly once", async () => {
+  let retired = 0;
+  const { frame, endpoint } = await pair({ close() {} }, undefined, () => { retired++; });
+  frame.dispatchEvent(new Event("load"));
+  endpoint.close();
+  assert.equal(retired, 1);
+});
+
+test("closing a joining application detaches the pending introduction immediately", async () => {
+  const owner = new EventTarget();
+  const frame = Object.assign(new EventTarget(), { contentWindow: new EventTarget(), isConnected: true });
+  const joining = new AbortController();
+  globalThis.window = owner;
+  try {
+    for (let i = 0; i < 2; i++) {
+      const ready = connectPage(frame, "test", crypto.randomUUID(), { signal: joining.signal });
+      const stopped = assert.rejects(ready, /document_left/);
+      joining.abort();
+      const pending = getEventListeners(owner, "message").length + getEventListeners(owner, "pagehide").length;
+      owner.dispatchEvent(new Event("pagehide"));
+      await stopped;
+      assert.equal(pending, 0);
+    }
+  } finally { delete globalThis.window; }
+});
 
 test("pairing accepts only the named opaque document and keeps verification on its port", async () => {
   const raw = '{"n":18446744073709551615}';
@@ -235,4 +261,39 @@ test("a cancellation observed before a delayed call keeps it out of the applicat
     assert.equal((await next)[0].kind, "result");
     assert.equal(writes, 1);
   } finally { close(); port2.close(); }
+});
+
+test("a page execution can report bounded runtime metadata without changing the result or enabling later calls", async () => {
+  const { createSessionLog } = await import("@leselang/bridge");
+  const rows = [];
+  const log = createSessionLog({ sessionId: "local", minLevel: "debug", sink: row => rows.push(row) });
+  const observed = [];
+  const { endpoint } = await pair({
+    async execute(_, _signal, session) {
+      observed.push(session?.sessionId);
+      session?.acceptRuntimeLine(JSON.stringify({ kind: "lese_log", schema_version: 1,
+        session_id: "local", event: "session_started", level: "info", arguments: "should stay private" }));
+      return "report";
+    },
+    close() {},
+  }, undefined, undefined, { runtimeLogs: true });
+  try {
+    const signal = new AbortController().signal;
+    assert.equal(await endpoint.execute({}, signal, log), "report");
+    assert.equal(await endpoint.execute({}, signal), "report");
+    assert.deepEqual(observed, ["local", undefined]);
+    assert.deepEqual(rows, [{ kind: "lese_log", schema_version: 1, session_id: "local", event: "session_started", level: "info" }]);
+  } finally { endpoint.close(); }
+});
+
+test("a subscriber alone cannot turn on runtime collection in a page that did not opt in", async () => {
+  const { createSessionLog } = await import("@leselang/bridge");
+  const log = createSessionLog({ sessionId: "caller", minLevel: "debug", sink: () => {} });
+  const { endpoint } = await pair({
+    execute(_, _signal, session) { return session ? "logged" : "unlogged"; },
+    close() {},
+  });
+  try {
+    assert.equal(await endpoint.execute({}, new AbortController().signal, log), "unlogged");
+  } finally { endpoint.close(); }
 });

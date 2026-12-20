@@ -7,6 +7,9 @@ profile, with no source file, VM session or native resource connection involved.
 Discovery does not grant capabilities or attest that an application, window or
 control is currently available.
 
+For live instance lookup, object addressing and membership changes, see the
+independent [host directory prototype](host-directory.md).
+
 The [catalog agent walkthrough](agent-workflow.md) demonstrates the next steps:
 read an actual catalog, validate an AppKit/TypeScript form or Calculator
 contract, generate typed LeseLang source, execute it once and verify its typed

@@ -1,0 +1,27 @@
+{
+  "profile": "lese.discovery",
+  "schema_version": 1,
+  "participants": [
+    {
+      "host": "catalog",
+      "objects": [{ "object": "selection", "tasks": [{ "id": "inspect", "inputs": [], "effect": "read" }] }]
+    },
+    {
+      "host": "service",
+      "objects": [{ "object": "status", "tasks": [{ "id": "inspect", "inputs": [], "effect": "read" }] }]
+    },
+    {
+      "host": "editor",
+      "objects": [{ "object": "title", "tasks": [
+        { "id": "inspect", "inputs": [], "effect": "read" },
+        { "id": "save_draft", "inputs": ["title"], "effect": "write" }
+      ] }]
+    }
+  ],
+  "values": { "selection": "document-7", "status": "ready" },
+  "interruptions": [
+    { "stage": "before-edit", "edits": 0, "saves": 0 },
+    { "stage": "before-save", "edits": 1, "saves": 0 },
+    { "stage": "after-save", "edits": 1, "saves": 1 }
+  ]
+}

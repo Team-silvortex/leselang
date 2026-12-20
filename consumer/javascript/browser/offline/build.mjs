@@ -70,3 +70,11 @@ await writeArtifact("draft-decision.acceptance.html", await renderPage(browser, 
 // All standalone files keep connect-src 'none'.
 const pairedPolicy = policy.replace("connect-src 'none'", "connect-src 'self'");
 await writeArtifact("native-draft.html", await renderPage(browser, "<!--native-pair-->" + moduleTag, pairedPolicy, "native/draft.mts"));
+
+// The directory embeds one reusable document template. Each instance has
+// its own opaque origin, port, controls and Wasm execution host.
+const directory = new URL("directory/", browser);
+const participant = await renderPage(new URL("view/", directory), moduleSlot);
+const encoded = Buffer.from(participant, "utf8").toString("base64");
+const directoryAssets = moduleTag + `<script id="participant-template" type="application/octet-stream">${encoded}</script>`;
+await writeArtifact("directory.html", await renderPage(directory, directoryAssets, policy + "; frame-src about:"));
