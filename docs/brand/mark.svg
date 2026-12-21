@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#21e6bc">
+  <title>Lese Pulsar</title>
+  <path d="M9 15H30V73L39 66L32 75H84V94H39C20 94 9 82 9 65Z"/>
+  <path d="M15 86L3 98L18 89ZM53 50L97 2L56 54Z"/>
+  <path d="M35 55A14 14 0 0 1 53 37A23 23 0 0 0 35 55M70 52A14 14 0 0 1 52 70A23 23 0 0 0 70 52"/>
+  <circle cx="48" cy="58" r="7.4" fill="#f6ffff"/>
+</svg>

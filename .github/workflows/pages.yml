@@ -1,0 +1,68 @@
+name: LeseLang developer site
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'site/**'
+      - 'docs/brand/**'
+      - 'project/version.json'
+      - 'scripts/check.sh'
+      - 'consumer/javascript/agent/review-board.mjs'
+      - 'consumer/javascript/browser/chrome-*.mjs'
+      - 'consumer/javascript/browser/offline/package*.json'
+      - 'packages/javascript/**'
+      - 'hosts/registered/**'
+      - 'hosts/wasm/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHROME_BIN: google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.6.0'
+      - name: Check the source baseline and prepare locked dependencies
+        run: |
+          node scripts/check-version.mjs --history
+          rustup toolchain install 1.98.0 --profile minimal --target wasm32-unknown-unknown --component clippy,rustfmt
+          cargo +1.98.0 fetch --manifest-path hosts/wasm/Cargo.toml --locked
+          npm ci --prefix packages/javascript --ignore-scripts
+          npm ci --prefix consumer/javascript --ignore-scripts
+          npm ci --prefix consumer/javascript/browser/offline --ignore-scripts
+          google-chrome --version
+      - name: Exercise the real Wasm playground in both languages
+        run: sh scripts/check.sh site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: target/lese-site
+
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
