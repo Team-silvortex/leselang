@@ -1,6 +1,6 @@
 # Release lines and downstream upgrades
 
-**`0.5.0` is the candidate for the `0.5.x` line.** Its source pin is [recorded in JSON](../project/version.json). An application can
+**`0.5.1` is the candidate for the `0.5.x` line.** Its source pin is [recorded in JSON](../project/version.json). An application can
 keep a previous pin until its own workflow passes against an upgrade.
 The scope of each compatibility claim is the interface and the Consumer
 tested. Platform qualification and feature maturity have their own
@@ -10,7 +10,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| 0.5.0 candidate | `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` | [Qualification](acceptance/README.md#2026-12-20--leselang-050-release-candidate). Bounded worker output and native recovery diagnostics. |
+| 0.5.1 candidate | `8452f423459db66140f47a055ff5073d23055693` | [Qualification](acceptance/README.md#2026-12-21--leselang-051-release-candidate). Corrected directory task descriptions, host session recovery and opt-in tracing. |
+| Previous 0.5.0 source baseline | `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` | [Qualification](acceptance/README.md#2026-12-20--leselang-050-release-candidate). Bounded worker output and native recovery diagnostics. |
 | Previous 0.4.9 source baseline | `8481f25ebea45b68ec261421afc49f4488c681f3` | [Source release](acceptance/README.md#2026-12-20--leselang-049-source-release). Rust and Node recovery after a cold restart, login changes and batch evidence. |
 | Previous 0.4.8 source baseline | `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd` | [Source release](acceptance/README.md#2026-12-20--leselang-048-source-release). Native Rust handoff, live discovery and query-only job recovery examples. |
 | Previous 0.4.7 source baseline | `352ec9c2c515decc25edb15f519ab1a99555c01e` | [Source release](acceptance/README.md#2026-12-13--leselang-047-source-release). Cross-host object handoffs and faster preparation of named tasks. |
@@ -33,6 +34,25 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.5.0 to 0.5.1
+
+Keep the current bindings, grants and worker settings. The [GUI v3](host-protocol.md)
+and [scalar v4](operations-host-protocol.md) protocols are unchanged. The
+[0.5.1 checks](acceptance/README.md#2026-12-21--leselang-051-release-candidate) use 0.5.0 callers
+with both upgrade orders. Pin the [new source](embedding.md#dependency-setup)
+and update the lockfile. For local package installs use
+`@leselang/bridge@0.5.1`, `leselang-operations==0.5.1` or the exact NuGet
+version `[0.5.1]`. Verify the worker and Wasm binaries you actually install.
+
+- If you copied the [directory example](host-directory.md#what-can-be-discovered),
+  update its task projection. Keep declared input names and derive a GUI
+  task's effect from all possible calls. A label grants no authority.
+- The [session recovery](account-pairing.md) and [cross-host traces](host-directory.md#trace-calls-and-grants)
+  live in the Consumer. Applications own their login lifecycle and decide
+  when to grant a new read. A trace cannot stand in for a receipt.
+- Rust hosts can call [`TaskHost::start_logged`](../packages/rust/README.md#observe-a-single-mapped-task)
+  for one mapped task. Existing `start` calls keep logging off.
 
 ## Upgrade from 0.4.9 to 0.5.0
 
@@ -388,7 +408,7 @@ be reproduced from Git.
 ## Check a coordinated candidate
 
 For a release that advances all first-party packages together, run
-`node scripts/check-version.mjs --candidate 0.5.0` with the intended
+`node scripts/check-version.mjs --candidate 0.5.1` with the intended
 version. It checks Rust and npm manifests and lockfiles, the Tauri app
 configuration, both .NET project versions and Python package metadata.
 It leaves the published source pin in place. Independent SDK builds can
@@ -453,11 +473,11 @@ and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
 inventory and the exact files being installed. The example uses the
-0.5.0 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
+0.5.1 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.5.0.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.5.1.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -482,12 +502,13 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/tests/package.test.mjs
 ```
 
-For 0.5.0, build the [Node Consumer](node-agent-host.md#build-and-run)
+For 0.5.1, build the [Node Consumer](node-agent-host.md#build-and-run)
 and the [Rust executor](host-delegation.md#compare-rust-and-node-executors)
 using `sh scripts/check.sh node-consumer`. With full Git history, set
 `OLD_BRIDGE` and `OLD_WORKER` to the earlier pair and `NEW_BRIDGE` and
-`NEW_WORKER` to the 0.5.0 pair. Run once for each earlier caller with
-its own artifacts.
+`NEW_WORKER` to the 0.5.1 pair. The [0.5.0 caller check](acceptance/README.md#2026-12-21--leselang-051-release-candidate)
+uses the archived 0.5.0 application. The helper below accepts the earlier
+0.4.9 and 0.4.0 callers with their own artifacts.
 
 ```sh
 node scripts/qualification/legacy-node.mjs --from 0.4.9 "$OLD_BRIDGE" "$OLD_WORKER" "$NEW_BRIDGE" "$NEW_WORKER"

@@ -5,9 +5,9 @@ already verified the receipt when a different user signs in to D.
 **Who may receive it?** The read belonged to the previous login. D
 discards the reply, even if the original user returns before delivery.
 
-This opt-in [Consumer experiment](host-delegation.md) uses the 0.5.0
+This opt-in [Consumer experiment](host-delegation.md) uses the 0.5.1
 protocols. The [directory](host-directory.md) and application adapters
-enforce it. The host session example below is in the development checkout.
+enforce it. The host session example below uses local test identities.
 The VM, worker protocol and released SDK have no login dependency.
 
 ## Follow the host session

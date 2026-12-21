@@ -1,7 +1,7 @@
 # Rust source mapping for Lese interface v1
 
 Use the optional `leselang-interface` workspace to publish tasks that an
-application already knows how to perform. In 0.5.0, pin the
+application already knows how to perform. In 0.5.1, pin the
 [source revision](../../docs/versioning.md#development-snapshots) and depend
 on its `packages/rust` directory under the name `leselang-interface`. The [manual embedding API](../../docs/embedding.md)
 remains available without the mapper.
@@ -26,7 +26,7 @@ Node, the JavaScript SDK, a worker executable or a model service.
 
 ## Hand a verified result to another application
 
-Version 0.5.0 exposes `ObjectReference` and `Handoff` under
+Version 0.5.1 exposes `ObjectReference` and `Handoff` under
 `leselang_interface::schema::handoff`. The [queue Consumer](../../consumer/examples/ticket_endpoint/main.rs)
 uses a generated task to advance and read a ticket, then supplies independent
 confirmation once to a paired editor. The types encode the [portable data
@@ -109,7 +109,7 @@ or custom metering, use `HostBuilder` directly.
 
 ## Observe a single mapped task
 
-In the development checkout after 0.5.0, pass a
+In 0.5.1, pass a
 [`SessionLog`](../../docs/session-logging.md) to `TaskHost::start_logged`.
 The ordinary `start` path keeps logging off. Both paths check the whole
 task's grants and named arguments before creating a session. The sink

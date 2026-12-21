@@ -1,10 +1,11 @@
 # LeseLang development status
 
-The [0.5.0 project revision](README.md#leselang) keeps the current host
-protocols and permission checks. Local streams can deliver an Effect
-without a writer thread. The experimental [native job launcher](docs/acceptance/javascript.md#2026-12-20--native-exit-before-startup-delivery)
-preserves a startup error if exit arrives first. See the [upgrade guide](docs/versioning.md#upgrade-from-049-to-050)
-and [candidate checks](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate).
+The [0.5.1 project revision](README.md#leselang) fixes how the Consumer
+directory derives task inputs and effects. Rust applications can opt into
+[logging on a mapped task](packages/rust/README.md#observe-a-single-mapped-task).
+The worker protocols and default execution paths are unchanged. See the
+[upgrade guide](docs/versioning.md#upgrade-from-050-to-051) and
+[candidate checks](docs/acceptance/README.md#2026-12-21--leselang-051-release-candidate).
 
 ## Planning 0.6.0
 
@@ -21,7 +22,8 @@ The [tracing trial](docs/acceptance/javascript.md#2026-12-21--tracing-across-own
 distinguished two cancelled calls that each left one save. One adapter
 ended without a reply and the other discarded a late reply. The results
 and writes matched with logging off and on across a grant-owner restart.
-The next step is [qualification on one clean candidate](docs/roadmap-0.6.0.md#4-qualify-the-same-candidate).
+The [0.6.0 qualification](docs/roadmap-0.6.0.md#4-qualify-the-same-candidate)
+remains separate from the 0.5.1 checks.
 
 ## 0.5.0 roadmap
 

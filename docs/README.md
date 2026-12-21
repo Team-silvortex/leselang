@@ -1,12 +1,12 @@
 # Documentation
 
-These guides cover the [LeseLang 0.5.0 source baseline](../README.md#leselang).
-[Upgrading from 0.4.9](versioning.md#upgrade-from-049-to-050) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
+These guides cover the [LeseLang 0.5.1 source baseline](../README.md#leselang).
+[Upgrading from 0.5.0](versioning.md#upgrade-from-050-to-051) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
 
 ## Start Here
 
-[0.5.0 candidate evidence](acceptance/README.md#2026-12-20--leselang-050-release-candidate) covers installation, mixed versions,
-worker timings and recovery. The [0.4.0 preview](preview-0.4.0.md) records the original trial.
+[0.5.1 candidate evidence](acceptance/README.md#2026-12-21--leselang-051-release-candidate) covers installation,
+mixed versions, session recovery and cross-host logging. The [0.4.0 preview](preview-0.4.0.md) records the original trial.
 
 **[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
 Follow one review request from the user's intent to a verified result.
@@ -15,7 +15,7 @@ For runnable code, [choose an example by task](../examples/README.md).
 
 The [protocol map](protocol-map.md) follows a call from its task declaration
 to its receipt. The [0.6.0 roadmap](roadmap-0.6.0.md) describes the next
-cross-application checks against the [0.5.0 baseline](roadmap-0.5.0.md).
+cross-application checks. The [0.5.0 roadmap](roadmap-0.5.0.md) records the earlier goals.
 
 Use [project status](../STATUS.md) for current capability state, the
 [tensor protocol](development-tensor.md) for evidence and scoring rules, and the

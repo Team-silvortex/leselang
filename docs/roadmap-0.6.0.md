@@ -2,10 +2,11 @@
 
 **Let applications stop stale work, preserve committed changes and
 verify the result under fresh authority.** Start
-with the [0.5.0 protocols](protocol-map.md). Aim for zero new language
+with the [existing protocols](protocol-map.md). Aim for zero new language
 syntax, zero new required frame fields and no extra round trip on the
-single-host path. These are design targets. [0.5.0](../project/version.json)
-remains the source baseline.
+single-host path. These are design targets. [0.5.1](../project/version.json)
+records the current source baseline. Its [checks](acceptance/README.md#2026-12-21--leselang-051-release-candidate)
+cover the work so far. The 0.6.0 comparisons below retain the 0.5.0 control.
 
 An agent reads the current selection from a native application, checks
 a service and saves a draft in a browser editor. Later, a separately

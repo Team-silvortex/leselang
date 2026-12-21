@@ -4,7 +4,7 @@
 
 # LeseLang
 
-**Project version 0.5.0** · [Source revision `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
+**Project version 0.5.1** · [Source revision `8452f42`](https://github.com/Team-silvortex/leselang/commit/8452f423459db66140f47a055ff5073d23055693) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
 [**Playground ↗**](https://team-silvortex.github.io/leselang/#playground) · [CLI](#try-it) · [Guide](docs/using-lese.md) · [SDKs](packages/README.md) · [Docs](docs/README.md) · [中文](README.zh-CN.md)
 
@@ -153,18 +153,17 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [Registered releases](docs/versioning.md) · [Protocol map](docs/protocol-map.md) · [0.6.0 roadmap](docs/roadmap-0.6.0.md)
+[Upgrade to 0.5.1](docs/versioning.md#upgrade-from-050-to-051) · [Registered releases](docs/versioning.md) · [Protocol map](docs/protocol-map.md) · [0.6.0 roadmap](docs/roadmap-0.6.0.md)
 
-The [0.5.0 candidate](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)
-reduces the work needed to deliver an Effect on a local stream. Node still
-starts a fresh worker by default. For repeated scalar tasks on one endpoint,
-[sequential workers](docs/operations-host-protocol.md#sequential-workers)
-can reuse a process and, with v2, the last compiled program.
+The [0.5.1 candidate](docs/acceptance/README.md#2026-12-21--leselang-051-release-candidate) fixes missing task inputs and incorrect read/write labels in the
+example directory. A [single directory](docs/host-directory.md#one-directory-across-runtimes)
+now connects a native Rust process, a Node service and a browser editor.
 
-In the [recovery example](docs/host-delegation.md#recover-after-all-participants-exit),
-the Rust executor can exit before the caller reads its first reply. The launcher
-now preserves a pending startup error. A late readiness message cannot register
-a dead executor. A new reader needs its own grant to check what happened.
+In the [recovery example](docs/account-pairing.md), switching accounts
+and switching back retires a pending read. A new session needs fresh
+read authority to check the result. [Optional traces](docs/host-directory.md#trace-calls-and-grants)
+distinguish a missing reply from a late reply discarded by the caller.
+Recovery does not repeat the write.
 
 [One offline caller](docs/operation-interface.md#compare-two-inventory-hosts)
 ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
@@ -173,7 +172,7 @@ also shows how to keep a late result from reaching a new visit to the same item.
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)
-and the [upgrade checklist](docs/versioning.md#upgrade-from-049-to-050).
+and the [upgrade checklist](docs/versioning.md#upgrade-from-050-to-051).
 The independent Rust Consumer exercises [lost replies](docs/architecture.md#reconciling-an-independently-committed-operation)
 and [interrupted cancellation](docs/architecture.md#interrupted-cancellation-intent).
 

@@ -170,7 +170,7 @@ const result = await editor.agent.invoke(ref, "inspect", {}, approval.permit);
 approval.revoke();
 ```
 
-In the 0.5.0 Consumer, `connect()` pairs a caller that offers no
+In the 0.5.1 Consumer, `connect()` pairs a caller that offers no
 inbound tasks. It returns an instance, an agent and a `leave` function.
 Only the owner can check this pairing. It adds no discoverable objects
 or change events. The [delegated recovery example](host-delegation.md#compare-rust-and-node-executors)

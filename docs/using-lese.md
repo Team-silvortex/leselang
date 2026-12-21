@@ -1,6 +1,6 @@
 # How to use Lese
 
-[简体中文](using-lese.zh-CN.md) · [LeseLang 0.5.0](versioning.md#upgrade-from-049-to-050)
+[简体中文](using-lese.zh-CN.md) · [LeseLang 0.5.1](versioning.md#upgrade-from-050-to-051)
 
 > I've reviewed this report. Mark it as reviewed. If it's already marked, leave it alone. Tell me what you changed and what the status is now.
 
@@ -15,7 +15,7 @@ inputs. The host connects the LeseLang program to real objects, runs it within
 the granted scope and checks the result.
 People can keep working in the same interface.
 
-If your app already knows the steps, publish a named task. Version 0.5.0
+If your app already knows the steps, publish a named task. Version 0.5.1
 can [generate bindings and a catalog from Rust or TypeScript](operation-interface.md).
 On Node, the agent calls `agent.invoke("reserve_stock", { item: "Spare parts" })`.
 An agent can also [compose a program from operation signatures](application-operations.md).

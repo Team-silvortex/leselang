@@ -54,7 +54,7 @@ let log = SessionLog::new("run-42", LogLevel::Debug, &sink)?;
 let mut session = host.start_logged(&program, &grants, fuel, log)?;
 ```
 
-Named inputs use `start_with_arguments_logged`. In this development checkout
+Named inputs use `start_with_arguments_logged`. In 0.5.1,
 the [mapped Rust host](../packages/rust/README.md#observe-a-single-mapped-task)
 also accepts the same subscription through `TaskHost::start_logged`.
 The [mixed directory](host-directory.md#read-a-trace-after-the-caller-leaves)

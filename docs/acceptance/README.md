@@ -18,6 +18,7 @@ when reproducing a historical run from its revision.
 
 ### Releases
 
+- [0.5.1 release candidate](#2026-12-21--leselang-051-release-candidate) · [Candidate inventory](0.5.1-candidate-macos-arm64.json) · [Registered inventory](0.5.1-macos-arm64.json)
 - [0.5.0 release candidate](#2026-12-20--leselang-050-release-candidate) · [Candidate inventory](0.5.0-candidate-macos-arm64.json) · [Registered inventory](0.5.0-macos-arm64.json)
 - Source releases in the 0.4 series — [0.4.9](#2026-12-20--leselang-049-source-release) · [0.4.8](#2026-12-20--leselang-048-source-release) · [0.4.7](#2026-12-13--leselang-047-source-release) · [0.4.6](#2026-12-13--leselang-046-source-release) · [0.4.5](#2026-12-13--leselang-045-source-release) · [0.4.4](#2026-12-13--leselang-044-source-release) · [0.4.3](#2026-12-13--leselang-043-source-release) · [0.4.2](#2026-12-13--leselang-042-source-release) · [0.4.1](#2026-12-13--leselang-041-source-release) · [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
 - Preview qualification — [0.4.0 source candidate](#2026-12-13--leselang-040-source-candidate) · [Linux scalar run](#2026-12-13--linux-scalar-consumers-on-the-preceding-revision) · [read-only review across worker versions](agents.md#2026-12-13--read-only-review-across-worker-versions)
@@ -74,6 +75,117 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-21 — LeseLang 0.5.1 release candidate
+
+The [upgrade guide](../versioning.md#upgrade-from-050-to-051) covers the
+directory fix, login changes and optional tracing. These checks used
+local test profiles and isolated application data on macOS 27.0.1 arm64
+with Rust 1.98.0, Node 24.6.0 and Chrome 159. They do not establish a
+registry release or qualification on other platforms.
+
+All 117 commands matched the local plans for `sh scripts/check.sh`
+with `all`, `portable-tasks`, `browser-consumer` and `browser-wasm`.
+The language workspace passed 2,451 tests and the independent Rust
+Consumer passed 1,026. Rust, Node and C# agreed on 15 GUI cases and
+six operation records. Python, C and C++ agreed on five scalar cases.
+The desktop build and portable Tauri checks passed. The opt-in test
+that opens two real WebViews was left out. The macOS GUI plans ran
+offline without driving installed applications.
+
+### Which bytes ran
+
+The clean implementation checkout was
+`8452f423459db66140f47a055ff5073d23055693`. Its [first inventory](0.5.1-candidate-macos-arm64.json)
+still names 0.5.0 as the previous baseline. The [registered inventory](0.5.1-macos-arm64.json)
+passed `--require-baseline` with the same Release worker, packed Bridge
+and Wasm module. Only the baseline record changed. The separate Rust job
+executor had SHA-256 `7580bb73df7ec323d7499e09fd5fa10350b2209b2ca87735ff62d80bd83cdee1`.
+
+Both worker descriptions matched the [0.5.0 build](0.5.0-macos-arm64.json)
+byte for byte. The installed SDK's 78 compiled files also matched.
+With both SDKs and workers, inventory reads and two-Effect reservations
+used the same frame fields and exchange counts across fresh workers,
+sequential v1 and sequential v2. The comparison covered 48 calls and
+72 host Effects. The unchanged 0.5.0 Rust counter resolved five 0.5.1
+crates at the new Git revision from a local clone and returned 42 after
+two calls with 977 Fuel remaining.
+
+The local [inventory](../../benchmarks/inventory/README.md) and
+[worker reuse](../../benchmarks/worker-reuse/README.md) checks verified
+34 sample archives, including reversed run order and two waves of four
+concurrent drivers. All four sustained-call p95 difference intervals
+included zero. The samples stayed local. No speedup is claimed.
+
+### What survived restart
+
+The independently installed Node Consumer passed 838 tests with no skips.
+The [mixed directory](../host-directory.md#one-directory-across-runtimes)
+passed 16 tests with a Rust process, a Node service and Chrome. Across
+24 browser documents, two grant-owner lifetimes and four logging modes
+(off, debug, throwing sink and overflow), each case retained one save.
+The two cancelled calls differed in what arrived at the adapter. One
+ended without a reply, the other discarded a late reply. A third call
+verified. Enabling logging changed neither outcomes nor stored edits.
+
+[Session recovery](../account-pairing.md#follow-the-host-session) covered
+56 cases and 336 event orders with Rust and Node executors. All 336 old
+reads were cancelled. No recovery submitted work. After a lost reply,
+the original write left one job and one document. A new reader needed a
+new grant and recovered the same receipt. When a different request had
+created the document, the goal was met but the original request remained
+unknown. The lost-reply case retained the executor's durable record.
+It did not simulate losing that record too, a physical power failure or
+an external identity service.
+
+For a short replay, build the [Node Consumer](../node-agent-host.md#build-and-run)
+and [Rust executor](../host-delegation.md#compare-rust-and-node-executors),
+then run these local cases from the source root.
+
+```sh
+sh scripts/check.sh node-consumer
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions lost_reply rust node per_request
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions other_completed rust node goal_state
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions other_completed rust node per_request
+```
+
+### Installed and earlier callers
+
+Each application kept its own sources. We varied its SDK and worker
+independently across old/old, old/new, new/old and new/new. For 0.5.0,
+we archived the unchanged `consumer/javascript` tree and fixtures from
+`dea5b4e`, installed each tarball offline in a separate directory and
+ran `node --test --test-concurrency=2 consumer/javascript/tests/*.test.mjs`
+with the selected worker. The original Wasm module and job executor
+remained fixed. All four runs had zero skips and matched the expected
+four interruption and six operation records.
+
+| Caller | Node tests per pairing | .NET records per pairing | Python checks per pairing |
+| --- | ---: | ---: | ---: |
+| 0.5.0 `dea5b4e` | 794 | 15 GUI + 6 operation | 7 scalar + 5 meter |
+| 0.4.9 `a092a96` | 176 | 15 GUI + 6 operation | 7 scalar + 5 meter |
+| 0.4.0 `ec68397` | 84 | 15 GUI + 6 operation | 7 scalar + 5 meter |
+
+The [older Node runs](../versioning.md#check-a-mixed-version-deployment)
+used selected suites. The 0.4.0 control used the recorded Bridge and the
+earlier lean worker. We repeated the Node matrix with a local Release
+rebuild. Neither 0.4.0 worker matched the archived Release digest.
+The independently installed 0.5.1 Python wheel and local NuGet package
+also passed the two-Effect and failure checks.
+
+For the same three Rust callers, only the five local language crate
+versions changed in their lockfiles. The mixed runs passed 1,024,
+1,023 and 995 tests respectively, plus 59 catalog and 12 native
+example tests each. Each mixed run excluded the single repository
+version-equality check. The unmodified callers passed their full
+repository checks (14, 13 and 12). Counter results, Fuel and cancellation
+reports matched the corresponding originals byte for byte.
+
+Both languages of the local [developer site](../../site/README.md) showed
+the new version and full source pin. The seven site tests and the Chrome
+playground checks passed with the inventoried Wasm module. The first test
+directory lacked repository documents needed to validate links. Restoring
+those inputs resolved the failure without changing the site or the test.
 
 ## 2026-12-20 — LeseLang 0.5.0 release candidate
 

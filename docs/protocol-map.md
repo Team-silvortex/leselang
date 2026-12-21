@@ -1,4 +1,4 @@
-# Lese protocols in 0.5.0
+# Lese protocols in 0.5.1
 
 Two calls can carry the same `save_draft({ title: "document-7" })` and
 have different outcomes. The user may have left the original selection
@@ -6,7 +6,7 @@ and returned. The caller has to identify the selection it observed, the
 editor must still allow the write, and the receiver must know which
 pending call can consume the reply.
 
-This map follows the [0.5.0 implementation](../project/version.json).
+This map follows the [0.5.1 implementation](../project/version.json).
 It distinguishes data sent on a connection, state kept by its owner and
 evidence checked afterwards. The [0.6.0 plan](roadmap-0.6.0.md) describes
 proposed work. It adds no required fields to these formats.
