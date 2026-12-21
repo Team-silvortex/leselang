@@ -1,28 +1,42 @@
 <div align="center">
 
-<img src="docs/brand/pulse.svg" width="38%" alt=""><img src="docs/brand/lese-pulsar.png" width="24%" alt="Lese Pulsar"><img src="docs/brand/pulse.svg" width="38%" alt="">
+<a href="https://team-silvortex.github.io/leselang/"><img src="docs/brand/cover.webp" width="100%" alt="Let agents use a GUI like a CLI."></a>
 
 # LeseLang
 
-**Let agents use a GUI like a CLI.**
+**Project version 0.5.0** · [Source revision `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
-[Quick start](#try-it) · [Guide](docs/using-lese.md) · [SDKs](packages/README.md) · [Docs](docs/README.md) · [中文](README.zh-CN.md)
+[**Playground ↗**](https://team-silvortex.github.io/leselang/#playground) · [CLI](#try-it) · [Guide](docs/using-lese.md) · [SDKs](packages/README.md) · [Docs](docs/README.md) · [中文](README.zh-CN.md)
 
 </div>
 
-LeseLang is a typed language you can embed in a GUI or CLI application.
-Your app declares the operations it supports. An agent reads that catalog,
-chooses a task and supplies its inputs. The host authorizes each call in
-the Lese program and checks what actually changed.
+LeseLang is a typed language you can embed in a GUI or CLI app. Your app
+publishes a catalog of operations. An agent picks a task and supplies its
+inputs. The app authorizes each call and reads back what changed.
 
 ## One button, three outcomes
 
 > Mark this report as reviewed. Tell me what changed.
 
-The [review button example](docs/node-agent-host.md#first-gui-workflow) starts
-with a pending report. The [first program](fixtures/host-semantics/tauri-board-complete-review.lese)
-requests a click on the button at the revision it observed. A fresh session
-then runs this [read-only program](fixtures/host-semantics/tauri-board-read-review.lese) to check the result.
+[Try the review button](https://team-silvortex.github.io/leselang/#playground)
+with a fresh report each time. In browsers with WebAssembly JSPI, the
+[host](site/demo.mjs) runs the Rust VM locally. Other browsers show the
+reference results.
+
+| Click | Readback | Pass |
+| --- | --- | --- |
+| Allow once<br>`ok` | 1 write<br>`done` | Yes |
+| Read only<br>`rejected` | 0 writes<br>`pending` | No |
+| Lost reply<br>`uncertain` | 1 write<br>`done` | No |
+
+**What if the click worked but the reply never arrived?** The agent can tell
+you the report is marked as reviewed. It can't confirm that its own request
+succeeded. Clicking again could write twice.
+
+The [first program](fixtures/host-semantics/tauri-board-complete-review.lese)
+asks to click the button at the revision it observed. A fresh session runs
+this [read-only program](fixtures/host-semantics/tauri-board-read-review.lese)
+to check the result.
 
 ```lese
 fn main() = bind(
@@ -35,23 +49,11 @@ fn main() = bind(
       name: "value")))
 ```
 
-Try the same request with read-only access, then grant the click. In the
-third run, let the handler write the change and then throw an error.
-
-| Click reply | Writes | State | Pass |
-| --- | ---: | --- | --- |
-| `rejected` | 0 | `pending` | No |
-| `ok` | 1 | `done` | Yes |
-| `uncertain` | 1 | `done` | No |
-
-**Both writes left the report marked as reviewed.** Only the second run
-passed verification. In the last run, the agent can report the current
-state but cannot confirm its own attempt. Retrying could write twice.
-
 <details>
 <summary><strong>Run all three cases with Node.js and the Rust VM</strong></summary>
 
-Follow the [one-time setup](docs/node-agent-host.md#build-and-run) for Node.js 24,
+For the [Node example](docs/node-agent-host.md#first-gui-workflow), follow
+the [one-time setup](docs/node-agent-host.md#build-and-run) for Node.js 24,
 the JavaScript SDK and the worker. Each command starts with a fresh in-memory
 button. No model account or desktop access is required.
 
@@ -168,8 +170,6 @@ a dead executor. A new reader needs its own grant to check what happened.
 ran inventory tasks on Rust and TypeScript hosts with matching outcomes and
 retained writes in 14 paired cases. The [generated review task](docs/operation-interface.md#bind-a-review-task-to-one-visit)
 also shows how to keep a late result from reaching a new visit to the same item.
-
-**Project version 0.5.0** · [Source revision `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae)
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)

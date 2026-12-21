@@ -1,22 +1,32 @@
 <div align="center">
 
-<img src="docs/brand/pulse.svg" width="38%" alt=""><img src="docs/brand/lese-pulsar.png" width="24%" alt="Lese Pulsar"><img src="docs/brand/pulse.svg" width="38%" alt="">
+<a href="https://team-silvortex.github.io/leselang/zh.html"><img src="docs/brand/cover.zh-CN.webp" width="100%" alt="让 Agent 像用命令行一样操作图形界面。"></a>
 
 # LeseLang
 
-**让 Agent 像用命令行一样操作图形应用。**
+**项目版本 0.5.0** · [源码提交 `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
-[快速上手](#快速上手) · [使用指南](docs/using-lese.zh-CN.md) · [SDK](packages/README.md) · [文档](docs/README.md) · [English](README.md)
+[**在线试用 ↗**](https://team-silvortex.github.io/leselang/zh.html#playground) · [CLI](#快速上手) · [指南](docs/using-lese.zh-CN.md) · [SDK](packages/README.md) · [文档](docs/README.md) · [English](README.md)
 
 </div>
 
-LeseLang 是一门可嵌入应用的类型化语言，支持 GUI 和 CLI。应用在能力目录里声明可用的操作，Agent 读取目录、选择任务并提供参数。宿主为 Lese 程序里的每次操作授权，执行后再核实应用里究竟发生了什么。
+LeseLang 是一门可嵌入图形应用和命令行工具的类型化语言。应用声明可用的操作，Agent 从目录中选择任务、提供参数。每次调用都由应用授权，执行后再读回实际变化。
 
 ## 一个按钮，三种结果
 
 > 这份报告我已经核对过了。帮我标成「已核对」，告诉我改了什么。
 
-[核对按钮示例](docs/node-agent-host.md#first-gui-workflow)从一份待核对的报告开始。[第一段程序](fixtures/host-semantics/tauri-board-complete-review.lese)找到按钮，带着刚观察到的修订号请求点击。随后，宿主开一个新的只读会话，运行[下面这段程序](fixtures/host-semantics/tauri-board-read-review.lese)读回按钮状态。
+[在线试一试](https://team-silvortex.github.io/leselang/zh.html#playground)，每次都会从一份待核对的报告开始。浏览器支持 WebAssembly JSPI 时，[宿主](site/demo.mjs)会在当前标签页运行 Rust VM。其他浏览器会显示参考结果。
+
+| 点击 | 读回 | 验证 |
+| --- | --- | --- |
+| 授权一次<br>`ok` | 写入 1 次<br>`done` | 通过 |
+| 只读<br>`rejected` | 写入 0 次<br>`pending` | 未通过 |
+| 回执丢失<br>`uncertain` | 写入 1 次<br>`done` | 未通过 |
+
+**点击生效了，回执却丢了，怎么办？** Agent 可以告诉你报告当前是「已核对」状态，但无法确认是这次请求改的。再点一次就可能重复写入。
+
+[第一段程序](fixtures/host-semantics/tauri-board-complete-review.lese)带着刚观察到的修订号请求点击按钮。随后，宿主开一个新的只读会话，运行[下面这段程序](fixtures/host-semantics/tauri-board-read-review.lese)读回按钮状态。
 
 ```lese
 fn main() = bind(
@@ -29,20 +39,10 @@ fn main() = bind(
       name: "value")))
 ```
 
-第一次只给读权限，第二次允许点击，第三次让处理函数在写入后抛出错误。
-
-| 点击回执 | 写入 | 读回 | 验证 |
-| --- | ---: | --- | --- |
-| `rejected` | 0 | `pending` | 否 |
-| `ok` | 1 | `done` | 是 |
-| `uncertain` | 1 | `done` | 否 |
-
-**后两次都读到了「已核对」。** 最后一次，Agent 可以告诉用户当前状态，但没拿到这次操作的成功回执。此时重试可能会重复写入。
-
 <details>
 <summary><strong>用 Node.js 和 Rust VM 跑一遍这三种情况</strong></summary>
 
-按[准备步骤](docs/node-agent-host.md#build-and-run)配置 Node.js 24，构建 JavaScript SDK 和 worker。在仓库根目录分别运行三条命令。每次都会新建一个内存中的按钮，无需模型账号或桌面权限。
+按[准备步骤](docs/node-agent-host.md#build-and-run)配置 Node.js 24，构建 JavaScript SDK 和 worker。在仓库根目录分别运行下面三条[示例命令](docs/node-agent-host.md#first-gui-workflow)。每次都会新建一个内存中的按钮，无需模型账号或桌面权限。
 
 ```sh
 node consumer/javascript/first-gui.mjs
@@ -108,7 +108,5 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 在[跨应用恢复示例](docs/host-delegation.md#recover-after-all-participants-exit)里，Rust 执行方可能在调用方读到第一条回复前就已退出。启动器现在能保留已发出的启动错误。迟到的就绪消息无法注册已经退出的执行方，新读取方也需要独立授权才能核对结果。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
-
-**项目版本 0.5.0** · [源码提交 `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae)
 
 接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.4.9 升级的说明](docs/versioning.md#upgrade-from-049-to-050)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
