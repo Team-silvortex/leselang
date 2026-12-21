@@ -38,6 +38,33 @@ and browser Consumers share the directory, task declarations and caller
 policy. The [recorded checks](acceptance/javascript.md#2026-12-20--dynamic-host-discovery)
 distinguish OS processes, browser documents and synthetic registrations.
 
+## One directory across runtimes
+
+Run the [mixed directory check](../consumer/javascript/browser/README.md#pair-a-native-catalog-with-a-browser-editor)
+to put a [Rust catalog](../consumer/examples/directory_catalog.rs), a Node
+service using the registered worker and a real Chrome editor in the same
+directory. The catalog publishes the `inspect` task from its generated
+binding. The editor supplies its own catalog and verification through
+the existing [page port](../consumer/javascript/browser/workflow/page-link.mjs).
+The [local relay](../consumer/javascript/browser/directory/editor-server.mjs)
+passes those messages over a one-use loopback connection. The owner keeps
+private controls, object grants and caller identity out of the page.
+
+The selection owner calls `select("B")` and then `select("A")`. Each
+change retires the previous revision before the command crosses the pipe.
+Both selections have the same title. The caller still loses its read
+grant, which cancels the dependent save. A late join or a change to an
+unrelated selection leaves the pinned route live.
+
+There are two observations to check after dispatch. The caller stops
+accepting results when its dependency retires. The destination can stop
+a pending edit or save once it observes cancellation. A commit can win
+that race. Read back the original draft and save count independently, even
+if the caller has already stopped. The [recorded cases](acceptance/javascript.md#2026-12-21--mixed-directory)
+also check the replacement before and after fresh authorization. They cover
+trusted local participants and an in-memory editor. They make no claim
+about atomic cancellation across processes or persistence after a reload.
+
 ## What can be discovered
 
 A [catalog](host-discovery.md) answers which operations a host implements.
@@ -58,7 +85,23 @@ one through its paired adapter.
 }
 ```
 
-The adapter derives tasks from the application's admitted semantic catalog.
+The [paired adapter](../consumer/javascript/agent/directory/participant.mjs)
+derives the rows once when a host joins. Give it a host dedicated to the
+object, with only the tasks that object offers.
+
+- For a registered GUI, admit the full description first. Copy each
+  task's input names in declaration order. A task is a write if any
+  call can write, even behind a guard. A task named `inspect` can write.
+- For a [generated scalar host](../consumer/javascript/agent/stock-tasks.mjs),
+  use the `lese.tasks` v1 catalog from `discover()`. Copy the host's
+  derived effect and the sorted entry parameter names. The generated
+  binding keeps the native argument order. The dedicated host handles
+  one call at a time, so revocation can cancel that call until it drains.
+
+Discovery runs no task handlers. Both paths use the original host for
+execution and verification. The [article and stock checks](acceptance/javascript.md#2026-12-21--directory-task-projection)
+also cover two objects advertising different tasks under the same name.
+
 Object names are unique within an instance and task names within an object.
 Each list admits up to 64 entries. Objects and tasks must be nonempty.
 Inputs are distinct names for string arguments. Identifiers contain 1–64
@@ -227,9 +270,35 @@ in terms of who observed each transition.
   `late_reply_discarded`. If the adapter exits that call without a reply,
   the directory records `ended_without_reply`. Either way a prior write
   may remain. An interrupted trace alone cannot establish a commit.
-* `runtime` rows describe VM activity inside one call. The registered
-  worker and Wasm hosts report them at the execution boundary. Interpret
+* `runtime` rows describe VM activity inside one call. The mapped Rust
+  host, registered worker and Wasm editor report them at the execution boundary. Interpret
   `effect_accepted` and `session_completed` in their VM scope.
+
+### Read a trace after the caller leaves
+
+Follow one `trace_id` from `workflow_started` to its three child calls.
+Match each child's `call_id` to the VM's `session_id`. In the
+[mixed directory check](acceptance/javascript.md#2026-12-21--tracing-across-owner-restart)
+the editor accepted ten Effects and verified its save locally. Its caller
+then left. The workflow finished as `cancelled` with possible partial
+effects. A later event on the editor call explains how delivery ended.
+
+| Last observation on that call | What the owner observed |
+| --- | --- |
+| `delivery_cancelled` | The caller stopped waiting. Disposition of the reply is still unknown. |
+| `ended_without_reply` | The adapter ended without returning an outcome. In this trial the editor disconnected before sending verification. |
+| `late_reply_discarded` | An outcome arrived after cancellation. The old caller received no result. |
+
+The editor retained one save in both interruption cases. Check application
+state with independent authority before deciding what to do. Missing or
+truncated records alone cannot distinguish these cases. An owner that exits
+before observing delivery may leave only the cancellation record.
+
+Start a new sequence when a new owner starts. The previous owner may have
+exported some records to a subscriber. Keep each owner's rows together,
+even if both sequences begin at 1. Discover live references again and
+grant each call to the current caller. For a durable job, use the
+[independently authorized query](host-delegation.md) even when tracing is off.
 
 The directory creates these labels locally. No label, record or copied
 history can authorize a call or replace a receipt. Rows omit arguments,

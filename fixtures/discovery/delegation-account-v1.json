@@ -6,6 +6,20 @@
   "unpaired": "restart_not_eligible",
   "retired_grant": {"status": "rejected", "error": "permission_denied", "possiblePartialEffects": false},
   "retired_handle": {"status": "rejected", "error": "not_found", "possiblePartialEffects": false},
+  "host_sessions": {
+    "visits": ["primary", "other", "primary"],
+    "late_orders": [
+      ["sign_in", "sign_out", "receipt"],
+      ["sign_in", "receipt", "sign_out"],
+      ["sign_out", "sign_in", "receipt"],
+      ["sign_out", "receipt", "sign_in"],
+      ["receipt", "sign_in", "sign_out"],
+      ["receipt", "sign_out", "sign_in"]
+    ],
+    "jobs_per_account": 1,
+    "single_write": {"case": "lost_reply", "other_request": "unknown", "jobs": 1, "documents": 1},
+    "recovery_submissions": 0
+  },
   "cases": {
     "switch_before_delivery": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "switch"},
     "switch_away_and_back": {"pause": "before-recovery-delivery", "participant": "reader", "reads": 3, "transition": "return"},

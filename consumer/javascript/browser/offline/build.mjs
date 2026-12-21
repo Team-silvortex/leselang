@@ -11,9 +11,9 @@ const moduleTag = `<script id="lese-wasm-module" type="application/octet-stream"
 const moduleSlot = "<!--registered-wasm-->";
 const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'";
 
-async function renderPage(directory, assets, contentPolicy = policy, entry = "app.mjs") {
+async function renderPage(directory, assets, contentPolicy = policy, entry = "app.mjs", markup = "index.html") {
   const [template, css, bundle] = await Promise.all([
-    readFile(new URL("index.html", directory), "utf8"),
+    readFile(new URL(markup, directory), "utf8"),
     readFile(new URL("style.css", directory), "utf8"),
     build({
       entryPoints: [fileURLToPath(new URL(entry, directory))],
@@ -78,3 +78,10 @@ const participant = await renderPage(new URL("view/", directory), moduleSlot);
 const encoded = Buffer.from(participant, "utf8").toString("base64");
 const directoryAssets = moduleTag + `<script id="participant-template" type="application/octet-stream">${encoded}</script>`;
 await writeArtifact("directory.html", await renderPage(directory, directoryAssets, policy + "; frame-src about:"));
+// Only the enclosing invitation can reach its own loopback origin. Reuse the
+// exact offline editor document and its stricter policy inside the sandbox.
+const pair = await renderPage(directory, "<!--native-pair-->" + directoryAssets,
+  pairedPolicy + "; frame-src about:", "pair.mjs", "pair.html");
+await writeArtifact("directory-pair.html", pair);
+const controlled = await renderPage(new URL("view/", directory), moduleSlot, policy, "controlled.mjs");
+await writeArtifact("directory-pair.acceptance.html", pair.replace(encoded, () => Buffer.from(controlled).toString("base64")));

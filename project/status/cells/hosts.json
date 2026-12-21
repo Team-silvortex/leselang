@@ -2395,10 +2395,10 @@
       "module": "consumers",
       "function": "cross-host-logging",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 75,
-      "priority": "active",
-      "confidence": "medium",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
       "contract": "Optional Consumer tracing associates explicit caller and callee identities, per-context grant lifetimes and nested calls with bounded VM session logs. Host-owned subscriptions have no authority. Revocation, late delivery and missing replies remain distinguishable across trusted local transports.",
       "dependencies": [
         "hosts/consumers/host-directory",
@@ -2410,6 +2410,39 @@
           "kind": "source",
           "path": "consumer/javascript/agent/directory/call-log.mjs",
           "anchor": "export function createCallLog("
+        },
+        {
+          "kind": "source",
+          "path": "packages/rust/src/task.rs",
+          "anchor": "pub fn start_logged<'h>("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/interface_mapping.rs",
+          "anchor": "fn logged_task_keeps_preflight_and_observes_only_its_own_execution()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/directory-native.test.mjs",
+          "anchor": "the mapped Rust VM reports its two Effects only to the owning call"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/agent/directory/check-trace.mjs",
+          "anchor": "export function checkWorkflowTrace("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "grant owner restarts preserve the same edits and outcomes"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-21 — Tracing across owner restart",
+          "date": "2026-12-21",
+          "version": "Development checkout based on a2d47d8",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0 native catalog, Node 24.6.0 service and grant owners, Chrome 159.0.8154.112 Wasm editor"
         },
         {
           "kind": "compatibility-fixture",
@@ -2502,7 +2535,7 @@
           "platform": "macOS 27.0.1 arm64, Rust 1.98.0, Node 24.6.0 and offline Chrome 159.0.8154.112"
         }
       ],
-      "next_action": "Trace the same native process and browser editor in one directory with logging off and on. Distinguish a missing reply from a late discarded reply, then restart the grant owner and compare the fresh call and retained edits with both runs.",
+      "next_action": "Rerun the owner restart matrix when changing dispatch, logging, relay or grant lifetime. Compare VM labels, caller results and retained edits in all four modes. Reject old labels and keep recovery independent of trace availability.",
       "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm && node benchmarks/directory-log.mjs --warmup 0 --samples 6",
       "expected_artifact": "consumer/javascript/agent/directory/check-trace.mjs",
       "acceptance_criteria": [
@@ -2518,11 +2551,11 @@
       "module": "consumers",
       "function": "delegated-recovery",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 88,
-      "priority": "active",
-      "confidence": "medium",
-      "contract": "A paired caller reserves one intent before submission. After receipt loss, the designated reader needs its own grant. After executor exit the reader can bind a read-only replacement. An opt-in record lets a new owner pair a successor reader for the same subject after all participants exit. With account pairing, the issuer and subject must match independent evidence. Each new login needs a fresh assignment and grant. A change during delivery withholds even a verified receipt. The optional recovery rule fixes whether the authority must establish the current goal or the outcome of one specific request. Another writer can satisfy the goal while the original request remains unknown or failed. Independent executors can exchange roles across restart. Recovery cannot submit, inherit a grant or infer a write from the goal or trace.",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "A paired caller reserves one intent before submission. After receipt loss, the designated reader needs its own grant. After executor exit the reader can bind a read-only replacement. An opt-in record lets a new owner pair a successor reader for the same subject after all participants exit. The local Consumer checks issuer and subject against an independent host session. Each login needs a fresh assignment and grant. Delayed notifications cannot restore previous authority or retire a newer grant. A change during delivery withholds even a verified receipt, including a queued display update. The optional recovery rule fixes whether the authority must establish the current goal or the outcome of one specific request. Another writer can satisfy the goal while the original request remains unknown or failed. Independent executors can exchange roles across restart. Recovery cannot submit, inherit a grant or infer a write from the goal or trace.",
       "dependencies": [
         "hosts/consumers/host-directory",
         "hosts/javascript/scalar-operations"
@@ -2588,6 +2621,51 @@
           "kind": "source",
           "path": "consumer/javascript/agent/delegation/account-trial.mjs",
           "anchor": "export async function switchDuringRead("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/directory/accounts.mjs",
+          "anchor": "const detach = sessions.subscribe(refresh)"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/local-sessions.mjs",
+          "anchor": "export async function openLocalSessions("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/delegation/account-trial.mjs",
+          "anchor": "export async function switchProfiles("
+        },
+        {
+          "kind": "compatibility-fixture",
+          "path": "fixtures/discovery/delegation-account-v1.json",
+          "anchor": "\"late_orders\":"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/directory-account.test.mjs",
+          "anchor": "delayed login and logout notifications never retire a different login"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/directory-account.test.mjs",
+          "anchor": "the host ends authority before notification"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/delegation-host-sessions.test.mjs",
+          "anchor": "all six orders of old login, logout and verified delivery"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/delegation-host-sessions.test.mjs",
+          "anchor": "one lost reply stays one job"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/delegation-host-sessions.test.mjs",
+          "anchor": "a login triggered by retirement supersedes the outer account change"
         },
         {
           "kind": "source",
@@ -2753,6 +2831,19 @@
           "anchor": "## Bind eligibility, login and permission separately"
         },
         {
+          "kind": "documentation-contract",
+          "path": "docs/account-pairing.md",
+          "anchor": "## Follow the host session"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-21 — Host session recovery",
+          "date": "2026-12-21",
+          "version": "Development checkout based on a2d47d8",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0 reader with local host sessions, Rust 1.98.0 and Node executors, SQLite"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/javascript.md",
           "anchor": "## 2026-12-20 — Account pairing and late delivery",
@@ -2801,7 +2892,7 @@
           "platform": "macOS arm64, three Node 24.6.0 applications and the Rust 1.98.0 worker"
         }
       ],
-      "next_action": "Pair D with the host's own session provider. After a replacement login, deliver the previous session's delayed sign-in and sign-out notifications. Verify that only the current login can receive its own read and that recovery submits no jobs.",
+      "next_action": "Rerun the host session trial after changes to login, pairing, storage or result delivery. Compare each account's eligible receipts and retained jobs across all six event orders, including a return to the same subject. Require fresh grants and zero recovery submissions.",
       "validation_command": "sh scripts/check.sh consumer && sh scripts/check.sh node-consumer",
       "expected_artifact": "consumer/javascript/agent/delegation-cold-demo.mjs",
       "acceptance_criteria": [
@@ -2822,11 +2913,11 @@
       "module": "consumers",
       "function": "host-directory",
       "lifecycle": "current",
-      "status": "usable",
-      "progress": 83,
-      "priority": "active",
-      "confidence": "medium",
-      "contract": "Independent applications on trusted local connections publish addressable tasks. A caller discovers live instances, follows bounded membership changes and invokes only with its own explicit grants. The owner can pair an outbound caller without publishing any tasks. Replacement and departure retire affected addresses, grants and pending deliveries across Node processes and offline Wasm documents. A Node owner can bind either side of a grant to a live account and retire those grants without removing the participant.",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "Independent applications on trusted local connections publish addressable tasks. The JavaScript Consumer preserves the names, inputs and read/write effects of registered GUI and generated scalar tasks per object. A caller discovers live instances, follows bounded membership changes and invokes only with its own explicit grants. The owner can pair an outbound caller without publishing any tasks. A Rust selection owner, a Node service and a sandboxed Wasm editor share a directory. Revision changes, replacement and departure retire affected addresses, grants and pending deliveries. The caller withholds late success and checks retained writes independently. A Node owner can bind either side of a grant to a live account and retire those grants without removing the participant.",
       "dependencies": [
         "hosts/javascript/registered-sdk",
         "hosts/node/worker-transport",
@@ -2838,6 +2929,11 @@
           "kind": "source",
           "path": "consumer/javascript/agent/directory/directory.mjs",
           "anchor": "export function createHostDirectory("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/agent/directory/participant.mjs",
+          "anchor": "export async function bindParticipant("
         },
         {
           "kind": "source",
@@ -2863,6 +2959,11 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/tests/directory-process.test.mjs",
           "anchor": "an editor process discovers its source and reads only with its own still-live grant"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/directory-projection.test.mjs",
+          "anchor": "two objects can offer the same task ID with different inputs, effects and grants"
         },
         {
           "kind": "consumer-test",
@@ -2907,11 +3008,65 @@
           "date": "2026-12-20",
           "version": "Development checkout based on dd6eeb0",
           "platform": "macOS arm64, Node 24.6.0, Rust 1.98.0 and offline Chrome 159.0.8154.112"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-21 — Directory projection and context",
+          "date": "2026-12-21",
+          "version": "0.5.0 source dea5b4e52addb7aa17a43eb6b439f91d85c13aae",
+          "platform": "macOS arm64, Node 24.6.0, installed worker and Bridge. Sample projection mismatch and in-memory context comparison only."
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-21 — Directory task projection",
+          "date": "2026-12-21",
+          "version": "Development checkout based on a2d47d8, also checked with the 0.5.0 worker and Bridge from dea5b4e",
+          "platform": "macOS arm64, Node 24.6.0. Article and generated inventory tasks, separate offline Chrome directory regression."
+        },
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.6.0.md",
+          "anchor": "## 1. Preserve task declarations during discovery"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/examples/directory_catalog.rs",
+          "anchor": "#[lese_host(catalog)]"
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/browser/directory/editor-server.mjs",
+          "anchor": "export async function startDirectoryEditor("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/directory-native.test.mjs",
+          "anchor": "changing the selection while the native read is in flight"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "one directory pairs Rust, a late service and a real browser editor"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "verified receipt cannot complete an in-flight save in its replacement"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-21 — Mixed directory",
+          "date": "2026-12-21",
+          "version": "Development checkout based on a2d47d8",
+          "platform": "macOS arm64, Rust 1.98.0 selection process, Node 24.6.0 service with registered worker and sandboxed Wasm editor in Chrome 159.0.8154.112 over local loopback"
         }
       ],
-      "next_action": "Use one directory for a native catalog process and a browser editor. Replay fixtures/discovery/v1.json across late join, exit and same-name restart. Check the old address and grant, count edits and saves in both editors, then require explicit selection and a fresh grant for the replacement.",
+      "next_action": "Repeat the task projection and mixed directory checks after any change to admission, transport or grant lifetimes. Compare the native title reads and both editors' retained writes at all three interruption points.",
       "validation_command": "sh scripts/check.sh node-consumer && sh scripts/check.sh browser-wasm",
-      "expected_artifact": "consumer/javascript/browser/directory/acceptance.mjs",
+      "expected_artifact": "consumer/javascript/browser/directory/mixed.test.mjs",
       "acceptance_criteria": [
         "Discover late arrivals and duplicate labels without selecting a replacement by name. Expired membership history requires fresh discovery.",
         "Pair a caller without an inbound declaration. Keep discovery and its change history unchanged while retiring every outbound grant on departure.",

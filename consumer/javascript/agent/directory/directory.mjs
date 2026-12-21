@@ -185,7 +185,10 @@ export function createHostDirectory({ log: subscription } = {}) {
 
   function permission(slot, task, permit, outbound) {
     const grant = slot?.grants.get(permit);
-    if (grant && grant.task === task && grant.outbound === outbound && !grant.signal.aborted) return grant;
+    if (!grant || grant.task !== task || grant.outbound !== outbound || grant.signal.aborted) return;
+    if (outbound.accountPairing && !currentAccount(outbound.accountPairing)) return;
+    if (slot.accountPairing && !currentAccount(slot.accountPairing)) return;
+    return grant;
   }
 
   async function invoke(agent, parent, value, task, args, permit, signal) {
@@ -275,7 +278,8 @@ export function createHostDirectory({ log: subscription } = {}) {
     }
     const slots = objects.map(({ object, tasks }) => {
       const reference = readObjectReference({ host, instance, object, visit: crypto.randomUUID(), revision: "0" });
-      return { entry: Object.freeze({ reference, tasks }), dispatch: handle, grants: new WeakMap(), scope: new AbortController() };
+      return { entry: Object.freeze({ reference, tasks }), dispatch: handle, accountPairing,
+        grants: new WeakMap(), scope: new AbortController() };
     });
     const bound = new Map(slots.map(slot => [slot.entry.reference.object, slot]));
     instances.set(instance, bound);

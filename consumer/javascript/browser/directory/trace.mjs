@@ -5,6 +5,7 @@ const short = id => id?.slice(0, 8);
 const status = {
   verified: "已验证", cancelled: "已停止", rejected: "已拒绝", failed: "失败", unconfirmed: "未确认",
   call_verified: "已验证", delivery_cancelled: "停止接收", call_rejected: "已拒绝", call_unconfirmed: "未确认",
+  ended_without_reply: "未收到回执", late_reply_discarded: "已丢弃迟到回执",
 };
 
 function item(label, detail, state) {
@@ -18,6 +19,21 @@ function item(label, detail, state) {
   return li;
 }
 
+export function summarizeTrace(rows) {
+  const calls = new Map(), finished = new Map();
+  let effects = 0;
+  for (const row of rows) {
+    if (row.event === "call_requested") calls.set(row.call_id, { row, count: 0 });
+    if (row.event === "workflow_finished") finished.set(row.call_id, row);
+    const call = calls.get(row.call_id);
+    if (!call) continue;
+    if (row.grant_id) call.grant = row.grant_id;
+    if (row.runtime?.event === "effect_accepted") { call.count++; effects++; }
+    if (Object.hasOwn(status, row.event)) call.state = row.event;
+  }
+  return { calls, finished, effects };
+}
+
 export function mountTrace() {
   const rows = [];
   const details = get("trace").querySelector("details");
@@ -29,17 +45,7 @@ export function mountTrace() {
   }
   function render() {
     queued = false;
-    const calls = new Map(), finished = new Map();
-    let effects = 0;
-    for (const row of rows) {
-      if (row.event === "call_requested") calls.set(row.call_id, { row, count: 0 });
-      if (row.event === "workflow_finished") finished.set(row.call_id, row);
-      const call = calls.get(row.call_id);
-      if (!call) continue;
-      if (row.grant_id) call.grant = row.grant_id;
-      if (row.runtime?.event === "effect_accepted") { call.count++; effects++; }
-      if (Object.hasOwn(status, row.event)) call.state = row.event;
-    }
+    const { calls, finished, effects } = summarizeTrace(rows);
     const list = document.createDocumentFragment();
     for (const row of rows) {
       if (row.event === "approval_denied") {

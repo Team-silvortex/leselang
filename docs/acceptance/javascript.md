@@ -7,6 +7,385 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-21 — Tracing across owner restart
+
+On macOS 27.0.1 arm64 a development tree based on `a2d47d8` used
+Rust 1.98.0, Node 24.6.0 and Chrome 159.0.8154.112. Each
+[grant owner](../../consumer/javascript/browser/directory/trace-owner.mjs)
+paired a native Rust catalog, a Node service with a registered worker
+and three successive Wasm editors. A fresh caller ran one workflow per
+document. The [driver](../../consumer/javascript/browser/directory/trace-acceptance.mjs)
+waited for the owner process to exit before launching its replacement.
+It kept the old pages open and read their controls again after the
+replacement finished.
+
+| Delivery after the editor saved | Caller | Final editor call event at debug level | Edits / saves |
+| --- | --- | --- | --- |
+| Disconnect with the verification reply still in the page | Cancelled, no result | `ended_without_reply` | 1 / 1 |
+| Release the verified outcome after the caller left | Cancelled, no result | `late_reply_discarded` | 1 / 1 |
+| Complete a newly approved workflow | Verified | `call_verified` | 1 / 1 |
+
+Both interruptions produced `delivery_cancelled` before the workflow
+ended. The caller reported `dependency_retired`, the last step reported
+`caller_left` and possible partial effects stayed true. The owner observed
+the adapter settle **after** the caller stopped. Killing the owner before
+that observation could leave the disposition unknown. The test covers
+retained controls in live documents and a process restart between trials.
+It makes no durability claim for browser storage.
+
+All three cases ran on both sides of a restart with logging off, at debug
+level, with a subscriber throwing after each record and with 260 denied
+approval checks filling the first dispatch batch. All 24 documents began
+empty and retained one edit and one save each. Each owner read the native
+selection three times. The same plan returned `spent` on reuse. Copied
+references were stale. The old call record and its individual call,
+trace, grant and context labels could not exercise a new grant.
+
+The [shared check](../../consumer/javascript/agent/directory/check-trace.mjs)
+matched three calls to three VM sessions, with 2, 2 and 10 accepted
+Effects and 62 VM records per traced workflow. The overflow marker
+accounted for the omitted denials. Traces excluded arguments, values
+and authority. With logging off there were no records. A separate
+[cold recovery](../account-pairing.md#follow-the-host-session) without
+logging recovered the Rust writer's original receipt in Node with new
+read authority. Independent SQLite inspection found one job, one
+document and zero recovery submissions.
+
+The focused tests first found zero Rust VM records instead of ten. The
+mapped host lacked `start_logged` and the logging re-export. The browser
+completed before the hold. The checker initially accepted a mismatched
+caller and premature delivery, and required a verified workflow for
+the missing-reply case. The panel stopped at `delivery_cancelled` for a
+settled call. Each focused check passed after its corresponding change.
+With the [build prerequisites](../../consumer/javascript/browser/README.md#pair-a-native-catalog-with-a-browser-editor)
+in place, rerun from the repository root.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test interface_mapping logged_task
+cargo build --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --example directory_catalog
+node --test --test-reporter=tap --test-name-pattern='mapped Rust VM' consumer/javascript/tests/directory-native.test.mjs
+node --test --test-reporter=tap --test-name-pattern='real worker records' consumer/javascript/tests/directory-log-process.test.mjs
+node --test --test-reporter=tap --test-name-pattern='held verification' consumer/javascript/browser/directory/mixed.test.mjs
+node --test --test-reporter=tap --test-name-pattern='grant owner restarts' consumer/javascript/browser/directory/mixed.test.mjs
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions lost_reply rust node per_request
+node benchmarks/directory-log.mjs --warmup 0 --samples 6
+```
+
+`language` passed 2,451 checks and `consumer` passed 1,112 with the
+inventory build-time probe ignored by default. Both passed strict Clippy.
+`smoke` passed. `node-consumer` passed 838 Consumer tests and
+`javascript` passed 578 SDK and 115 Tauri frontend tests.
+`browser-wasm` passed 3 server, 60 transport and workflow, and 16 mixed
+directory tests plus Chrome acceptance. `operation-evidence` matched six
+existing Rust, Node and C# cases. The new matrix ran on macOS only.
+The [separate Node measurements](../../benchmarks/session-log.md#three-application-directory)
+used the same Effect counts. Local evidence is under
+`target/verification/cross-host-log.tmPoy6/`.
+
+## 2026-12-21 — Host session recovery
+
+On macOS 27.0.1 arm64, a development checkout based on `a2d47d8`
+ran the [host session trial](../account-pairing.md#follow-the-host-session)
+with Node 24.6.0, Rust 1.98.0 and the 0.5.0 protocols. The local
+application owned two opaque profiles, independent of the supervisor,
+restart notes and jobs. The writer and its peers exited. Each new launcher
+paired a JavaScript reader with a read-only Rust or Node executor.
+The trial used private temporary storage and simulated display callbacks.
+It exercised no external identity provider, real user account or browser UI.
+
+The reader paused after verification and before delivery. A separate read
+reached the application but awaited publication. The owner switched from
+the first account to the other and back. For each of the [six event orders](../../fixtures/discovery/delegation-account-v1.json)
+it delivered the old login, logout and deferred result across three
+boundaries. These were the first login to the other account, the other
+account to the returning login, and the first login directly to the returning
+login. The held pipe resumed during the last replay. Each old handle with
+a current grant returned `not_found`. Each current handle with an old
+grant returned `permission_denied`. The earlier read ended with
+`account_changed` and no observation. The active grants remained usable.
+Closing the owner cleared displayed and queued updates.
+
+| Case | First request | Second request | Jobs | Documents | Recovery submissions |
+| --- | --- | --- | ---: | ---: | ---: |
+| `lost_reply` | succeeded | unknown, reservation only | 1 | 1 | 0 |
+| `same_goal_twice` | succeeded | succeeded, distinct receipt | 2 | 2 | 0 |
+| `other_completed` | unknown | succeeded | 1 | 1 | 0 |
+| `other_after_failure` | failed | succeeded | 2 | 1 | 0 |
+| `superseded` | succeeded | succeeded, later edition | 2 | 2 | 0 |
+| `other_environment` and `other_target` | unknown | succeeded elsewhere | 1 | 1 | 0 |
+
+Each row gives counts for one store. For all seven cases the
+[cold demo](../../consumer/javascript/agent/delegation-cold-demo.mjs)
+ran both proof rules with all four combinations of writer and replacement.
+The 56 stores yielded 336 cold reads interrupted before delivery, 672
+refused assignments to the wrong subject, 1,008 blocked updates and zero
+new submissions during recovery. The original result remained unknown
+when only the second writer reached the same goal. The two conclusions
+were `goal_met` and `unresolved`. Independent SQLite checks matched both
+receipts to their intents and retained documents. The database, notes
+and profile records stayed byte-identical across recovery.
+
+The [pairing test](../../consumer/javascript/tests/directory-account.test.mjs)
+first failed with `account_required`. Replaying an old sign-in then
+incorrectly aborted the live grant. Another failing test caught a newer
+login overwritten during a revocation callback. With an application
+logout listener registered first, a handler ran once while the host
+signal had already ended. Checking both paired endpoints at dispatch
+reduced the count to zero and prevented another grant during logout.
+The [cold tests](../../consumer/javascript/tests/delegation-host-sessions.test.mjs)
+first failed with `invalid_trial`, then exposed a missing return-visit
+check and a displayed receipt left behind on close. A missing profile
+store now reports `identity_source_unavailable`. Exchanging the account
+assignments produces `restart_not_eligible`. Neither case falls back to
+the note. The [installed Bridge check](../../consumer/javascript/tests/installed-jobs.test.mjs)
+initially failed to load an optional module in the legacy launch. It now
+runs the earlier modes without that module and checks a single write
+with the module installed and no standalone worker.
+
+```sh
+node --test --test-reporter=tap --test-name-pattern='delayed login and logout' consumer/javascript/tests/directory-account.test.mjs
+node --test --test-reporter=tap --test-name-pattern='host ends authority' consumer/javascript/tests/directory-account.test.mjs
+node --test --test-reporter=tap --test-name-pattern='login triggered by retirement' consumer/javascript/tests/delegation-host-sessions.test.mjs
+node --test --test-reporter=tap --test-name-pattern='all six orders' consumer/javascript/tests/delegation-host-sessions.test.mjs
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions same_goal_twice rust node per_request
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions other_completed node rust goal_state
+```
+
+The five focused files passed 93 tests. Local logs, the matrix driver
+and all 56 reports are under `target/verification/host-session.QbU5Nb/`.
+`sh scripts/check.sh consumer` passed 1,111 Rust checks and strict Clippy.
+The inventory build-time probe remained ignored by default.
+`sh scripts/check.sh node-consumer` passed 837 Node Consumer tests,
+including the installed Bridge trial. `javascript` passed 578 SDK and
+115 Tauri frontend tests. `operation-evidence` matched all six existing
+Rust, Node and C# scenarios. Separately, `browser-wasm` passed three
+server, 60 transport and workflow, and 14 mixed-directory checks plus
+offline Chrome acceptance. The C# and browser checks covered existing
+workflows. Only the Rust and Node executors ran this session matrix.
+
+## 2026-12-21 — Mixed directory
+
+On macOS 27.0.1 arm64, a working tree based on `a2d47d8` paired a
+[Rust 1.98.0 process](../../consumer/examples/directory_catalog.rs), a
+Node 24.6.0 service with the registered worker and a sandboxed Wasm
+editor in Chrome 159.0.8154.112. One Node owner kept the directory
+and grants. Only the invitation page used loopback. The embedded editor
+had an opaque origin and `connect-src 'none'`. The test driver used
+Chrome to operate the pairing controls and inspect the actual documents.
+Application calls used the [page relay](../../consumer/javascript/browser/directory/editor-server.mjs).
+No VM, public SDK or worker frame changed.
+
+The caller found the late service, pinned all three instances and
+received `document-7`, `ready`, `document-7` after 2, 2 and 10 accepted
+Effects. With no save grant the route stopped before its first read.
+With permission it read the title once, edited once and saved once.
+Repeating the same plan returned `spent`. The native counter advances
+in the title method. The independent browser read counted input events
+and read the current title, saved title, save count and acknowledgement.
+
+The [same three boundaries](../../fixtures/discovery/v1.json) ran for
+each column below. Values are **edits / saves** in the original editor.
+The two selections kept identical title bytes through revisions 0, 1 and 2.
+
+| Interruption | Selection A → B → A | Rust killed and restarted | Editor disconnected and replaced |
+| --- | ---: | ---: | ---: |
+| Before edit | 0 / 0 | 0 / 0 | 0 / 0 |
+| After edit, before save | 1 / 0 | 1 / 0 | 1 / 0 |
+| After save, before delivery | 1 / 1 | 1 / 1 | 1 / 1 |
+
+All nine callers returned `cancelled` with `dependency_retired`,
+possible partial effects and no result for the write. In the first two
+rows a [test-only entry](../../consumer/javascript/browser/directory/view/controlled.mjs)
+held a real Wasm request until the editor observed cancellation. Delivery
+to its original bridge then returned `rejected`. In the third row the
+launcher held an already verified report before delivery to the caller.
+The trace recorded one `late_reply_discarded` and no verified editor call.
+These checks order observation at the destination. Cancellation at the
+caller alone cannot establish whether a remote save committed.
+
+- Rust had read the title once before exit. Its replacement started
+  with zero reads. Both replacement paths rejected the old reference
+  and denied its permit on the new reference.
+- Each new editor retained 0 / 0 until explicit selection and fresh
+  approval. A fresh workflow left 1 / 1 without changing the retired
+  document. In a separate run the old verified reply arrived while the
+  new save was pending. Only the replacement's own reply completed it.
+- A real reload could not reuse the invitation. The test sampled the old DOM
+  before reload and checked the fresh editor separately. This check
+  covers in-memory drafts. It makes no claim about disk persistence.
+- Trusted input replaced the pending title with `用户草稿` and kept
+  zero saves. An unrelated same-name arrival made new lookups ambiguous.
+  Changing its selection left the pinned workflow verified with one save.
+
+After the [build steps](../../consumer/javascript/browser/README.md#pair-a-native-catalog-with-a-browser-editor),
+repeat the focused cases from the repository root.
+
+```sh
+node --test --test-reporter=tap consumer/javascript/tests/directory-native.test.mjs
+node --test --test-reporter=tap --test-name-pattern='native relay' consumer/javascript/browser/workflow/page-link.test.mjs
+node --test --test-reporter=tap consumer/javascript/browser/directory/mixed.test.mjs
+```
+
+| Focused test pattern | Observed before the change | Verified afterwards |
+| --- | --- | --- |
+| `Rust catalog joins` | `invalid_executor` | The Rust binding publishes its read without invoking it. |
+| `A to B to A` | No owner selection method | Each revision retires only the affected grant. |
+| `native relay` | Zero paired ports reached the relay | Exactly the introduced document's port is bound. |
+| `one directory pairs` | No directory editor launcher | The three applications verify one save. |
+| `A to B to A at before` | The application finished before either test pause | The acceptance build can hold the actual edit or save request. |
+| `cannot attach` | Uncaught `relay_unavailable` left pairing pending | The caller receives that error and the page port closes. |
+
+The interruption controls exercised the existing grant and delivery
+checks once the participants could connect. `sh scripts/check.sh browser-wasm`
+passed 3 local server checks, 60 transport and workflow checks, 14 mixed
+directory cases and the existing browser acceptance run. Three additional
+runs of all 14 mixed cases passed without skips. The `browser-consumer`
+group passed the five relay checks and the native browser runs.
+`sh scripts/check.sh node-consumer` passed 812 Node Consumer tests,
+including 3 native catalog cases. The offline Tauri plan also passed.
+The `javascript` group passed 578 SDK and 115 Tauri frontend tests.
+`sh scripts/check.sh consumer` passed 1,111 Rust checks and strict Clippy.
+The default run omits the inventory expansion timing probe. This trial
+did not run on Windows or Linux.
+
+## 2026-12-21 — Directory task projection
+
+On macOS 27.0.1 arm64 and Node 24.6.0, a working tree based on
+`a2d47d8` corrected the [paired Consumer](../../consumer/javascript/agent/directory/participant.mjs).
+The [expectations](../../fixtures/discovery/v1.json) are hand-written.
+The VM, public SDK, task catalogs and frames are unchanged.
+
+After [building the Node Consumer](../node-agent-host.md#build-and-run),
+run the [focused suite](../../consumer/javascript/tests/directory-projection.test.mjs)
+from the repository root. For one red/green pair use the corresponding
+pattern below in place of the first one.
+
+```sh
+suite=consumer/javascript/tests/directory-projection.test.mjs
+node --test --test-reporter=tap --test-name-pattern='directory preserves both' "$suite"
+node --test --test-reporter=tap "$suite"
+```
+
+| Pattern | Failure observed before the corresponding change | Passing check |
+| --- | --- | --- |
+| `directory preserves both` | The published input list was empty. | Bind `title` and `content` by name even when supplied in reverse order. Reject missing and extra keys before dispatch. |
+| `classifies article\|renaming a mixed` | Three reads appeared as writes. Renaming a write to `inspect` made it a read. | Use all admitted calls, including guarded writes. |
+| `generated inventory` | The adapter required `describe()` from a task host. | Read the existing `discover()` result and use the host's verified `invoke()`. |
+| `revoking a directory grant` | The initial inventory adapter returned cancellation while a reservation still committed. | Pass the stop to the active host. Before the first Effect, wait for it to drain and check zero reservations. |
+| `refuses a scalar declaration` | Four malformed descriptions produced rows and missing parameters raised a generic type error. | Reject all five at admission and close the host. |
+
+All 15 focused checks passed. With the [installed 0.5.0 worker and Bridge](0.5.0-macos-arm64.json)
+the original adapter from `dea5b4e` failed the three article regression
+cases and the updated adapter passed all 15. Both artifact digests
+matched the inventory and all 81 installed Bridge files matched the archive.
+
+| Task | Declared inputs | Access | VM Effects on success | Independently observed change |
+| --- | --- | --- | ---: | --- |
+| `read_title`, `read_content`, `check_article` | None | Read | 2, 2, 1 | None |
+| `publish_article` | `title`, `content` | Write | 12 | Both values saved, one publication |
+| `read_stock` | None | Read | 1 | None |
+| `reserve_stock` | `item` | Write | 2 | One ticket, balance 9007199254740999 → 9007199254740998 |
+
+A fault after publication left one publication and an unconfirmed outcome.
+Revoking after inventory verification but before delivery kept one ticket
+and withheld success. When both objects advertised `reserve_stock`, the
+article read and inventory write kept distinct inputs and grants. An
+unqualified lookup was ambiguous. A grant for one object could not
+authorize the other.
+
+In a separate Node JSPI check, one directory paired the Wasm article
+with the generated stock host. A verified title became the item name.
+Seven calls verified with 12, 2, 2, 1, 1, 2 and 1 Effects respectively,
+retaining one publication and one reservation.
+
+`sh scripts/check.sh node-consumer` passed, including 809 Consumer tests.
+`sh scripts/check.sh javascript` passed 578 SDK and 115 Tauri frontend tests.
+After allowing the local test server to listen on loopback,
+`sh scripts/check.sh browser-wasm` passed 2 server and 58 transport and
+Wasm checks. In offline Chrome 159.0.8154.112 the existing directory
+retired five stale plans, ran 2, 2 and 10 Effects and saved once.
+The [native process and browser page trial](../roadmap-0.6.0.md#2-use-one-live-directory-across-runtimes)
+remains open. Windows and Linux were outside this run.
+
+## 2026-12-21 — Directory projection and context
+
+On macOS 27.0.1 arm64 with Node 24.6.0, the independent 0.5.0 installation
+used the worker and packed Bridge from [`dea5b4e`](0.5.0-macos-arm64.json).
+Both SHA-256 digests matched that inventory. All 81 installed package
+files matched the archive. The two groups below passed 100 and 181 tests
+respectively, with zero skips. The second uses the [native job authority](../host-delegation.md#compare-rust-and-node-executors).
+
+```sh
+node --test --test-reporter=tap --test-concurrency=1 \
+  consumer/javascript/tests/directory*.test.mjs \
+  consumer/javascript/tests/multi-input.test.mjs \
+  consumer/javascript/tests/context-bound-tasks.test.mjs \
+  consumer/javascript/tests/report-handoff.test.mjs
+node --test --test-reporter=tap --test-concurrency=1 \
+  consumer/javascript/tests/delegation-account.test.mjs \
+  consumer/javascript/tests/delegation-proof.test.mjs \
+  consumer/javascript/tests/delegation-native.test.mjs \
+  consumer/javascript/tests/delegation-contract.test.mjs \
+  consumer/javascript/tests/first-gui.test.mjs \
+  consumer/javascript/tests/node-execution-reports.test.mjs \
+  consumer/javascript/tests/registered-gui.test.mjs
+```
+
+**What the two suites missed.** A separate read-only comparison supplied
+the [v3 article declarations](../../consumer/javascript/agent/multi-input-catalog.mjs)
+to the [directory sample](../../consumer/javascript/agent/directory/participant.mjs).
+It normally uses a fixed set of v2 tasks. Its adapter reads only
+`inputName` and labels every task except `inspect` as a write.
+No handler ran. Reproduce after [building the Node Consumer](../node-agent-host.md#build-and-run)
+from the 0.5.0 source, starting at the repository root.
+
+```sh
+cd consumer/javascript
+node --input-type=module <<'JS'
+import { execFileSync } from "node:child_process";
+import { prepareSemanticCatalog } from "@leselang/bridge";
+import { createArticleCatalog } from "./agent/multi-input-catalog.mjs";
+import { bindParticipant } from "./agent/directory/participant.mjs";
+const base = execFileSync("../../target/lean/leselang-agent-worker", ["--describe"], { encoding: "utf8" });
+const catalog = createArticleCatalog(base);
+const { manifest } = await bindParticipant("editor", { describe: async () => catalog, close() {} });
+const { operations, tasks } = JSON.parse(catalog).semantics;
+const effects = new Map(operations.map(op => [op.operation, op.effect]));
+for (const { id, inputNames } of prepareSemanticCatalog(catalog).tasks) {
+  const calls = tasks.find(t => t.id === id).steps.filter(s => s.kind === "call");
+  const row = manifest.objects[0].tasks.find(t => t.id === id);
+  console.log(id, inputNames, [...new Set(calls.map(c => effects.get(c.operation)))], row);
+}
+JS
+```
+
+| Task | Admitted inputs and operation effects | Sample directory row |
+| --- | --- | --- |
+| `publish_article` | `title`, `content` with reads and writes | Empty input list, write |
+| `read_title`, `read_content`, `check_article` | No inputs, reads only | Empty input list, write for all three |
+
+**Same argument, different context.** A separate in-memory check used
+the [three participants](../../fixtures/discovery/v1.json) and
+[`prepareSave`](../../consumer/javascript/agent/directory/transfer.mjs).
+The editor paused immediately before its synchronous write or immediately
+after it, before returning success. During the pause the source owner
+switched A → B → A, calling `changed("selection")` at each change.
+The editor reference, grant and title `document-7` stayed the same.
+The editor checked its cancellation signal before writing, then returned
+the same reply in each case.
+
+| Source change | Caller outcome | Retained writes, logging off / on |
+| --- | --- | --- |
+| None | Verified | 1 / 1 |
+| Before write | Cancelled, dependency retired | 0 / 0 |
+| After write | Cancelled, dependency retired | 1 / 1 |
+
+Both interrupted calls flagged possible partial effects. With tracing on,
+each recorded one `late_reply_discarded`. This check used in-memory
+callbacks. The [mixed native and browser trial](../roadmap-0.6.0.md#2-use-one-live-directory-across-runtimes)
+and the host-managed login trial remain open.
+
 ## 2026-12-20 — Native exit before startup delivery
 
 Working tree on `a092a96`, macOS 27.0.1 arm64, Node 24.6.0 and the Rust

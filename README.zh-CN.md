@@ -101,7 +101,7 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [已登记的源码版本](docs/versioning.md) · [协议对照](docs/protocol-map.md) · [0.6.0 路线图](docs/roadmap-0.6.0.md)
 
 [0.5.0 候选版](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)减少了通过本地套接字发送 Effect 时的开销。Node 默认仍为每个任务启动独立进程。同一个端点连续执行标量任务时，可以选择[复用进程](docs/operations-host-protocol.md#sequential-workers)，v2 还可以复用上一次编译的程序。
 

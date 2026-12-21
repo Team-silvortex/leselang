@@ -114,6 +114,44 @@ fn run_fixture<T: MappedHost>(
 }
 
 #[test]
+fn logged_task_keeps_preflight_and_observes_only_its_own_execution() {
+    use leselang_interface::logging::{LogLevel, LogRecord, SessionLog};
+    let app = RefCell::new(Stock::new());
+    let host = TaskHost::bind(&app).unwrap();
+    let rows = RefCell::new(Vec::new());
+    let sink = |record: LogRecord| rows.borrow_mut().push(record.to_string());
+    let log = || SessionLog::new("owner-call", LogLevel::Debug, &sink).unwrap();
+    let args = &[("item", "private-item")];
+    for (inputs, grants) in [(args.as_slice(), &["stock.read"][..]), (&[][..], GRANTS)] {
+        assert!(matches!(
+            host.start_logged("reserve_stock", inputs, grants, Fuel::new(10000), log()),
+            Err(TaskError::Denied | TaskError::InvalidArguments(_))
+        ));
+    }
+    assert!(rows.borrow().is_empty());
+    assert!(app.borrow().snapshot().1.is_empty());
+    let (observed, effects) = drive(
+        host.start_logged("reserve_stock", args, GRANTS, Fuel::new(10000), log())
+            .unwrap(),
+    );
+    assert_eq!(observed, ScalarValue::Integer(INITIAL - 1));
+    assert_eq!(effects.len(), 2);
+    assert_eq!(app.borrow().snapshot().1[&FIRST_TICKET], "private-item");
+    let (plain, _) = drive(
+        host.start("read_stock", &[], &["stock.read"], Fuel::new(10000))
+            .unwrap(),
+    );
+    assert_eq!(plain, observed);
+    let rows = rows.into_inner();
+    assert_eq!(rows.len(), 10);
+    for line in rows {
+        assert!(!line.contains("private-item") && !line.contains(&FIRST_TICKET.to_string()));
+        let row: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(row["session_id"], "owner-call");
+    }
+}
+
+#[test]
 fn read_and_reserve_verify_the_real_ledger_and_exact_ticket() {
     let app = RefCell::new(Stock::new());
     let host = TaskHost::bind(&app).unwrap();

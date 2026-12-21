@@ -107,6 +107,28 @@ can leave a committed write. Reconcile with fresh evidence before considering
 another attempt. For fallible callbacks that need explicit failure categories
 or custom metering, use `HostBuilder` directly.
 
+## Observe a single mapped task
+
+In the development checkout after 0.5.0, pass a
+[`SessionLog`](../../docs/session-logging.md) to `TaskHost::start_logged`.
+The ordinary `start` path keeps logging off. Both paths check the whole
+task's grants and named arguments before creating a session. The sink
+borrows for one execution and receives VM metadata without argument or
+result values.
+
+```rust
+use leselang_interface::logging::{LogLevel, LogRecord, SessionLog};
+
+let sink = |row: LogRecord<'_>| eprintln!("{row}");
+let log = SessionLog::new("read-42", LogLevel::Debug, &sink)?;
+let mut session = host.start_logged("read_stock", &[], &["stock.read"], Fuel::new(10_000), log)?;
+```
+
+Drive the session with the same poll, authorize, dispatch and accept loop.
+The [native catalog](../../consumer/examples/directory_catalog.rs) uses
+the directory's call label to correlate the records. The host still
+decides whether to release a result to the caller.
+
 Run `sh scripts/check.sh consumer` for the SDK, compile-time diagnostics,
 [shared cases](../../consumer/tests/interface_mapping.rs) and existing
 manual hosts.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lese · 配对草稿编辑器</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><strong>Lese</strong><span>跨应用目录</span><small>本机配对 · Wasm</small></header>
+    <h1>草稿编辑器</h1>
+    <p>允许本机启动器发现此编辑器并申请读写。只有另行授权的任务才能保存。手动编辑或离开本页会断开连接。</p>
+    <section id="participants">
+      <article>
+        <iframe sandbox="allow-scripts" title="离线草稿编辑器"></iframe>
+        <div class="controls">
+          <button id="pair" class="approve" disabled>加入本机目录</button>
+          <span id="connection" role="status">正在加载…</span>
+          <button id="leave" disabled>断开</button>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

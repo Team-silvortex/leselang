@@ -71,8 +71,51 @@ a separate directory with tracing enabled. Approve its fresh instances.
 accepted Effect counts. **查看事件元数据** shows up to 256 recent local
 records. **清空记录** clears this view without changing any grant or
 application state. This view contains only [call metadata](../../../docs/host-directory.md#trace-calls-and-grants).
+**停止接收** means the caller stopped waiting. **未收到回执** means
+the adapter ended without an outcome. **已丢弃迟到回执** means a reply
+arrived after cancellation. Check the saved value in the application.
 The separate execution report can include application values.
 Both an opted-in page and a caller subscription are needed for VM records.
+
+## Pair a native catalog with a browser editor
+
+Use the [build prerequisites](#open-the-standalone-file-offline), Node
+with JSPI and Chrome or Chromium. From the repository root, run the full
+check once. The second command repeats just the mixed directory cases.
+
+```sh
+cargo fetch --manifest-path hosts/registered/Cargo.toml --locked
+sh scripts/check.sh browser-wasm
+node --test --test-reporter=tap consumer/javascript/browser/directory/mixed.test.mjs
+```
+
+The [test launcher](directory/mixed.test.mjs) starts an independent Rust
+selection owner and a Node status service. It opens a one-use invitation
+in an isolated Chrome profile. **加入本机目录** pairs one editor document.
+The launcher selects the three instances and grants the two reads and
+one save separately. The expected result is one saved `document-7`
+after 2, 2 and 10 accepted Effects. **断开** ends the pairing and keeps
+the draft visible. Reloading shows the invitation has been used. A new document needs
+a new invitation, selection and grant.
+
+The enclosing page can contact only its own loopback server. The sandboxed
+editor runs the embedded Wasm module with `connect-src 'none'`. Both
+`directory-pair*.html` files are launcher templates. Only the acceptance
+variant can pause an Effect or a verification reply for [interruption checks](../../../docs/host-directory.md#one-directory-across-runtimes).
+
+To repeat the [owner restart check](../../../docs/host-directory.md#read-a-trace-after-the-caller-leaves)
+after the build, run the following from the repository root.
+
+```sh
+node --test --test-reporter=tap --test-name-pattern='grant owner restarts' consumer/javascript/browser/directory/mixed.test.mjs
+```
+
+The driver leaves the old documents open in Chrome while replacing the
+Node process that owns the grants. Each process checks a missing reply, a
+late reply and a fresh verified save in three separate editors. The test
+reads the controls again after the replacement finishes. It repeats with
+logging disabled, at debug level, with a throwing subscriber and with a full
+log queue. Each document should retain one edit and one save.
 
 ## Call a ticket and save it in the other page
 

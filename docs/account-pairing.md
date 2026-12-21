@@ -5,10 +5,81 @@ already verified the receipt when a different user signs in to D.
 **Who may receive it?** The read belonged to the previous login. D
 discards the reply, even if the original user returns before delivery.
 
-This is an opt-in [Consumer experiment](host-delegation.md) in
-0.5.0. The [directory](host-directory.md)
-and application adapters enforce it. The VM, worker protocol and released
-SDK have no account or login dependency.
+This opt-in [Consumer experiment](host-delegation.md) uses the 0.5.0
+protocols. The [directory](host-directory.md) and application adapters
+enforce it. The host session example below is in the development checkout.
+The VM, worker protocol and released SDK have no login dependency.
+
+## Follow the host session
+
+Build the [Rust executor](host-delegation.md#compare-rust-and-node-executors).
+The default runs with the JavaScript reader and an embedded Rust VM. The
+second command also needs the [Node worker](node-agent-host.md#build-and-run).
+
+```sh
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions
+node consumer/javascript/agent/delegation-cold-demo.mjs --host-sessions same_goal_twice rust node per_request
+```
+
+The [local application](../consumer/javascript/agent/delegation/local-sessions.mjs)
+creates two profiles before submitting anything. Only their opaque issuer
+and subjects survive in its private profile store. Each launcher establishes
+its own live session. No test supervisor supplies identities. In the first
+run one account loses a reply after commit. The other has a reservation
+for the same goal and no write grant. Its own request remains `unknown`.
+In the second run both submit once, with identical content and distinct
+receipts. Check the intent and receipt even when the results match.
+
+For each run the demo reopens the same store six times. The reader
+switches from the first user to the second and back. It receives old
+login and logout notifications and a deferred result in all six orders.
+It tries the first login's update both while the other user is present
+and after the first user has returned. It also tries the second user's
+update after the return. Expect 18 blocked updates, six cancelled reads,
+12 refusals to assign the wrong user and zero recovery submissions.
+The [acceptance record](acceptance/javascript.md#2026-12-21--host-session-recovery)
+explains which processes and data were checked.
+
+### Connect an existing session manager
+
+Use the host's trusted local session snapshot. Each login gets a fresh
+`AbortSignal`, including another login by the same subject. The host must
+abort it synchronously when authority ends, even if notifications arrive
+later. The signal identifies one login in memory. Never serialize it.
+
+```js
+import { createAccountPairing } from "./directory/directory.mjs";
+
+const accounts = createAccountPairing({ sessions: {
+  current() {
+    const login = app.currentLogin();
+    if (!login) return null;
+    const { issuer, subject, signal } = login;
+    return { principal: { issuer, subject }, signal };
+  },
+  subscribe(refresh) {
+    app.on("sessionChanged", refresh);
+    return () => app.off("sessionChanged", refresh);
+  },
+} });
+// Pass accounts.pairing to D as accountPairing. On shutdown call accounts.close().
+```
+
+The adapter subscribes and reads the current snapshot. Notifications only
+trigger another read. Their payloads cannot install or end a login.
+Repeated snapshots of the same live login leave its grant alone. A missing
+or inconsistent identity, an ended lifetime or an unavailable source
+retires the pairing's existing authority. A retired signal cannot return.
+Closing the pairing detaches the subscription and ignores queued callbacks.
+The directory checks the host signal on both ends before invoking a
+handler. This also covers an application logout listener that runs before
+the pairing receives its own abort notification.
+
+On every change clear visible account data. Reassign the job and request
+fresh read approval under the new login. If the UI queues a verified
+result, capture the login and grant signals **before** the read. Check
+both again in the synchronous update that publishes the result.
+See `prepareDisplay` in the [local application](../consumer/javascript/agent/delegation/local-sessions.mjs).
 
 ## Try the switch
 
@@ -58,7 +129,7 @@ node consumer/javascript/agent/delegation-cold-demo.mjs --account-switch other_c
    underscores or hyphens. Both must match the independently established
    reader. A matching name, subject under another issuer, application ID or
    copy of the note cannot establish a login.
-2. **A login lasts until the owner replaces or ends it.** Every `signIn`,
+2. **A login lasts until the owner replaces or ends it.** In manual mode every `signIn`,
    including one with identical values, creates a new lifetime. `signOut`
    ends it. The owner should report actual login transitions, keep them
    ordered and sign out when it loses confidence in the session. No live
@@ -116,8 +187,8 @@ dispatch in a log cannot prove that D accepted a result.
 
 ## Host responsibilities
 
-The local [account source](../consumer/javascript/agent/delegation/account-trial.mjs)
-simulates a trusted login service. Authentication, independent validation of
+The [supervisor](../consumer/javascript/agent/delegation/account-trial.mjs)
+and local profiles simulate trusted logins. Production authentication, independent validation of
 the issuer, tenant scoping and timely notifications belong to the host.
 Use opaque identifiers that the issuer will never reassign. Protect the
 private note and store. Keep credentials out of the directory, logs and

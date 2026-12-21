@@ -153,7 +153,7 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [Registered releases](docs/versioning.md) · [0.5.0 roadmap](docs/roadmap-0.5.0.md)
+[Upgrade to 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [Registered releases](docs/versioning.md) · [Protocol map](docs/protocol-map.md) · [0.6.0 roadmap](docs/roadmap-0.6.0.md)
 
 The [0.5.0 candidate](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)
 reduces the work needed to deliver an Effect on a local stream. Node still

@@ -6,6 +6,23 @@ without a writer thread. The experimental [native job launcher](docs/acceptance/
 preserves a startup error if exit arrives first. See the [upgrade guide](docs/versioning.md#upgrade-from-049-to-050)
 and [candidate checks](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate).
 
+## Planning 0.6.0
+
+The [0.6.0 roadmap](docs/roadmap-0.6.0.md) follows a save across a native
+application and a browser editor. The independent JavaScript Consumer
+now preserves [article and inventory task declarations](docs/acceptance/javascript.md#2026-12-21--directory-task-projection)
+using the [existing protocols](docs/protocol-map.md). The [mixed directory](docs/acceptance/javascript.md#2026-12-21--mixed-directory)
+paired a Rust process, a Node service and a Chrome editor. Old calls
+left replacement editors untouched. A save completed before cancellation
+stayed in the original draft and its late success was discarded.
+The [host session trial](docs/acceptance/javascript.md#2026-12-21--host-session-recovery)
+withheld pending receipts across account switches and return visits.
+The [tracing trial](docs/acceptance/javascript.md#2026-12-21--tracing-across-owner-restart)
+distinguished two cancelled calls that each left one save. One adapter
+ended without a reply and the other discarded a late reply. The results
+and writes matched with logging off and on across a grant-owner restart.
+The next step is [qualification on one clean candidate](docs/roadmap-0.6.0.md#4-qualify-the-same-candidate).
+
 ## 0.5.0 roadmap
 
 The [0.5.0 checks](docs/roadmap-0.5.0.md) cover repeat invocations,
@@ -115,7 +132,10 @@ The [account pairing trial](docs/account-pairing.md) binds a
 reader to an issuer, subject and live login. Switching accounts in the
 same process withheld an already verified receipt. A new approval alone
 could not recover the previous user's job. The [local checks](docs/acceptance/javascript.md#2026-12-20--account-pairing-and-late-delivery)
-used a test identity source. Authentication stays with the application.
+used a test identity source. The [host-managed variant](docs/account-pairing.md#follow-the-host-session)
+checks a local application session on each notification. Delayed logins
+and logouts could neither restore retired grants nor cancel current ones.
+Authentication stays with the application.
 
 The [0.4.0 preview](docs/preview-0.4.0.md) passed
 [upgrade checks](docs/acceptance/README.md#2026-12-13--leselang-040-source-candidate)
