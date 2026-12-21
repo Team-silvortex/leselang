@@ -291,3 +291,22 @@ median was 1.9% above the disabled median. Individual debug run medians were
 28.771, 29.802 and 30.654 ms. Scheduling and process startup contribute
 to the observed variation. These values describe one local setup and do
 not measure an isolated logging cost or establish a performance budget.
+
+On 2026-12-21, a development checkout based on `a2d47d8` repeated
+`node benchmarks/directory-log.mjs --warmup 6 --samples 60` three times
+on macOS 27.0.1 arm64 with Node 24.6.0 and Rust 1.98.0. Pooling the
+180 measured routes per mode gave the following times. Each editor
+retained 66 edits and 66 saves per run including warmups.
+
+| Subscription | Events per route | VM records | Median (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 0 | 0 | 22.625 | 29.225 |
+| Info | 14 | 6 | 22.776 | 28.832 |
+| Debug | 76 | 62 | 23.517 | 29.488 |
+
+The debug median was 0.892 ms higher than the disabled median (3.9%).
+All three debug runs had higher medians. Per-run p95 moved in both
+directions. The [Chrome and native process matrix](../docs/acceptance/javascript.md#2026-12-21--tracing-across-owner-restart)
+checked delivery and retained edits separately. The timings here cover
+only the three Node applications. Local samples are under
+`target/verification/cross-host-log.tmPoy6/directory-log-{1,2,3}.json`.

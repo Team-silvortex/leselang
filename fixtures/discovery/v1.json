@@ -18,7 +18,20 @@
       ] }]
     }
   ],
+  "projection": {
+    "article": [
+      { "id": "read_title", "inputs": [], "effect": "read" },
+      { "id": "read_content", "inputs": [], "effect": "read" },
+      { "id": "publish_article", "inputs": ["title", "content"], "effect": "write" },
+      { "id": "check_article", "inputs": [], "effect": "read" }
+    ],
+    "stock": [
+      { "id": "read_stock", "inputs": [], "effect": "read" },
+      { "id": "reserve_stock", "inputs": ["item"], "effect": "write" }
+    ]
+  },
   "values": { "selection": "document-7", "status": "ready" },
+  "selection_history": ["A", "B", "A"],
   "interruptions": [
     { "stage": "before-edit", "edits": 0, "saves": 0 },
     { "stage": "before-save", "edits": 1, "saves": 0 },

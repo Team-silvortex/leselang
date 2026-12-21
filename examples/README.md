@@ -43,6 +43,7 @@ that answers your question.
 | What if an action succeeds but its reply is lost? | [Node review button](../docs/node-agent-host.md#first-gui-workflow) | The in-memory host records one write. The caller reports an uncertain action and withholds verification. |
 | Can one caller use two applications? | [Generated Rust and TypeScript inventory bindings](../docs/operation-interface.md#compare-two-inventory-hosts) | Compare the readback and retained writes under the same grants and interruptions. |
 | Can I use a page offline? | [Draft and ticket queue](../consumer/javascript/browser/README.md) | Check the DOM and application state after a Wasm session. |
+| Can a browser save a native application's selection? | [Shared directory check](../consumer/javascript/browser/README.md#pair-a-native-catalog-with-a-browser-editor) | Interrupt the save, restart either application and check both the original draft and its replacement. |
 
 For other languages, see [SDK support](../packages/README.md).
 For native hosts, cross-application experiments and compatibility checks,

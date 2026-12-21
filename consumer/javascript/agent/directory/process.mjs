@@ -4,7 +4,7 @@ import { identifier, record } from "./records.mjs";
 import { currentAccount, onAccountRetired, retiredRead } from "./accounts.mjs";
 import { deliverLog, logRequest } from "../remote-log.mjs";
 import { delegationControls, jobOperations } from "../delegation/process.mjs";
-import { startNativeJobs } from "../delegation/native-pipe.mjs";
+import { startNativeParticipant } from "../delegation/native-pipe.mjs";
 
 // The launcher, not the discovering caller, chooses the executable and owns
 // diagnostics, approval and termination. One IPC channel belongs to one child.
@@ -14,8 +14,9 @@ export async function startApplication(directory, host, {
   if (!Number.isInteger(intentSlots) || intentSlots < 1 || intentSlots > 64) throw new Error("invalid_intent_slots");
   if (typeof outboundOnly !== "boolean" || (outboundOnly && !["catalog", "editor"].includes(host)))
     throw new Error("invalid_participant_mode");
-  if (executor !== "node" && (executor !== "rust" || host !== "jobs" || jobStore === undefined))
-    throw new Error("invalid_executor");
+  const nativeCatalog = executor === "rust" && host === "catalog" && !outboundOnly;
+  const nativeJobs = executor === "rust" && host === "jobs" && jobStore !== undefined;
+  if (executor !== "node" && !nativeCatalog && !nativeJobs) throw new Error("invalid_executor");
   if (accountPairing !== undefined) {
     if (host !== "editor" || recoverySubject !== undefined) throw new Error("invalid_account_pairing");
     currentAccount(accountPairing);
@@ -37,7 +38,7 @@ export async function startApplication(directory, host, {
       args.push(mode, path);
     }
   }
-  const native = executor === "rust" && startNativeJobs(args, receive, close);
+  const native = executor === "rust" && startNativeParticipant(args, receive, close);
   const child = native ? native.child : fork(new URL("./child.mjs", import.meta.url), args, {
     execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
@@ -72,7 +73,7 @@ export async function startApplication(directory, host, {
     if (closing) throw new Error("participant_closed");
     const id = ++serial;
     const call = Promise.withResolvers();
-    const approvals = native && type === "call" && jobOperations(member, request);
+    const approvals = nativeJobs && type === "call" && jobOperations(member, request);
     waiting.set(id, { ...call, peerRequest, log, deliver, signal, approvals });
     const timer = setTimeout(() => close(new Error("participant_timeout")), 20000);
     const cancel = () => send({ type: "cancel", id });
@@ -143,9 +144,10 @@ export async function startApplication(directory, host, {
     const manifest = await ready.promise;
     if (drainingStartup) throw new Error("participant_closed");
     if (closing || (!outboundOnly && manifest?.host !== host)) throw new Error("wrong_participant");
+    let changing = false;
     member = outboundOnly ? directory.connect({ accountPairing }) : directory.join(manifest, (request, signal, log, _invoke, caller) => {
       // Different directory objects can share this single-call pipe.
-      if (active) return { status: "rejected", error: "busy", possiblePartialEffects: false };
+      if (active || changing) return { status: "rejected", error: "busy", possiblePartialEffects: false };
       active = ask("call", { request, signal, log, caller }).finally(() => { active = undefined; });
       return active;
     }, { accountPairing });
@@ -164,7 +166,21 @@ export async function startApplication(directory, host, {
       readSelection: permit => previewRequest("preview", ({ reference }) =>
         member.agent.invoke(reference, "inspect", {}, permit)),
     } : {};
-    const jobs = delegationControls(host, member, ask, storeMode, exited, recoverySubject, accountPairing);
+    // Only the owner can change the selection. Retire the previous revision
+    // synchronously, including while a dependent browser write is in flight.
+    async function select(selected) {
+      if (changing || !["A", "B"].includes(selected)) throw new Error("invalid_selection");
+      changing = true;
+      try {
+        const reference = member.changed("selection");
+        const state = await ask("select", { request: selected });
+        if (state?.revision !== reference.revision || state.selected !== selected) throw new Error("selection_mismatch");
+        return reference;
+      } catch (error) { close(); throw error; }
+      finally { changing = false; }
+    }
+    const controls = nativeCatalog ? { select }
+      : delegationControls(host, member, ask, storeMode, exited, recoverySubject, accountPairing);
     if (accountPairing) {
       const detach = onAccountRetired(accountPairing, () => {
         if (!closing) send({ type: "accountChanged" });
@@ -172,7 +188,7 @@ export async function startApplication(directory, host, {
       void exited.then(detach);
     }
     return Object.freeze({
-      ...member, ...preview, ...jobs, ...(host === "jobs" && { executor }),
+      ...member, ...preview, ...controls, ...((host === "jobs" || nativeCatalog) && { executor }),
       pid: child.pid, exited, close, paused: paused.promise,
       ...(!outboundOnly && { workerStopped: workerStopped.promise, snapshot: () => ask("snapshot") }),
       async resume() { send({ type: "resume" }); await active; },

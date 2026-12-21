@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { openTicketProcess } from "../../agent/ticket-process.mts";
+import { createHostDirectory } from "../../agent/directory/directory.mjs";
 
 const { envelope } = JSON.parse(readFileSync(new URL("../../../../fixtures/handoff/v1.json", import.meta.url)));
 const { id, target } = envelope;
@@ -13,6 +14,44 @@ test("the native draft build isolates the networked entry from the offline files
   const html = bundle("native-draft");
   assert.ok(html.includes("connect-src 'self'"));
   assert.ok(html.includes("<!--native-pair-->"));
+});
+
+test("a directory invitation only accepts page replies and disconnect during admission publishes nothing", { timeout: 5000 }, async t => {
+  const { startDirectoryEditor } = await import("./server.mjs");
+  const directory = createHostDirectory();
+  const initial = directory.agent.discover().checkpoint;
+  const page = await startDirectoryEditor(directory);
+  t.after(() => page.close());
+  const { origin } = page.url;
+  const html = await (await fetch(page.url)).text();
+  const path = html.match(/data-channel="(\/[a-f0-9-]+)"/)[1];
+  assert.equal((await fetch(page.url)).status, 410);
+  const post = (op, body = "", from = origin) => fetch(origin + path + "/" + op, {
+    method: "POST", headers: { origin: from, "content-type": "text/plain" }, body,
+  });
+  assert.equal((await post("open", "", "null")).status, 403);
+  assert.equal((await post("reply", "{}")).status, 409);
+  assert.equal((await post("open", "unexpected")).status, 409);
+  const stream = await post("open");
+  assert.equal(stream.status, 200);
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  let line = "";
+  while (!line.includes("\n")) {
+    const { done, value } = await reader.read();
+    assert.ok(!done, "the launcher closed before greeting the editor");
+    line += value;
+  }
+  const first = JSON.parse(line);
+  assert.equal(first.kind, "call");
+  assert.equal(first.method, "describe");
+  assert.equal((await post("open")).status, 409);
+  assert.equal((await post("reply", JSON.stringify(first))).status, 400);
+  for (const op of ["select", "grant", "invoke", "snapshot"]) assert.equal((await post(op)).status, 404);
+  await reader.cancel();
+  await page.retired;
+  assert.equal(await page.joined, undefined);
+  assert.equal((await post("open")).status, 410);
+  assert.deepEqual(directory.agent.changes(initial).events, []);
 });
 
 test("one document can request one verified ticket, without access to private queue commands", async t => {

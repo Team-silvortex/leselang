@@ -12,6 +12,35 @@ export async function runDirectory(browser, url, context) {
   return { ...normal, history };
 }
 
+// Both the standalone and the mixed directory exercise the real input path.
+export async function typeTitle({ read, waitFor, send, editor }, selector, text) {
+  const frame = "document.querySelector(" + JSON.stringify(selector) + ")";
+  const origin = await read(`(() => {
+    const frame = ${frame};
+    frame.scrollIntoView({ block: "center" });
+    const { x, y } = frame.getBoundingClientRect();
+    return { x, y };
+  })()`);
+  const input = await editor(`(() => {
+    const { x, y, width, height } = document.querySelector("#draft-title").getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`);
+  // The browser may composite the sandbox in a separate renderer. Wait
+  // for the frame hit-test region to follow the parent scroll.
+  await send("Runtime.evaluate", {
+    expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))",
+    awaitPromise: true,
+  });
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, x: origin.x + input.x, y: origin.y + input.y,
+      button: "left", clickCount: 1 });
+  }
+  await waitFor("document.activeElement === " + frame, "editor focus");
+  assert.equal(await editor("document.activeElement.id"), "draft-title");
+  await editor('document.querySelector("#draft-title").select()');
+  await send("Input.insertText", { text: text });
+}
+
 async function runOne(browser, url, context, tracing) {
   return withBrowserPage(browser, url, context, async ({ read, click, waitFor, openFrame, send }) => {
     const card = name => '[data-host="' + name + '"]';
@@ -123,30 +152,7 @@ async function runOne(browser, url, context, tracing) {
     await click(card("service") + " .pick");
     await click("#prepare");
     assert.equal(await read(outcome), "prepared");
-    const origin = await read(`(() => {
-      const frame = ${field(card("editor") + " iframe")};
-      frame.scrollIntoView({ block: "center" });
-      const { x, y } = frame.getBoundingClientRect();
-      return { x, y };
-    })()`);
-    const input = await editor(`(() => {
-      const { x, y, width, height } = document.querySelector("#draft-title").getBoundingClientRect();
-      return { x: x + width / 2, y: y + height / 2 };
-    })()`);
-    // The browser may composite the sandbox in a separate renderer. Wait
-    // for the frame hit-test region to follow the parent scroll.
-    await send("Runtime.evaluate", {
-      expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))",
-      awaitPromise: true,
-    });
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await send("Input.dispatchMouseEvent", { type, x: origin.x + input.x, y: origin.y + input.y,
-        button: "left", clickCount: 1 });
-    }
-    await waitFor("document.activeElement === " + field(card("editor") + " iframe"), "editor focus");
-    assert.equal(await editor("document.activeElement.id"), "draft-title");
-    await editor('document.querySelector("#draft-title").select()');
-    await send("Input.insertText", { text: "保留手写草稿" });
+    await typeTitle({ read, waitFor, send, editor }, card("editor") + " iframe", "保留手写草稿");
     assert.equal((await editorState(editor)).title, "保留手写草稿");
     await count(2);
     await checkStopped("a manual edit retires the remote binding");

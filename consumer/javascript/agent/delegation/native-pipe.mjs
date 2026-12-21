@@ -1,13 +1,14 @@
-// A private, bounded pipe for the independent Rust authority. No caller
+// A private, bounded pipe for independent Rust participants. No caller
 // controls the executable, startup arguments or frame IDs.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const suffix = process.platform === "win32" ? ".exe" : "";
-const binary = fileURLToPath(new URL("../../../../target/lean/leselang-job-authority" + suffix, import.meta.url));
 const limit = 32 * 1024;
 
-export function startNativeJobs(args, receive, close) {
+export function startNativeParticipant(args, receive, close) {
+  const name = args[0] === "catalog" ? "examples/directory_catalog" : "leselang-job-authority";
+  const binary = fileURLToPath(new URL("../../../../target/lean/" + name + suffix, import.meta.url));
   const child = spawn(binary, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const frame = Buffer.alloc(limit);

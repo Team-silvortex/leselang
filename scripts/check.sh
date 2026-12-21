@@ -19,8 +19,8 @@ Groups:
   scalar-consumers  Compare Python, C11 and C++17 hosts against the real worker (requires libcjson)
   javascript      SDK (including packed Consumer) and Tauri frontend tests
   browser-consumer  Draft workflow and guarded job tracking across headless Chromium windows with a local Rust worker
-  browser-wasm-build  Build the offline pages and the separate Rust queue / TypeScript draft demo
-  browser-wasm      Check Wasm/native parity, tab grant lifetimes and Rust-to-browser handoff in Chromium
+  browser-wasm-build  Build offline pages and the paired Rust queue and catalog examples
+  browser-wasm      Check Wasm parity, grants, handoff and the mixed Rust/browser directory in Chromium
   site            Build the bilingual developer site and check the Wasm playground in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
@@ -170,6 +170,7 @@ check_group() {
             ;;
         browser-wasm-build)
             cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
+            cargo_checked build --manifest-path consumer/Cargo.toml --example directory_catalog
             run cargo build --locked --offline --release --target wasm32-unknown-unknown --target-dir "$repo_dir/target" --manifest-path hosts/wasm/Cargo.toml
             run npm run build --prefix packages/javascript
             run node consumer/javascript/browser/offline/build.mjs
@@ -181,6 +182,7 @@ check_group() {
                 consumer/javascript/browser/workflow/*.test.mjs \
                 packages/javascript/test/routed-workflow-host.test.mjs packages/javascript/test/wasm/registered.mjs
             cargo_checked build --manifest-path hosts/registered/Cargo.toml --bin leselang-agent-worker
+            run node --test --test-reporter=tap consumer/javascript/browser/directory/mixed.test.mjs
             run node consumer/javascript/browser/acceptance.mjs --wasm
             ;;
         registered)
@@ -247,6 +249,7 @@ check_group() {
             cargo_checked build --manifest-path consumer/Cargo.toml --example lost_reply_relay
             cargo_checked build --manifest-path consumer/Cargo.toml --example inventory_endpoint
             cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
+            cargo_checked build --manifest-path consumer/Cargo.toml --example directory_catalog
             cargo_checked build --manifest-path consumer/rust-jobs/Cargo.toml
             cargo_checked build --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host
             cargo_checked test --manifest-path hosts/tauri/Cargo.toml --no-default-features --example node_host

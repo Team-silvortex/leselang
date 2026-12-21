@@ -36,7 +36,7 @@ export async function withBrowserPage(browser, url, browserContextId, exercise, 
       await command(session, "Network.enable");
       await command(session, "Runtime.enable");
       await command(session, "Network.setCacheDisabled", { cacheDisabled: true });
-      await command(session, "Network.emulateNetworkConditions", {
+      if (offline || session !== sessionId) await command(session, "Network.emulateNetworkConditions", {
         offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
       });
       if (observeFrames) await command(session, "Target.setAutoAttach", {
@@ -44,7 +44,7 @@ export async function withBrowserPage(browser, url, browserContextId, exercise, 
         filter: [{ type: "iframe" }, { exclude: true }],
       });
     }
-    if (offline) await observe(sessionId);
+    if (offline || observeFrames) await observe(sessionId);
     const navigation = await send("Page.navigate", { url: url.href });
     assert.ok(!navigation.errorText, navigation.errorText);
 
@@ -82,7 +82,10 @@ export async function withBrowserPage(browser, url, browserContextId, exercise, 
       });
       const readFrame = (expression) => read(expression, session, executionContextId);
       assert.equal(await readFrame("origin"), "null", `${selector} must be an opaque sandbox`);
-      assert.equal(await readFrame("navigator.onLine"), false, `${selector} must run offline`);
+      if (offline || session !== sessionId) {
+        assert.equal(await readFrame("navigator.onLine"), false, `${selector} must run offline`);
+      }
+      if (!offline) assert.match(await readFrame('document.querySelector("meta[http-equiv]").content'), /connect-src 'none'/);
       await checkFrameModule(node.frameId);
       return readFrame;
     }
@@ -94,6 +97,9 @@ export async function withBrowserPage(browser, url, browserContextId, exercise, 
         await checkFrameModule(frameTree.frame.id);
       }
       assert.deepEqual(resourceRequests, [], "The offline file requested a network resource or sibling file");
+    } else if (observeFrames) {
+      assert.deepEqual(resourceRequests.filter(address => new URL(address).origin !== url.origin), [],
+        "The paired application contacted another origin");
     }
     return result;
   } finally {

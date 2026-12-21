@@ -4,7 +4,7 @@
 
 # LeseLang
 
-**项目版本 0.5.0** · [源码提交 `dea5b4e`](https://github.com/Team-silvortex/leselang/commit/dea5b4e52addb7aa17a43eb6b439f91d85c13aae) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
+**项目版本 0.5.1** · [源码提交 `8452f42`](https://github.com/Team-silvortex/leselang/commit/8452f423459db66140f47a055ff5073d23055693) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
 [**在线试用 ↗**](https://team-silvortex.github.io/leselang/zh.html#playground) · [CLI](#快速上手) · [指南](docs/using-lese.zh-CN.md) · [SDK](packages/README.md) · [文档](docs/README.md) · [English](README.md)
 
@@ -101,12 +101,12 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.5.0](docs/versioning.md#upgrade-from-049-to-050) · [已登记的源码版本](docs/versioning.md) · [0.5.0 路线图](docs/roadmap-0.5.0.md)
+[升级至 0.5.1](docs/versioning.md#upgrade-from-050-to-051) · [已登记的源码版本](docs/versioning.md) · [协议对照](docs/protocol-map.md) · [0.6.0 路线图](docs/roadmap-0.6.0.md)
 
-[0.5.0 候选版](docs/acceptance/README.md#2026-12-20--leselang-050-release-candidate)减少了通过本地套接字发送 Effect 时的开销。Node 默认仍为每个任务启动独立进程。同一个端点连续执行标量任务时，可以选择[复用进程](docs/operations-host-protocol.md#sequential-workers)，v2 还可以复用上一次编译的程序。
+[0.5.1 候选版](docs/acceptance/README.md#2026-12-21--leselang-051-release-candidate)修正了示例中动态目录丢失任务参数、误判读写性质的问题。现在可以用[同一份目录](docs/host-directory.md#one-directory-across-runtimes)连接 Rust 原生进程、Node 服务和浏览器编辑器。
 
-在[跨应用恢复示例](docs/host-delegation.md#recover-after-all-participants-exit)里，Rust 执行方可能在调用方读到第一条回复前就已退出。启动器现在能保留已发出的启动错误。迟到的就绪消息无法注册已经退出的执行方，新读取方也需要独立授权才能核对结果。
+[恢复示例](docs/account-pairing.md)演示了用户切换账号又切回来时，旧请求的迟到回执如何被丢弃。新会话需要重新获得只读授权才能核对结果。[可选日志](docs/host-directory.md#trace-calls-and-grants)能区分未收到回复和收到后丢弃，核对期间不会重放写入。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.4.9 升级的说明](docs/versioning.md#upgrade-from-049-to-050)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
+接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.5.0 升级的说明](docs/versioning.md#upgrade-from-050-to-051)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

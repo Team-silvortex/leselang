@@ -8,6 +8,7 @@
   ],
   "verified": ["call_requested", "call_authorized", "call_dispatched", "call_verified"],
   "rejected": ["call_requested", "call_rejected"],
+  "missing": ["call_requested", "call_authorized", "call_dispatched", "delivery_cancelled", "ended_without_reply"],
   "revoked": ["call_requested", "call_authorized", "call_dispatched", "delivery_cancelled", "late_reply_discarded"],
   "unconfirmed": ["call_requested", "call_authorized", "call_dispatched", "call_unconfirmed"]
 }

@@ -209,7 +209,7 @@ export function createPageProxy(port, isLive, onRetired = () => {}) {
   });
 }
 
-export function connectPage(frame, page, key, { onRetired = () => {}, signal } = {}) {
+export function connectPage(frame, page, key, { onRetired = () => {}, signal, bindPort = createPageProxy } = {}) {
   if (!frame.contentWindow || !validPair(page, key)) throw new Error("invalid_workflow_page");
   const owner = window;
   return new Promise((resolve, reject) => {
@@ -231,12 +231,18 @@ export function connectPage(frame, page, key, { onRetired = () => {}, signal } =
       if (event.source !== frame.contentWindow || event.origin !== "null" || event.data?.protocol !== protocol
         || event.data.page !== page || event.data.key !== key || event.ports.length !== 1) return;
       cleanup();
-      const endpoint = createPageProxy(event.ports[0], () => frame.isConnected, reason => {
-        frame.removeEventListener("load", endpoint.close);
-        onRetired(reason);
-      });
-      frame.addEventListener("load", endpoint.close, { once: true });
-      resolve(endpoint);
+      const [port] = event.ports;
+      try {
+        const endpoint = bindPort(port, () => frame.isConnected, reason => {
+          frame.removeEventListener("load", endpoint.close);
+          onRetired(reason);
+        });
+        frame.addEventListener("load", endpoint.close, { once: true });
+        resolve(endpoint);
+      } catch (error) {
+        port.close();
+        reject(error);
+      }
     }
     if (signal?.aborted) return leave();
     signal?.addEventListener("abort", leave, { once: true });

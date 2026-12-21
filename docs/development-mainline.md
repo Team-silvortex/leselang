@@ -1,15 +1,19 @@
 # Selecting development work
 
-The [0.5.0 roadmap](roadmap-0.5.0.md) prioritizes performance and reliability
-on existing applications. After the five [portability goals](#portable-task-qualification)
-and the [local candidate check](#performance-and-reliability), the next
-three goals are cross-application experiments.
+The [0.6.0 roadmap](roadmap-0.6.0.md) uses the [existing protocols](protocol-map.md)
+to test cross-application control. The five [portability goals](#portable-task-qualification)
+and the [0.5.0 candidate](#performance-and-reliability) supply the baseline.
 The [0.4.0 integration goals](../STATUS.md#integration-experience-for-040)
 remain completed contracts in the inventory.
 
 The ordered goals and objective are maintained in
-[the mainline manifest](../project/status/milestones.json). View the current
-task from the repository root after building the [status tool](../STATUS.md).
+[the mainline manifest](../project/status/milestones.json). The
+[owner restart check](acceptance/development-tensor.md#2026-12-21--tracing-across-owner-restart)
+closed the last of these goals. A `complete` result applies to this
+ordered list. For the next release gate see
+[candidate qualification](roadmap-0.6.0.md#4-qualify-the-same-candidate).
+Inspect the inventory from the repository root after building the
+[status tool](../STATUS.md).
 
 ```sh
 target/lean/leselang-dev tensor next
@@ -35,19 +39,25 @@ retain the same grants, verifier and independent ledger checks. Keep the
 
 ## Cross-application trials
 
-These experiments extend the current examples. None is a prerequisite
-for qualifying the existing behavior for 0.5.0.
+The [article and inventory checks](acceptance/javascript.md#2026-12-21--directory-task-projection)
+confirm that discovery preserves task names, inputs and read/write
+declarations. The [mixed directory](acceptance/javascript.md#2026-12-21--mixed-directory)
+then passed all nine interruption cases with a native Rust application
+and a browser editor. The [host session check](acceptance/javascript.md#2026-12-21--host-session-recovery)
+kept each receipt with the right account after a return visit. The
+[owner restart trial](acceptance/javascript.md#2026-12-21--tracing-across-owner-restart)
+kept outcomes and writes identical across four logging modes.
+[Candidate qualification](roadmap-0.6.0.md#4-qualify-the-same-candidate)
+still requires installed applications, compatible callers and cost measurements.
 
-1. **Discover and retire peers.** Put an independent native catalog and
-   a browser editor in [one directory](host-directory.md). Reuse the
-   [membership and interruption cases](../fixtures/discovery/v1.json).
-   Check the original editor's edit and save counts, then replace it.
-   Old calls must leave the replacement untouched. Select it explicitly
-   and obtain fresh approval before saving once.
-2. **Recover under the current login.** [Pair the reader](account-pairing.md)
-   through a host-managed session provider. Deliver a delayed notification
-   from the former session after switching accounts. Check both users'
-   receipts and confirm that recovery submitted no new job.
+1. **Discover and retire peers.** Rerun the [membership and interruption cases](../fixtures/discovery/v1.json)
+   in [one directory](host-directory.md#one-directory-across-runtimes) when the
+   pairing or delivery path changes. Check both editors and the native
+   read count. Old calls must leave the replacement untouched.
+2. **Recover under the current login.** Rerun the [host session example](account-pairing.md#follow-the-host-session)
+   when the owner or delivery path changes. Check both users' receipts,
+   old handles, current grants and zero recovery submissions across all six
+   orders of delayed notifications and delivery.
 3. **Trace the same workflow.** Compare [call and grant records](host-directory.md#trace-calls-and-grants)
    with logging off and on. Distinguish a missing reply from one discarded
    after cancellation. Verify the same retained writes after the grant
@@ -56,7 +66,8 @@ for qualifying the existing behavior for 0.5.0.
 The last two trials both depend on the directory. They have no dependency
 on each other. The manifest orders the work without requiring logging for
 recovery. The [December 20 review](acceptance/development-tensor.md#2026-12-20--cross-application-evidence-review)
-records the evidence for that order.
+records the evidence for that order. The [0.5.0 roadmap](roadmap-0.5.0.md)
+retains the earlier qualification criteria.
 
 ## Portable task qualification
 

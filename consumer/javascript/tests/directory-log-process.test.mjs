@@ -32,6 +32,15 @@ test("real worker records join the exact call, its grant and one three-applicati
     assert.equal(call.callee_instance, result.steps[index].reference.instance);
     assert.ok(rows.some(row => row.event === "grant_issued" && row.grant_id === call.grant_id));
   }
+  const editorSession = rows.find(row => row.host === "editor" && row.runtime);
+  for (const field of ["caller_instance", "callee_instance", "context_id", "grant_id", "parent_call_id"]) {
+    const crossed = rows.map(row => row === editorSession ? { ...row, [field]: "another-owner" } : row);
+    assert.throws(() => checkVerifiedTrace(crossed), assert.AssertionError, field);
+  }
+  const delivered = rows.find(row => row.host === "editor" && row.event === "call_verified");
+  const premature = rows.filter(row => row !== delivered);
+  premature.splice(premature.indexOf(editorSession), 0, delivered);
+  assert.throws(() => checkVerifiedTrace(premature), assert.AssertionError, "delivery before VM records");
   assert.doesNotMatch(JSON.stringify(rows), /document-7|ready|confirmed|arguments|challenge|receipt|result|permit/);
 });
 

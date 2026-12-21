@@ -71,6 +71,20 @@ interrupt the queue process and revoke the editor during a delayed queue call.
 [Build prerequisites and offline
 examples](../consumer/javascript/browser/README.md#open-the-standalone-file-offline)
 
+The same group runs a [shared directory](host-directory.md#one-directory-across-runtimes)
+with a Rust process, a Node service and a sandboxed Chrome editor. Compare
+the [three interruption points](../fixtures/discovery/v1.json) against the
+native title-read counter and both editors' DOM state. Test an identical
+title after a selection change, same-name restarts, a reload and a late
+receipt while a new save is pending. For the
+[owner restart matrix](../consumer/javascript/browser/directory/trace-acceptance.mjs),
+hold a verification reply or the already verified outcome. Retire the
+caller first. Check the [delivery events](../fixtures/discovery/call-log-v1.json)
+and VM sessions, then compare the same results, native reads and retained
+edits with logging disabled, enabled, throwing and overflowing. Keep
+old pages open across the process restart and reject old labels even
+after new grants exist.
+
 ## Commands And Scope
 
 Fetch the pinned dependencies once, then validate the language and consumer
@@ -445,6 +459,12 @@ with Rust and Node. They pause the executor between reads and the reader
 after verification. The [cold trial](account-pairing.md#try-the-switch)
 obtains each login outside the job store. Check both the withheld reply
 and the immutable job evidence, including zero recovery submissions.
+The [host session tests](../consumer/javascript/tests/delegation-host-sessions.test.mjs)
+repeat all six orderings of prior login, logout and delivery events
+after a switch and a return visit. Check the live grants and both private
+reservations. Reopen SQLite independently and compare jobs, documents and
+receipts. A [single lost reply](account-pairing.md#follow-the-host-session)
+must leave one job even if another account reserved the same goal.
 
 The [batch evidence tests](batch-evidence.md) use a separate
 [fixture](../fixtures/application-operations/batch-evidence.json).

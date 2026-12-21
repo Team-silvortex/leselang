@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "portable-tasks-and-cross-application-control",
-  "objective": "Improve performance and reliability on existing LeseLang paths for 0.5.0. Compare equivalent tasks, preserve caller authority and check retained state after interruption before extending cross-application control.",
+  "objective": "For 0.6.0 reuse the 0.5.0 protocols across applications. Preserve task declarations, bind each call to its live context and compare retained writes after interruption, login changes and recovery with tracing off and on.",
   "goals": [
     "embedding/compatibility/interface-v1",
     "embedding/rust/interface-mapping",

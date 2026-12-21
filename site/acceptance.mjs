@@ -31,13 +31,22 @@ async function exercise({ read, click, send, waitFor }, lang) {
   assert.equal(await read('document.querySelector("#lab")?.hidden'), false, "the Wasm playground should be available");
   const resources = 'performance.getEntriesByType("resource").filter(r => r.name.split("?")[0].endsWith(".wasm")).length';
   assert.equal(await read(resources), 0, "reading the site should not load Wasm");
+  const desktop = await read("[innerWidth, innerHeight]");
+  // Chrome can acknowledge an override before the renderer applies the resize.
+  const waitForViewport = (width, height) => waitFor(
+    `innerWidth === ${width} && innerHeight === ${height}`, `${lang} viewport ${width}×${height}`,
+  );
   for (const width of [1440, 768, 390, 320]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 870, deviceScaleFactor: 1, mobile: width < 450 });
+    await waitForViewport(width, 870);
     assert.equal(await read("document.documentElement.scrollWidth <= innerWidth"), true, `${lang} overflow at ${width}`);
     assert.equal(await read('document.querySelector("#commands").parentElement.scrollWidth <= document.querySelector("#commands").parentElement.clientWidth'),
       true, `${lang} quick start commands clipped at ${width}`);
   }
-  if (lang === "en") await send("Emulation.clearDeviceMetricsOverride");
+  if (lang === "en") {
+    await send("Emulation.clearDeviceMetricsOverride");
+    await waitForViewport(...desktop);
+  }
   for (const [mode, receipt, observed, writes, verified] of [
     ["grant", "ok", "done", "1", "true"],
     ["read", "rejected", "pending", "0", "false"],
@@ -45,6 +54,7 @@ async function exercise({ read, click, send, waitFor }, lang) {
     ["grant", "ok", "done", "1", "true"],
   ]) {
     await click(`input[value="${mode}"] + span`);
+    assert.equal(await read('document.querySelector("input[name=case]:checked").value'), mode);
     assert.equal(await read('document.querySelector("#lab").dataset.state'), "idle");
     assert.equal(await read('document.querySelector("#trace").hidden'), true);
     await click("#run");

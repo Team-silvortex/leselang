@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::Value;
 
 const FIXTURE: &str = include_str!("../../../fixtures/discovery/delegation-v1.json");
 

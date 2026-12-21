@@ -5,7 +5,7 @@ import { connectPage, createPageProxy, exposePage, servePagePort } from "./page-
 
 // Browser shell fixture with real MessagePorts. Window routing is explicit so
 // a different document can attempt to introduce its own port during pairing.
-async function pair(host, introduce, onRetired, options) {
+async function pair(host, introduce, onRetired, options, bindPort) {
   const owner = new EventTarget();
   const child = new EventTarget();
   const frame = Object.assign(new EventTarget(), { contentWindow: child, isConnected: true });
@@ -22,7 +22,7 @@ async function pair(host, introduce, onRetired, options) {
   };
   try {
     globalThis.window = owner;
-    const pending = connectPage(frame, "test", key, { onRetired });
+    const pending = connectPage(frame, "test", key, { onRetired, bindPort });
     globalThis.window = child;
     globalThis.document = { readyState: "complete" };
     exposePage(host, "test", key, options);
@@ -32,6 +32,35 @@ async function pair(host, introduce, onRetired, options) {
     delete globalThis.document;
   }
 }
+
+test("a native relay receives only the paired document port and retires on reload", async () => {
+  const ports = [];
+  let closed = 0;
+  const { port1, port2 } = new MessageChannel();
+  const { frame, endpoint } = await pair({ async describe() { return "editor"; }, close() {} },
+    ({ ready, child, data }) => ready(child, "null", { ...data, key: crypto.randomUUID() }, [port2]),
+    () => { closed++; }, undefined, (port, live, retire) => {
+      ports.push(port);
+      return createPageProxy(port, live, retire);
+    });
+  try {
+    assert.equal(ports.length, 1);
+    assert.notEqual(ports[0], port2);
+    assert.equal(await endpoint.describe(new AbortController().signal), "editor");
+    frame.dispatchEvent(new Event("load"));
+    assert.equal(closed, 1);
+    await assert.rejects(endpoint.describe(new AbortController().signal), /page_link_closed/);
+  } finally { endpoint.close(); port1.close(); port2.close(); }
+});
+
+test("a native relay that cannot attach rejects pairing and closes the editor", { timeout: 2000 }, async t => {
+  const stopped = Promise.withResolvers();
+  const unavailable = new Error("relay_unavailable");
+  const joining = pair({ close: stopped.resolve }, undefined, undefined, undefined,
+    port => { t.after(() => port.close()); throw unavailable; });
+  await assert.rejects(joining, error => error === unavailable);
+  await stopped.promise;
+});
 
 test("a document replacement retires its discovery registration exactly once", async () => {
   let retired = 0;

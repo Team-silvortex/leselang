@@ -1,7 +1,7 @@
 # Rust source mapping for Lese interface v1
 
 Use the optional `leselang-interface` workspace to publish tasks that an
-application already knows how to perform. In 0.5.0, pin the
+application already knows how to perform. In 0.5.1, pin the
 [source revision](../../docs/versioning.md#development-snapshots) and depend
 on its `packages/rust` directory under the name `leselang-interface`. The [manual embedding API](../../docs/embedding.md)
 remains available without the mapper.
@@ -26,7 +26,7 @@ Node, the JavaScript SDK, a worker executable or a model service.
 
 ## Hand a verified result to another application
 
-Version 0.5.0 exposes `ObjectReference` and `Handoff` under
+Version 0.5.1 exposes `ObjectReference` and `Handoff` under
 `leselang_interface::schema::handoff`. The [queue Consumer](../../consumer/examples/ticket_endpoint/main.rs)
 uses a generated task to advance and read a ticket, then supplies independent
 confirmation once to a paired editor. The types encode the [portable data
@@ -106,6 +106,28 @@ deliver a result. An oversized reply makes the outcome uncertain. Cancellation
 can leave a committed write. Reconcile with fresh evidence before considering
 another attempt. For fallible callbacks that need explicit failure categories
 or custom metering, use `HostBuilder` directly.
+
+## Observe a single mapped task
+
+In 0.5.1, pass a
+[`SessionLog`](../../docs/session-logging.md) to `TaskHost::start_logged`.
+The ordinary `start` path keeps logging off. Both paths check the whole
+task's grants and named arguments before creating a session. The sink
+borrows for one execution and receives VM metadata without argument or
+result values.
+
+```rust
+use leselang_interface::logging::{LogLevel, LogRecord, SessionLog};
+
+let sink = |row: LogRecord<'_>| eprintln!("{row}");
+let log = SessionLog::new("read-42", LogLevel::Debug, &sink)?;
+let mut session = host.start_logged("read_stock", &[], &["stock.read"], Fuel::new(10_000), log)?;
+```
+
+Drive the session with the same poll, authorize, dispatch and accept loop.
+The [native catalog](../../consumer/examples/directory_catalog.rs) uses
+the directory's call label to correlate the records. The host still
+decides whether to release a result to the caller.
 
 Run `sh scripts/check.sh consumer` for the SDK, compile-time diagnostics,
 [shared cases](../../consumer/tests/interface_mapping.rs) and existing

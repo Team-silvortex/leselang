@@ -1,21 +1,21 @@
 # Documentation
 
-These guides cover the [LeseLang 0.5.0 source baseline](../README.md#leselang).
-[Upgrading from 0.4.9](versioning.md#upgrade-from-049-to-050) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
+These guides cover the [LeseLang 0.5.1 source baseline](../README.md#leselang).
+[Upgrading from 0.5.0](versioning.md#upgrade-from-050-to-051) · [Earlier upgrades and artifact verification](versioning.md) · [Acceptance records by topic](acceptance/README.md)
 
 ## Start Here
 
-[0.5.0 candidate evidence](acceptance/README.md#2026-12-20--leselang-050-release-candidate) covers installation, mixed versions,
-worker timings and recovery. The [0.4.0 preview](preview-0.4.0.md) records the original trial.
+[0.5.1 candidate evidence](acceptance/README.md#2026-12-21--leselang-051-release-candidate) covers installation,
+mixed versions, session recovery and cross-host logging. The [0.4.0 preview](preview-0.4.0.md) records the original trial.
 
 **[How to use Lese](using-lese.md) · [Lese 的正确打开方式](using-lese.zh-CN.md)**
 Follow one review request from the user's intent to a verified result.
 Try the success, refusal and lost-confirmation cases before choosing an SDK.
 For runnable code, [choose an example by task](../examples/README.md).
 
-The [0.5.0 roadmap](roadmap-0.5.0.md) pairs measurements of existing
-execution paths with checks of the caller's result and the host's retained
-state under interruption.
+The [protocol map](protocol-map.md) follows a call from its task declaration
+to its receipt. The [0.6.0 roadmap](roadmap-0.6.0.md) describes the next
+cross-application checks. The [0.5.0 roadmap](roadmap-0.5.0.md) records the earlier goals.
 
 Use [project status](../STATUS.md) for current capability state, the
 [tensor protocol](development-tensor.md) for evidence and scoring rules, and the
@@ -26,7 +26,7 @@ Use [project status](../STATUS.md) for current capability state, the
 | Write and run LeseLang | [Language and CLI](language.md) → [examples](../examples) |
 | Let an agent invoke a predefined task | [Interface v1, Rust and TypeScript source mapping](operation-interface.md) |
 | Pass a verified result between independent applications | [Cross-host object handoff v1](cross-host-handoff.md), [offline tabs](../consumer/javascript/browser/README.md#run-the-workflow-in-independent-tabs) and [Rust to TypeScript](cross-host-handoff.md#native-rust-source) |
-| Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs) and [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) (experimental) |
+| Find live application objects and track restarts | [Host directory prototype](host-directory.md), [Node process demo](../consumer/javascript/agent/directory-demo.mjs), [offline directory](../consumer/javascript/browser/README.md#discover-live-applications) and [Rust with Chrome](host-directory.md#one-directory-across-runtimes) (experimental) |
 | Recover a result after the submitting application exits | [Query-only delegation](host-delegation.md) and [three-process demo](../consumer/javascript/agent/delegation-demo.mjs) (experimental) |
 | Check a job after the executor commits and crashes | [Read-only restart](host-delegation.md#recover-after-an-executor-restart) and [process crash demo](../consumer/javascript/agent/delegation-restart-demo.mjs) (experimental) |
 | Query a job after every application and the launcher exit | [Pair a fresh reader](host-delegation.md#recover-after-all-participants-exit) and [cold restart demo](../consumer/javascript/agent/delegation-cold-demo.mjs) (experimental) |

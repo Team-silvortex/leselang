@@ -3,6 +3,7 @@ use super::{
     embedding::{
         self, Fuel, Host, HostBuilder, HostFailure, Program, ScalarType, ScalarValue, Session,
     },
+    logging::SessionLog,
     schema::{Catalog, Interface, Scalar},
 };
 use std::{cell::RefCell, fmt};
@@ -130,6 +131,30 @@ impl<'a> TaskHost<'a> {
         grants: &[&str],
         fuel: Fuel,
     ) -> Result<Session<'h, 'h, 'a>, TaskError> {
+        self.start_task(task_id, arguments, grants, fuel, None)
+    }
+
+    /// Like [Self::start], with a VM subscription for this execution only.
+    /// An invalid request or insufficient grants produce no session records.
+    pub fn start_logged<'h>(
+        &'h self,
+        task_id: &str,
+        arguments: &[(&str, &str)],
+        grants: &[&str],
+        fuel: Fuel,
+        log: SessionLog<'h>,
+    ) -> Result<Session<'h, 'h, 'a>, TaskError> {
+        self.start_task(task_id, arguments, grants, fuel, Some(log))
+    }
+
+    fn start_task<'h>(
+        &'h self,
+        task_id: &str,
+        arguments: &[(&str, &str)],
+        grants: &[&str],
+        fuel: Fuel,
+        log: Option<SessionLog<'h>>,
+    ) -> Result<Session<'h, 'h, 'a>, TaskError> {
         let index = self
             .catalog
             .tasks
@@ -154,8 +179,15 @@ impl<'a> TaskHost<'a> {
             .iter()
             .map(|&(name, text)| (name.to_owned(), ScalarValue::String(text.to_owned())))
             .collect();
-        self.host
-            .start_with_arguments(&self.programs[index], inputs, grants, fuel)
-            .map_err(TaskError::Start)
+        let program = &self.programs[index];
+        match log {
+            Some(log) => self
+                .host
+                .start_with_arguments_logged(program, inputs, grants, fuel, log),
+            None => self
+                .host
+                .start_with_arguments(program, inputs, grants, fuel),
+        }
+        .map_err(TaskError::Start)
     }
 }

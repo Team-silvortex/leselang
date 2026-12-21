@@ -357,3 +357,69 @@ The 0.5.0 tool validated 115 cells. It reported 100 closed contracts and
 six of nine closed goals. Both `tensor next --json` and
 `tensor next --priority active --json` selected `hosts/consumers/host-directory`.
 The other two cross-application trials retain their earlier status.
+
+## 2026-12-21 — Planning the 0.6.0 trials
+
+On the working tree based on `a2d47d8`, the [protocol review](../protocol-map.md)
+and the [0.5.0 comparison](javascript.md#2026-12-21--directory-projection-and-context)
+changed the objective and the first action for `hosts/consumers/host-directory`.
+Check named inputs and read/write classification before pairing the native
+and browser participants. The in-memory check leaves the mixed trial open.
+
+On macOS arm64, `sh scripts/check.sh tensor` passed. Both unfiltered
+and active-only `tensor next --json` selected the directory. Goal order,
+dependencies and scores stayed unchanged. Six of nine goals and 100 of
+115 contracts remained closed.
+
+## 2026-12-21 — Task declarations in discovery
+
+The [article and inventory comparison](javascript.md#2026-12-21--directory-task-projection)
+resolved the input and effect mismatch in the independent Consumer.
+`hosts/consumers/host-directory` now points directly to the mixed
+native and browser check. The separate Node and Chrome runs leave the
+sixth criterion open. The cell retains five of six checks and 83% progress.
+
+## 2026-12-21 — One directory across runtimes
+
+The [Rust, Node and Chrome check](javascript.md#2026-12-21--mixed-directory)
+closed the sixth criterion for `hosts/consumers/host-directory`. The cell
+now tracks maintenance of this specific trusted local Consumer contract.
+It does not establish OS-wide discovery, distributed commit or general
+browser support. The public packages remain at 0.5.0.
+
+The inventory retained 115 cells, with 101 closed contracts and seven
+of nine mainline goals closed. Both default and active-only
+`tensor next --json` selected `hosts/consumers/delegated-recovery`.
+The [login provider and tracing trials](../roadmap-0.6.0.md#3-check-recovery-and-tracing-independently)
+remain independent, with their existing acceptance criteria.
+
+## 2026-12-21 — Recovery under a host session
+
+The [host session checks](javascript.md#2026-12-21--host-session-recovery)
+closed the ninth criterion of `hosts/consumers/delegated-recovery`.
+The maintained contract covers a local application on macOS arm64 with
+an independent profile source, JavaScript reader and Node or Rust
+executor. The host still owns authentication. Each new login required
+fresh assignment and approval. No recovery run submitted a job.
+
+The inventory kept 115 cells, with 102 closed contracts and eight of
+nine ordered goals closed. Both `tensor next --json` and
+`tensor next --priority active --json` selected
+`hosts/consumers/cross-host-logging`. That remaining goal checks the
+mixed directory across grant-owner restart with and without tracing.
+Candidate qualification remains separate.
+
+## 2026-12-21 — Tracing across owner restart
+
+The [mixed directory matrix](javascript.md#2026-12-21--tracing-across-owner-restart)
+closed the fourth criterion of `hosts/consumers/cross-host-logging`.
+The local Consumer distinguished an adapter ending without a reply from
+a reply discarded after caller retirement. A fresh grant owner refused
+the old labels. All four subscription modes retained the same edits.
+The cell now tracks maintenance of this trusted local contract.
+
+Both `tensor next --json` and `tensor next --priority active --json`
+returned `complete` for the nine ordered goals. The inventory retained
+115 cells, with 103 closed contracts. The remaining 12 cells and the
+[0.6.0 candidate checks](../roadmap-0.6.0.md#4-qualify-the-same-candidate)
+are outside that completion claim.

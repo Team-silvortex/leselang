@@ -75,4 +75,16 @@ test("an installed Bridge and one embedded Rust executor recover without a stand
   assert.equal(switched.accountSwitch.oldApproval, "permission_denied");
   assert.ok(switched.sameReceipt && switched.evidenceAgrees && switched.evidenceUnchanged);
   assert.deepEqual([switched.originalSubmissions, switched.recoverySubmissions], [1, 0]);
+
+  // The optional host session source is needed only for this last trial.
+  for (const path of ["fixtures/discovery/delegation-account-v1.json", agent + "delegation/local-sessions.mjs"])
+    await copyFile(source(path), join(root, path));
+  const hosted = JSON.parse(await run(process.execPath, [agent + "delegation-cold-demo.mjs", "--host-sessions"]));
+  assert.deepEqual([hosted.writer, hosted.recovery, hosted.query], ["rust", "rust", "verified"]);
+  assert.deepEqual([hosted.originalSubmissions, hosted.otherSubmissions, hosted.recoverySubmissions], [1, 0, 0]);
+  assert.deepEqual([hosted.jobs, hosted.documents, hosted.reads], [1, 1, 102]);
+  assert.deepEqual([hosted.hostSessions.orders, hosted.hostSessions.blockedUpdates], [6, 18]);
+  assert.ok(hosted.hostSessions.matchedBothAccounts && hosted.hostSessions.grantsPreserved);
+  assert.ok(hosted.freshLauncher && hosted.priorProcessesExited && hosted.freshReader && hosted.freshExecutor);
+  assert.ok(hosted.sameReceipt && hosted.evidenceAgrees && hosted.evidenceUnchanged);
 });
