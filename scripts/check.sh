@@ -21,6 +21,7 @@ Groups:
   browser-consumer  Draft workflow and guarded job tracking across headless Chromium windows with a local Rust worker
   browser-wasm-build  Build the offline pages and the separate Rust queue / TypeScript draft demo
   browser-wasm      Check Wasm/native parity, tab grant lifetimes and Rust-to-browser handoff in Chromium
+  site            Build the bilingual developer site and check the Wasm playground in Chromium
   registered      Standalone registered-object host, worker and Rust Consumer
   registered-gui  Run the first GUI workflow and compare Rust, Node and C# observations
   operation-evidence  Compare receipt verification, host interruptions and fresh reads in Rust, Node and C#
@@ -39,7 +40,7 @@ Groups:
   all             All applicable groups, sequentially
 
 Install pinned dependencies first; Cargo uses --locked --offline. Checks use
-the lean profile. browser-consumer and browser-wasm use a local Chrome/Chromium
+the lean profile. browser-consumer, browser-wasm and site use a local Chrome/Chromium
 and run separately from all. The optional Wasm artifact, portable-tasks worker
 and benchmarks use Release.
 --list prints commands without running them or creating output directories;
@@ -158,6 +159,14 @@ check_group() {
             run node --test consumer/javascript/browser/relay.test.mjs
             run node consumer/javascript/browser/acceptance.mjs
             run node consumer/javascript/browser/receipt-job-acceptance.mjs
+            ;;
+        site)
+            run cargo build --locked --offline --release --target wasm32-unknown-unknown --target-dir "$repo_dir/target" --manifest-path hosts/wasm/Cargo.toml
+            run npm run build --prefix packages/javascript
+            run node site/build.mjs
+            run node site/artwork.mjs
+            run node --experimental-wasm-jspi --test site/demo.test.mjs site/build.test.mjs
+            run node site/acceptance.mjs
             ;;
         browser-wasm-build)
             cargo_checked build --manifest-path consumer/Cargo.toml --example ticket_endpoint
