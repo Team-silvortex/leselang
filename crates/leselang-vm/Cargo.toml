@@ -12,7 +12,7 @@ leselang-runtime-core = { path = "../leselang-runtime-core" }
 leselang-syntax = { path = "../leselang-syntax" }
 [dev-dependencies]
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.150"
+serde_json = "1.0.157"
 
 [[bench]]
 name = "session-log"

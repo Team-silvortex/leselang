@@ -35,8 +35,11 @@ The HIR, HIR core, syntax and runtime core crates require `serde = "=1.0.228"`
 in production. The VM lists Serde directly only for development and inherits
 the production requirement through those crates. A Consumer requiring
 `serde = "^1.0.229"` has no version in common with that requirement.
-`serde_json = "=1.0.150"` is a development dependency across the language
-crates. The registered worker uses it in production for its wire format.
+The language crates use `serde_json` for development. The registered host
+uses it in production for its wire format. The original 0.5.1 source pin
+requires `=1.0.150`. The updated manifests specify `serde_json = "1.0.157"`,
+so applications can select a compatible 1.x version from 1.0.157 onward.
+Update the Git revision before updating an application's lockfile.
 Running the worker as a separate executable lets each project keep its own
 dependency graph. [VM manifest](../crates/leselang-vm/Cargo.toml) ·
 [Runtime core manifest](../crates/leselang-runtime-core/Cargo.toml) ·

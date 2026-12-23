@@ -10,7 +10,7 @@ description = "Inspect and validate LeseLang's development tensor"
 
 [dependencies]
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.150"
+serde_json = "1.0.157"
 
 [profile.lean]
 inherits = "dev"

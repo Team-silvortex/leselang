@@ -11,4 +11,4 @@ readme = "README.md"
 serde = { version = "=1.0.228", features = ["derive"] }
 
 [dev-dependencies]
-serde_json = "=1.0.150"
+serde_json = "1.0.157"
