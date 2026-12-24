@@ -1,8 +1,8 @@
 // Compare the observed writes, selected job and fresh reads from three independent Consumers.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { root, runtimePaths, runConsumer, verifiedObservations } from "./consumer-observations.mjs";
+import { observationDirectory, root, runtimePaths, runConsumer, verifiedObservations } from "./consumer-observations.mjs";
 
 const fixture = JSON.parse(await readFile(join(root, "fixtures/application-operations/operation-evidence.json"), "utf8"));
 assert.equal(fixture.schema_version, 1);
@@ -16,9 +16,7 @@ const commands = [
   ["dotnet", dotnet, ["--operation-evidence", worker]],
 ];
 
-const parent = join(root, "target/verification");
-await mkdir(parent, { recursive: true });
-const output = await mkdtemp(join(parent, "operation-evidence."));
+const output = await observationDirectory("operation-evidence");
 console.log(`Operation evidence: ${output}`);
 let reference;
 for (const command of commands) {

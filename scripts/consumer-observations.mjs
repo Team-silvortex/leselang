@@ -1,10 +1,17 @@
 // Standalone Consumer process and observation checks shared across host profiles.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
+
+export async function observationDirectory(name, env = process.env) {
+  const parent = env.DEV_EVIDENCE_DIR || join(root, "target/verification");
+  await mkdir(parent, { recursive: true });
+  return mkdtemp(join(parent, name + "."));
+}
 
 export function runtimePaths(benchmark = false) {
   const suffix = process.platform === "win32" ? ".exe" : "";

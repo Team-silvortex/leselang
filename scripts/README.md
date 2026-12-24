@@ -6,7 +6,10 @@ the local lean, release and Wasm profiles while preserving named outputs
 (macOS or Linux, Python 3.11+). Add `--include-example-cache` to include
 hashed copies of example executables with matching dep-info. Review the
 preview before repeating the same command with `--apply`.
-Test both tools on temporary directories
+For acceptance runs, [verification storage](../CONTRIBUTING.md#verification-storage)
+separates temporary build copies from retained records.
+`python3 -B scripts/verification_storage.py sweep` previews expired scratch only.
+Test the cleanup tools on temporary directories
 with `python3 -B -m unittest discover -s scripts/tests -p 'test_clean_*.py'`.
 [Build output and cleanup](../CONTRIBUTING.md#build-output-and-cleanup)
 
@@ -62,6 +65,11 @@ The optional benchmarks and portable task worker use `--release`.
 | `tauri-portable` | Formatting, tests and Clippy without desktop features |
 | `tauri-desktop` | macOS transport build, tests and Clippy; requires generated frontend assets and loopback sockets |
 | `smoke` | CLI/embedding/cancellation examples and AppKit/Calculator offline plans; run `appkit` and `macos-ax` first |
+
+With [verification storage](../CONTRIBUTING.md#verification-storage), the
+`registered-gui` and `operation-evidence` comparisons keep their raw JSON in
+unique subdirectories of the run's `evidence/` directory. The paths in the
+table are the defaults for direct runs.
 
 The `node-consumer` and `smoke` groups write plans into new subdirectories under
 `target/verification/plans.*`, printing the parent path. Existing evidence is

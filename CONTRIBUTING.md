@@ -218,6 +218,47 @@ remain available. The option also clears the regular compiler caches
 for the selected profiles. Recheck the worker paths used by downstream
 applications before running another build.
 
+### Verification storage
+
+Use the optional runner for acceptance work that needs a separate place for
+temporary builds and retained evidence. It runs from the checkout root on
+macOS or Linux with Python 3.11+. For example, with the three independent
+Consumers already built, run
+
+```sh
+python3 -B scripts/verification_storage.py run --capture registered-gui -- node scripts/compare-registered-gui.mjs
+python3 -B scripts/verification_storage.py sweep
+```
+
+Each invocation creates a unique directory under
+`target/verification/managed/`. Write reports, receipts and required inputs to
+`$DEV_EVIDENCE_DIR`. The registered GUI and operation evidence comparisons
+write each Consumer's JSON there when run through this tool. Use
+`$DEV_SCRATCH_DIR` only for disposable copies and temporary builds.
+Other commands keep their normal output paths unless they explicitly use
+these variables. The runner records the starting Git
+revision, worktree status, timestamps and command exit code. The host's own
+evidence still determines whether an operation succeeded.
+
+By default the command inherits the terminal and the receipt omits arguments
+and output. Only use `--capture` for output suitable for local storage. It
+merges stdout and stderr and saves a compressed copy in `evidence/output.log.gz`.
+Use `run --pin` for release candidates or add a `KEEP` file beside
+`receipt.json` to retain the whole run.
+
+The preview lists eligible scratch by suite, run ID and logical bytes.
+After reviewing it, use `python3 -B scripts/verification_storage.py sweep --apply`
+while independent jobs are idle. The sweep requires an exclusive lock and
+removes only unchanged scratch from successful unpinned runs older than seven
+days. It always keeps the two most recent eligible successes per suite.
+Failures, incomplete runs, links, changed scratch and unrecognized layouts
+stay in place. Receipts, evidence and all older unmanaged directories remain
+untouched. Keep durable release records in the
+[acceptance archive](docs/acceptance/README.md) before removing a checkout
+or running an unrestricted Cargo clean.
+
+### Benchmark samples
+
 After a paired benchmark, verify the committed sample archive against the
 uncompressed samples by SHA-256 before discarding duplicate NDJSON. Keep
 unique raw measurements, build identities and acceptance logs. Once the
