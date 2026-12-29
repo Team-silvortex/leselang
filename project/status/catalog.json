@@ -36,7 +36,8 @@
             "check-groups",
             "independent-consumers",
             "portable-task-release",
-            "release-hardening"
+            "release-hardening",
+            "cross-application-release"
           ]
         },
         {
@@ -303,6 +304,7 @@
             "context-bound-tasks",
             "cross-host-logging",
             "delegated-recovery",
+            "draft-handback",
             "first-gui-workflow",
             "host-directory",
             "independent-applications"

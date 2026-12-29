@@ -22,8 +22,12 @@ The [tracing trial](docs/acceptance/javascript.md#2026-12-21--tracing-across-own
 distinguished two cancelled calls that each left one save. One adapter
 ended without a reply and the other discarded a late reply. The results
 and writes matched with logging off and on across a grant-owner restart.
-The [0.6.0 qualification](docs/roadmap-0.6.0.md#4-qualify-the-same-candidate)
-remains separate from the 0.5.1 checks.
+
+The [local handback](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)
+lets the user edit the title and grant just the remaining save and check.
+The original caller stays disconnected. The [December 29 calibration](docs/acceptance/development-tensor.md#2026-12-29--manual-intervention-and-candidate-scope)
+separates this Consumer evidence from the open
+[0.6.0 qualification](docs/roadmap-0.6.0.md#4-qualify-the-same-candidate).
 
 ## 0.5.0 roadmap
 

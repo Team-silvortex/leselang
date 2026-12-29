@@ -64,6 +64,14 @@ sandboxed application document with its own Wasm VM.
    Switching the selection invalidates a pending plan even if you switch
    back. **退出** removes just that instance. Typing in the editor ends its
    remote session while leaving the local draft available.
+5. Change the title yourself. Click **交给助手保存并核对** inside that
+   editor to finish just this draft. The editor saves the title you typed
+   and checks the result. The original route stays disconnected. Edit the
+   title and return to the saved text, then hand it back again. The editor
+   confirms the saved copy without incrementing its count. If a previous
+   save lacks confirmation, the assistant stops. You can keep editing.
+   A title longer than 4,096 UTF-8 bytes stays intact. The assistant
+   makes no submission and the manual save button remains available.
 
 Click **在新窗口追踪调用 ↗** or open `directory.html?trace=1` to start
 a separate directory with tracing enabled. Approve its fresh instances.
@@ -102,6 +110,9 @@ The enclosing page can contact only its own loopback server. The sandboxed
 editor runs the embedded Wasm module with `connect-src 'none'`. Both
 `directory-pair*.html` files are launcher templates. Only the acceptance
 variant can pause an Effect or a verification reply for [interruption checks](../../../docs/host-directory.md#one-directory-across-runtimes).
+The same [local handback](../../../docs/host-directory.md#hand-back-only-the-remaining-work)
+is available after typing in a paired editor. The saved copy belongs to this
+live page. Closing or reloading it loses the in-memory draft.
 
 To repeat the [owner restart check](../../../docs/host-directory.md#read-a-trace-after-the-caller-leaves)
 after the build, run the following from the repository root.
@@ -268,6 +279,8 @@ the composite workflow, runs two consecutive transfers and a stalled display,
 and counts actual input and click events in the isolated draft document.
 The [directory check](directory/acceptance.mjs) adds and replaces applications,
 changes the selected instance, reloads a service and types in the editor.
+It compares the original cancellation and the separately approved local
+save with directory tracing off and on.
 The independent-tab test then grants each page in its own top-level browsing
 context, interrupts pending saves with a real refresh or close, and checks
 the replacement documents for input events and save clicks. The

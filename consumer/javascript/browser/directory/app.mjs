@@ -64,7 +64,7 @@ async function add(name, replace) {
     item(".pick").hidden = true;
     grant.disabled = true;
     grant.textContent = "已断开";
-    address.textContent = "原实例已失效";
+    address.textContent = name === "editor" ? "远程交接已结束" : "原实例已失效";
     if (member) {
       approvals.delete(member.instance);
       member.leave();

@@ -5,5 +5,13 @@ output { display: block; color: #153c3b; font: 600 24px/1.5 ui-monospace, monosp
 input, button { min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid #bacec9; border-radius: 5px; background: white; color: #172f35; }
 input { flex: 1; }
 button { cursor: pointer; }
+button:disabled { cursor: default; }
+#handback { background: #10614f; color: white; border-color: transparent; font-weight: 600; }
+#handback:disabled { background: #536a68; }
+#handback-status { margin: 6px 0; }
+#handback-status[data-status=unconfirmed] { color: #873f0c; }
+#handback-status[data-status=verified] { color: #10614f; }
 #saved-title { color: #10614f; overflow-wrap: anywhere; }
+#saved-title:not(:empty) { display: block; font-weight: 600; }
+#saved-title:not(:empty)::before { content: "已存标题 · "; font-weight: 400; color: #425c60; }
 #error { color: #933416; }

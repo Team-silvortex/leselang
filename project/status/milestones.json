@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "portable-tasks-and-cross-application-control",
-  "objective": "For 0.6.0 reuse the 0.5.0 protocols across applications. Preserve task declarations, bind each call to its live context and compare retained writes after interruption, login changes and recovery with tracing off and on.",
+  "objective": "Use host feedback from real workflows to prioritize new capabilities. Reuse existing protocols and qualify one 0.6.0 candidate against the 0.5.0 callers, handback, recovery and tracing controls.",
   "goals": [
     "embedding/compatibility/interface-v1",
     "embedding/rust/interface-mapping",
@@ -11,6 +11,8 @@
     "project/verification/release-hardening",
     "hosts/consumers/host-directory",
     "hosts/consumers/delegated-recovery",
-    "hosts/consumers/cross-host-logging"
+    "hosts/consumers/cross-host-logging",
+    "hosts/consumers/draft-handback",
+    "project/verification/cross-application-release"
   ]
 }

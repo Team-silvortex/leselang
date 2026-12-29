@@ -27,8 +27,10 @@ when only the input, grant or interruption changes. Put additional failure
 cases in tests, shared expectations in `fixtures/` and timing workloads in
 `benchmarks/`. Keep exploratory output under `target/`.
 
-Add a runnable example for a distinct user task. Link its setup, expected
-result and verification from the guide. Keep CLI programs in `examples/`
+Prefer a focused regression for a reported problem. Add a runnable
+example only when an actual integration needs guidance that the existing
+examples cannot provide. Link its setup, expected result and verification
+from the guide. Keep CLI programs in `examples/`
 with [CLI output checks](crates/leselang-vm/tests/cli.rs). Keep host examples
 beside their application, with Node tests in `consumer/javascript/tests/`.
 When two examples start answering the same question, keep one source and

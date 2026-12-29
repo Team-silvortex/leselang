@@ -65,6 +65,33 @@ also check the replacement before and after fresh authorization. They cover
 trusted local participants and an in-memory editor. They make no claim
 about atomic cancellation across processes or persistence after a reload.
 
+## Hand back only the remaining work
+
+In the [offline directory](../consumer/javascript/browser/README.md#discover-live-applications),
+start a transfer and then type a different title in the editor. The
+trusted input closes the remote port. The old route can no longer save
+or report success. Any save that already committed remains visible.
+The user can finish manually or select **交给助手保存并核对**.
+
+That choice starts a fresh, one-use [offline agent](../consumer/javascript/browser/directory/view/handback.mjs)
+inside the editor. The host reads the title, saved copy, count and receipt.
+It offers one task from the existing [semantic catalog](../consumer/javascript/agent/draft-decision.mjs).
+
+| What the editor can establish | Allowed work |
+| --- | --- |
+| No previous save, or a confirmed save of different text | `save_current` checks the typed title, saves once and verifies the receipt and count. |
+| The confirmed copy already matches | `confirm_draft` reads and verifies. No click is available. |
+| A previous save remains uncertain | Only the read path is available. The result stays unconfirmed without matching evidence. |
+
+Neither binding can set the title. The original caller never receives
+the edited text. The [editor](../consumer/javascript/browser/draft-config.mjs)
+checks the grant's edit revision and the current values inside the save,
+then checks the live copy again before showing success. A further user
+edit cancels this session even if the text returns to its previous value.
+The user may grant the remaining work again. A local confirmation proves
+the current saved state only. It cannot supply the missing receipt of an
+older call. See the [Chrome cases](acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft).
+
 ## What can be discovered
 
 A [catalog](host-discovery.md) answers which operations a host implements.

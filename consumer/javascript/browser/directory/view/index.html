@@ -12,7 +12,10 @@
   <section id="editor" hidden>
     <label for="draft-title">草稿标题</label>
     <div><input id="draft-title" type="text" maxlength="4096" placeholder="等待交接"><button id="save" type="button">保存</button></div>
-    <span id="saved-title"></span> <span id="save-count">0</span> 次保存 · <span id="acknowledgement">idle</span>
+    <button type="button" id="handback" hidden disabled>交给助手保存并核对</button>
+    <p id="handback-status" role="status"></p>
+    <span id="saved-title"></span>
+    <span id="save-count">0</span> 次保存 · <span id="acknowledgement">idle</span>
   </section>
   <div id="error" role="alert"></div>
 </body>

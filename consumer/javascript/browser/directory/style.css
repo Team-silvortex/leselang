@@ -29,7 +29,9 @@ article[data-granted=true] { border-top-color: #12654f; }
 article[data-granted=true] .approve { color: #8d421f; background: #fff3e5; }
 .address { min-height: 28px; margin: 4px 0 12px; }
 iframe { display: block; width: 100%; height: 132px; border: 0; background: #f3f6f4; border-radius: 8px; margin-bottom: 18px; }
-.controls { gap: 6px; }
+article { display: flex; flex-direction: column; min-width: 0; }
+article[data-host=editor] iframe, iframe[title="离线草稿编辑器"] { height: 250px; }
+.controls { gap: 6px; margin-top: auto; }
 .approve { margin-right: auto; }
 .workflow { padding: 24px; }
 p { font-size: .95rem; margin-top: 6px; }

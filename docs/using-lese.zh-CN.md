@@ -93,6 +93,12 @@ node consumer/javascript/first-gui.mjs --allow-review --fail-after-commit
 - **跟踪长任务。** 提交前保存原请求键，提交一次后按回执只读跟踪。回复丢失时先按原键核对，暂时查不到也不能推断从未写入。重开窗口后重新授权。查到本次任务为 `failed`，应显示本次失败，避免把上一轮的结果展示为本轮成果。[回执与只读跟踪](guarded-jobs.md#keep-the-intent-and-the-receipt-distinct)
 - **核对真正影响结果的字段。** 在一次[二维桁架对照试验](acceptance/agents.md#2026-12-12--workbench-truss-comparison)中，材料标签已选为 `210`，23 根杆件实际仍是 70 GPa。要回答「模型是否用了指定材料」，应检查保存版本中杆件的实际参数。该试验使用临时宿主和带本地 JS 改动的 Lese 0.3.0。
 
+## 我改完了，剩下的交给助手
+
+在[本地离线目录](../consumer/javascript/browser/README.md#discover-live-applications)里，直接修改编辑器中的标题。原来的交接会结束。你可以点「保存」，也可以选「交给助手保存并核对」。助手只能处理当前标题，不能把它改回去。
+
+看已存标题和保存次数。如果副本已经吻合且收到确认，次数保持不变。上次保存仍未确认时，助手不会再提交。核对期间你仍能继续编辑，旧回复不能替新稿确认。[这项开发试验](host-directory.md#hand-back-only-the-remaining-work)只在本页保留草稿，刷新或关闭页面会清空内容。
+
 ## 接入自己的应用
 
 可以把这句话填好，作为开发者和 Agent 共用的第一项验收标准。

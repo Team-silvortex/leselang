@@ -56,6 +56,22 @@ The host executes with the existing explicit
 checks both the program result and the observed business postcondition. A
 provider's summary or a successful Promise alone is insufficient evidence.
 
+## When the user takes over
+
+A program can express one bounded proposal even when the person never
+sees its source. Keep the person's goal, the agent's choice of operations
+and the application's evidence distinct. A person who edits a title
+has settled the wording. That edit alone says nothing about permission
+to save, publish or continue a previous transfer.
+
+The [directory editor](host-directory.md#hand-back-only-the-remaining-work)
+lets the person grant the remaining save and verification in place.
+The editor offers a narrower task for the new decision and preserves
+prior work. This works without a chat window. The person can see which
+copy was saved and whether another save is needed, while a developer can
+inspect the earlier route separately. Other applications own their own
+rules for what remains valid after a change.
+
 ## SDK Contract
 
 The public `@leselang/bridge` entry exports `AgentSession`, `AgentProvider`,

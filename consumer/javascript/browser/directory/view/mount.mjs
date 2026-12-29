@@ -1,6 +1,7 @@
 import { createRegisteredApplication } from "@leselang/bridge";
 import { openGui } from "../../../agent/directory/participant.mjs";
 import { exposePage } from "../../workflow/page-link.mjs";
+import { bindHandback } from "./handback.mjs";
 
 const { workflowPage: name, workflowKey: key } = document.documentElement.dataset;
 function display(id) {
@@ -13,19 +14,14 @@ function display(id) {
 
 export async function mount(makeTransport, decorate = host => host) {
   try {
-    document.getElementById(name).hidden = false;
-    const draft = name === "editor" ? (await import("../../draft-config.mjs")).draft : undefined;
-    const application = draft?.application ?? display(name === "catalog" ? "selection" : "status");
+    const editor = name === "editor" ? await import("../../draft-config.mjs") : undefined;
+    const application = editor?.draft.application ?? display(name === "catalog" ? "selection" : "status");
     const host = await openGui(name, application, makeTransport);
     const retire = exposePage(decorate(host), name, key, { runtimeLogs: true });
-    if (draft) {
-      // A manual edit ends remote access in this document. Keep its local
-      // controls mounted so the user can still finish and save the draft.
-      const manual = event => { if (event.isTrusted) retire("revoked"); };
-      document.getElementById("draft-title").addEventListener("input", manual, true);
-      document.getElementById("save").addEventListener("click", manual, true);
-      window.addEventListener("pagehide", () => draft.dispose(), { once: true });
-    }
+    if (editor) bindHandback(editor, retire, makeTransport, decorate);
+    // Never expose an editable title while the first transport is still
+    // opening and a user edit would not yet retire the remote grant.
+    document.getElementById(name).hidden = false;
   } catch (error) {
     document.getElementById("error").textContent = error.message;
   }

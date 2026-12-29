@@ -1,6 +1,6 @@
 // Draft declarations and external agent shared by the Node, JSPI and Chromium Consumers.
 import { defineRegisteredTask, prepareSemanticWorkflow } from "@leselang/bridge";
-import { draftSemantics } from "../browser/catalog.mjs";
+import { draftSemantics, saveDraft } from "../browser/catalog.mjs";
 
 const titleInput = { kind: "input", name: "title" };
 const path = (name, field) => [
@@ -22,16 +22,40 @@ function readTask(id, control, inputs, predicates) {
   });
 }
 
+const confirm = readTask("confirm_draft", "save", saveDraft.inputs, [
+  equal("edited_title", { kind: "path", path: path("title", "value") }, titleInput),
+  equal("saved_title", { kind: "path", path: path("save", "value") }, titleInput),
+  equal("acknowledged", { kind: "path", path: path("receipt", "value") },
+    { kind: "literal", value: { kind: "string", value: "confirmed" } }),
+]);
+
 export const decisionDraftSemantics = { ...draftSemantics, tasks: [
-  readTask("inspect_draft", "draft_state", [], []),
-  readTask("confirm_draft", "save", [{ name: "title", scalar_type: "string" }], [
-    equal("edited_title", { kind: "path", path: path("title", "value") }, titleInput),
-    equal("saved_title", { kind: "path", path: path("save", "value") }, titleInput),
-    equal("acknowledged", { kind: "path", path: path("receipt", "value") },
-      { kind: "literal", value: { kind: "string", value: "confirmed" } }),
-  ]),
+  readTask("inspect_draft", "draft_state", [], []), confirm,
   ...draftSemantics.tasks,
 ] };
+
+// The handback grant covers the remaining work only. The title is a
+// precondition supplied by the editor, never an assignment by the agent.
+const failure = { kind: "string", value: "" };
+const saveCurrent = defineRegisteredTask({
+  id: "save_current", summary: "Save the current edited title once and verify its receipt.",
+  inputs: saveDraft.inputs, execution: "named_text", failure,
+  steps: [
+    { kind: "read_control", control: "title", binding: "edited" },
+    { kind: "guard", failure, conditions: [
+      { kind: "equal", left: { kind: "field", binding: "edited", name: "value" }, right: titleInput },
+    ] },
+    { kind: "click_control", control: "save", binding: "saved" },
+    { kind: "read_control", control: "receipt", binding: "acknowledgement" },
+  ],
+  result: saveDraft.result, verification: saveDraft.verification,
+});
+
+export function handbackSemantics(write) {
+  return { version: 2, tasks: [write ? saveCurrent : confirm],
+    operations: draftSemantics.operations.filter(({ operation }) =>
+      operation === "gui.find" || operation === "gui.observe" || (write && operation === "gui.click")) };
+}
 
 // Application-owned policy. The agent is free to request another admitted candidate.
 export function draftAgent(goal, choose = next => next) {

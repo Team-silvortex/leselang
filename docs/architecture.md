@@ -10,8 +10,9 @@ meaning of submission or completion. See the
 [local host protocol draft](host-protocol.md) for the current contract and its
 acceptance gates.
 
-The agent owns the goal and decides which offered action to request or when
-to stop. Lese exposes capabilities, delivers verified observations, checks the
+The user can set or revise the goal. An agent decides which offered action
+to request within its mandate and when to stop. Lese exposes capabilities,
+delivers verified observations, checks the
 agent's selection and drives the selected program. The host authorizes each
 Effect and supplies the evidence used to verify the outcome. Two agents may
 choose different actions from the same observation. Application-specific
@@ -39,6 +40,31 @@ must stop and preserve the earlier write. An independent application can
 check this by reading its state and counting handler calls. Its exception
 type, event loop and choice of process transport belong to the binding.
 [Scalar host contract](operations-host-protocol.md) · [Lost-reply fixture](../fixtures/application-operations/lost-reply.json)
+
+## Programs written by agents
+
+A person may ask for an outcome without ever reading a program. The
+agent needs exact names, typed arguments, effect declarations and
+diagnostics it can act on. The person needs to know which object changed,
+what remains uncertain and where they can take over. An application can
+expose the underlying program and evidence on demand.
+
+Three assumptions deserve particular scrutiny.
+
+| Assumption | Consequence for Lese |
+| --- | --- |
+| The author knows the whole API before writing. | Discover the current host's declarations. Check a bounded proposal before the first Effect. A valid program still needs live authority. |
+| A program owns the work until it returns. | The user or another application may intervene. Invalidate dependent observations, preserve committed work and let the agent propose just the remainder under a fresh grant. |
+| The return value settles the question. | Keep the status of this attempt separate from the current application state. A matching draft can justify stopping while a lost receipt leaves the original attempt unresolved. |
+
+The [draft editor](host-directory.md#hand-back-only-the-remaining-work)
+uses existing tasks and permissions to exercise these choices. A local
+edit can end a remote job without making the user perform every remaining
+step. The host decides when a saved copy suffices. An operation requiring
+[proof of a particular request](recovery-proof.md) needs stronger evidence.
+Keep the language precise enough to inspect and small enough for another
+host to implement. A chat interface, a particular model and automatic
+replay are all independent of the language contract.
 
 ## Dependency Direction
 

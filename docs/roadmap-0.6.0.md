@@ -1,19 +1,19 @@
 # LeseLang 0.6.0 roadmap
 
-**Let applications stop stale work, preserve committed changes and
-verify the result under fresh authority.** Start
+**Let people take over, keep what still applies and hand back the
+remaining work under fresh authority.** Start
 with the [existing protocols](protocol-map.md). Aim for zero new language
 syntax, zero new required frame fields and no extra round trip on the
 single-host path. These are design targets. [0.5.1](../project/version.json)
 records the current source baseline. Its [checks](acceptance/README.md#2026-12-21--leselang-051-release-candidate)
-cover the work so far. The 0.6.0 comparisons below retain the 0.5.0 control.
+precede the local handback trial. The 0.6.0 comparisons below retain the 0.5.0 control.
 
-An agent reads the current selection from a native application, checks
-a service and saves a draft in a browser editor. Later, a separately
-authorized reader may need to find out what happened to a submitted job.
-The agent chooses the steps. Each host controls its objects, grants,
-commit point and evidence. Run the following trials in independent
-Consumers before choosing any new public SDK surface.
+**Real application feedback guides new capabilities.** Start with the
+work a user could not finish or had to repeat. Use the [mainline
+criteria](development-mainline.md#how-a-task-is-selected) to decide
+where the problem belongs. Keep the trials below as regression checks.
+Correctness, compatibility, measured performance and release checks
+continue independently of new requests.
 
 ## 1. Preserve task declarations during discovery
 
@@ -58,6 +58,19 @@ once after explicit selection and fresh approval. An old verified receipt
 could not complete the replacement's pending save. Keep checking the actual
 commit at the destination even if cancellation reached the caller first.
 
+### Give back a smaller task
+
+The [local draft trial](acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)
+tests an intervention without requiring a person to write a program.
+Typing ends the transfer. A separate choice lets the editor verify or
+save the current title without another upstream read. The new agent has
+no title setter. If the user intervenes again, including after the save,
+the old answer cannot complete the new request.
+
+The editor trial covers one title in one open document. It adds no
+language or wire field. Let application reports show where preserving
+part of a user's work during handback still breaks down.
+
 ## 3. Check recovery and tracing independently
 
 Both trials depend on the shared directory. Neither requires the other.
@@ -88,6 +101,11 @@ one execution. The VM, wire formats, required fields and number of
 application calls stayed the same. Candidate qualification is still open.
 
 ## 4. Qualify the same candidate
+
+This is a separate open [tensor goal](development-mainline.md). Include
+the in-page handback in the candidate run. Check the new title, original
+cancellation, grant retirement, upstream reads and total saves with both
+trace settings. Earlier receipts remain controls for their own revisions.
 
 - Compare [inventory](../benchmarks/inventory/README.md) reads and two-Effect
   reservations with 0.5.0. Separate cold start, sustained calls, discovery,

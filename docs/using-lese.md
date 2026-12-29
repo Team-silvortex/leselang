@@ -185,6 +185,21 @@ a later step does not undo a committed change.
   the saved version. This trial used a temporary host and Lese 0.3.0 with
   local JS changes.
 
+## Hand back the rest after an edit
+
+In the [local offline directory](../consumer/javascript/browser/README.md#discover-live-applications),
+type a new title in the editor. The original transfer ends. You can save
+it yourself or select **交给助手保存并核对** to let the assistant save and
+check it. The assistant cannot replace your wording.
+
+Check the saved title and count. If the confirmed copy already matches,
+the count stays the same. If the previous save still lacks confirmation,
+the assistant stops without submitting again. You can keep typing during
+verification. An earlier reply cannot confirm a newer draft. This
+[development trial](host-directory.md#hand-back-only-the-remaining-work)
+keeps the draft in the current page only. Reloading or closing it clears
+the contents.
+
 ## Apply this to your application
 
 Fill in this acceptance criterion so the developer and agent can use it together.

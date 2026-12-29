@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { withBrowserPage } from "../chrome-page.mjs";
 import { checkVerifiedTrace } from "../../agent/directory/check-trace.mjs";
 
@@ -13,32 +14,44 @@ export async function runDirectory(browser, url, context) {
 }
 
 // Both the standalone and the mixed directory exercise the real input path.
-export async function typeTitle({ read, waitFor, send, editor }, selector, text) {
+export async function clickEditor({ read, send, editor }, selector, control) {
   const frame = "document.querySelector(" + JSON.stringify(selector) + ")";
-  const origin = await read(`(() => {
-    const frame = ${frame};
-    frame.scrollIntoView({ block: "center" });
-    const { x, y } = frame.getBoundingClientRect();
-    return { x, y };
-  })()`);
-  const input = await editor(`(() => {
-    const { x, y, width, height } = document.querySelector("#draft-title").getBoundingClientRect();
-    return { x: x + width / 2, y: y + height / 2 };
-  })()`);
-  // The browser may composite the sandbox in a separate renderer. Wait
-  // for the frame hit-test region to follow the parent scroll.
+  await read(`${frame}.scrollIntoView({ block: "center" })`);
+  // Scroll listeners can move the frame. Measure both targets after
+  // the parent has painted, then send exactly one click.
   await send("Runtime.evaluate", {
     expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))",
     awaitPromise: true,
   });
+  const origin = await read(`${frame}.getBoundingClientRect().toJSON()`);
+  const input = await editor(`(() => {
+    const { x, y, width, height } = document.querySelector(${JSON.stringify(control)}).getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`);
   for (const type of ["mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, x: origin.x + input.x, y: origin.y + input.y,
       button: "left", clickCount: 1 });
   }
-  await waitFor("document.activeElement === " + frame, "editor focus");
+}
+
+export async function typeTitle(view, selector, text) {
+  const { waitFor, send, editor } = view;
+  await clickEditor(view, selector, "#draft-title");
+  await waitFor("document.activeElement === document.querySelector(" + JSON.stringify(selector) + ")", "editor focus");
   assert.equal(await editor("document.activeElement.id"), "draft-title");
   await editor('document.querySelector("#draft-title").select()');
   await send("Input.insertText", { text: text });
+}
+
+export async function handbackStatus(editor, expected) {
+  const deadline = Date.now() + 5000;
+  let last;
+  do {
+    last = await editor('document.querySelector("#handback-status")?.dataset.status');
+    if (last === expected) return;
+    await delay(20);
+  } while (Date.now() < deadline);
+  assert.fail(`expected ${expected}, got ${last}: ${await editor("document.body.innerText")}`);
 }
 
 async function runOne(browser, url, context, tracing) {
@@ -157,7 +170,13 @@ async function runOne(browser, url, context, tracing) {
     await count(2);
     await checkStopped("a manual edit retires the remote binding");
     assert.deepEqual(await editorState(editor), { ...saved, title: "保留手写草稿" });
-    const summary = { joined, peak, stalePlans, effects: steps.map(step => step.effects), saved };
+    await clickEditor({ read, send, editor }, card("editor") + " iframe", "#handback");
+    await handbackStatus(editor, "verified");
+    const handedBack = await editorState(editor);
+    assert.deepEqual(handedBack, { title: "保留手写草稿", saved: "保留手写草稿", saves: 2, receipt: "confirmed" });
+    assert.equal(await read(field(card("editor")) + ".dataset.state"), "retired");
+    assert.equal(await read(outcome), "cancelled");
+    const summary = { joined, peak, stalePlans, effects: steps.map(step => step.effects), saved, handedBack };
     if (!tracing) {
       assert.equal(await read(field("#trace-records") + ".textContent"), "");
       return summary;
@@ -182,7 +201,7 @@ async function runOne(browser, url, context, tracing) {
     assert.equal(await read("document.querySelectorAll('#trace-list [data-call]').length"), 3);
     await click("#trace-clear");
     assert.deepEqual(await records(), []);
-    assert.deepEqual(await editorState(editor), { ...saved, title: "保留手写草稿" });
+    assert.deepEqual(await editorState(editor), handedBack);
     return { ...summary, history: { runtime, cancelled: retired.length, calls: calls.length, denied: refusals.length } };
   }, { observeFrames: true });
 }

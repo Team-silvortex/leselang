@@ -14,7 +14,7 @@ const at = (phase, control, name) => ({ kind: "path", path: field(phase, control
 const equal = (id, left, right) => ({ id, left, relation: { kind: "equal" }, right });
 const title = { kind: "input", name: "title" };
 
-const save = defineRegisteredTask({
+export const saveDraft = defineRegisteredTask({
   id: draftTaskId, summary: "Save the supplied draft title once and check its acknowledgement.",
   inputs: [{ name: "title", scalar_type: "string" }], execution: "named_text",
   failure: { kind: "string", value: "" },
@@ -45,7 +45,7 @@ export const draftSemantics = {
     return { operation, summary: `Use the registered ${operation} operation on this draft.`,
       effect: writes ? "write" : "read", completion: writes ? "submission" : "value" };
   }),
-  tasks: [save],
+  tasks: [saveDraft],
 };
 
 export function createDraftCatalog(baseRaw) {

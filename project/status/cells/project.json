@@ -370,6 +370,49 @@
       ]
     },
     {
+      "id": "project/verification/cross-application-release",
+      "architecture": "project",
+      "module": "verification",
+      "function": "cross-application-release",
+      "lifecycle": "target",
+      "status": "early",
+      "progress": 0,
+      "priority": "active",
+      "confidence": "high",
+      "contract": "Qualify a single clean 0.6.0 candidate including the existing directory, host-session recovery, tracing and manual handback. Keep earlier release evidence as controls.",
+      "dependencies": [
+        "project/verification/release-hardening",
+        "hosts/consumers/draft-handback",
+        "hosts/consumers/delegated-recovery",
+        "hosts/consumers/cross-host-logging"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "documentation-contract",
+          "path": "docs/roadmap-0.6.0.md",
+          "anchor": "## 4. Qualify the same candidate"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-21 — LeseLang 0.5.1 release candidate",
+          "date": "2026-12-21",
+          "version": "0.5.1 implementation 8452f42, baseline only",
+          "platform": "macOS arm64, local Rust, Node and Chrome"
+        }
+      ],
+      "next_action": "Check one clean candidate and its installed artifacts against unchanged callers. Record compatibility, interruptions, retained writes and reversed timing samples on that revision.",
+      "validation_command": "sh scripts/check.sh all && sh scripts/check.sh portable-tasks && sh scripts/check.sh browser-consumer && sh scripts/check.sh browser-wasm",
+      "expected_artifact": "Dated candidate inventory, compatibility matrix, application readbacks and paired sample archives.",
+      "acceptance_criteria": [
+        "One clean revision has verified artifact identities, installed checks and a record of each platform, omission and failure.",
+        "All four 0.5.0 SDK and worker pairings and earlier caller controls retain their call shapes, Fuel and failure contracts.",
+        "Interruption, manual handback, independent recovery and log modes agree with application state without repeated writes.",
+        "Reversed comparisons against 0.5.0 cover cold and sustained calls, directory and trace cost, p50 and p95 with retained samples."
+      ]
+    },
+    {
       "id": "project/verification/release-hardening",
       "architecture": "project",
       "module": "verification",

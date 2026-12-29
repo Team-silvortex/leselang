@@ -7,6 +7,76 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-29 — Handing back an edited draft
+
+On macOS 27.0.1 arm64, a development tree based on `7e864cd` used
+Rust 1.98.0, Node 24.6.0 and Chrome 159.0.8154.113. This trial follows
+the [0.5.1 baseline](README.md#2026-12-21--leselang-051-release-candidate).
+The [mixed test](../../consumer/javascript/browser/directory/mixed.test.mjs)
+paired an independent Rust catalog, a Node service and a Wasm editor.
+Chrome delivered real input events to the sandboxed document. The driver
+checked its title, input events, saved text, count and receipt separately
+from the agent report.
+
+Before the change the held remote save stopped correctly, but the
+document offered no way to delegate the remaining work. A second failing
+test changed the page after verification without firing an input event.
+The UI still claimed the new title was saved. The editor now rechecks
+the live copy before displaying confirmation. A startup check also found
+the title visible while the first transport was opening, before the
+takeover listener existed. The editor now reveals the input only after
+installing that listener.
+
+Chrome accepted a multibyte title of 4,097 UTF-8 bytes in the text
+field. The assistant declined it before execution but the page reported
+an uncertain save. The editor now explains that nothing was submitted
+and keeps the entire title available for editing or manual saving.
+
+| Interruption or decision | Observed result | Saves in the original page |
+| --- | --- | ---: |
+| Edit before the remote save, then explicitly hand back | The user text survived. The local agent verified it without a third input event. A synthetic click did nothing. | 1 |
+| Remote save committed, delivery held, edit away and back | A confirmed copy verified read-only. With a pending receipt the result stayed unconfirmed. The delayed delivery was discarded. | 1 in each case |
+| Edit away and back during a local save | The held click was rejected. A fresh grant saved the current copy. | 0, then 1 |
+| Edit away and back during local verification | The old reply could not complete the new edit. A fresh grant verified the saved copy read-only. | 1, then 1 |
+| Page changes its own title without an input event | A change before commit blocked the save. A change before delivery left the earlier copy intact. Neither claimed the current title. | 0 or 1 |
+| Previous save pending with different new text | No new submission. | 1 |
+| Local transport unavailable | No assistant save. Manual save remained usable. | 0, then 1 |
+| Hand back 4,097 and 9,000 UTF-8 bytes, then 4,096 | Both overlong titles stayed intact without submission. The last title saved exactly as typed. | 0, 0, then 1 |
+
+The interrupted transfers read the upstream selection once. The local
+agent used a new task in the same open page. The original plan stayed
+spent and the old reference could no longer invoke the editor. In the
+[standalone directory](../../consumer/javascript/browser/directory/acceptance.mjs)
+the original successful run stored `document-7` at count 1. After another
+plan was cancelled, local handback saved `保留手写草稿` at count 2 with
+directory tracing off and on. The old plan remained cancelled.
+
+One traced browser run failed before typing. The parent had focus on
+the frame but the title field did not have focus inside it. Moving
+the frame during scrolling reproduced the same failure. The acceptance
+driver had measured the click before the next paint. It now measures
+after the scroll and sends one click. The [focus regression](../../consumer/javascript/browser/directory/mixed.test.mjs)
+checks one actual input event on the moved frame. This rules out stale
+coordinates in that case without attributing every focus loss to it.
+Three additional browser contexts each ran the standalone directory
+with tracing off and on. In all six runs the same two titles appeared in
+order and the counter ended at two saves.
+
+`sh scripts/check.sh browser-wasm` passed 3 relay tests, 60 transport
+and workflow tests, 27 mixed directory tests and the Chrome acceptance
+run. The 27 include 10 new handback cases and the focus regression.
+`sh scripts/check.sh node-consumer`
+passed the 838-test JavaScript suite without skips. To repeat the new
+cases after the browser build, run the following from the repository root.
+
+```sh
+node --test --test-reporter=tap --test-name-pattern='handback' consumer/javascript/browser/directory/mixed.test.mjs
+```
+
+The trial used a deterministic offline provider, local test data and an
+in-memory draft. It did not resume a closed page, restore remote authority,
+test live inference or qualify a new release.
+
 ## 2026-12-21 — Tracing across owner restart
 
 On macOS 27.0.1 arm64 a development tree based on `a2d47d8` used

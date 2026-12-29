@@ -4,8 +4,12 @@ import { loadPageWasm } from "../../agent-form.mjs";
 import { mount } from "./mount.mjs";
 
 await mount(async semantics => {
-  const transport = await loadPageWasm(semantics);
   const state = document.body.dataset;
+  // Sample the initial asynchronous transport boundary, before any port
+  // or manual takeover listener could be active.
+  state.initialInputExposed ??= String(document.getElementById("draft-title").getClientRects().length > 0);
+  if (state.pause === "startup-failure") throw new Error("transport_unavailable");
+  const transport = await loadPageWasm(semantics);
   const stages = new Map([["gui.set_text", "before-edit"], ["gui.click", "before-save"]]);
   let held;
   return {
@@ -31,6 +35,7 @@ await mount(async semantics => {
     if (document.body.dataset.pause === "before-reply" && result.verified) {
       document.body.dataset.boundary = "held";
       await new Promise(resolve => document.addEventListener("resume", resolve, { once: true }));
+      document.body.dataset.boundary = "returned";
     }
     return result;
   },

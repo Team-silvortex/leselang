@@ -15,7 +15,7 @@ import { withBrowserPage } from "../chrome-page.mjs";
 import { launchChrome } from "../chrome-test.mjs";
 import { approve, holdDelivery } from "./mixed-workflow.mjs";
 import { compareOwners } from "./trace-acceptance.mjs";
-import { typeTitle } from "./acceptance.mjs";
+import { clickEditor, handbackStatus, typeTitle } from "./acceptance.mjs";
 import * as native from "../native/server.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../../fixtures/discovery/v1.json", import.meta.url)));
@@ -196,6 +196,7 @@ async function pauseWrite(t, row, exercise) {
         await boundary(editor, "cancelled");
         await editor('document.dispatchEvent(new Event("resume"))');
         await boundary(editor, "rejected");
+        await editor("delete document.body.dataset.pause; delete document.body.dataset.boundary");
       }
       assert.equal((await plan.run()).error, "spent");
     }
@@ -322,6 +323,184 @@ test("trusted input in the browser retires the held save without overwriting the
     assert.equal((await source.snapshot()).reads, 1);
   });
 });
+
+test("editor focus follows a frame that moves during the parent's scroll", { timeout: 45000 }, async () => {
+  await withEditor(createHostDirectory(), async view => {
+    // Move the frame on scroll, after scrollIntoView but before the next paint.
+    await view.read(`{
+      document.body.style.minHeight = "2000px";
+      const frame = document.querySelector("iframe");
+      frame.style.marginTop = "600px";
+      window.addEventListener("scroll", () => { frame.style.transform = "translateY(-60px)"; }, { once: true });
+    }`);
+    await typeTitle(view, "iframe", "滚动后编辑");
+    assert.equal(await view.read('document.querySelector("iframe").style.transform'), "translateY(-60px)");
+    assert.deepEqual(await view.snapshot(), { ...retained(1), title: "滚动后编辑" });
+  });
+});
+
+test("explicit handback saves only the edited title after remote takeover", { timeout: 45000 }, async t => {
+  const edited = fixture.interruptions.find(row => row.stage === "before-save");
+  await pauseWrite(t, edited, async view => {
+    const { editor, snapshot, page, agent, drain, source, original, member, plan } = view;
+    const mine = "手写的标题 ✓";
+    await typeTitle(view, "iframe", mine);
+    await page.retired;
+    await drain();
+    const before = { ...retained(), edits: 2, title: mine };
+    assert.deepEqual(await snapshot(), before);
+    assert.match(await editor('document.querySelector("#handback-status").textContent'), /仅在本页/);
+    assert.equal(await editor('!!document.querySelector("#handback:enabled:not([hidden])")'), true,
+      "the same document must offer fresh consent for the remaining work");
+    await editor('document.querySelector("#handback").click()');
+    await handbackStatus(editor, "ready");
+    assert.deepEqual(await snapshot(), before, "an untrusted click cannot grant work");
+    await clickEditor(view, "iframe", "#handback");
+    await handbackStatus(editor, "verified");
+    assert.match(await editor('document.querySelector("#handback-status").textContent'), /已保存并核对/);
+    assert.deepEqual(await snapshot(), { ...before, saved: mine, saves: 1, receipt: "confirmed" });
+    assert.ok(await editor('document.querySelector("#handback").disabled'));
+    assert.equal((await source.snapshot()).reads, 1);
+    assert.throws(() => agent.resolve({ host: "editor" }), /not_found/);
+    assert.equal((await agent.invoke(plan.references[2], "save_draft", { title },
+      original.approvals.get(member.instance).permit)).error, "stale_reference");
+  });
+});
+
+for (const receipt of ["confirmed", "pending"]) {
+  test(`handback after a lost delivery with a ${receipt} receipt never repeats the save`, { timeout: 45000 }, async t => {
+    const saved = fixture.interruptions.find(row => row.stage === "after-save");
+    await pauseWrite(t, saved, async view => {
+      const { editor, snapshot, page, source, drain } = view;
+      await typeTitle(view, "iframe", "临时改动");
+      await page.retired;
+      await typeTitle(view, "iframe", title);
+      if (receipt === "pending") await editor('document.querySelector("#acknowledgement").textContent = "pending"');
+      const before = { ...retained(3, 1), receipt };
+      assert.deepEqual(await snapshot(), before);
+      assert.ok(await editor('!!document.querySelector("#handback:enabled:not([hidden])")'));
+      await clickEditor(view, "iframe", "#handback");
+      await handbackStatus(editor, receipt === "confirmed" ? "verified" : "unconfirmed");
+      const message = await editor('document.querySelector("#handback-status").textContent');
+      assert.match(message, receipt === "confirmed" ? /无需重复保存/ : /未确认/);
+      await drain();
+      assert.deepEqual(await snapshot(), before);
+      assert.equal((await source.snapshot()).reads, 1);
+      assert.ok(await editor('document.querySelector("#handback").disabled'));
+    });
+  });
+}
+
+for (const stage of ["before-save", "before-reply"]) {
+  test(`handback interrupted at ${stage} cannot claim the same text after another edit`, { timeout: 45000 }, async t => {
+    const edited = fixture.interruptions.find(row => row.stage === "before-save");
+    await pauseWrite(t, edited, async view => {
+      const { editor, page, snapshot, source, drain } = view;
+      const mine = "亲自改过的标题";
+      await typeTitle(view, "iframe", mine);
+      await page.retired;
+      await drain();
+      assert.ok(await editor('!!document.querySelector("#handback:enabled:not([hidden])")'));
+      await editor(`document.body.dataset.pause = "${stage}"`);
+      await clickEditor(view, "iframe", "#handback");
+      await boundary(editor, "held");
+      const committed = stage === "before-reply";
+      const before = { ...retained(2, Number(committed)), title: mine, saved: committed ? mine : "" };
+      assert.deepEqual(await snapshot(), before);
+      await typeTitle(view, "iframe", "再次修改");
+      await typeTitle(view, "iframe", mine);
+      if (!committed) await boundary(editor, "cancelled");
+      await editor('document.dispatchEvent(new Event("resume"))');
+      await boundary(editor, committed ? "returned" : "rejected");
+      await handbackStatus(editor, "ready");
+      assert.deepEqual(await snapshot(), { ...before, edits: 4 });
+      await editor("delete document.body.dataset.pause");
+      await clickEditor(view, "iframe", "#handback");
+      await handbackStatus(editor, "verified");
+      assert.deepEqual(await snapshot(), { ...retained(4, 1), title: mine, saved: mine });
+      assert.equal((await source.snapshot()).reads, 1);
+    });
+  });
+}
+
+test("handback startup failure leaves the editor usable and reports no save", { timeout: 45000 }, async t => {
+  const directory = createHostDirectory();
+  await withEditor(directory, async view => {
+    const { page, editor, snapshot } = view;
+    assert.equal(await editor("document.body.dataset.initialInputExposed"), "false",
+      "the title must not accept input before the takeover listener is installed");
+    await typeTitle(view, "iframe", "自己保存");
+    await page.retired;
+    await editor(`document.body.dataset.pause = "startup-failure";
+      window.addEventListener("unhandledrejection", () => { document.body.dataset.unhandled = "yes"; })`);
+    await clickEditor(view, "iframe", "#handback");
+    await handbackStatus(editor, "unconfirmed");
+    assert.match(await editor('document.querySelector("#handback-status").textContent'), /未能启动/);
+    assert.deepEqual(await snapshot(), { ...retained(1), title: "自己保存" });
+    await clickEditor(view, "iframe", "#save");
+    assert.deepEqual(await snapshot(), { ...retained(1, 1), title: "自己保存", saved: "自己保存" });
+    assert.ok(await editor('document.querySelector("#handback").hidden'));
+    assert.match(await editor('document.querySelector("#handback-status").textContent'), /手动保存/);
+    assert.equal(await editor("document.body.dataset.unhandled"), undefined);
+  }, true);
+});
+
+test("handback distinguishes an oversized title from a missing receipt without truncating it", { timeout: 45000 }, async () => {
+  await withEditor(createHostDirectory(), async view => {
+    const { page, snapshot, editor } = view;
+    const limit = "中".repeat(1365) + "a";
+    for (const title of [limit + "b", "中".repeat(3000)]) {
+      await typeTitle(view, "iframe", title);
+      await page.retired;
+      const before = await snapshot();
+      assert.equal(before.title, title);
+      await clickEditor(view, "iframe", "#handback");
+      await handbackStatus(editor, "unconfirmed");
+      assert.deepEqual(await snapshot(), before);
+      assert.equal(before.saves, 0);
+      assert.match(await editor('document.querySelector("#handback-status").textContent'), /标题过长.*未提交.*手动保存/);
+    }
+    await typeTitle(view, "iframe", limit);
+    await clickEditor(view, "iframe", "#handback");
+    await handbackStatus(editor, "verified");
+    assert.deepEqual(await snapshot(), { ...retained(3, 1), title: limit, saved: limit });
+  });
+});
+
+test("handback with an outstanding previous save cannot submit a new title", { timeout: 45000 }, async () => {
+  await withEditor(createHostDirectory(), async view => {
+    const { page, snapshot, editor } = view;
+    await typeTitle(view, "iframe", "上一份");
+    await page.retired;
+    await clickEditor(view, "iframe", "#save");
+    await editor('document.querySelector("#acknowledgement").textContent = "pending"');
+    await typeTitle(view, "iframe", "新标题");
+    await clickEditor(view, "iframe", "#handback");
+    await handbackStatus(editor, "unconfirmed");
+    assert.match(await editor('document.querySelector("#handback-status").textContent'), /上次保存未确认.*未提交/);
+    assert.deepEqual(await snapshot(), { ...retained(2, 1), title: "新标题", saved: "上一份", receipt: "pending" });
+  });
+});
+
+for (const stage of ["before-save", "before-reply"]) {
+  test(`handback rechecks a page change without a user input event at ${stage}`, { timeout: 45000 }, async () => {
+    const directory = createHostDirectory();
+    await withEditor(directory, async view => {
+      const { page, editor, snapshot } = view;
+      await typeTitle(view, "iframe", "交还时的标题");
+      await page.retired;
+      await editor(`document.body.dataset.pause = "${stage}"`);
+      await clickEditor(view, "iframe", "#handback");
+      await boundary(editor, "held");
+      await editor(`document.querySelector("#draft-title").value = "页面后来改的标题";
+        document.dispatchEvent(new Event("resume"))`);
+      await handbackStatus(editor, "unconfirmed");
+      const saved = stage === "before-reply";
+      assert.deepEqual(await snapshot(), { ...retained(1, Number(saved)), title: "页面后来改的标题",
+        saved: saved ? "交还时的标题" : "" });
+    }, true);
+  });
+}
 
 test("a same-name arrival and unrelated revision change leave a pinned workflow live", { timeout: 45000 }, async t => {
   const directory = createHostDirectory(), { agent } = directory;

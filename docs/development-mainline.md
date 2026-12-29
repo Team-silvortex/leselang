@@ -9,9 +9,10 @@ remain completed contracts in the inventory.
 The ordered goals and objective are maintained in
 [the mainline manifest](../project/status/milestones.json). The
 [owner restart check](acceptance/development-tensor.md#2026-12-21--tracing-across-owner-restart)
-closed the last of these goals. A `complete` result applies to this
-ordered list. For the next release gate see
-[candidate qualification](roadmap-0.6.0.md#4-qualify-the-same-candidate).
+closed the ninth goal in the original list. The
+[December 29 review](acceptance/development-tensor.md#2026-12-29--manual-intervention-and-candidate-scope)
+added a local handback and a separate [candidate qualification](roadmap-0.6.0.md#4-qualify-the-same-candidate).
+A `complete` result applies only to the ordered list at the queried revision.
 Inspect the inventory from the repository root after building the
 [status tool](../STATUS.md).
 
@@ -24,6 +25,8 @@ target/lean/leselang-dev tensor inspect project/verification/release-hardening
 target/lean/leselang-dev tensor inspect hosts/consumers/host-directory
 target/lean/leselang-dev tensor inspect hosts/consumers/delegated-recovery
 target/lean/leselang-dev tensor inspect hosts/consumers/cross-host-logging
+target/lean/leselang-dev tensor inspect hosts/consumers/draft-handback
+target/lean/leselang-dev tensor inspect project/verification/cross-application-release
 ```
 
 ## Performance and reliability
@@ -62,8 +65,12 @@ still requires installed applications, compatible callers and cost measurements.
    with logging off and on. Distinguish a missing reply from one discarded
    after cancellation. Verify the same retained writes after the grant
    owner restarts. A recorded label cannot authorize a call.
+4. **Hand back an edited draft.** After a user interrupts a save, keep
+   the old route retired. Check the [new local task](host-directory.md#hand-back-only-the-remaining-work)
+   against the current title, count and receipt. Include a second edit
+   while saving or awaiting verification. Check the retained copy again.
 
-The last two trials both depend on the directory. They have no dependency
+The recovery and tracing trials both depend on the directory. They have no dependency
 on each other. The manifest orders the work without requiring logging for
 recovery. The [December 20 review](acceptance/development-tensor.md#2026-12-20--cross-application-evidence-review)
 records the evidence for that order. The [0.5.0 roadmap](roadmap-0.5.0.md)
@@ -113,7 +120,14 @@ original denominators when a filter narrows the set of candidate tasks.
 Metadata drift invalidates the query and produces a nonzero exit code before
 a card is published.
 
-To admit a new goal, define the exact gap in its cell, choose a delivery
-priority, connect hard prerequisites and add the coordinate in the intended
-goal order. Record the actual acceptance result before closing the cell.
-Closing a goal advances selection from the same manifest.
+For new capabilities, start with [host feedback](../.github/ISSUE_TEMPLATE/host-feedback.md).
+Identify the user task, the observed obstacle and what the application
+retained. One blocked workflow can justify a fix. Keep domain rules in
+the host and look for the smallest change to documentation, a binding
+or the shared contract that addresses the gap.
+
+Use the existing cell when possible. For a new goal, record the gap,
+priority and prerequisites and add it to the manifest. A focused regression
+can reproduce the report with synthetic data. Record a downstream retest
+separately so a passing local check cannot imply the application has
+confirmed the fix.

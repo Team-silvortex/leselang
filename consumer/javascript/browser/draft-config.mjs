@@ -61,14 +61,46 @@ const save = createDomButtonControl({
   },
 });
 
+const receipt = {
+  read() {
+    return { role: "text_field", title: "保存回执", value: element("acknowledgement").textContent,
+      enabled: true, editable: false, clicks: 0 };
+  },
+};
 const application = createRegisteredApplication({
   title: { read: title.control.read, setText: (value, context) => title.control.setText(value, guarded(context)) },
   save: { read: save.control.read, click: context => save.control.click(guarded(context)) },
-  receipt: { read() {
-    return { role: "text_field", title: "保存回执", value: element("acknowledgement").textContent,
-      enabled: true, editable: false, clicks: 0 };
-  } },
+  receipt,
 });
+
+// Only the directory's local editor calls this after retiring its remote port.
+// The new binding has no title setter. An uncertain prior save is read-only.
+export function captureHandback() {
+  const revision = edits, goal = title.control.read().value;
+  const before = save.control.read(), ack = receipt.read().value;
+  const write = before.clicks === 0 ? ack === "idle" && before.value === ""
+    : ack === "confirmed" && before.value !== goal;
+  const action = { read: save.control.read };
+  let spent = false;
+  if (write) action.click = context => save.control.click({
+    ...context, commit: mutation => context.commit(() => {
+      const current = save.control.read();
+      if (spent || edits !== revision || title.control.read().value !== goal || receipt.read().value !== ack
+        || current.clicks !== before.clicks || current.value !== before.value) throw new Error("draft_changed");
+      spent = true;
+      return mutation();
+    }),
+  });
+  function confirmed() {
+    const now = save.control.read();
+    return edits === revision && title.control.read().value === goal && now.value === goal
+      && now.clicks > 0 && now.clicks === before.clicks + Number(write)
+      && receipt.read().value === "confirmed";
+  }
+  return { goal, write, confirmed, application: createRegisteredApplication({
+    title: { read: title.control.read }, save: action, receipt,
+  }) };
+}
 
 export const draft = {
   window: "browser-draft", application, aliases: { 保存: draftTaskId },

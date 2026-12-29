@@ -2908,6 +2908,62 @@
       ]
     },
     {
+      "id": "hosts/consumers/draft-handback",
+      "architecture": "hosts",
+      "module": "consumers",
+      "function": "draft-handback",
+      "lifecycle": "current",
+      "status": "stable",
+      "progress": 100,
+      "priority": "maintenance",
+      "confidence": "high",
+      "contract": "After manual takeover of a directory draft, let the user hand only the remaining save and verification to a fresh offline agent in the same browser document. Do not resume the old route or grant.",
+      "dependencies": [
+        "hosts/consumers/host-directory",
+        "hosts/wasm/registered-draft",
+        "agent/provider/offline-selection"
+      ],
+      "blockers": [],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "consumer/javascript/browser/directory/view/handback.mjs",
+          "anchor": "export function bindHandback("
+        },
+        {
+          "kind": "source",
+          "path": "consumer/javascript/browser/draft-config.mjs",
+          "anchor": "export function captureHandback("
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "explicit handback saves only the edited title after remote takeover"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/acceptance.mjs",
+          "anchor": "const handedBack = await editorState(editor)"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-29 — Handing back an edited draft",
+          "date": "2026-12-29",
+          "version": "development tree based on 7e864cd",
+          "platform": "macOS 27.0.1 arm64, Node 24.6.0, Chrome 159.0.8154.113"
+        }
+      ],
+      "next_action": "Keep the fresh scope free of title writes. Repeat the intervention and lost delivery cases on changes to the editor, grants or verifier.",
+      "validation_command": "sh scripts/check.sh browser-wasm",
+      "expected_artifact": "Independent Chrome checks against the Rust catalog, Node service and Wasm editor, plus offline directory evidence.",
+      "acceptance_criteria": [
+        "A trusted edit stops the old route. Only explicit handback can finish in place without another upstream read or title assignment.",
+        "A current confirmed save needs only observation. Missing confirmation never triggers another write.",
+        "Further editing invalidates pending work before save and before reply, even after a return to identical text. Old outcomes cannot claim the new draft."
+      ]
+    },
+    {
       "id": "hosts/consumers/host-directory",
       "architecture": "hosts",
       "module": "consumers",

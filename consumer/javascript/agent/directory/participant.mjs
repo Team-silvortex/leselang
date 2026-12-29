@@ -35,6 +35,10 @@ export async function openGui(name, application, makeTransport) {
     ? { ...draftSemantics, tasks: [inspect("save"), ...draftSemantics.tasks] }
     : { version: 2, tasks: [inspect(object)], operations: draftSemantics.operations
       .filter(op => ["gui.find", "gui.observe"].includes(op.operation)) };
+  return openGuiScope(name, application, makeTransport, semantics);
+}
+
+export async function openGuiScope(name, application, makeTransport, semantics) {
   const epoch = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
   return createRegisteredAgentHost({
     window: name, epoch, application, transport: await makeTransport(semantics),

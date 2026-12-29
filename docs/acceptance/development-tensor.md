@@ -423,3 +423,34 @@ returned `complete` for the nine ordered goals. The inventory retained
 115 cells, with 103 closed contracts. The remaining 12 cells and the
 [0.6.0 candidate checks](../roadmap-0.6.0.md#4-qualify-the-same-candidate)
 are outside that completion claim.
+
+## 2026-12-29 — Manual intervention and candidate scope
+
+The development checkout started from `7e864cd` on macOS arm64. The
+previous nine goals were still closed. Its directory tests showed that
+typing retired a pending remote save. They did not show that the person
+could delegate just the remaining work. The [0.6.0 qualification](../roadmap-0.6.0.md#4-qualify-the-same-candidate)
+also had no open goal in the ordered list.
+
+| Scope | Previous list | Two goals added | After the handback trial |
+| --- | ---: | ---: | ---: |
+| Closed mainline goals | 9 / 9 | 9 / 11 | 10 / 11 |
+| Closed registered contracts | 103 / 115 | 103 / 117 | 104 / 117 |
+
+Both additions use existing modules. The [draft trial](javascript.md#2026-12-29--handing-back-an-edited-draft)
+closed `hosts/consumers/draft-handback` for one live document. It needs
+the directory, the registered Wasm draft and the offline provider.
+The editor offers one task under fresh consent, so it has no dependency
+on a provider choosing between two workflow branches.
+
+After the trial 29 of 41 modules had all registered contracts closed,
+down from 30 because verification now includes an open candidate gate.
+The 12 deferred contracts remain outside delivery weighting. Across
+all 117 contracts the mean is 89. The weighted delivery mean of 98
+covers 105 contracts. Neither number estimates release readiness.
+
+Both the default and active-only `tensor next --json` returned `ready`
+for `project/verification/cross-application-release`. No active cell
+was blocked. The 0.5.1 checks remain a baseline. The new goal requires
+one clean candidate, installed callers and artifacts, recovery and
+logging comparisons, and reversed timing samples including p95.
