@@ -26,7 +26,6 @@ internal static partial class LostReplyChecks
         var ledger = new Ledger(initial, false, async write =>
         {
             ulong result = committedFirst ? write() : checked(initial + 1);
-            if (!cancel) File.WriteAllText(gate, "");
             entered.SetResult();
             await release.Task;
             try
@@ -60,7 +59,9 @@ internal static partial class LostReplyChecks
                 throw new InvalidOperationException($"{id}: worker finished before entering the write");
             }
             await entered.Task.WaitAsync(wait);
+            // Let the relay exit only after this check has observed handler entry.
             if (cancel) cancellation.Cancel();
+            else File.WriteAllText(gate, "");
             string outcome;
             try
             {
