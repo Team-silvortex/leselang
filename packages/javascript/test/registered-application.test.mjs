@@ -92,6 +92,7 @@ test("application observation returns independent plain rows without reparsing J
   parser.mock.restore();
   assert.deepEqual(rows.map(row => row.identifier), ["z", "a"]);
   assert.deepEqual(rows[0], { ...model, identifier: "z", clicks: 0 });
+  assert.deepEqual(Object.keys(rows[0]), ["clicks", "editable", "enabled", "identifier", "role", "title", "value"]);
   assert.equal(Object.getPrototypeOf(rows[0]), Object.prototype);
   assert.ok(Object.is(model.clicks, -0));
   rows[0].value = "edited view";
@@ -136,8 +137,9 @@ test("application observation enforces the byte bound on the complete escaped in
 test("independent observations reject malformed state and never evaluate evidence getters", () => {
   let accesses = 0;
   const getter = state();
+  class EditorState { constructor() { Object.assign(this, state()); } }
   Object.defineProperty(getter, "value", { enumerable: true, get() { accesses++; return "forged"; } });
-  for (const value of [getter, { ...state(), clicks: -1 }, { ...state(), clicks: 2 ** 32 },
+  for (const value of [getter, new EditorState(), { ...state(), clicks: -1 }, { ...state(), clicks: 2 ** 32 },
     { ...state(), enabled: "yes" }, { ...state(), role: "x".repeat(65) },
     { ...state(), value: "\ud800" }, { ...state(), value: "x".repeat(4097) },
     { ...state(), identifier: "forged" }, { ...state(), extra: true },

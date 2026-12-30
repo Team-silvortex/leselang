@@ -91,6 +91,126 @@ fn custom_host_compilation_reports_structured_causes_without_dispatch_or_authori
 }
 
 #[test]
+fn declaration_errors_describe_the_parameter_without_guessing_the_function_role() {
+    let calls = Cell::new(0);
+    let host = host(&calls);
+    for (source, parameter, message) in [
+        (
+            "fn greet(name: str) = name",
+            "name: str",
+            "unsupported function parameter type",
+        ),
+        (
+            "fn intro() = 1\nfn greet(name: string, name: integer) = name",
+            "name: integer",
+            "function parameter name is duplicated",
+        ),
+        (
+            "fn greet(name: string) = name\nfn unused(value: str) = value",
+            "value: str",
+            "unsupported function parameter type",
+        ),
+    ] {
+        let error = host.compile_task(source, "greet", GRANT).err().unwrap();
+        let notes = diagnostics::compile(&error);
+        assert_eq!(notes.len(), 1);
+        let note = &notes[0];
+        assert_eq!(note.code, "LSC0001");
+        let span = note.span.unwrap();
+        assert_eq!(&source[span.start..span.end], parameter);
+        assert_eq!(note.message, message);
+    }
+    assert!(
+        host.compile_task("fn greet(name: string) = name", "greet", GRANT)
+            .is_ok()
+    );
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn a_misspelled_local_keeps_its_diagnosis_inside_scalar_expressions() {
+    let calls = Cell::new(0);
+    let host = host(&calls);
+    let missing = "catalog expression local is not bound";
+    for (source, operand, message) in [
+        (
+            "fn main() = bind(answer: 42, body: answr)",
+            "answr",
+            missing,
+        ),
+        (
+            "fn main() = bind(\n    answer: add(left: 19, right: 23),\n    body: to_string(value: answr),\n)",
+            "answr",
+            missing,
+        ),
+        (
+            "fn double(n: integer) = mul(left: m, right: 2)\nfn main() = double(n: 21)",
+            "m",
+            missing,
+        ),
+        (
+            "fn main() = bind(answer: 42, body: device.write(amount: add(left: answr, right: 1)))",
+            "answr",
+            missing,
+        ),
+        (
+            "fn main() = to_string(value: device.write(amount: 21))",
+            "device.write(amount: 21)",
+            "catalog expression operand must be pure and scalar",
+        ),
+    ] {
+        let diagnostics = compile_failure(&host, source, GRANT);
+        assert_eq!(diagnostics.len(), 1, "{source}");
+        let diagnostic = &diagnostics[0];
+        assert_eq!(diagnostic.code, "LSC0001");
+        let span = diagnostic.span.unwrap();
+        assert_eq!(&source[span.start..span.end], operand, "{source}");
+        assert_eq!(diagnostic.message, message, "{source}");
+    }
+    assert!(
+        host.compile(
+            "fn main() = bind(answer: 42, body: to_string(value: answer))",
+            GRANT
+        )
+        .is_ok()
+    );
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn pure_helper_argument_failures_do_not_blame_the_host() {
+    let calls = Cell::new(0);
+    let host = host(&calls);
+    for (source, call, message) in [
+        (
+            "fn double(n: integer) = mul(left: n, right: 2)\nfn main() = double(n: \"21\")",
+            "double(n: \"21\")",
+            "helper argument must match the declared parameter type",
+        ),
+        (
+            "fn double(n: integer) = mul(left: n, right: 2)\nfn main() = double(n: device.write(amount: 21))",
+            "double(n: device.write(amount: 21))",
+            "helper argument expression must be pure",
+        ),
+        (
+            "fn main() = device.write(amount: \"21\")",
+            "device.write(amount: \"21\")",
+            "host argument scalar type is not accepted",
+        ),
+    ] {
+        let diagnostics = compile_failure(&host, source, GRANT);
+        assert_eq!(diagnostics.len(), 1);
+        let diagnostic = &diagnostics[0];
+        assert_eq!(diagnostic.code, "LSC0001");
+        assert_eq!(diagnostic.kind, DiagnosticKind::Compilation);
+        let span = diagnostic.span.unwrap();
+        assert_eq!(&source[span.start..span.end], call);
+        assert_eq!(diagnostic.message, message);
+    }
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
 fn cold_branches_and_unused_helpers_keep_the_original_operation_location() {
     let calls = Cell::new(0);
     let host = host(&calls);
@@ -133,6 +253,48 @@ fn compile_limits_distinguish_cold_calls_from_denied_authority() {
         diagnostics::compile_limit(&limited),
         Some(diagnostics::CompileLimit::CallSites)
     );
+}
+
+#[test]
+fn bare_arguments_explain_the_form_without_guessing_the_host_parameter() {
+    let calls = Cell::new(0);
+    let host = host(&calls);
+    let source = "fn main() = bind(answer: 42, body: device.write(\r\n  answer // 数量\r\n))";
+    let notes = compile_failure(&host, source, GRANT);
+    assert_eq!(notes.len(), 1);
+    let note = &notes[0];
+    assert_eq!(note.code, "LSE1106");
+    assert_eq!(note.kind, DiagnosticKind::Syntax);
+    let location = note.location(source).unwrap();
+    assert_eq!(location.start, SourcePosition { line: 3, column: 1 });
+    assert_eq!(location.end, SourcePosition { line: 3, column: 2 });
+    assert!(note.message.contains("name: value"), "{note:?}");
+    let corrected = source.replace("  answer", "  amount: answer");
+    assert!(host.compile(&corrected, GRANT).is_ok());
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn positional_values_and_calls_explain_the_named_form_before_dispatch() {
+    let calls = Cell::new(0);
+    let host = host(&calls);
+    for (source, code, token) in [
+        (ONE.replace("amount: ", ""), "LSE1105", "19"),
+        (TWO.replace("amount: add", "add"), "LSE1106", "("),
+        (TWO.replace("body: ", ""), "LSE1106", "."),
+    ] {
+        let notes = compile_failure(&host, &source, GRANT);
+        assert_eq!(notes.len(), 1);
+        let note = &notes[0];
+        assert_eq!(note.kind, DiagnosticKind::Syntax);
+        assert_eq!(note.code, code);
+        let span = note.span.unwrap();
+        assert_eq!(&source[span.start..span.end], token);
+        assert!(note.message.contains("name: value"), "{note:?}");
+    }
+    assert!(host.compile(ONE, GRANT).is_ok());
+    assert!(host.compile(TWO, GRANT).is_ok());
+    assert_eq!(calls.get(), 0);
 }
 
 #[test]
@@ -198,6 +360,36 @@ fn locations_are_half_open_scalar_columns_with_crlf_and_eof_support() {
     .unwrap();
     assert_eq!(location.start, SourcePosition { line: 2, column: 1 });
     assert_eq!(location.start, location.end);
+}
+
+#[test]
+fn every_byte_pair_matches_a_scalar_walk_across_line_breaks() {
+    let source = "汉🦀e\u{301}\r\nx\n\n稿\r";
+    let mut positions = vec![None; source.len() + 1];
+    let mut cursor = SourcePosition { line: 1, column: 1 };
+    for (offset, ch) in source.char_indices() {
+        positions[offset] = Some(cursor);
+        if ch == '\n' {
+            cursor.line += 1;
+            cursor.column = 1;
+        } else {
+            cursor.column += 1;
+        }
+    }
+    positions[source.len()] = Some(cursor);
+    for start in 0..=source.len() {
+        for end in 0..=source.len() {
+            let expected = positions[start]
+                .zip(positions[end])
+                .filter(|_| start <= end)
+                .map(|(start, end)| diagnostics::SourceRange { start, end });
+            assert_eq!(
+                diagnostics::SourceRange::from_span(source, Span { start, end }),
+                expected,
+                "{start}..{end}"
+            );
+        }
+    }
 }
 
 #[test]

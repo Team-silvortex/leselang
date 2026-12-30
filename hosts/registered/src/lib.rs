@@ -8,14 +8,16 @@ mod task;
 mod worker;
 mod worker_profile;
 
-pub use failure::{ExecutionFailure, ExecutionFailureCode};
+pub use failure::{ExecutionFailure, ExecutionFailureCode, RegisteredRunError};
 pub use leselang_vm::logging;
 use logging::{LogEvent, LogStage, SessionLog};
 pub use task::{
     PreparedTask, prepare_named_task, prepare_task, run_prepared_registered_task,
     run_prepared_registered_task_detailed,
 };
-pub use worker::{main as worker_main, run_registered_v3, run_registered_v3_logged};
+pub use worker::{
+    main as worker_main, run_registered_v3, run_registered_v3_detailed, run_registered_v3_logged,
+};
 
 use leselang_vm::native::{
     LocalVm,

@@ -99,6 +99,27 @@ test("partial, expired and mixed snapshots cannot be published as a complete res
   }
 });
 
+test("a rejected page preserves the visit outcome and stops partial assembly", async () => {
+  const store = createReportStore();
+  store.publish("x".repeat(8193));
+  const summary = store.summary();
+  for (const leave of [false, true]) {
+    const visit = new AbortController();
+    const closed = new Error("view_closed"), unavailable = new Error("page_unavailable");
+    const requests = [], delivered = [];
+    const reading = assembleReport(summary, async (id, index) => {
+      requests.push([id, index]);
+      if (index === 0) return store.page(id, index);
+      if (leave) visit.abort(closed);
+      throw unavailable;
+    }, visit.signal).then(text => delivered.push(text));
+    await assert.rejects(reading, error => error === (leave ? closed : unavailable));
+    assert.deepEqual(requests, [[summary.id, 0], [summary.id, 1]]);
+    assert.deepEqual(delivered, []);
+    assert.equal(store.summary(), summary);
+  }
+});
+
 test("the reader rejects an unbounded manifest before requesting a page", async () => {
   const store = createReportStore();
   store.publish("x");

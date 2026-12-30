@@ -121,7 +121,10 @@ to rethrow a DOM listener exception.
 `origin` is `"agent"` or `"manual"`. It cannot turn a failed operation into a
 successful one. Do not use it to retry, publish a result or bypass a commit gate.
 An error after a mutation retains that mutation, following the bridge's existing
-partial-effect rules.
+partial-effect rules. Once the binding is disposed, a late failure no longer
+calls its display hook. This keeps a previous save from replacing the new
+view's message, even when both bindings use the same button. The original
+agent call still receives its failure.
 
 Validation and `beforeCommit` hooks are synchronous checks. Do not start
 asynchronous work in them: an asynchronous result is refused before the domain

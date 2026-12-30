@@ -6,6 +6,10 @@ use leselang_vm::embedding::{
     CompileError,
     diagnostics::{self as shared, Diagnostic as StructuredDiagnostic, DiagnosticKind},
 };
+use leselang_vm::native::hir::{
+    catalog_program::CatalogProgramError, catalog_source::CatalogSourceError,
+    helper_declarations::HelperDeclarationError,
+};
 use leselang_vm::native::syntax::Span;
 
 const MAX_MESSAGE: usize = 512;
@@ -19,30 +23,31 @@ pub enum Format {
 }
 
 impl Format {
-    pub fn compile(self, path: &str, source: &str, error: &CompileError) -> String {
-        self.source(path, source, error, false)
+    pub fn compile(self, path: &str, source: &str, error: &CompileError, entry: &str) -> String {
+        self.source(path, source, error, Some(entry))
     }
 
     pub fn formatting(self, path: &str, source: &str, error: &CompileError) -> String {
-        self.source(path, source, error, true)
+        self.source(path, source, error, None)
     }
 
-    fn source(self, path: &str, source: &str, error: &CompileError, formatting: bool) -> String {
-        if self == Self::Text {
-            return render_compile(path, source, error);
-        }
+    fn source(self, path: &str, source: &str, error: &CompileError, entry: Option<&str>) -> String {
+        let entry_help = entry.and_then(|name| missing_entry_hint(error, name));
         shared::compile(error)
             .iter()
             .map(|diagnostic| {
-                if formatting && diagnostic.code.starts_with("LSE2") {
-                    return json_record(Some(path), source, "format", "format", diagnostic, None);
+                let help = entry_help.as_deref().or_else(|| hint(diagnostic));
+                if self == Self::Text {
+                    return render_note(path, source, diagnostic, help);
                 }
-                let phase = if diagnostic.kind == DiagnosticKind::Syntax {
-                    "syntax"
+                let (phase, kind) = if entry.is_none() && diagnostic.code.starts_with("LSE2") {
+                    ("format", "format")
+                } else if diagnostic.kind == DiagnosticKind::Syntax {
+                    ("syntax", diagnostic.kind.as_str())
                 } else {
-                    "compile"
+                    ("compile", diagnostic.kind.as_str())
                 };
-                json_diagnostic(Some(path), source, phase, diagnostic, None)
+                json_record(Some(path), source, phase, kind, diagnostic, help, None)
             })
             .collect()
     }
@@ -56,7 +61,7 @@ impl Format {
         if self == Self::Json {
             return json_diagnostic(Some(path), "", "runtime", diagnostic, fuel);
         }
-        let mut result = render_note(path, "", diagnostic);
+        let mut result = render_note(path, "", diagnostic, hint(diagnostic));
         if let Some(fuel) = fuel {
             result.push_str(&format!("note: execution stopped with {fuel} fuel remaining; completed output is not rolled back\n"));
         }
@@ -71,13 +76,27 @@ impl Format {
             span: None,
         };
         if self == Self::Json {
-            return json_record(path, "", phase, phase, &diagnostic, None);
+            return json_record(path, "", phase, phase, &diagnostic, None, None);
         }
         let prefix = path
             .map(|path| format!("{}: ", display_path(path)))
             .unwrap_or_default();
         format!("{prefix}error: {}\n", bounded(message, MAX_MESSAGE))
     }
+}
+
+fn missing_entry_hint(error: &CompileError, name: &str) -> Option<String> {
+    let CompileError::Source(CatalogSourceError::Program(program)) = error else {
+        return None;
+    };
+    let CatalogProgramError::Declarations(HelperDeclarationError::MissingEntry { .. }) =
+        program.as_ref()
+    else {
+        return None;
+    };
+    Some(format!(
+        "declare '{name}' or select an existing function with --entry NAME"
+    ))
 }
 
 fn hint(diagnostic: &StructuredDiagnostic) -> Option<&'static str> {
@@ -91,18 +110,16 @@ fn hint(diagnostic: &StructuredDiagnostic) -> Option<&'static str> {
     }
 }
 
-fn text_message(diagnostic: &StructuredDiagnostic) -> String {
-    match hint(diagnostic) {
+fn text_message(diagnostic: &StructuredDiagnostic, help: Option<&str>) -> String {
+    match help {
         Some(hint) => format!("{}; {hint}", bounded(&diagnostic.message, MAX_MESSAGE)),
         None => bounded(&diagnostic.message, MAX_MESSAGE),
     }
 }
 
+#[cfg(test)]
 fn render_compile(path: &str, source: &str, error: &CompileError) -> String {
-    shared::compile(error)
-        .iter()
-        .map(|diagnostic| render_note(path, source, diagnostic))
-        .collect()
+    Format::Text.compile(path, source, error, "main")
 }
 
 #[cfg(test)]
@@ -125,6 +142,7 @@ fn json_diagnostic(
         phase,
         diagnostic.kind.as_str(),
         diagnostic,
+        hint(diagnostic),
         fuel,
     )
 }
@@ -135,12 +153,11 @@ fn json_record(
     phase: &str,
     kind: &str,
     diagnostic: &StructuredDiagnostic,
+    help: Option<&str>,
     fuel: Option<u64>,
 ) -> String {
     let location = json_source_fields(path, source, diagnostic.span);
-    let help = hint(diagnostic)
-        .map(json_string)
-        .unwrap_or_else(|| "null".into());
+    let help = help.map(json_string).unwrap_or_else(|| "null".into());
     let fuel = fuel
         .map(|fuel| fuel.to_string())
         .unwrap_or_else(|| "null".into());
@@ -227,10 +244,15 @@ pub fn display_path(path: &str) -> String {
     bounded(path, 256)
 }
 
-fn render_note(path: &str, source: &str, note: &StructuredDiagnostic) -> String {
+fn render_note(
+    path: &str,
+    source: &str,
+    note: &StructuredDiagnostic,
+    help: Option<&str>,
+) -> String {
     let path = display_path(path);
     let code = bounded(&note.code, 64);
-    let message = text_message(note);
+    let message = text_message(note, help);
     let Some(location) = note.location(source) else {
         return format!("{path}: error[{code}]: {message}\n");
     };
@@ -251,22 +273,23 @@ fn render_note(path: &str, source: &str, note: &StructuredDiagnostic) -> String 
     } else {
         String::new()
     };
-    let mut caret = excerpt.chars().count();
+    // Only ASCII excerpts get an underline, so byte lengths after escaping
+    // give its exact offset and width without rescanning the prefix.
+    let mut caret = excerpt.len();
     let mut width = 0;
-    let mut seen = 0;
     let marked_chars = source[span.start..span.end.min(line_end)].chars().count();
-    for (index, ch) in content.chars().enumerate().skip(skip).take(EXCERPT_CHARS) {
-        let before = excerpt.chars().count();
+    let mut chars = content.chars().enumerate().skip(skip);
+    for (index, ch) in chars.by_ref().take(EXCERPT_CHARS) {
+        let before = excerpt.len();
         push_visible(&mut excerpt, ch);
-        let displayed = excerpt.chars().count() - before;
+        let displayed = excerpt.len() - before;
         if index < column {
             caret += displayed;
         } else if index < column + marked_chars {
             width += displayed;
         }
-        seen = index + 1;
     }
-    if content.chars().nth(seen).is_some() {
+    if chars.next().is_some() {
         excerpt.push_str("...");
     }
     let mut rendered = format!(
@@ -409,7 +432,7 @@ mod tests {
         for (source, expected) in [
             (
                 "fn helper(n: signed) = n\nfn main() = 0",
-                "helper parameter type is not a closed scalar type",
+                "unsupported function parameter type",
             ),
             (
                 "fn main() = add(left: true, right: 1)",
@@ -451,6 +474,25 @@ mod tests {
         assert!(rendered.contains("input.lese:1:2:"));
         assert!(!rendered.contains('\u{1b}'));
         assert!(!rendered.contains('^'));
+    }
+
+    #[test]
+    fn underlines_follow_expanded_tabs_and_escaped_tokens() {
+        let host = HostBuilder::new().build();
+        for (token, displayed, underline) in [
+            ("Done", "Done", "^^^^"),
+            ("\u{202e}", r"\u{202e}", "^^^^^^^^"),
+        ] {
+            let source = format!("fn main() = 42\t{token}");
+            let error = host.compile(&source, &[]).err().unwrap();
+            let rendered = render_compile("draft.lese", &source, &error);
+            let prefix = "fn main() = 42    ";
+            assert!(rendered.contains("draft.lese:1:16:"));
+            assert!(rendered.ends_with(&format!(
+                "  | {prefix}{displayed}\n  | {}{underline}\n",
+                " ".repeat(prefix.len())
+            )));
+        }
     }
 
     #[test]

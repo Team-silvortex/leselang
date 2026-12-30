@@ -31,6 +31,12 @@ Run `sh scripts/check.sh benchmark-effect-exchange` to split the same stock
 tasks into JSON frame processing, transport, host handling and remaining checks.
 The [Effect benchmark](effect-exchange/README.md) compares measurements on
 and off for both sequential modes and isolates the application methods.
+Use [invocation timing](effect-exchange/README.md#per-call-host-costs)
+to separate the two observations, grants and verification boundaries
+from worker handoffs and pipe delays on calls 3–63.
+For [Node time between frames](effect-exchange/README.md#where-node-waits-between-frames),
+add `--loop` after `--invocations`. This records event-loop idle time
+and main-thread CPU for each request and reply window.
 
 ## Reading a paged report
 
@@ -446,18 +452,24 @@ node benchmarks/registered-host-report.mjs --application-observe BASELINE/dist/i
 node benchmarks/registered-host-report.mjs --application-observe CURRENT/dist/index.js
 ```
 
-Use `--application-host` to connect these declarations to a registered host.
+Use `--application-direct` to pass the registered application to the host
+as returned by the SDK. Use `--application-host` for the existing comparison
+with a custom `observe()` wrapper that counts independent reads.
 The in-memory transport publishes the prepared state and returns the report.
-The harness checks one submission, two independent observations and three
-reads of every control per run, including the read during Bridge registration.
-It also checks that a later application edit invalidates the report.
+Both modes check one submission and three reads of every control per run,
+including the read during Bridge registration. Both check that a later
+application edit invalidates the report. The wrapper also checks its own
+two calls per run.
 
 ```sh
+node benchmarks/registered-host-report.mjs --application-direct BASELINE/dist/index.js
+node benchmarks/registered-host-report.mjs --application-direct CURRENT/dist/index.js
 node benchmarks/registered-host-report.mjs --application-host BASELINE/dist/index.js
 node benchmarks/registered-host-report.mjs --application-host CURRENT/dist/index.js
 ```
 
-[Independent application readback timings](../docs/acceptance/javascript.md#2026-12-07--independent-application-readback)
+[Direct, wrapped and public readback timings](../docs/acceptance/javascript.md#registered-application-readback-costs)
+· [Original readback measurements](../docs/acceptance/javascript.md#2026-12-07--independent-application-readback)
 
 ### JavaScript semantic task preparation
 

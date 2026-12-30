@@ -8,6 +8,25 @@ const observation = { afterStep: 0, format: "string" };
 const candidates = [read(), read("read_flag"), write(undefined, { fromStep: 0, format: "string" })];
 const stable = () => () => true;
 
+test("cancelling during observation capture skips the next application read", async () => {
+  const reads = [];
+  let choices = 0;
+  const f = fixture(candidates, { decision: observation, choose() { choices++; return 2; },
+    guard() {
+      reads.push(f.session.state.phase);
+      f.session.cancel();
+      return () => { reads.push(f.session.state.phase); return true; };
+    },
+  });
+  const result = await f.session.submit("stop while reading the current draft");
+  assert.equal(result.status, "cancelled");
+  assert.equal(result.possiblePartialEffects, false);
+  assert.deepEqual(reads, ["planning"]);
+  assert.equal(choices, 0);
+  assert.deepEqual(f.calls, { describe: 1, execute: 0, verify: 0 });
+  assert.deepEqual(f.writes, []);
+});
+
 for (const stage of ["capture", "probe"]) {
   test(`a late rejection from an asynchronous workflow guard ${stage} stays within that attempt`, async () => {
     const pending = Promise.withResolvers();
@@ -122,6 +141,30 @@ test("declining, throwing or returning anything outside the offered indices exec
     assert.equal(result.stoppedStep, 0);
     assert.equal(result.selection, undefined);
     assert.deepEqual(f.plans.map(step => step.task), ["read_text"]);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test("an edit during a decision only needs another read for an offered choice", async () => {
+  for (const [reply, expected, probes] of [
+    [null, "workflow_decision_declined", 0], [0, "invalid_workflow_selection", 0],
+    [1, "workflow_observation_changed", 1], [2, "workflow_observation_changed", 1],
+  ]) {
+    let edited = false, reads = 0;
+    const events = [];
+    const f = fixture(candidates, { decision: observation,
+      guard: () => () => { if (edited) reads++; return !edited; },
+      async choose() { edited = true; return reply; },
+      event: state => events.push(state),
+    });
+    const result = await f.session.submit("decide while I edit the title");
+    assert.equal(result.error, expected);
+    assert.equal(events.at(-1).error, expected);
+    assert.equal(reads, probes);
+    assert.equal(result.steps.length, 1);
+    assert.equal(result.steps[0].status, "verified");
+    assert.equal(result.selection, undefined);
+    assert.equal(f.calls.execute, 1);
     assert.deepEqual(f.writes, []);
   }
 });

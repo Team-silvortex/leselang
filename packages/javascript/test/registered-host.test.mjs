@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createRegisteredAgentHost, prepareSemanticCatalog } from "../dist/index.js";
+import { createDynamicRegisteredApplication, createRegisteredAgentHost, createRegisteredApplication, prepareSemanticCatalog } from "../dist/index.js";
 
 const raw = await readFile(new URL("../../../fixtures/host-semantics/tauri-agent-semantics-v1.json", import.meta.url), "utf8");
 const plan = prepareSemanticCatalog(raw).prepare("fill_and_save", { text: 'Independent "application" ✓' }).plan;
@@ -89,7 +89,7 @@ function fixture(options = {}) {
     close(endpoint) { f.closures.push(endpoint); return f.hooks.close?.(endpoint); },
   };
   f.host = createRegisteredAgentHost({
-    window: "external-main", epoch: "page-1", application: f.application, transport: f.transport,
+    window: "external-main", epoch: "page-1", application: options.application ?? f.application, transport: f.transport,
     observations: options.observations ?? { before: "native_before", after: "native_after" },
     ...(options.executionReports === undefined ? {} : { executionReports: options.executionReports }),
     onSource(source) { f.hooks.source?.(source); },
@@ -139,6 +139,23 @@ test("repeated catalog discovery observes changed tasks and clears admission aft
     assert.equal(f.descriptions.length, 4);
     assert.equal(f.starts.length, 0);
   } finally { f.host.close(); }
+});
+
+test("rediscovery retires unverified evidence even for an identical catalog or failed refresh", async () => {
+  for (const fails of [false, true]) {
+    const f = fixture();
+    try {
+      const catalog = await f.ready();
+      const wire = await complete(f);
+      if (fails) {
+        f.hooks.describe = () => "{}";
+        await assert.rejects(f.ready(), /invalid_semantics/);
+      } else assert.equal(await f.ready(), catalog);
+      assert.equal(f.host.verifyDetailed(wire, plan, signal()).diagnostic.code, "completion_unavailable");
+      assert.equal(f.starts.length, 1);
+      assert.equal(f.writes, 0);
+    } finally { f.host.close(); }
+  }
 });
 
 test("public host configuration rejects malformed endpoints, evidence fields and incomplete adapters", () => {
@@ -289,14 +306,39 @@ test("executeVerified checks current observations and the lifetime of its own Br
 test("executeVerified retains bounded report text for diagnosis and omits inadmissible payloads", async () => {
   const f = fixture();
   await f.ready();
+  const limit = 128 * 1024;
+  const full = "界".repeat(43_690) + "ab";
+  const malformed = "x".repeat(limit - 3) + "\ud800";
   for (const [raw, retained] of [["{incomplete", "{incomplete"], [{ unexpected: "contents" }, null],
-    ["界".repeat(43_691), null]]) {
+    [full, full], [full + "x", null], [malformed, malformed], [malformed + "x", null],
+    ["界".repeat(43_691), null], ["x".repeat(limit + 1), null]]) {
     const pending = f.host.executeVerified(plan, signal());
     f.starts.at(-1).resolve(raw);
     const result = await pending;
     assert.equal(result.report, retained);
     assert.deepEqual(result.verification, { verified: false, diagnostic: { code: "invalid_report" } });
   }
+  assert.equal(f.writes, 0);
+  f.host.close();
+});
+
+test("retaining a short report does not allocate an encoded copy before verification", async (t) => {
+  const f = fixture();
+  await f.ready();
+  const report = evidence();
+  const wire = JSON.stringify(report);
+  const encode = TextEncoder.prototype.encode;
+  let copies = 0;
+  t.mock.method(TextEncoder.prototype, "encode", function (value) {
+    if (value === wire) copies++;
+    return encode.call(this, value);
+  });
+  try {
+    assert.equal(await complete(f, report), wire);
+    assert.equal(copies, 0);
+    assert.deepEqual(f.host.verifyDetailed(wire, plan, signal()), { verified: true });
+    assert.equal(f.starts.length, 1);
+  } finally { f.host.close(); }
 });
 
 test("executeVerified propagates a teardown error without publishing a completion", async () => {
@@ -309,6 +351,112 @@ test("executeVerified propagates a teardown error without publishing a completio
   f.starts[0].resolve(wire);
   await assert.rejects(pending, error => error === failure);
   assert.equal(f.host.verify(wire, plan, signal()), false);
+});
+
+test("detach failure preserves the original error before and after an application write", async () => {
+  for (const method of ["execute", "executeVerified"]) {
+    for (const phase of ["attach", "source", "transport"]) {
+      const f = fixture();
+      await f.ready();
+      const first = new Error(phase + " failed");
+      let detaches = 0;
+      f.hooks.detach = () => { detaches++; throw new Error("detach failed second"); };
+      if (phase !== "transport") f.hooks[phase] = () => { throw first; };
+      const pending = f.host[method](plan, signal());
+      if (phase === "transport") {
+        const start = f.starts[0];
+        const reply = await f.call(start, "gui.click", { target: { name: "save", generation: 1 }, expected_revision: 0 });
+        assert.equal(reply.status, "ok");
+        start.reject(first);
+      }
+      await assert.rejects(pending, error => error === first);
+      assert.equal(detaches, 1);
+      assert.equal(f.bridges[0].closed, true);
+      assert.equal(f.active, null);
+      assert.equal(f.host.verifyDetailed("{}", plan, signal()).diagnostic.code, "completion_unavailable");
+      await f.ready();
+      const writes = phase === "transport" ? 1 : 0;
+      assert.equal(f.starts.length, writes);
+      assert.equal(f.writes, writes);
+      assert.equal(f.visible.find(row => row.identifier === "save").clicks, writes);
+      f.host.close();
+    }
+  }
+});
+
+for (const register of [createRegisteredApplication, createDynamicRegisteredApplication]) {
+  test(`${register.name} captures one canonical snapshot per independent host read`, async (t) => {
+    const report = evidence();
+    const wire = JSON.stringify(report);
+    let visible = report.native_before, reads = 0, serializations = 0;
+    const app = register(Object.fromEntries(visible.map(({ identifier }, index) =>
+      [identifier, { read() { reads++; const { identifier: _, ...state } = visible[index]; return state; } }])));
+    const f = fixture({ application: app });
+    await f.ready();
+    const stringify = JSON.stringify;
+    t.mock.method(JSON, "stringify", (value, ...options) => {
+      if (Array.isArray(value) && value.length === 3 && value[0]?.identifier) serializations++;
+      return stringify(value, ...options);
+    });
+    try {
+      const pending = f.host.executeVerified(plan, signal());
+      visible = report.native_after;
+      f.starts[0].resolve(wire);
+      assert.deepEqual((await pending).verification, { verified: true });
+      assert.equal(reads, 9, "each control was read before, at attachment and at verification");
+      assert.equal(serializations, 4, "two report snapshots and two application snapshots");
+      const guard = f.host.captureWorkflowGuard([plan.task]);
+      visible = report.native_before;
+      assert.equal(guard(), false);
+      assert.equal(reads, 15);
+      assert.equal(serializations, 6);
+    } finally { f.host.close(); }
+  });
+}
+
+test("a direct snapshot keeps the public reader's limits and detects same-value replacement", () => {
+  const row = Object.assign(Object.create(null), { role: "界".repeat(21) + "x", title: "Save",
+    value: "", enabled: true, editable: false, clicks: -0 });
+  const app = createDynamicRegisteredApplication({ save: { read: () => row } });
+  const f = fixture({ application: app });
+  const capture = () => f.host.captureWorkflowGuard([plan.task]);
+  try {
+    const guard = capture();
+    assert.equal(app.observe()[0].clicks, 0);
+    row.clicks = 0;
+    assert.equal(guard(), true);
+    app.replace("save", { read: () => row });
+    assert.equal(guard(), false);
+    row.role += "x";
+    assert.throws(capture, /invalid_application_observation/);
+    assert.throws(() => app.observe(), /invalid_application_observation/);
+    let accesses = 0;
+    Object.defineProperty(row, "role", { enumerable: true, get() { accesses++; return "button"; } });
+    assert.throws(capture, /invalid_application_evidence/);
+    assert.equal(accesses, 0);
+    assert.equal(f.starts.length, 0);
+  } finally { f.host.close(); }
+});
+
+test("a custom readback around registered controls still owns the final observation", async () => {
+  const report = evidence();
+  let visible = report.native_before, reads = 0;
+  const app = createRegisteredApplication(Object.fromEntries(visible.map(({ identifier }, index) =>
+    [identifier, { read() { const { identifier: _, ...state } = visible[index]; return state; } }])));
+  const f = fixture({ application: { ...app, observe() {
+    const rows = app.observe();
+    if (++reads === 2) rows[0].value = "unsaved in model";
+    return rows;
+  } } });
+  try {
+    await f.ready();
+    const pending = f.host.executeVerified(plan, signal());
+    visible = report.native_after;
+    f.starts[0].resolve(JSON.stringify(report));
+    assert.equal((await pending).verification.diagnostic.code, "after_observation_mismatch");
+    assert.equal(reads, 2);
+    assert.equal(f.starts.length, 1);
+  } finally { f.host.close(); }
 });
 
 test("successful completion decodes the wire report at most once and reads the application twice", async (t) => {

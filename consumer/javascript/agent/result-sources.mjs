@@ -56,9 +56,7 @@ export async function readContributions(pin, current, signal, grants = () => [])
   if (seen.size !== owner.size) return incomplete("missing_job");
   // The final page crossed an await. Check the local grant and publication
   // pointer once more before handing the combined counts to the caller.
-  requireDirectoryRead(grants, signal);
-  if (pinned() !== original) throw new Error("snapshot_expired");
-  requireDirectoryRead(grants, signal);
+  requireDirectoryRead(grants, signal, () => pinned() === original);
   return { complete: true, contributions: Array.from(counts, ([runId, count]) => ({ runId, count })), pages };
 }
 

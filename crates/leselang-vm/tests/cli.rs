@@ -278,6 +278,45 @@ fn entry_compile_failures_keep_structured_diagnostics_and_source_locations() {
 }
 
 #[test]
+fn missing_entry_help_names_the_selected_function_in_text_and_json() {
+    let source = "fn preview() = 42";
+    for (mode, selected, flags) in [
+        ("check", "main", &[][..]),
+        ("run", "Preview", &["--entry", "Preview"]),
+        (
+            "check",
+            "draft",
+            &["--entry", "draft", "--text", "title", "原文"],
+        ),
+    ] {
+        let mut json_flags = vec!["--diagnostic-format", "json"];
+        json_flags.extend_from_slice(flags);
+        let output = stdin_source(mode, source.as_bytes(), &json_flags);
+        assert_code(&output, 1);
+        assert!(output.stdout.is_empty());
+        let records = json_diagnostics(&output);
+        assert_eq!(records.len(), 1);
+        let record = &records[0];
+        assert_eq!(record["code"], "LSC0001");
+        assert_eq!(record["message"], "designated entry declaration is missing");
+        let help = format!("declare '{selected}' or select an existing function with --entry NAME");
+        assert_eq!(record["help"], help);
+        let plain = stdin_source(mode, source.as_bytes(), flags);
+        assert_code(&plain, 1);
+        assert!(plain.stdout.is_empty());
+        assert!(stderr(&plain).contains(&help), "{}", stderr(&plain));
+    }
+    assert_success(&run_file("check", source, &["--entry", "preview"]), b"");
+    let unrelated = run_file(
+        "check",
+        "fn main() = add(left: 1)",
+        &["--diagnostic-format", "json"],
+    );
+    assert_code(&unrelated, 1);
+    assert!(json_diagnostics(&unrelated)[0]["help"].is_null());
+}
+
+#[test]
 fn entry_options_are_bounded_unique_and_respect_the_end_of_options() {
     let fixture = Fixture::new();
     fixture.write("--entry", "fn task() = 42");
@@ -1349,6 +1388,36 @@ fn json_compile_diagnostics_share_precise_unicode_locations_with_the_embedding_a
     assert_eq!(record["range"]["start"]["line"], 2);
     assert!(record["fuel_remaining"].is_null());
     assert!(record["help"].as_str().unwrap().contains("std.print"));
+}
+
+#[test]
+fn invalid_escape_in_a_multiline_string_shows_the_offending_line() {
+    let source = "fn main() = bind(\r\n  note: \"草稿🦀\r\n今天\\q完成\",\r\n  body: note,\r\n)";
+    let start = source.find("\\q").unwrap();
+    for command in ["check", "fmt", "run"] {
+        let output = stdin_source(command, source.as_bytes(), &["--diagnostic-format", "json"]);
+        assert_code(&output, 1);
+        assert!(output.stdout.is_empty());
+        let notes = json_diagnostics(&output);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0]["code"], "LSE1108");
+        assert_eq!(
+            notes[0]["span"],
+            serde_json::json!({"start": start, "end": start + 2})
+        );
+        assert_eq!(
+            notes[0]["range"],
+            serde_json::json!({
+                "start": {"line": 3, "column": 3},
+                "end": {"line": 3, "column": 5}
+            })
+        );
+        let text = stdin_source(command, source.as_bytes(), &[]);
+        assert_code(&text, 1);
+        assert!(text.stdout.is_empty());
+        assert!(stderr(&text).contains("-:3:3: error[LSE1108]"));
+        assert!(stderr(&text).contains("今天\\q完成"));
+    }
 }
 
 #[test]

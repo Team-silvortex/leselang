@@ -54,8 +54,14 @@ The returned `RegisteredApplication` implements `attach`, `detach` and
 `observe`, so it can be passed directly to the host below. Each `RegisteredControl`
 has `read()` and optional `click(context)` or `setText(text, context)` handlers.
 
-Return a synchronous `ControlState` from `read()`. If the application loads
-data asynchronously, expose its current state while the load is in progress.
+Keep `read()` synchronous and free of side effects. Return a plain
+`ControlState` (an object literal or an object with a null prototype) with
+exactly six own, enumerable data properties — `role`, `title`, `value`,
+`enabled`, `editable` and `clicks`. Copy these fields from a class instance
+if needed. The application adds `identifier`. Independent observation rejects
+class instances and accessors, even when the Bridge can display the control.
+If the application loads data asynchronously, expose its current state while
+the load is in progress.
 A native Promise returned by a reader fails the observation immediately, even
 if it carries fields from an earlier snapshot. A later rejection is handled
 locally. A click that encounters this failure during its pre-action read never
@@ -77,9 +83,11 @@ to the action's own connection. Calling it outside the commit is rejected; a
 late action cannot notify a later session. An action's own changed observations
 are still detected by the Bridge.
 
-Use `application.changed(...names)` for manual application events. It notifies
-the currently attached Bridge and does nothing when no Bridge is attached;
-names must still refer to declared controls. Do not substitute it for
+Use `application.changed(...names)` for manual application events outside
+`read()`. A dynamic application rejects reentry from a reader even when
+detached. Outside a reader, the notification reaches the currently attached
+Bridge and does nothing when detached. Names must still refer to declared
+controls. Do not substitute it for
 `context.changed` inside an asynchronous agent action. The helper admits one
 attachment at a time, closes an incomplete attachment on failure, and makes
 cleanup of an old Bridge independent of a newer attachment.
@@ -215,6 +223,10 @@ optional structural identity reader:
 Complete asynchronous setup before calling `execute`. A Promise returned by
 `attach` stops the run before transport dispatch. A Promise returned by
 `detach` fails cleanup and prevents the host from publishing completion evidence.
+If attachment, source preview or transport has already failed, a second
+failure during detach leaves the original error visible to the caller. A
+transport failure can follow a committed edit. Check the application before
+considering another write.
 
 Each observation contains at most 64 records with exactly these fields:
 
@@ -356,9 +368,11 @@ in the application. After normal teardown, use the original execution signal
 to cancel a pending verification.
 
 When using the separate `execute` and `verifyDetailed` calls, finish or cancel
-verification before starting another execution. The host retains the latest
-completion for this path. `executeVerified` privately consumes its own
-completion and returns a result that the caller can retain across later runs.
+verification before another `execute` or `describe`. Starting rediscovery
+retires the pending completion even if it returns an identical catalog or
+fails. A later verification then reports `completion_unavailable`.
+`executeVerified` consumes its own completion and returns a result that the
+caller can retain across later runs.
 
 Evidence is consumed once. Cancellation, closing, a mismatched report or plan,
 or a change in current application state prevents acceptance. Original report

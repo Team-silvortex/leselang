@@ -28,10 +28,11 @@ export function fitsDecodedText(value: unknown, limit: number): value is string 
     (value.length * 3 <= limit || Buffer.byteLength(value) <= limit);
 }
 
-// Unicode mode consumes a valid pair as one code point outside this range.
+const { isWellFormed } = String.prototype as { isWellFormed?: (this: string) => boolean };
+// On older hosts Unicode mode consumes a valid pair as one code point outside this range.
 const loneSurrogate = /[\ud800-\udfff]/u;
 export function validText(value: unknown, limit: number): value is string {
-  return fitsDecodedText(value, limit) && !loneSurrogate.test(value);
+  return fitsDecodedText(value, limit) && (isWellFormed?.call(value) ?? !loneSurrogate.test(value));
 }
 
 /** Strict bounded envelope JSON. Report JSON stays an opaque original string. */
@@ -55,31 +56,40 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion, scal
   };
   const string = (): string => {
     if (source[offset] !== '"') invalid();
-    const start = offset++;
+    const start = offset;
+    let cursor = start + 1;
     // Most keys and identifiers fit in this prefix. Stop at the first
     // escape or control so the full JSON string checks still see it.
-    const end = Math.min(offset + 32, source.length);
-    while (offset < end) {
-      const unit = source.charCodeAt(offset);
-      if (unit === 34) return source.slice(start + 1, offset++);
+    const end = Math.min(cursor + 32, source.length);
+    while (cursor < end) {
+      const unit = source.charCodeAt(cursor);
+      if (unit === 34) {
+        offset = cursor + 1;
+        return source.slice(start + 1, cursor);
+      }
       if (unit === 92 || unit < 32) break;
-      offset++;
+      cursor++;
     }
-    stringBoundary.lastIndex = offset;
-    if (!stringBoundary.test(source)) return invalid();
-    offset = stringBoundary.lastIndex - 1;
-    if (source[offset] === '"') {
-      // In well-formed text each UTF-16 code unit accounts for at most three UTF-8 bytes.
-      const plain = source.slice(start + 1, offset++);
-      if (plain.length > FRAME_LIMIT / 3 && Buffer.byteLength(plain) > FRAME_LIMIT) invalid();
-      return plain;
+    // Only seek a boundary if the prefix did not already find one.
+    if (cursor === end) {
+      stringBoundary.lastIndex = cursor;
+      if (!stringBoundary.test(source)) return invalid();
+      cursor = stringBoundary.lastIndex - 1;
+      if (source[cursor] === '"') {
+        // In well-formed text each UTF-16 code unit accounts for at most three UTF-8 bytes.
+        const plain = source.slice(start + 1, cursor);
+        if (plain.length > FRAME_LIMIT / 3 && Buffer.byteLength(plain) > FRAME_LIMIT) invalid();
+        offset = cursor + 1;
+        return plain;
+      }
     }
-    while (offset < source.length) {
-      const unit = source[offset++];
-      if (unit === "\\") offset++;
-      else if (unit === '"') {
-        const value = JSON.parse(source.slice(start, offset));
+    while (cursor < source.length) {
+      const unit = source.charCodeAt(cursor++);
+      if (unit === 92) cursor++;
+      else if (unit === 34) {
+        const value = JSON.parse(source.slice(start, cursor));
         if (!validText(value, FRAME_LIMIT)) invalid();
+        offset = cursor;
         return value;
       }
     }

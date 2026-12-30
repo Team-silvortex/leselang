@@ -460,7 +460,11 @@ fn execute_source(
     } else {
         host.compile_task(source, &options.entry, grants)
     }
-    .map_err(|error| options.diagnostic_format.compile(&path, source, &error))?;
+    .map_err(|error| {
+        options
+            .diagnostic_format
+            .compile(&path, source, &error, &options.entry)
+    })?;
     let input_arguments = options
         .text_arguments
         .iter()

@@ -79,6 +79,11 @@
         {
           "kind": "integration-test",
           "path": "crates/leselang-vm/tests/cli.rs",
+          "anchor": "fn missing_entry_help_names_the_selected_function_in_text_and_json()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-vm/tests/cli.rs",
           "anchor": "fn entry_without_main_checks_and_runs_two_effects_from_stdin()"
         },
         {
@@ -145,6 +150,16 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/registered-host.test.mjs",
           "anchor": "a late delivery failure preserves a click already committed"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "captures one canonical snapshot per independent host read"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-host.test.mjs",
+          "anchor": "detach failure preserves the original error before and after an application write"
         },
         {
           "kind": "unit-test",
@@ -220,6 +235,7 @@
       "expected_artifact": "consumer/javascript/tests/package.test.mjs",
       "acceptance_criteria": [
         "Pack and install the SDK into an external consumer and verify scoped application updates with an actual worker.",
+        "The built-in application captures each fresh observation once. A custom reader still decides whether the model and control state agree.",
         "Two copies with distinct Bridge constructors publish once in both directions. A fresh worker reads the published text, and an interrupted callback cannot mutate the next connection.",
         "Queued callbacks cannot commit after synchronous handler exit or observed Promise settlement. Once reply delivery failure is observed, queued actions stop and earlier writes remain visible.",
         "A binding change after request admission prevents invocation. A change during a wait or commit-time read prevents that write. A change after a write preserves it and suppresses stale success.",
@@ -304,6 +320,93 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/agent-data.test.mjs",
           "anchor": "agent and operation byte budgets count UTF-8 without allocating encoded buffers"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/node-transport.test.mjs",
+          "anchor": "reply byte budget includes escapes, multibyte text and the final line feed"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "rank each Effect by its own round trip and separate handoffs from pipe time"
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/json_lines.rs",
+          "anchor": "fn reply_correlation_borrows_all_three_decoded_identifiers()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/tauri/examples/node_host.rs",
+          "anchor": "fn accepted_reply_transfers_the_decoded_payload_once()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "Node windows partition the wire and retain signed CPU rounding on each stage's own ranks"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Worker reply delivery and Node frame timing",
+          "date": "2026-12-30",
+          "version": "Local 0.5.1 workers and SDKs on d55370b, generated inventory tasks on v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Stock Effect handoffs and pipe time",
+          "date": "2026-12-30",
+          "version": "Local 0.5.1 SDKs on d55370b, generated stock tasks on sequential v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "a report escape already found in the short scan needs no second boundary search"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "short raw reports avoid counting individual UTF-8 bytes"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "steady report costs group both strict decodes per call before ranking"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Node report decoding and verification",
+          "date": "2026-12-30",
+          "version": "Local 0.5.1 SDKs on d55370b, generated stock tasks on sequential v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "observation records keep detached values and exact escaped JSON limits"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "small stock observations need no JSON serialization for the byte limit"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "per-call bands exclude launch, first reuse and rotation and never add idle to transit"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Per-call stock costs and worker handoffs",
+          "date": "2026-12-30",
+          "version": "Local 0.5.1 SDKs on d55370b, generated stock tasks on sequential v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "unit-test",
@@ -403,6 +506,34 @@
           "kind": "benchmark",
           "path": "benchmarks/worker-reuse/tail.mjs",
           "anchor": "export function analyze(directory, resamples"
+        },
+        {
+          "kind": "unit-test",
+          "path": "benchmarks/worker-reuse/tail.test.mjs",
+          "anchor": "first reuse and rotation compare calls in the same lifetime and arm order"
+        },
+        {
+          "kind": "unit-test",
+          "path": "benchmarks/effect-exchange/invocation.test.mjs",
+          "anchor": "only call 64 partitions park around the worker's synchronous stdin end"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "one idle callback handles independent deadlines cleared once through rotation"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
+          "anchor": "the next task rotates a full worker without replaying a reservation"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Worker retirement on call 64",
+          "date": "2026-12-30",
+          "version": "Local 0.5.1 SDK comparison on d55370b, sequential v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "unit-test",
@@ -605,6 +736,11 @@
         {
           "kind": "unit-test",
           "path": "packages/javascript/test/operations.test.mjs",
+          "anchor": "dispatch preserves declared parameter order and takes fresh values on every call"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operations.test.mjs",
           "anchor": "commit-only handlers receive a closed-over gate without a signal and still require live authority"
         },
         {
@@ -657,6 +793,11 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-pages.test.mjs",
+          "anchor": "a rejected page preserves the visit outcome and stops partial assembly"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/javascript/tests/report-page-batch.test.mjs",
           "anchor": "each page rechecks the live grant even after the first page was returned"
         },
@@ -664,6 +805,26 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/tests/report-handoff.test.mjs",
           "anchor": "a GUI snapshot replaced before the manifest cannot redirect a read"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-handoff.test.mjs",
+          "anchor": "the final snapshot check can withdraw the delivery grant for ${method}"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-handoff.test.mjs",
+          "anchor": "leaving the view while retiring the final ${stage} keeps the original reason"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-handoff.test.mjs",
+          "anchor": "a throwing final ${stage} preserves the visit outcome for ${method}"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-handoff.test.mjs",
+          "anchor": "a visit ending during the ${stage} read preserves the caller's cancellation reason"
         },
         {
           "kind": "native-acceptance",
@@ -734,8 +895,28 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/javascript/tests/result-sources.test.mjs",
+          "anchor": "a throwing final ${stage} preserves the visit outcome for attribution"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-directory.test.mjs",
+          "anchor": "cancelling during a directory read preserves the caller's cancellation reason"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/javascript/tests/report-directory.test.mjs",
           "anchor": "cancelling during directory verification preserves the caller's cancellation reason"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-directory.test.mjs",
+          "anchor": "a directory replaced after verification withholds the old page"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/report-directory.test.mjs",
+          "anchor": "a directory owner can retire the grant after verification, before delivery"
         },
         {
           "kind": "documentation-contract",
@@ -760,6 +941,7 @@
         "Only the matching verifier receives selected identifier results. An interrupted run stops before its next Effect and contributes no receipts to a later read.",
         "The independent paged reader verifies the manifest, every page and the full body. Its configured session size preserves one authorized Effect per page and withholds partial results on interruption.",
         "A GUI-selected snapshot must match the manifest and the owner at delivery, including an empty report or retirement at the final page.",
+        "A failed final owner check keeps the caller's cancellation reason if the visit ended and its own error if the visit stayed live.",
         "A read-only review withholds results after owner replacement. A directory page includes whole rows, an exact continuation and no value after failed verification or revoked delivery authority."
       ]
     },
@@ -1130,6 +1312,11 @@
           "kind": "unit-test",
           "path": "packages/javascript/test/dom.test.mjs",
           "anchor": "a synchronous event in another SDK copy cannot turn an agent click into a manual write"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dom.test.mjs",
+          "anchor": "save cannot replace a rebound button's success message"
         },
         {
           "kind": "unit-test",
@@ -2939,6 +3126,16 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/browser/directory/mixed.test.mjs",
           "anchor": "explicit handback saves only the edited title after remote takeover"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "handback saves a shorter title after a manual save over the byte limit"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/browser/directory/mixed.test.mjs",
+          "anchor": "handback keeps the full manual save as a precondition even past the byte limit"
         },
         {
           "kind": "consumer-test",

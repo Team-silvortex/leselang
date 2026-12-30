@@ -4,8 +4,10 @@ mod publication;
 
 use leselang_registered_host::{
     Error, ExecutionFailure, ExecutionFailureCode, PreparedTask, Scope, Transport,
-    describe_registered, prepare_task, run_prepared_registered_task,
-    run_prepared_registered_task_detailed,
+    describe_registered,
+    logging::{LogLevel, LogRecord, SessionLog},
+    prepare_task, run_prepared_registered_task, run_prepared_registered_task_detailed,
+    run_registered_v3, run_registered_v3_detailed,
 };
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path};
@@ -57,6 +59,48 @@ fn check_publications(path: &Path, measure: bool) {
     }
 }
 
+fn check_v3_diagnostics() {
+    let frame = |source: &str| {
+        serde_json::to_vec(&json!({
+            "agent_worker_version":3, "kind":"start", "input_mode":"single_string",
+            "scope":{"window":"editor","epoch":"visit","session":"draft"},
+            "source":source, "arguments":{}
+        }))
+        .unwrap()
+    };
+    let mut app = EmptyApplication {
+        live: true,
+        requests: 0,
+    };
+    let events = std::cell::Cell::new(0);
+    let count = |_: LogRecord<'_>| events.set(events.get() + 1);
+    let log = SessionLog::new("draft", LogLevel::Debug, &count).unwrap();
+    let error = run_registered_v3_detailed(
+        &mut app,
+        &frame("fn main() =\r\n  gui.find(name: \"稿\", unexpected)"),
+        Some(&log),
+    )
+    .unwrap_err();
+    let (code, range) = error.first_syntax().unwrap();
+    assert_eq!(
+        (code, range.start.line, range.start.column),
+        ("LSE1106", 2, 33)
+    );
+    assert_eq!((app.requests, events.get()), (0, 0));
+
+    let valid = frame(TWO_EFFECTS);
+    let detailed = run_registered_v3_detailed(&mut app, &valid, Some(&log)).unwrap();
+    assert_eq!(app.requests, 3);
+    assert_eq!(events.get(), 10);
+    let original = run_registered_v3(&mut app, &valid).unwrap();
+    assert_eq!(app.requests, 6);
+    assert_eq!(detailed, original);
+    assert_eq!(
+        serde_json::from_str::<Value>(&detailed).unwrap()["effects"],
+        2
+    );
+}
+
 fn main() {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
     match arguments.as_slice() {
@@ -75,6 +119,7 @@ fn main() {
             "usage: leselang-registered-host-consumer [--registered-gui FIXTURE | --benchmark-registered-gui FIXTURE]"
         ),
     }
+    check_v3_diagnostics();
     let catalog: Value = serde_json::from_str(&describe_registered().unwrap()).unwrap();
     assert_eq!(catalog["profile"], "javascript.registered");
     assert_eq!(catalog["operations"].as_array().unwrap().len(), 5);

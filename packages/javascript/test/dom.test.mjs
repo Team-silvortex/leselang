@@ -282,6 +282,37 @@ test("disposal is idempotent, removes manual listeners and fences previously cap
   } finally { release.resolve(); f.close(); }
 });
 
+for (const origin of ["manual", "agent"]) {
+  test(`a disposed ${origin} save cannot replace a rebound button's success message`, async () => {
+    const entered = deferred(), release = deferred(), messages = [];
+    const f = setup({
+      beforeClick() { entered.resolve(); return release.promise; },
+      onError(error) { messages.push(error.message); },
+    });
+    let next, writes = 0;
+    try {
+      f.application.attach(f.bridge);
+      const pending = origin === "agent"
+        ? f.call("gui.click", await f.target("save"))
+        : f.clickManually();
+      await entered.promise;
+      f.save.dispose();
+      next = createDomButtonControl({
+        element: f.button, changed() {},
+        read: () => ({ role: "button", title: "Save", value: "", enabled: true, editable: false, clicks: writes }),
+        onClick(context) { context.commit(() => { writes++; messages.push("saved"); }); },
+      });
+      f.clickManually();
+      release.resolve();
+      if (pending) assert.notEqual((await pending).status, "ok");
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(f.state.clicks, 0);
+      assert.equal(writes, 1);
+      assert.deepEqual(messages, ["saved"]);
+    } finally { release.resolve(); next?.dispose(); f.close(); }
+  });
+}
+
 test("duplicate element bindings are refused and disposal permits a new independent binding", () => {
   const f = setup();
   try {

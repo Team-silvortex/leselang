@@ -413,8 +413,8 @@ pub fn parse(source: &str) -> SyntaxTree {
         };
     }
 
-    let (tokens, mut diagnostics) = lex(source);
-    let mut parser = Parser::new(source, &tokens);
+    let (tokens, mut diagnostics, unterminated_string) = lex(source);
+    let mut parser = Parser::new(source, &tokens, unterminated_string);
     let mut function = parser.parse_function();
     let mut helpers = Vec::new();
     if function.is_some() {
@@ -455,10 +455,11 @@ pub fn parse(source: &str) -> SyntaxTree {
     }
 }
 
-fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>) {
+fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>, Option<usize>) {
     let bytes = source.as_bytes();
     let mut tokens = Vec::new();
     let mut diagnostics = Vec::new();
+    let mut unterminated_string = None;
     let mut cursor = 0;
     while cursor < bytes.len() {
         let start = cursor;
@@ -502,6 +503,7 @@ fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>) {
                     }
                 }
                 if !terminated {
+                    unterminated_string = Some(start);
                     diagnostics.push(Diagnostic {
                         code: "LSE0003".to_string(),
                         message: "unterminated string literal".to_string(),
@@ -552,7 +554,7 @@ fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>) {
             end: source.len(),
         },
     });
-    (tokens, diagnostics)
+    (tokens, diagnostics, unterminated_string)
 }
 
 fn single(cursor: &mut usize, kind: TokenKind) -> TokenKind {
@@ -567,15 +569,17 @@ fn char_len_at(source: &str, cursor: usize) -> usize {
 struct Parser<'a> {
     source: &'a str,
     tokens: &'a [Token],
+    unterminated_string: Option<usize>,
     cursor: usize,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl<'a> Parser<'a> {
-    fn new(source: &'a str, tokens: &'a [Token]) -> Self {
+    fn new(source: &'a str, tokens: &'a [Token], unterminated_string: Option<usize>) -> Self {
         Self {
             source,
             tokens,
+            unterminated_string,
             cursor: 0,
             diagnostics: Vec::new(),
         }
@@ -607,7 +611,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 ("none".to_string(), token.span)
             } else {
-                self.expect_ident("LSE1204", "expected scalar parameter type")?
+                self.expect_ident("LSE1204", "expected parameter type")?
             };
             parameters.push(Parameter {
                 name,
@@ -622,7 +626,7 @@ impl<'a> Parser<'a> {
             }
             self.bump();
         }
-        self.expect(TokenKind::RightParen, "LSE1004", "expected ')'")?;
+        self.expect_list_end("LSE1004", "expected ',' before the next parameter")?;
         self.expect(TokenKind::Equal, "LSE1005", "expected '='")?;
         let body = self.parse_value(0)?;
         let end = expression_span(&body).end;
@@ -635,6 +639,8 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_call(&mut self, depth: usize) -> Option<Expression> {
+        const NAMED_ARGUMENT: &str = "expected a named argument of the form 'name: value'";
+
         if depth >= MAX_CALL_DEPTH {
             let span = self.peek().span;
             self.error("LSE1110", "call nesting exceeds parser limit", span);
@@ -650,9 +656,27 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::LeftParen, "LSE1104", "expected '('")?;
         let mut arguments = Vec::new();
-        while self.peek().kind != TokenKind::RightParen && self.peek().kind != TokenKind::Eof {
-            let (name, name_span) = self.expect_ident("LSE1105", "expected argument name")?;
-            self.expect(TokenKind::Colon, "LSE1106", "expected ':'")?;
+        loop {
+            let expected = match self.peek().kind {
+                TokenKind::RightParen | TokenKind::Eof => break,
+                TokenKind::String | TokenKind::Integer | TokenKind::None => NAMED_ARGUMENT,
+                _ => "expected argument name",
+            };
+            let (name, name_span) = self.expect_ident("LSE1105", expected)?;
+            let separator = self.peek();
+            if separator.kind != TokenKind::Colon {
+                let message = match separator.kind {
+                    TokenKind::Comma
+                    | TokenKind::RightParen
+                    | TokenKind::LeftParen
+                    | TokenKind::Dot => NAMED_ARGUMENT,
+                    _ => "expected ':'",
+                };
+                let span = separator.span;
+                self.error("LSE1106", message, span);
+                return None;
+            }
+            self.bump();
             let value = self.parse_value(depth + 1)?;
             let span = Span {
                 start: name_span.start,
@@ -664,7 +688,7 @@ impl<'a> Parser<'a> {
             }
             self.bump();
         }
-        let close = self.expect(TokenKind::RightParen, "LSE1107", "expected ')'")?;
+        let close = self.expect_list_end("LSE1107", "expected ',' before the next argument")?;
         Some(Expression::Call {
             callee,
             arguments,
@@ -705,13 +729,18 @@ impl<'a> Parser<'a> {
             }
             TokenKind::String => {
                 self.bump();
-                match decode_string(&self.source[token.span.start..token.span.end]) {
+                // The lexer already reported this token. A final escaped quote
+                // belongs to the text and cannot serve as a closing delimiter.
+                if self.unterminated_string == Some(token.span.start) {
+                    return None;
+                }
+                match decode_string(self.source, token.span) {
                     Ok(value) => Some(Expression::String {
                         value,
                         span: token.span,
                     }),
-                    Err(message) => {
-                        self.error("LSE1108", message, token.span);
+                    Err((message, span)) => {
+                        self.error("LSE1108", message, span);
                         None
                     }
                 }
@@ -721,11 +750,10 @@ impl<'a> Parser<'a> {
                 Some(Expression::None { span: token.span })
             }
             TokenKind::Ident => {
-                let next = self.tokens[self.cursor + 1..]
-                    .iter()
-                    .find(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Comment))
-                    .map(|token| token.kind);
-                if matches!(next, Some(TokenKind::LeftParen | TokenKind::Dot)) {
+                if matches!(
+                    self.next_kind(),
+                    Some(TokenKind::LeftParen | TokenKind::Dot)
+                ) {
                     self.parse_call(call_depth)
                 } else {
                     self.bump();
@@ -744,6 +772,24 @@ impl<'a> Parser<'a> {
                 None
             }
         }
+    }
+
+    fn next_kind(&self) -> Option<TokenKind> {
+        self.tokens[self.cursor + 1..]
+            .iter()
+            .find(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Comment))
+            .map(|token| token.kind)
+    }
+
+    fn expect_list_end(&mut self, code: &str, missing_comma: &str) -> Option<Token> {
+        let message = if matches!(self.peek().kind, TokenKind::Ident | TokenKind::Boolean)
+            && self.next_kind() == Some(TokenKind::Colon)
+        {
+            missing_comma
+        } else {
+            "expected ')'"
+        };
+        self.expect(TokenKind::RightParen, code, message)
     }
 
     fn expect_ident(&mut self, code: &str, message: &str) -> Option<(String, Span)> {
@@ -806,29 +852,35 @@ fn expression_span(expression: &Expression) -> Span {
     }
 }
 
-fn decode_string(source: &str) -> Result<String, &'static str> {
-    if source.len() < 2 || !source.starts_with('"') || !source.ends_with('"') {
-        return Err("unterminated string literal");
+fn decode_string(source: &str, span: Span) -> Result<String, (&'static str, Span)> {
+    let literal = &source[span.start..span.end];
+    if literal.len() < 2 || !literal.starts_with('"') || !literal.ends_with('"') {
+        return Err(("unterminated string literal", span));
     }
-    let body = &source[1..source.len() - 1];
+    let body = &literal[1..literal.len() - 1];
     if !body.as_bytes().contains(&b'\\') {
         return Ok(body.to_string());
     }
     let mut output = String::with_capacity(body.len());
-    let mut chars = body.chars();
-    while let Some(character) = chars.next() {
+    let mut chars = body.char_indices();
+    while let Some((index, character)) = chars.next() {
         if character != '\\' {
             output.push(character);
             continue;
         }
-        let escaped = chars.next().ok_or("incomplete string escape")?;
+        let (_, escaped) = chars.next().ok_or(("incomplete string escape", span))?;
         output.push(match escaped {
             '"' => '"',
             '\\' => '\\',
             'n' => '\n',
             'r' => '\r',
             't' => '\t',
-            _ => return Err("unsupported string escape"),
+            _ => {
+                // The offsets refer to the raw body, before earlier escapes shrink.
+                let start = span.start + 1 + index;
+                let end = start + 1 + escaped.len_utf8();
+                return Err(("unsupported string escape", Span { start, end }));
+            }
         });
     }
     Ok(output)
@@ -916,19 +968,155 @@ mod tests {
     }
 
     #[test]
-    fn unicode_after_escape_reports_a_diagnostic_without_breaking_spans() {
-        let source = "fn main() = runtime.list(environment: \"\\🙂\")";
+    fn missing_parameter_type_leaves_the_type_domain_to_the_host() {
+        let source = "fn input_ready(observed: ) = observed";
         let tree = parse(source);
+        let [error] = tree.diagnostics.as_slice() else {
+            panic!("{:?}", tree.diagnostics);
+        };
+        assert_eq!(error.code, "LSE1204");
+        assert_eq!(&source[error.span.start..error.span.end], ")");
+        assert_eq!(error.message, "expected parameter type");
+        for name in ["integer", "none", "object", "snapshot"] {
+            let typed = parse(&source.replace(": )", &format!(": {name})")));
+            assert!(typed.diagnostics.is_empty());
+            assert_eq!(typed.function.unwrap().parameters[0].type_name, name);
+        }
+    }
 
-        assert_eq!(tree.reconstruct().as_deref(), Some(source));
-        assert!(tree.function.is_none());
-        assert!(tree.diagnostics.iter().any(|item| item.code == "LSE1108"));
-        assert!(tree.diagnostics.iter().all(|item| {
-            item.span.start <= item.span.end
-                && item.span.end <= source.len()
-                && source.is_char_boundary(item.span.start)
-                && source.is_char_boundary(item.span.end)
-        }));
+    #[test]
+    fn bare_arguments_explain_the_named_form_at_the_existing_delimiter() {
+        for (source, delimiter) in [
+            ("fn main() = to_string(answer)", ")"),
+            ("fn main() = add(answer, right: 1)", ","),
+            ("fn main() = f(first: 1, true // 值\r\n )", ")"),
+        ] {
+            let tree = parse(source);
+            let [error] = tree.diagnostics.as_slice() else {
+                panic!("{:?}", tree.diagnostics)
+            };
+            assert_eq!(error.code, "LSE1106");
+            assert_eq!(&source[error.span.start..error.span.end], delimiter);
+            assert!(error.message.contains("name: value"), "{error:?}");
+        }
+        for source in ["fn main() = f(label 42)", "fn main() = f(label"] {
+            let error = &parse(source).diagnostics[0];
+            assert_eq!(error.code, "LSE1106");
+            assert_eq!(error.message, "expected ':'");
+        }
+        assert!(parse("fn main() = f(true: false)").diagnostics.is_empty());
+    }
+
+    #[test]
+    fn literal_arguments_keep_their_token_without_relabeling_a_stray_comma() {
+        for literal in [r#""草稿""#, "19", "none"] {
+            let source = format!("fn main() = f(first: true, // 值\r\n {literal})");
+            let tree = parse(&source);
+            let [error] = tree.diagnostics.as_slice() else {
+                panic!("{:?}", tree.diagnostics)
+            };
+            assert_eq!(error.code, "LSE1105");
+            assert_eq!(&source[error.span.start..error.span.end], literal);
+            assert!(error.message.contains("name: value"), "{error:?}");
+        }
+        let tree = parse("fn main() = f(first: 1,,)");
+        assert_eq!(tree.diagnostics[0].code, "LSE1105");
+        assert_eq!(tree.diagnostics[0].message, "expected argument name");
+    }
+
+    #[test]
+    fn missing_comma_identifies_the_next_named_item_without_changing_its_span() {
+        for (source, label, code, kind) in [
+            (
+                "fn main() = bind(first: std.print(message: \"一\")\n body: none)",
+                "body",
+                "LSE1107",
+                "argument",
+            ),
+            (
+                "fn main(x: integer // 注释\r\n y : integer) = x",
+                "y",
+                "LSE1004",
+                "parameter",
+            ),
+            (
+                "fn main() = run(first: n true // step\n : 2)",
+                "true",
+                "LSE1107",
+                "argument",
+            ),
+        ] {
+            let tree = parse(source);
+            let [note] = tree.diagnostics.as_slice() else {
+                panic!("{:?}", tree.diagnostics)
+            };
+            assert_eq!(note.code, code);
+            assert_eq!(&source[note.span.start..note.span.end], label);
+            assert_eq!(note.message, format!("expected ',' before the next {kind}"));
+            let mut corrected = source.to_string();
+            corrected.insert(note.span.start, ',');
+            assert!(parse(&corrected).diagnostics.is_empty());
+        }
+        for source in [
+            "fn main() = add(left: 1",
+            "fn main(x: integer = x",
+            "fn main() = f(x: 1 y)",
+        ] {
+            assert_eq!(parse(source).diagnostics[0].message, "expected ')'");
+        }
+    }
+
+    #[test]
+    fn unterminated_strings_have_one_diagnostic_even_after_an_escaped_quote() {
+        for source in [
+            r#"fn main() = std.print(message: "他说\"你好\""#,
+            r#"fn main() = "draft"#,
+            r#"fn main() = ""#,
+            r#"fn main() = "text\"#,
+            "fn main() = \"first\"\nfn next() = \"second",
+        ] {
+            let tree = parse(source);
+            assert_eq!(tree.reconstruct().as_deref(), Some(source));
+            assert_eq!(tree.diagnostics.len(), 1, "{:?}", tree.diagnostics);
+            let last_string = tree
+                .tokens
+                .iter()
+                .rfind(|t| t.kind == TokenKind::String)
+                .unwrap();
+            assert_eq!(tree.diagnostics[0].code, "LSE0003");
+            assert_eq!(tree.diagnostics[0].span, last_string.span);
+            assert_eq!(last_string.span.end, source.len());
+        }
+        let closed = parse(r#"fn main() = std.print(message: "他说\"你好\"")"#);
+        assert!(closed.diagnostics.is_empty());
+        let invalid = parse(r#"fn main() = "draft\q""#);
+        assert_eq!(invalid.diagnostics.len(), 1);
+        assert_eq!(invalid.diagnostics[0].code, "LSE1108");
+    }
+
+    #[test]
+    fn invalid_escape_selects_the_first_bad_pair_on_utf8_boundaries() {
+        for (prefix, bad) in [
+            ("", r"\🙂"),
+            ("草稿🦀\r\n今天", r"\q"),
+            (r#"汉\\q\t\"换行\n"#, r"\q"),
+            (r"\\", r"\é"),
+        ] {
+            let start = format!("fn main() = runtime.list(environment: \"{prefix}");
+            let source = format!("{start}{bad}正文\\z\")");
+            let tree = parse(&source);
+            assert_eq!(tree.reconstruct().as_deref(), Some(source.as_str()));
+            assert!(tree.function.is_none());
+            let [note] = tree.diagnostics.as_slice() else {
+                panic!("{:?}", tree.diagnostics);
+            };
+            assert_eq!(note.code, "LSE1108");
+            assert_eq!(note.message, "unsupported string escape");
+            assert_eq!(&source[note.span.start..note.span.end], bad);
+            assert_eq!(note.span.start, start.len());
+            let corrected = format!("{start}\\n正文\")");
+            assert!(parse(&corrected).diagnostics.is_empty());
+        }
     }
 
     #[test]

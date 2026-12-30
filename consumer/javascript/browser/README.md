@@ -72,6 +72,8 @@ sandboxed application document with its own Wasm VM.
    save lacks confirmation, the assistant stops. You can keep editing.
    A title longer than 4,096 UTF-8 bytes stays intact. The assistant
    makes no submission and the manual save button remains available.
+   After a confirmed manual save, you can shorten the title and hand
+   back the new edit without deleting the old record.
 
 Click **在新窗口追踪调用 ↗** or open `directory.html?trace=1` to start
 a separate directory with tracing enabled. Approve its fresh instances.

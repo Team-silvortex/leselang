@@ -442,7 +442,15 @@ impl<'a> RemoteGui<'a> {
         for slot in 0..self.names.len() {
             self.observe(slot)?;
         }
-        Ok(self.public_snapshots())
+        // An empty inventory has no final exchange to notice a closed visit.
+        // Retire it here, just as a failed observation retires a nonempty one.
+        self.admitted(|| {
+            let snapshots = self.public_snapshots();
+            if !self.is_open()? {
+                return Err(Error::Native("task authority closed before completion"));
+            }
+            Ok(snapshots)
+        })
     }
 }
 impl Backend for RemoteGui<'_> {

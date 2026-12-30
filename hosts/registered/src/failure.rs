@@ -1,5 +1,6 @@
-//! Optional execution diagnostics, separate from successful reports and wire authority.
+//! Optional admission and execution diagnostics, separate from reports and wire authority.
 use crate::Error;
+use leselang_vm::embedding::diagnostics::SourceRange;
 use leselang_vm::native::{
     core::CalculationFailure,
     hir::{
@@ -8,6 +9,35 @@ use leselang_vm::native::{
         pure_evaluation::PureEvaluationFault,
     },
 };
+
+// Owned by one detailed call. The legacy and stdio paths pass no capture.
+pub(crate) type SyntaxCapture = Option<(String, SourceRange)>;
+
+/// An in-process v3 error. Display preserves the original error text.
+/// Only the parser can supply a location, before the first transport request.
+#[derive(Debug)]
+pub struct RegisteredRunError {
+    pub(crate) message: String,
+    pub(crate) syntax: SyntaxCapture,
+}
+
+impl RegisteredRunError {
+    /// First parser code and half-open range, if available. Lines and Unicode
+    /// scalar columns start at one. This pair contains no source or arguments.
+    pub fn first_syntax(&self) -> Option<(&str, SourceRange)> {
+        self.syntax
+            .as_ref()
+            .map(|(code, range)| (code.as_str(), *range))
+    }
+}
+
+impl std::fmt::Display for RegisteredRunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RegisteredRunError {}
 
 /// Closed, host-selected failure categories. These never grant execution authority.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

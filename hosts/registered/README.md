@@ -74,6 +74,26 @@ claim; the application must verify its own declared conditions and fresh state.
 The independent [Rust Consumer](tests/consumer/src/main.rs) runs two Effects
 using only these public APIs.
 
+The [syntax diagnostic check](../../docs/acceptance/README.md#2026-12-29--registered-v3-syntax-diagnostics)
+covers a Rust API added after the 0.5.1 source pin. For an in-process v3 start record, use
+`run_registered_v3_detailed(&mut transport, &start_json, None)` to get the
+first syntax diagnostic without parsing the source again. Pass `Some(&log)`
+to subscribe to the same VM events as `run_registered_v3_logged`.
+
+- On `Err(error)`, `error.first_syntax()` returns `Some((code, range))` only
+  for a located parser rejection before any transport request. Parser order
+  determines which error comes first. The end is exclusive, lines and Unicode
+  scalar columns start at one, and CRLF advances one line. The range can be
+  empty at the end of the source. Share just this pair when a caller needs
+  a correction hint. The original error text may contain application details.
+- `None` leaves the cause and any effects to be checked separately. An error
+  after dispatch can have the same text as a syntax error. Never infer that
+  a write can be retried from the message or a missing location.
+- On `Ok(report)`, check the [v3 report](../../docs/execution-reports.md)
+  for failure, cancellation and possible partial effects. Verify the actual
+  outcome against application state. The original `run_registered_v3` and
+  `run_registered_v3_logged` interfaces and stdio frames are unchanged.
+
 The additive `run_prepared_registered_task_detailed` entry returns
 `ExecutionFailure`, with a closed `ExecutionFailureCode` and the original error
 text. The old string-error entry projects the same implementation; there is still
@@ -117,7 +137,7 @@ application owns discovery and verification. See the
 | Source | Responsibility |
 | --- | --- |
 | `src/lib.rs` | Public types, offline catalog projection and explicit VM driver |
-| `src/failure.rs` | Optional typed execution failures and legacy error-text preservation |
+| `src/failure.rs` | Optional syntax locations, typed execution failures and original error text |
 | `src/catalog.rs` | Shared operation/type metadata used by compilation and discovery |
 | `src/gateway.rs` | Bounded registered-object transport, observations and lifecycle checks |
 | `src/host.rs` | Local object authority, metering, dispatch and reply acceptance |

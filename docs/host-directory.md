@@ -83,6 +83,12 @@ It offers one task from the existing [semantic catalog](../consumer/javascript/a
 | The confirmed copy already matches | `confirm_draft` reads and verifies. No click is available. |
 | A previous save remains uncertain | Only the read path is available. The result stays unconfirmed without matching evidence. |
 
+For `save_current`, the button's value represents the result of this
+save. It starts empty. The editor keeps the entire previous title
+locally and compares it again at commit, even when a manual save
+exceeded the 4,096-byte task limit. The new title must fit the limit.
+The read-only `confirm_draft` binding reads the actual stored copy.
+
 Neither binding can set the title. The original caller never receives
 the edited text. The [editor](../consumer/javascript/browser/draft-config.mjs)
 checks the grant's edit revision and the current values inside the save,

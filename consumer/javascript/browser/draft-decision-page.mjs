@@ -53,9 +53,9 @@ const outcome = byId("outcome");
 const session = new AgentWorkflowSession({ host, provider: draftAgent("周报", async next => {
   if (new URLSearchParams(location.search).has("pause")) {
     const pause = Promise.withResolvers();
-    release = pause.resolve;
+    release = (choice = next) => { release = undefined; pause.resolve(choice); };
     outcome.dataset.status = "choosing";
-    await pause.promise;
+    return pause.promise;
   }
   return next;
 }) });
@@ -74,6 +74,7 @@ byId("agent-form").addEventListener("submit", async event => {
 
 window.draftAcceptance = Object.freeze({
   model: () => ({ ...model }),
+  declineWhileChoosing() { release(null); },
   replaceWhileChoosing() {
     if (!release) throw new Error("no_pending_choice");
     const previous = byId("save");
@@ -84,7 +85,6 @@ window.draftAcceptance = Object.freeze({
     button.dispose();
     button = replacement;
     release();
-    release = undefined;
     return !previous.isConnected && next.isConnected;
   },
 });

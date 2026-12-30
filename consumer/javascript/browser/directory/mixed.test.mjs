@@ -467,6 +467,41 @@ test("handback distinguishes an oversized title from a missing receipt without t
   });
 });
 
+test("handback saves a shorter title after a manual save over the byte limit", { timeout: 45000 }, async () => {
+  await withEditor(createHostDirectory(), async view => {
+    const { page, snapshot, editor } = view;
+    const previous = "中".repeat(1365) + "ab";
+    const current = "修改后的标题";
+    await typeTitle(view, "iframe", previous);
+    await page.retired;
+    await clickEditor(view, "iframe", "#save");
+    await typeTitle(view, "iframe", current);
+    assert.deepEqual(await snapshot(), { ...retained(2, 1), title: current, saved: previous });
+    await clickEditor(view, "iframe", "#handback");
+    await handbackStatus(editor, "verified");
+    assert.deepEqual(await snapshot(), { ...retained(2, 2), title: current, saved: current });
+  });
+});
+
+test("handback keeps the full manual save as a precondition even past the byte limit", { timeout: 45000 }, async () => {
+  await withEditor(createHostDirectory(), async view => {
+    const { page, snapshot, editor } = view;
+    const prefix = "中".repeat(1365) + "a";
+    const current = "我的修改";
+    await typeTitle(view, "iframe", prefix + "1");
+    await page.retired;
+    await clickEditor(view, "iframe", "#save");
+    await typeTitle(view, "iframe", current);
+    await editor('document.body.dataset.pause = "before-save"');
+    await clickEditor(view, "iframe", "#handback");
+    await boundary(editor, "held");
+    await editor(`document.querySelector("#saved-title").textContent = ${JSON.stringify(prefix + "2")};
+      document.dispatchEvent(new Event("resume"))`);
+    await handbackStatus(editor, "unconfirmed");
+    assert.deepEqual(await snapshot(), { ...retained(2, 1), title: current, saved: prefix + "2" });
+  }, true);
+});
+
 test("handback with an outstanding previous save cannot submit a new title", { timeout: 45000 }, async () => {
   await withEditor(createHostDirectory(), async view => {
     const { page, snapshot, editor } = view;

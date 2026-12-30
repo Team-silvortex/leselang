@@ -16,11 +16,12 @@ export async function runDraftDecisions(browser, url, context) {
       await read(`window.writes = {input:0, click:0};
         document.addEventListener("input", e => { if (e.target.id === "draft-title") window.writes.input++ }, true);
         document.addEventListener("click", e => { if (e.target.id === "save") window.writes.click++ }, true);`);
-      async function submit() {
+      async function submit(whileChoosing) {
         await click("#submit");
         if (location.searchParams.has("pause")) {
           await waitFor('document.querySelector("#outcome").dataset.status === "choosing"', "the agent's live decision");
-          assert.equal(await read("window.draftAcceptance.replaceWhileChoosing()"), true);
+          if (whileChoosing) await whileChoosing();
+          else assert.equal(await read("window.draftAcceptance.replaceWhileChoosing()"), true);
         }
         await waitFor('["failed","verified"].includes(document.querySelector("#outcome").dataset.status)', "a settled submission");
         return read('JSON.parse(document.querySelector("#report").textContent)');
@@ -96,5 +97,19 @@ export async function runDraftDecisions(browser, url, context) {
     assert.deepEqual(await read("window.writes"), { input: 0, click: 0 });
     return stopped;
   });
-  return { ...normal, replaced };
+  const declined = await visit(held, async ({ read, submit }) => {
+    const edited = { ...await read(state), title: "我的修改" };
+    const stopped = await submit(() => read(`{
+      const input = document.querySelector("#draft-title");
+      input.value = "我的修改";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      window.draftAcceptance.declineWhileChoosing();
+    }`));
+    assert.deepEqual(await read(state), edited);
+    assert.deepEqual(await read("window.draftAcceptance.model()"), edited);
+    assert.deepEqual(await read("window.writes"), { input: 1, click: 0 });
+    assert.deepEqual(stopped, { status: "failed", error: "workflow_decision_declined", effects: [2] });
+    return stopped;
+  });
+  return { ...normal, replaced, declined };
 }

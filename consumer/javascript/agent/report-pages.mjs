@@ -68,17 +68,40 @@ function reportAssembly(summary, signal) {
 
 export async function assembleReport(summary, readPage, signal) {
   const report = reportAssembly(summary, signal);
-  for (let i = 0; i < report.pages; i++) report.append(await readPage(report.id, i, signal));
+  try {
+    for (let i = 0; i < report.pages; i++) report.append(await readPage(report.id, i, signal));
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  }
   return report.finish();
 }
 
 const summarySource = "fn main() = reports.summary()";
 const pageSource = "fn main(id: string, index: string) = reports.page(id: id, index: index)";
 
-export function requireDirectoryRead(grants, signal) {
-  const allowed = grants();
+// Synchronous owner callbacks can end the visit even when they throw.
+function checkOwner(signal, check) {
   signal.throwIfAborted();
-  if (!Array.isArray(allowed) || !allowed.includes("reports.read")) throw new Error("directory_read_withheld");
+  try { return check(); }
+  finally { signal.throwIfAborted(); }
+}
+
+function requireRead(grants, signal, denied, isCurrent) {
+  function requireGrant() {
+    const allowed = checkOwner(signal, grants);
+    if (!Array.isArray(allowed) || !allowed.includes("reports.read")) throw new Error(denied);
+  }
+  requireGrant();
+  if (isCurrent) {
+    if (!checkOwner(signal, isCurrent)) throw new Error("snapshot_expired");
+    // The publication check can itself retire the grant.
+    requireGrant();
+  }
+}
+
+export function requireDirectoryRead(grants, signal, isCurrent) {
+  requireRead(grants, signal, "directory_read_withheld", isCurrent);
 }
 
 // The owner supplies an immutable directory with a unique snapshot ID and
@@ -86,15 +109,19 @@ export function requireDirectoryRead(grants, signal) {
 export async function readDirectoryPage(current, id, offset, signal, {
   grants = () => [], executable = process.platform === "win32" ? worker + ".exe" : worker,
 } = {}) {
-  const { registry, plan, verify } = prepareDirectoryRead(current, id, offset);
+  const { registry, plan, verify, isCurrent } = prepareDirectoryRead(current, id, offset);
   const host = createNodeOperationHost({ executable, profile: "lese.operations", registry, grants, verify });
   try {
     const raw = await host.execute(plan, signal);
     const verified = await host.verify(raw, plan, signal);
     signal.throwIfAborted();
     if (!verified) throw new Error("unverified_directory");
-    requireDirectoryRead(grants, signal);
+    // Publication may change while the host is returning the verification result.
+    requireDirectoryRead(grants, signal, isCurrent);
     return JSON.parse(raw).result.value;
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
   } finally { host.close(); }
 }
 
@@ -128,8 +155,9 @@ export function prepareDirectoryRead(current, id, offset) {
       return text;
     },
   }]);
-  return { registry, plan, verify({ report }) {
-    return !!snapshot && current() === snapshot && report.effects === 1 &&
+  const isCurrent = () => !!snapshot && current() === snapshot;
+  return { registry, plan, isCurrent, verify({ report }) {
+    return isCurrent() && report.effects === 1 &&
       report.result.type === "string" && report.result.value === text;
   } };
 }
@@ -220,6 +248,7 @@ export function openReportReader(store, { grants = () => [], executable = proces
       if (!verified) throw new Error("unverified_report_read");
       return JSON.parse(raw).result.value;
     } catch (error) {
+      signal.throwIfAborted();
       throw read.pageError ?? error;
     } finally {
       host.close();
@@ -238,13 +267,9 @@ export function openReportReader(store, { grants = () => [], executable = proces
         : prepareReportBatch(store, report.id, first, count, report.append);
       report.append(await run(batch, live, sessions));
     }
-    live.throwIfAborted();
-    const current = grants();
-    if (!Array.isArray(current) || !current.includes("reports.read")) throw new Error("report_read_withheld");
-    live.throwIfAborted();
     // No subsequent page can detect retirement after an empty manifest or the final page.
-    // This is a synchronous check of the owner's local pointer, with no new worker session.
-    if (selection !== undefined && store.summary()?.id !== expectedId) throw new Error("snapshot_expired");
+    requireRead(grants, live, "report_read_withheld",
+      selection === undefined ? undefined : () => store.summary()?.id === expectedId);
     return report.finish();
   }
   return {

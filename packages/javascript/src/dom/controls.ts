@@ -142,7 +142,9 @@ function bind(element: Element, options: DomOptions, kind: "button" | "text",
   function reject(invocation: Invocation, error: unknown): void {
     if (!invocation.failed) { invocation.failed = true; invocation.error = error; }
     invocation.finished = true;
-    if (!invocation.notified) {
+    // The caller still receives the failure. A disposed view no longer owns
+    // the error display, even if a new binding uses the same element.
+    if (!disposed && !invocation.notified) {
       invocation.notified = true;
       try { asyncResult(onError?.(invocation.error, invocation.origin)); } catch { /* Display callbacks cannot recover an action. */ }
     }

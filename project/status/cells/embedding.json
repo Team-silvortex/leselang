@@ -180,6 +180,31 @@
         },
         {
           "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn declaration_errors_describe_the_parameter_without_guessing_the_function_role()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn bare_arguments_explain_the_form_without_guessing_the_host_parameter()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn positional_values_and_calls_explain_the_named_form_before_dispatch()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn every_byte_pair_matches_a_scalar_walk_across_line_breaks()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn pure_helper_argument_failures_do_not_blame_the_host()"
+        },
+        {
+          "kind": "consumer-test",
           "path": "consumer/tests/embedding.rs",
           "anchor": "fn two_effects_require_every_explicit_step_and_reuse_the_original_session()"
         },
@@ -217,6 +242,8 @@
       "expected_artifact": "consumer/tests/embedding.rs",
       "acceptance_criteria": [
         "One independent application drives both Effects on the original session and observes the typed result.",
+        "Declaration errors identify the parameter without assuming that an entry is a helper. Compile failures invoke no host operation.",
+        "Resolving both ends of a source range agrees with a scalar walk through CRLF and non-ASCII text. Reversed or split UTF-8 ranges have no location.",
         "Selected receipts use the original request serials. Rejected replies and other sessions cannot contribute, and failed or cancelled runs expose no list.",
         "Requests from repeated helper calls retain the original host call's source span after the source buffer is dropped.",
         "Programs compiled with one borrowed catalog each check their own grants and can run after the compiler scope ends on their original host."
@@ -448,7 +475,7 @@
       "progress": 100,
       "priority": "maintenance",
       "confidence": "high",
-      "contract": "The framework-free registered-host crate resolves application-owned objects, validates scoped requests and runs compiled tasks in a Rust worker with a fresh execution scope.",
+      "contract": "The framework-free registered-host crate resolves application-owned objects, validates scoped requests and runs compiled tasks in a Rust worker with a fresh execution scope. In-process v3 callers can obtain the first syntax code and range during admission without reparsing or changing worker frames.",
       "dependencies": [
         "embedding/objects/observe-act-verify",
         "embedding/catalog/operation-catalog"
@@ -459,6 +486,31 @@
           "kind": "source",
           "path": "hosts/registered/src/task.rs",
           "anchor": "pub fn run_prepared_registered_task("
+        },
+        {
+          "kind": "source",
+          "path": "hosts/registered/src/worker.rs",
+          "anchor": "pub fn run_registered_v3_detailed("
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/execution_failures.rs",
+          "anchor": "fn first_syntax_diagnostic_comes_from_admission_before_any_exchange()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/execution_failures.rs",
+          "anchor": "fn other_v3_errors_have_no_syntax_location_even_when_the_message_matches()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_gui_profile.rs",
+          "anchor": "fn stdio_syntax_rejection_keeps_the_original_error_frame()"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "hosts/registered/tests/consumer/src/main.rs",
+          "anchor": "fn check_v3_diagnostics()"
         },
         {
           "kind": "integration-test",
@@ -533,6 +585,14 @@
         {
           "kind": "native-acceptance",
           "path": "docs/acceptance/README.md",
+          "anchor": "## 2026-12-29 — Registered v3 syntax diagnostics",
+          "date": "2026-12-29",
+          "version": "Local in-process registered v3 host compared with d55370b, unchanged stdio versions 1 through 3",
+          "platform": "macOS 27.0.1 arm64, Rust 1.98.0, independent registered-host Consumer and local release timing"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/README.md",
           "anchor": "## 2026-12-03 — C# host runtime and worker startup",
           "date": "2026-12-03",
           "version": "Release net10.0 Consumer and registered worker, fingerprints in benchmarks/baselines/2026-12-03-macos-arm64/dotnet-startup/summary.json",
@@ -543,7 +603,8 @@
       "validation_command": "sh scripts/check.sh registered && sh scripts/check.sh registered-gui",
       "expected_artifact": "hosts/registered/tests/consumer/src/main.rs",
       "acceptance_criteria": [
-        "The independent registered-host Consumer builds and exercises task execution without a desktop framework."
+        "The independent registered-host Consumer builds and exercises task execution without a desktop framework.",
+        "Syntax diagnostics precede the first request and VM event. Matching transport error text supplies no syntax location, and v1 through v3 keep their original stdio error frames."
       ]
     },
     {
@@ -613,6 +674,11 @@
           "kind": "source",
           "path": "crates/leselang-runtime-core/src/host_protocol.rs",
           "anchor": "pub const V1: Self = Self(1);"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/tauri/tests/gateway.rs",
+          "anchor": "fn an_empty_registry_cannot_verify_a_retired_visit_after_reopen()"
         },
         {
           "kind": "unit-test",

@@ -35,8 +35,10 @@ function articleHost(sdk, epoch, application, execute) {
   });
 }
 
-async function harness(sdk, size, epoch, withApplication) {
+async function harness(sdk, size, epoch, mode) {
   const { before, after, wire } = workload(size);
+  const direct = mode === "--application-direct";
+  const withApplication = direct || mode === "--application-host";
   const plan = sdk.prepareSemanticCatalog(catalog).prepare("publish_article", args).plan;
   const signal = new AbortController().signal;
   const states = rows => rows.map(({ identifier, ...state }) => state);
@@ -51,7 +53,7 @@ async function harness(sdk, size, epoch, withApplication) {
       return [identifier, { read() { controlReads[index]++; return visible[index]; } }];
     }));
     const registered = sdk.createRegisteredApplication(controls);
-    application = { attach: registered.attach, detach: registered.detach,
+    application = direct ? registered : { attach: registered.attach, detach: registered.detach,
       observe() { reads++; return registered.observe(); } };
   }
   const host = articleHost(sdk, epoch, application, async () => { submissions++; visible = published; return wire; });
@@ -65,7 +67,7 @@ async function harness(sdk, size, epoch, withApplication) {
     { verified: false, diagnostic: { code: "after_observation_mismatch" } });
 
   return { metadata: { controls: size, report_bytes: Buffer.byteLength(wire),
-    ...(withApplication ? { mode: "application_host" } : {}) }, samples: [], close: () => host.close(),
+    ...(withApplication ? { mode: direct ? "application_direct" : "application_host" } : {}) }, samples: [], close: () => host.close(),
     async batch(count) {
       reads = submissions = 0;
       controlReads.fill(0);
@@ -78,7 +80,7 @@ async function harness(sdk, size, epoch, withApplication) {
       }
       const elapsed = process.hrtime.bigint() - start;
       assert.equal(submissions, count);
-      assert.equal(reads, 2 * count);
+      if (!direct) assert.equal(reads, 2 * count);
       // Each reader runs before execution, during Bridge registration, and at final readback.
       for (const calls of controlReads) assert.equal(calls, 3 * count);
       return Number(elapsed) / count;
@@ -231,7 +233,8 @@ async function reportVerificationHarness(sdk, prepared, readReport, size, outcom
 
 const entries = process.argv.slice(2);
 const mode = entries[0]?.startsWith("--") ? entries.shift() : undefined;
-assert.ok([undefined, "--snapshots", "--application-observe", "--application-host", "--report-observations", "--read-report", "--verify-report"].includes(mode), "Unknown benchmark mode");
+assert.ok([undefined, "--snapshots", "--application-observe", "--application-host", "--application-direct",
+  "--report-observations", "--read-report", "--verify-report"].includes(mode), "Unknown benchmark mode");
 assert.ok(entries.length <= 2, "Supply up to two compiled SDK index.js paths");
 if (entries.length === 0) entries.push(fileURLToPath(new URL("../packages/javascript/dist/index.js", import.meta.url)));
 const builds = [];
@@ -260,7 +263,7 @@ for (const [index, entry] of entries.entries()) {
     cases = sizes.map(size => reportObservationsHarness(observations, readReport, size));
   } else {
     const sdk = await import(url);
-    cases = await Promise.all(sizes.map(size => harness(sdk, size, `bench_${index}_${size}`, mode === "--application-host")));
+    cases = await Promise.all(sizes.map(size => harness(sdk, size, `bench_${index}_${size}`, mode)));
   }
   builds.push({ entry, cases });
 }

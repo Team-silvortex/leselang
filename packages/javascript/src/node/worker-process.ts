@@ -23,6 +23,7 @@ export class WorkerProcess {
   #expires = 0;
   #retired = false;
   #timer?: ReturnType<typeof setTimeout>;
+  #onIdle?: () => void;
 
   constructor(readonly child: ChildProcessWithoutNullStreams) {
     const fail = (code: string) => this.task ? this.task.fail(new Error(code)) : this.discard();
@@ -49,13 +50,15 @@ export class WorkerProcess {
       return false;
     }
     this.#expires = performance.now() + IDLE_MS;
-    this.#timer = setTimeout(() => this.discard(), IDLE_MS);
+    // Reuse only the child-bound callback. Each idle period gets a fresh deadline.
+    this.#timer = setTimeout(this.#onIdle ??= () => this.discard(), IDLE_MS);
     return true;
   }
 
   resume(): boolean {
     if (this.#retired) return false;
     clearTimeout(this.#timer);
+    this.#timer = undefined;
     const { child } = this;
     if (performance.now() < this.#expires && child.exitCode === null && child.signalCode === null &&
       child.stdin.writable && child.stdout.readable) return true;
@@ -66,7 +69,7 @@ export class WorkerProcess {
   discard(): void {
     if (this.#retired) return;
     this.#retired = true;
-    clearTimeout(this.#timer);
+    if (this.#timer !== undefined) clearTimeout(this.#timer);
     this.challenges.clear();
     const { child } = this;
     // EOF between runs lets the worker exit normally. Bound cleanup even

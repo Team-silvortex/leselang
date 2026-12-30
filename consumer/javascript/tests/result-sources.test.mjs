@@ -70,15 +70,22 @@ test("bounded pages use the pinned receipts even when the caller changes the inp
   assert.deepEqual(await inspect(mixed), { complete: false, reason: "duplicate_job" });
 });
 
+// The owner is consulted by the handler, verification, then page delivery.
+// Attribution has its own delivery boundary after awaiting the last page.
+const pageChecks = 3;
+
 test("a replacement during attribution cannot splice two snapshots, even under the same ID", async () => {
   const original = publish(wide);
   for (const id of [snapshot.id, "report-4"]) {
     const replacement = { id, rows: original.rows };
-    let calls = 0;
-    const current = () => ++calls <= 2 ? original : replacement;
-    await assert.rejects(readContributions(snapshot, current, signal(), grants),
-      error => getOperationInterruption(error)?.code === "snapshot_changed");
-    assert.equal(calls, 3);
+    for (const changeAt of [pageChecks, pageChecks + 1]) {
+      let calls = 0;
+      const current = () => ++calls < changeAt ? original : replacement;
+      await assert.rejects(readContributions(snapshot, current, signal(), grants),
+        changeAt === pageChecks ? /snapshot_expired/
+          : error => getOperationInterruption(error)?.code === "snapshot_changed");
+      assert.equal(calls, changeAt);
+    }
   }
 });
 
@@ -99,6 +106,35 @@ test("the provenance reader stops without a grant and withholds counts on revoca
   assert.equal(reads, 4);
 });
 
+for (const stage of ["snapshot", "grant"]) {
+  test(`a throwing final ${stage} preserves the visit outcome for attribution`, async () => {
+    const report = publish(rows);
+    for (const leave of [false, true]) {
+      const visit = new AbortController();
+      const ownerError = new Error("directory_unavailable");
+      const closed = new Error("view_closed");
+      let reads = 0, finalGrants = 0;
+      function unavailable() {
+        if (leave) visit.abort(closed);
+        throw ownerError;
+      }
+      function current() {
+        if (++reads === pageChecks + 1 && stage === "snapshot") unavailable();
+        return report;
+      }
+      function policy() {
+        if (reads === pageChecks + 1) { finalGrants++; unavailable(); }
+        return grants();
+      }
+      await assert.rejects(readContributions(snapshot, current, visit.signal, policy),
+        error => error === (leave ? closed : ownerError));
+      assert.equal(reads, pageChecks + 1);
+      assert.equal(finalGrants, stage === "snapshot" ? 0 : 1);
+      assert.deepEqual(report.rows, rows);
+    }
+  });
+}
+
 for (const change of ["revoke", "replace"]) {
   const event = change === "revoke" ? "grant revocation" : "snapshot replacement";
   test(event + " after final verification withholds the combined counts", async () => {
@@ -109,7 +145,7 @@ for (const change of ["revoke", "replace"]) {
       return report;
     };
     const policy = () => {
-      if (reads === 2 && !retired) {
+      if (reads === pageChecks && !retired) {
         // The last page has been checked. Retire it before its caller resumes.
         queueMicrotask(() => {
           retired = true;
@@ -129,7 +165,7 @@ test("the last owner check cannot publish counts if it retires read authority", 
   const report = publish(rows);
   let reads = 0;
   const current = () => { reads++; return report; };
-  await assert.rejects(readContributions(snapshot, current, signal(), () => reads < 3 ? grants() : []),
+  await assert.rejects(readContributions(snapshot, current, signal(), () => reads <= pageChecks ? grants() : []),
     /directory_read_withheld/);
-  assert.equal(reads, 3);
+  assert.equal(reads, pageChecks + 1);
 });

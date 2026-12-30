@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createSessionLog } from "../dist/index.js";
@@ -14,6 +15,9 @@ function deferred() {
   const promise = new Promise((yes) => { resolve = yes; });
   return { promise, resolve };
 }
+const replyLine = reply => JSON.stringify({
+  agent_worker_version: 1, kind: "reply", challenge: "f".repeat(64), reply,
+}) + "\n";
 function fixture(t, mode = "normal", options = {}) {
   const carrier = createNodeAgentTransport({ executable: process.execPath, args: [worker, mode],
     catalog: (raw) => raw, timeoutMs: 3000, ...options });
@@ -36,6 +40,60 @@ test("fragmented descriptions and terminal frames preserve multibyte text across
   const text = "雪".repeat(30000);
   assert.deepEqual(JSON.parse(await f.carrier.describe(signal())), { text });
   assert.equal(await f.carrier.execute(f.run(), signal()), text);
+});
+
+test("complete request and report chunks need no full-length buffer views", async t => {
+  const f = fixture(t);
+  const views = t.mock.method(Buffer.prototype, "subarray");
+  const result = await f.carrier.execute(f.run(), signal());
+  views.mock.restore();
+  assert.equal(result, expected);
+  assert.equal(f.received.length, 1);
+  const redundant = views.mock.calls.filter(({ this: chunk, arguments: [start, end] }) =>
+    start === 0 && end === chunk.length && chunk.at(-1) === 10 &&
+    chunk.toString().startsWith('{"agent_worker_version":'));
+  assert.equal(redundant.length, 0);
+});
+
+test("reply byte budget includes escapes, multibyte text and the final line feed", async t => {
+  for (const extra of [0, 1]) {
+    const f = fixture(t, "echo_reply"), ready = deferred();
+    const result = f.carrier.execute(f.run("run_1", ready.resolve), signal());
+    const reply = { ...f.reply(await ready.promise), value: '雪🌿"\\\n' };
+    const bytes = () => Buffer.byteLength(replyLine(reply));
+    reply.value += "a".repeat(64 * 1024 + extra - bytes());
+    assert.equal(bytes(), 64 * 1024 + extra);
+    if (extra) {
+      const failed = assert.rejects(result, /node_worker_reply_limit/);
+      await assert.rejects(f.carrier.reply(reply), /node_worker_reply_limit/);
+      await failed;
+    } else {
+      await f.carrier.reply(reply);
+      assert.equal(JSON.parse(await result), reply.value);
+    }
+    assert.equal(f.received.length, 1);
+  }
+});
+
+test("short Effect replies go to stdin without an intermediate UTF-8 buffer", async t => {
+  const f = fixture(t, "echo_reply"), ready = deferred();
+  const children = channel("child_process");
+  let child;
+  const watch = event => { child = event.process; };
+  children.subscribe(watch);
+  t.after(() => children.unsubscribe(watch));
+  const result = f.carrier.execute(f.run("run_1", ready.resolve), signal());
+  const reply = { ...f.reply(await ready.promise), value: "雪🌿" };
+  // Inspect the SDK boundary. The stream may use buffers internally.
+  const write = t.mock.method(child.stdin, "write");
+  await f.carrier.reply(reply);
+  write.mock.restore();
+  assert.equal(JSON.parse(await result), reply.value);
+  assert.equal(write.mock.callCount(), 1);
+  const [line, encoding] = write.mock.calls[0].arguments;
+  assert.equal(typeof line, "string");
+  assert.equal(encoding, "utf8");
+  assert.equal(line, replyLine(reply));
 });
 
 test("decoded reports keep the exact UTF-8 limit without sizing short strings again", async t => {

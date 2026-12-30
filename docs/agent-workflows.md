@@ -346,7 +346,9 @@ two absolute step indices, synchronously or asynchronously, or return
 `null` to decline. A refusal ends the workflow with
 `workflow_decision_declined`. An invalid selection fails with
 `invalid_workflow_selection`. In both cases the observation remains in the
-outcome and both candidates stay unexecuted. The provider owns any external
+outcome and both candidates stay unexecuted. An edit made during the decision
+cannot mask either error. The session checks cancellation first and probes
+freshness again only for a valid candidate. The provider owns any external
 model call and decides what observation data to send.
 
 The draft Consumer declares `inspect_draft`, `confirm_draft` and
@@ -407,6 +409,8 @@ can replace a logical draft with an identical-looking draft must expose that
 identity change through a binding revision or retire the endpoint. Either
 event while `choose` is pending invalidates the selection. A custom host owns
 this identity check and every live grant and commit check inside its task.
+If guard capture synchronously cancels the workflow, the session stops
+before calling the returned guard or starting the observation task.
 Cancelling a pending decision leaves the submission busy until the callback
 settles and prevents a late response from starting a new task.
 

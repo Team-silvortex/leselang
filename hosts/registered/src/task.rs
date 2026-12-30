@@ -1,6 +1,7 @@
 //! Bounded task admission and typed reports for the application-owned agent entry.
 use crate::{
-    Error, ExecutionFailure, Scope, Transport, drive, gateway, host, worker_profile::PhaseTimings,
+    Error, ExecutionFailure, Scope, Transport, drive, failure::SyntaxCapture, gateway, host,
+    worker_profile::PhaseTimings,
 };
 use leselang_vm::{
     embedding::bind_entry_arguments,
@@ -40,7 +41,7 @@ pub fn prepare_task(
     source: &str,
     arguments: Vec<(String, String)>,
 ) -> Result<PreparedTask, String> {
-    prepare_inputs(source, arguments, 1)
+    prepare_inputs(source, arguments, false, None)
 }
 
 /// Explicit multi-input entry. Each string is at most 4096 UTF-8 bytes and
@@ -49,19 +50,21 @@ pub fn prepare_named_task(
     source: &str,
     arguments: Vec<(String, String)>,
 ) -> Result<PreparedTask, String> {
-    prepare_inputs(source, arguments, MAX_NAMED_ARGUMENTS)
+    prepare_inputs(source, arguments, true, None)
 }
 
-fn prepare_inputs(
+pub(crate) fn prepare_inputs(
     source: &str,
     arguments: Vec<(String, String)>,
-    max_inputs: usize,
+    named_inputs: bool,
+    syntax: Option<&mut SyntaxCapture>,
 ) -> Result<PreparedTask, String> {
+    let max_inputs = if named_inputs { MAX_NAMED_ARGUMENTS } else { 1 };
     validate_inputs(source, &arguments, max_inputs)?;
     // The existing compiler uses only catalog/type metadata. An empty backend
     // supplies no native objects and refuses every operation if this changes.
     let program = host::with_host(&DeclarationsOnly, |host, _| {
-        host.compile_task(source, "main")
+        host.compile_task_with_syntax(source, "main", syntax)
     })
     .map_err(|error| error.to_string())??;
     if !matches!(program.result_type, PureType::Scalar(_)) {
@@ -160,11 +163,6 @@ pub(crate) fn run_registered_task(
     .map_err(ExecutionFailure::from)??;
     let result = typed_result(value)?;
     let after = gui.verify_snapshots().map_err(ExecutionFailure::from)?;
-    // Pure tasks and empty registries may perform no final transport read.
-    // Cancellation still fences the report even in that zero-Effect case.
-    if !gateway::Backend::is_open(&gui).map_err(ExecutionFailure::from)? {
-        return Err("task authority closed before completion".into());
-    }
     Ok(json!({
         "schema_version":1, "kind":"javascript_task_run", "profile":"javascript.registered",
         "result":result, "effects":effects, "fuel_remaining":fuel_remaining,

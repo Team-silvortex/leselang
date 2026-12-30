@@ -107,6 +107,11 @@
           "anchor": "pub fn lower_binding_source"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/tests/embedding_diagnostics.rs",
+          "anchor": "fn a_misspelled_local_keeps_its_diagnosis_inside_scalar_expressions()"
+        },
+        {
           "kind": "integration-test",
           "path": "crates/leselang-hir/tests/binding_source.rs",
           "anchor": "fn native_unwind_releases_owned_parts_and_guarded_frames_once()"
@@ -118,10 +123,11 @@
         }
       ],
       "next_action": "Run binding scope and cleanup cases after changing local-slot handling.",
-      "validation_command": "sh scripts/check.sh language",
-      "expected_artifact": "Scoped binding tests for cleanup, original values and physical preflight.",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
+      "expected_artifact": "Scoped binding tests for cleanup, original values, physical preflight and missing-local diagnostics.",
       "acceptance_criteria": [
-        "A refused or unwound binding leaves the caller prefix intact and publishes no result."
+        "A refused or unwound binding leaves the caller prefix intact and publishes no result.",
+        "A missing local has the same diagnosis inside a scalar expression. A bound native object still fails the scalar check."
       ]
     },
     {
@@ -148,6 +154,11 @@
           "anchor": "pub fn compile_catalog_typed_program"
         },
         {
+          "kind": "integration-test",
+          "path": "crates/leselang-hir-core/tests/typed_catalog_program.rs",
+          "anchor": "fn helper_diagnostics_distinguish_native_type_mismatches_from_effects()"
+        },
+        {
           "kind": "consumer-test",
           "path": "consumer/tests/task_inputs.rs",
           "anchor": "fn task_compilation_checks_signatures_cold_branches_and_unused_helpers()"
@@ -164,10 +175,11 @@
         }
       ],
       "next_action": "Recompile helper graphs with unused and cold errors and check admission precedes execution.",
-      "validation_command": "sh scripts/check.sh consumer",
-      "expected_artifact": "Entry and helper acceptance cases for the independent Rust Consumer.",
+      "validation_command": "sh scripts/check.sh language && sh scripts/check.sh consumer",
+      "expected_artifact": "Typed helper argument checks and entry and helper acceptance cases for the independent Rust Consumer.",
       "acceptance_criteria": [
-        "Incorrect signatures and invalid unused helpers fail admission; valid typed entries accept named data."
+        "Incorrect signatures and invalid unused helpers fail admission. Valid typed entries accept named data.",
+        "A native helper type mismatch and an effectful argument produce distinct diagnostics."
       ]
     },
     {

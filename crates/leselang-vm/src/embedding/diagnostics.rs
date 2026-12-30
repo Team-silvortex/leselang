@@ -166,17 +166,24 @@ impl SourceRange {
         {
             return None;
         }
-        let position = |offset| {
-            let prefix = &source[..offset];
-            let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
-            SourcePosition {
-                line: prefix.bytes().filter(|byte| *byte == b'\n').count() + 1,
-                column: source[line_start..offset].chars().count() + 1,
+        // The end follows the start. Only the selected slice can advance it.
+        let advance = |from: SourcePosition, text: &str| {
+            if let Some(last) = text.rfind('\n') {
+                SourcePosition {
+                    line: from.line + 1 + text[..last].bytes().filter(|b| *b == b'\n').count(),
+                    column: 1 + text[last + 1..].chars().count(),
+                }
+            } else {
+                SourcePosition {
+                    line: from.line,
+                    column: from.column + text.chars().count(),
+                }
             }
         };
+        let start = advance(SourcePosition { line: 1, column: 1 }, &source[..span.start]);
         Some(SourceRange {
-            start: position(span.start),
-            end: position(span.end),
+            start,
+            end: advance(start, &source[span.start..span.end]),
         })
     }
 }
@@ -457,7 +464,6 @@ fn program(error: &CatalogProgramError<CatalogSourceError<Error>>, depth: usize)
             HelperSourceError::Shape { span, error } => {
                 Note::new(format!("invalid helper call shape: {error:?}"), Some(*span))
             }
-            HelperSourceError::Argument { error, .. } => Note::new(error, Some(*span)),
             HelperSourceError::Output { error, .. } => Note::new(error, None),
             _ => Note::new(error, Some(*span)),
         },
@@ -791,7 +797,7 @@ mod tests {
         for (source, expected) in [
             (
                 "fn helper(n: signed) = n\nfn main() = 0",
-                "helper parameter type is not a closed scalar type",
+                "unsupported function parameter type",
             ),
             (
                 "fn helper(n: integer) = add(left: n, right: true)\nfn main() = helper(n: 1)",

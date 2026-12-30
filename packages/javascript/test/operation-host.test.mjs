@@ -15,11 +15,13 @@ const frame = (kind, fields) => process.stdout.write(JSON.stringify({kind, agent
 const request = (serial, operation = "test.touch") => frame("request", {challenge:"a".repeat(64), request:{
   ...start.scope, transport_version:1, request_id:serial, budget_ms:5000, operation, arguments:{}
 }});
+const matchesFirst = reply => reply.transport_version === 1 && reply.request_id === 1
+  && reply.window === start.scope.window && reply.epoch === start.scope.epoch && reply.session === start.scope.session;
 let result = "4", effects = 0;
 if (start.source === "write-eof" || start.source === "read-back") {
   request(1, start.source === "write-eof" ? "test.touch" : "test.read");
   const {reply} = JSON.parse((await lines.next()).value);
-  if (reply.status !== "ok") process.exit(7);
+  if (!matchesFirst(reply) || reply.status !== "ok" || reply.error !== null) process.exit(7);
   if (start.source === "write-eof") {
     process.stdout.end();
     await lines.next(); // The worker stays alive after dropping the report stream.
@@ -31,7 +33,8 @@ if (start.source === "write-eof" || start.source === "read-back") {
 if (start.source.startsWith("failure")) {
   request(1);
   const {reply} = JSON.parse((await lines.next()).value);
-  if (reply.status !== "uncertain") process.exit(5);
+  if (!matchesFirst(reply) || reply.status !== "uncertain"
+    || reply.value !== null || reply.error !== "operation_failed") process.exit(5);
   if (start.source === "failure-next") request(2);
 }
 if (start.profile === "javascript.operations") process.exit(6); // Older v4 rejects every explicit profile field.
@@ -302,6 +305,26 @@ test("closing a host fences a verifier awaiting application evidence", async (t)
 });
 
 for (const interruptedBy of ["cancel", "close"]) {
+  test(`the second observation can ${interruptedBy} before application verification`, async t => {
+    const controller = new AbortController();
+    let observations = 0;
+    const f = fixture(t, undefined, undefined, {
+      observe() {
+        if (++observations === 2) {
+          if (interruptedBy === "cancel") controller.abort();
+          else f.host.close();
+        }
+        return "current";
+      },
+    });
+    const plan = f.plan("ok");
+    const raw = await f.host.execute(plan, controller.signal);
+    assert.equal(await f.host.verify(raw, plan, controller.signal), false);
+    assert.equal(await f.host.verify(raw, plan, controller.signal), false);
+    assert.equal(observations, 2);
+    assert.equal(f.checks(), 0);
+  });
+
   test(`a before observation can ${interruptedBy} without entering grant policy`, async (t) => {
     const controller = new AbortController();
     let interrupt = true, grantReads = 0;

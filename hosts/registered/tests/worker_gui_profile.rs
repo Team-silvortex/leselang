@@ -95,6 +95,35 @@ fn opt_in_profile_counts_bootstrap_and_vm_exchanges_without_changing_the_task_re
 }
 
 #[test]
+fn stdio_syntax_rejection_keeps_the_original_error_frame() {
+    for version in 1..=3 {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_leselang-agent-worker"))
+            .arg("--serve")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut start = json!({
+            "agent_worker_version":version, "kind":"start",
+            "scope":{"window":"test","epoch":"one","session":"editor"},
+            "source":"fn main() = to_string(answer)", "arguments":{},
+        });
+        if version == 3 {
+            start["input_mode"] = json!("named_strings");
+        }
+        writeln!(child.stdin.as_mut().unwrap(), "{start}").unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        assert_eq!(
+            next(&mut output),
+            json!({"agent_worker_version":version,"kind":"error","error":"syntax rejected"})
+        );
+        assert!(output.fill_buf().unwrap().is_empty());
+        assert_eq!(child.wait().unwrap().code(), Some(1));
+    }
+}
+
+#[test]
 fn profile_mode_rejects_other_worker_versions_before_dispatch() {
     for version in [1, 2, 4] {
         let frame = run(true, version, None);

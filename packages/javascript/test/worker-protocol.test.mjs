@@ -92,6 +92,43 @@ test("plain and escaped worker strings retain their contents and key identity", 
   assert.throws(() => read('"unfinished'), /node_worker_invalid_json/);
 });
 
+test("a report escape already found in the short scan needs no second boundary search", t => {
+  const raw = '{"kind":"operation_task_run","effects":1}';
+  const frame = JSON.stringify({ report_json: raw });
+  const searches = t.mock.method(RegExp.prototype, "test");
+  const result = read(frame, 4);
+  searches.mock.restore();
+  assert.equal(result.report_json, raw);
+  assert.equal(searches.mock.calls.filter(call => call.arguments[0] === frame).length, 0);
+});
+
+test("decoded multilingual reports need no Unicode regular expression pass", t => {
+  const raw = JSON.stringify({ value: "xé界🌿".repeat(400) });
+  const frame = JSON.stringify({ report_json: raw });
+  const searches = t.mock.method(RegExp.prototype, "test");
+  const result = read(frame, 4);
+  searches.mock.restore();
+  assert.equal(result.report_json, raw);
+  if (typeof String.prototype.isWellFormed === "function") {
+    assert.equal(searches.mock.calls.filter(call => call.arguments[0] === raw).length, 0);
+  }
+});
+
+test("escaped reports keep their exact contents across errors and quote boundaries", () => {
+  for (const n of [0, 1, 30, 31, 32, 33, 128, 4096]) {
+    const raw = JSON.stringify({ value: "a".repeat(n) + '"\\' + "雪🌿" });
+    const encoded = JSON.stringify({ report_json: raw, version: 4 });
+    assert.equal(read(encoded, 4).report_json, raw);
+    for (const suffix of ['\\', '\\"', '\\\\', '\\n', '\\u0000']) {
+      assert.throws(() => read('"' + "a".repeat(n) + suffix, 4), /node_worker_invalid_json/);
+    }
+    assert.throws(() => read('"' + "a".repeat(n) + '\\q"', 4), SyntaxError);
+    assert.throws(() => read('"' + "a".repeat(n) + '\\udfff"', 4), /node_worker_invalid_json/);
+    assert.throws(() => read('{"report_json":0,"report\\u005fjson":1}', 4), /node_worker_invalid_json/);
+    assert.equal(read(encoded, 4).report_json, raw);
+  }
+});
+
 test("worker strings have the same UTF-8 byte limit in both spellings", () => {
   const plain = "😀".repeat(FRAME_LIMIT / 4);
   const escaped = plain.slice(2) + "\\ud83d\\ude00";

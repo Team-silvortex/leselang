@@ -44,15 +44,38 @@ function breakdown(samples) {
   }));
 }
 
-// Combine the exchanges from each invocation before taking percentiles.
-export function summarizeTask(task, rows) {
-  const operations = tasks[task];
-  const matrix = rows.map(row => {
-    assert.equal(row.effects.length, operations.length);
-    const effects = row.effects.map(phases);
+function exchanges(task, rows) {
+  return rows.map(row => {
+    assert.equal(row.effects.length, tasks[task].length);
+    const effects = row.effects.map((effect, i) => {
+      assert.equal(effect.request, i + 1);
+      assert.equal(effect.start, row.effects[0].start);
+      return phases(effect);
+    });
     assert.ok(sum(effects, "exchange_ns") <= row.probe_ns);
     return effects;
   });
+}
+
+// Keep old archives intact. Rank each operation independently, even when
+// two requests belong to the same invocation.
+export function effectTail(task, rows) {
+  const matrix = exchanges(task, rows).filter((_, i) => ordinaryStart(rows[i].effects[0].start));
+  return Object.fromEntries(tasks[task].map((name, i) => {
+    const calls = matrix.map(row => {
+      const { exchange_ns, outbound_ns, inbound_ns, pipe_ns, json_ns, handler_ns, other_ns } = row[i];
+      const handoff_ns = outbound_ns + inbound_ns;
+      assert.equal(handoff_ns + pipe_ns + json_ns + handler_ns + other_ns, exchange_ns);
+      return { exchange_ns, handoff_ns, outbound_ns, inbound_ns, pipe_ns, json_ns, handler_ns, other_ns };
+    });
+    return [name, rankedBands(calls, "exchange_ns")];
+  }));
+}
+
+// Combine the exchanges from each invocation before taking percentiles.
+export function summarizeTask(task, rows) {
+  const operations = tasks[task];
+  const matrix = exchanges(task, rows);
   const totals = matrix.map(effects =>
     Object.fromEntries(Object.keys(effects[0]).map(key => [key, sum(effects, key)])));
   return {
@@ -64,11 +87,35 @@ export function summarizeTask(task, rows) {
   };
 }
 
-export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false, reportPhases = false }) {
+// Non-overlapping detail inside park_ns. Keep it out of the additive
+// invocation breakdown. Call 62 has the same arm order as call 64.
+export function rotationStats(rows) {
+  assert.ok(rows.length > 0 && rows.length % 64 === 0);
+  const fields = ["before_end_ns", "stdin_end_ns", "after_end_ns"];
+  const samples = [];
+  for (let i = 63; i < rows.length; i += 64) {
+    const { rotation, report, first } = rows[i];
+    const reference = rows[i - 2];
+    assert.equal(first, reference.first);
+    assert.deepEqual(Object.keys(rotation), fields);
+    assert.ok(fields.every(k => Number.isSafeInteger(rotation[k]) && rotation[k] >= 0));
+    assert.equal(fields.reduce((n, key) => n + rotation[key], 0), report.park_ns, "incomplete rotation timing");
+    samples.push({ ...rotation, park_ns: report.park_ns, extra_park_ns: report.park_ns - reference.report.park_ns });
+  }
+  return { calls: samples.length, ...Object.fromEntries(Object.keys(samples[0]).map(key =>
+    [key, distribution(samples.map(s => s[key]))])) };
+}
+
+export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false,
+  reportPhases = false, rotationPhases = false, hostPhases = false, loopPhases = false }) {
   assert.equal(typeof invocations, "boolean");
   assert.ok(typeof nodePhases === "boolean" && (!nodePhases || invocations));
   assert.ok(typeof reportPhases === "boolean" && (!reportPhases || nodePhases));
-  const fieldCount = (invocations ? 8 : 6) + Number(nodePhases) + Number(reportPhases);
+  assert.ok(typeof rotationPhases === "boolean" && (!rotationPhases || reportPhases));
+  assert.ok(typeof hostPhases === "boolean" && (!hostPhases || reportPhases));
+  assert.ok(typeof loopPhases === "boolean" && (!loopPhases || hostPhases));
+  const fieldCount = (invocations ? 8 : 6) + Number(nodePhases) + Number(reportPhases) + Number(hostPhases)
+    + Number(loopPhases);
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   assert.equal(typeof reverse, "boolean");
   const results = { v1: {}, v2: {} };
@@ -79,9 +126,13 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
       const rows = raw[version][task];
       assert.equal(rows.length, pairs);
       for (const [i, row] of rows.entries()) {
-        assert.equal(Object.keys(row).length, fieldCount);
+        const rotating = rotationPhases && i % 64 === 63;
+        assert.equal(Object.hasOwn(row, "rotation"), rotating);
+        assert.equal(Object.keys(row).length, fieldCount + Number(rotating));
         assert.equal(row.node !== undefined, nodePhases);
         assert.equal(row.report !== undefined, reportPhases);
+        assert.equal(Object.hasOwn(row, "host"), hostPhases);
+        assert.equal(Object.hasOwn(row, "loop"), loopPhases);
         assert.equal(row.first, (i + v + t + Number(reverse)) % 2 ? "probe" : "plain");
         assert.equal(row.spawn, i % 64 === 0);
         assert.equal(row.compilation, v ? row.spawn ? "compiled" : "reused" : null);
@@ -93,6 +144,9 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
       }
       results[version][task] = summarizeTask(task, rows);
       if (invocations) results[version][task].warm = warmTail(rows);
+      if (rotationPhases) results[version][task].rotation = rotationStats(rows);
+      if (hostPhases) results[version][task].steady = steadyTail(rows);
+      if (loopPhases) results[version][task].loop = loopTail(task, rows);
     }
   }
   return results;
@@ -148,7 +202,87 @@ export function warmTail(rows) {
     }
     return { ...p, total_ns: row.probe_ns, pipe_ns: p.effect_pipe_ns + p.envelope_pipe_ns,
       handoff_ns: p.start_handoff_ns + p.outbound_ns + p.inbound_ns + p.report_handoff_ns };
-  }).filter((_, i) => !rows[i].spawn).sort((a, b) => a.total_ns - b.total_ns);
+  }).filter((_, i) => !rows[i].spawn);
+  return rankedBands(ordered);
+}
+
+function ordinaryStart(start) {
+  return start >= 3 && start < 64;
+}
+
+// Derived at replay time so the report clocks in older archives still work.
+export function reportTail(rows) {
+  const calls = rows.filter(row => ordinaryStart(row.task.start)).map(row => {
+    const { envelope_decode_ns, report_decode_ns, envelope_check_ns, report_check_ns,
+      verification_setup_ns } = invocationPhases(row);
+    const strict_decode_ns = envelope_decode_ns + report_decode_ns;
+    const report_checks_ns = envelope_check_ns + report_check_ns;
+    const { report_ns } = row.node;
+    const report_other_ns = report_ns - strict_decode_ns - report_checks_ns - verification_setup_ns;
+    assert.ok(report_other_ns >= 0, "missing or overlapping report clocks");
+    return { total_ns: row.probe_ns, report_ns, envelope_decode_ns, report_decode_ns, strict_decode_ns,
+      report_checks_ns, verification_setup_ns, report_other_ns };
+  });
+  return rankedBands(calls);
+}
+
+// Validate every row, including launches and rotations. The Node idle
+// counter overlaps worker work and transit and never enters the sum.
+export function steadyTail(rows) {
+  const calls = rows.map(row => {
+    const { host, node, wire_ns, probe_ns } = row;
+    const p = invocationPhases(row);
+    const { observe_before_ns, capture_before_ns, prepare_ns, observe_after_ns,
+      capture_after_ns, verifier_ns, deliver_ns, loop_idle_ns } = host;
+    assert.equal(Object.keys(host).length, 8);
+    assert.ok([observe_before_ns, capture_before_ns, prepare_ns, observe_after_ns,
+      capture_after_ns, verifier_ns, deliver_ns, loop_idle_ns].every(n => Number.isSafeInteger(n) && n >= 0));
+    assert.equal(observe_before_ns + capture_before_ns + prepare_ns, node.start_ns);
+    assert.equal(observe_after_ns + capture_after_ns + verifier_ns + deliver_ns, node.verify_ns);
+    assert.ok(loop_idle_ns <= wire_ns);
+    const node_ns = probe_ns - wire_ns;
+    const handoff_ns = p.start_handoff_ns + p.outbound_ns + p.inbound_ns + p.report_handoff_ns;
+    const pipe_ns = p.envelope_pipe_ns + p.effect_pipe_ns;
+    const { start_decode_ns, local_work_ns, effect_work_ns } = p;
+    assert.equal(node_ns + start_decode_ns + local_work_ns + effect_work_ns + handoff_ns + pipe_ns, probe_ns);
+    return { total_ns: probe_ns, node_ns, start_decode_ns, local_work_ns, effect_work_ns, handoff_ns, pipe_ns,
+      plan_ns: node.plan_ns, report_ns: node.report_ns, ...host };
+  }).filter((_, i) => ordinaryStart(rows[i].task.start));
+  return rankedBands(calls);
+}
+
+// Node's main thread sees alternating write-to-data and data-to-reply
+// windows. These overlap worker time, so rank them separately.
+export function loopTail(task, rows) {
+  const labels = [];
+  let previous = "start";
+  for (const operation of tasks[task]) {
+    labels.push(previous + " → " + operation, operation);
+    previous = operation;
+  }
+  labels.push(previous + " → report");
+  const windows = labels.map(() => []);
+  for (const { loop, effects, host, wire_ns, task: call } of rows) {
+    assert.ok(Array.isArray(loop) && loop.length === labels.length);
+    for (const [i, point] of loop.entries()) {
+      const { wall_ns, idle_ns, cpu_us } = point;
+      assert.equal(Object.keys(point).length, 3);
+      assert.ok([wall_ns, idle_ns, cpu_us].every(n => Number.isSafeInteger(n) && n >= 0));
+      assert.ok(idle_ns <= wall_ns && Number.isSafeInteger(cpu_us * 1000));
+      if (i % 2) assert.ok(wall_ns >= effects[(i - 1) / 2].node_ns);
+      // CPU has microsecond granularity. Retain negative differences.
+      const cpu_ns = cpu_us * 1000;
+      const residual_ns = wall_ns - idle_ns - cpu_ns;
+      if (ordinaryStart(call.start)) windows[i].push({ wall_ns, idle_ns, cpu_ns, residual_ns });
+    }
+    assert.equal(sum(loop, "wall_ns"), wire_ns);
+    assert.equal(sum(loop, "idle_ns"), host.loop_idle_ns);
+  }
+  return Object.fromEntries(labels.map((name, i) => [name, rankedBands(windows[i], "wall_ns")]));
+}
+
+function rankedBands(ordered, rank = "total_ns") {
+  ordered.sort((a, b) => a[rank] - b[rank]);
   const n = ordered.length;
   assert.ok(n >= 50);
   const columns = fn => Object.fromEntries(Object.keys(ordered[0]).map(key => [key, fn(key)]));

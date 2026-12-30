@@ -50,6 +50,30 @@ function summarize(rows, resamples) {
     p95_delta_ns: after_ns.p95 - before_ns.p95, p95_delta_ci95_ns: interval(rows, resamples) };
 }
 
+// The verified runs contain complete 64-call lifetimes. Two calls apart
+// keeps the same arm first, even when a trial swaps the executables.
+function comparePosition(rows, reused, call, reference) {
+  const samples = [], controls = [];
+  for (let start = 0; start < rows.length; start += 64) {
+    const row = rows[start + call - 1], control = rows[start + reference - 1];
+    assert.ok(row.block === control.block && row.first === control.first && !row.launch && !control.launch);
+    samples.push(row);
+    controls.push(control);
+  }
+  function arm(key) {
+    const values = samples.map(row => row[key]);
+    const deltas = values.map((ns, i) => ns - controls[i][key]);
+    return {
+      p50_ns: distribution(values).p50,
+      reference_p50_ns: distribution(controls.map(row => row[key])).p50,
+      paired_delta_p50_ns: distribution(deltas).p50,
+      slower: deltas.filter(ns => ns > 0).length,
+      at_or_above_p95: values.filter(ns => ns >= reused[key + "_ns"].p95).length,
+    };
+  }
+  return { call, reference, lifetimes: samples.length, before: arm("before"), after: arm("after") };
+}
+
 function readOrder(rows) {
   const order = {};
   for (const arm of ["before", "after"]) {
@@ -106,6 +130,8 @@ export function analyze(directory, resamples = 2000, load = readFileSync) {
       })));
       const warm = rows.filter(r => !r.launch);
       const reused = summarize(warm, resamples);
+      reused.first_reuse = comparePosition(rows, reused, 2, 4);
+      reused.rotation = comparePosition(rows, reused, 64, 62);
       if (version === "v1" && task === "read_stock") Object.assign(reused, readOrder(warm));
       result[version][task] = { sustained: summarize(rows, resamples), reused };
     }

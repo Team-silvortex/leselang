@@ -201,6 +201,23 @@ test("structure changed inside a commit preserves its first effect but cannot no
   app.detach(bridge);
 });
 
+test("a detached manual notification is harmless outside a reader", () => {
+  let notify = false;
+  const app = createDynamicRegisteredApplication({ editor: { read() {
+    if (notify) app.changed("summary");
+    return state("updated");
+  } }, summary: null });
+  const { bridge } = connection();
+  app.attach(bridge);
+  app.detach(bridge);
+  app.changed("summary");
+  notify = true;
+  assert.throws(() => app.observe(), /registered_application_busy/);
+  notify = false;
+  assert.equal(app.observe()[0].value, "updated");
+  assert.equal(app.bindingRevision(), 0);
+});
+
 test("observe and adapter readers cannot mutate slots or reenter observation", async () => {
   let app, armed = false;
   app = createDynamicRegisteredApplication({ item: { read() {

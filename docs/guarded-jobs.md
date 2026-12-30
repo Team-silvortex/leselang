@@ -218,18 +218,34 @@ async function showReport(store, grants, signal, isCurrent, render) {
   const snapshotId = await observeSnapshot(store);
   if (isCurrent() !== true || signal.aborted) return;
   const reader = openReportReader(store, { grants });
+  function mayDisplay() {
+    signal.throwIfAborted();
+    const allowed = grants();
+    signal.throwIfAborted();
+    return Array.isArray(allowed) && allowed.includes("reports.read") && isCurrent() === true;
+  }
+  let body;
   try {
-    const body = await reader.read(signal, { snapshotId });
-    if (isCurrent() === true && !signal.aborted && store.summary()?.id === snapshotId) {
-      render(body);
-    }
+    body = await reader.read(signal, { snapshotId });
+    if (!mayDisplay()) return;
+    const latestId = store.summary()?.id;
+    signal.throwIfAborted();
+    if (latestId !== snapshotId || !mayDisplay()) return;
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
   } finally {
     reader.close();
   }
+  if (!signal.aborted) render(body);
 }
 ```
 
-Here `isCurrent` checks the [original visit](node-agent-host.md#when-the-user-leaves-and-comes-back).
+Here `isCurrent` and `grants` synchronously read the application's current
+state. A completed read crosses one more `await` before display. Check the
+[original visit](node-agent-host.md#when-the-user-leaves-and-comes-back)
+and grant again around the owner's last lookup. Keep the render synchronous.
+If the UI queues a render, repeat those checks in the queued callback.
 Create a fresh `AbortController` per visit. Pass its signal to `showReport`
 and call `abort()` on departure. Pass the same selection to
 `readProfiled(signal, { snapshotId })` for session counters. Omitting the
@@ -239,7 +255,12 @@ The reader copies the ID before waiting. A different manifest stops the
 read with `snapshot_expired` before page zero, even if the bytes match.
 The final check reads the owner's in-memory ID synchronously. It covers an
 empty body and replacement during the last page without another worker
-session. A remote store needs its own authoritative check at delivery.
+session. The reader checks `reports.read` on both sides of that final
+owner call. If the visit ends during a directory, manifest or page read,
+compare the rejection with `signal.reason` to recognize the cancellation.
+This also works if the final owner check throws while closing the view.
+While the visit is live, a failed final check keeps its own error.
+A remote store needs its own authoritative check at delivery.
 On expiry or cancellation discard the pending result. Never append a new
 snapshot to old pages or replay the job that produced them.
 
@@ -276,12 +297,20 @@ An empty directory has one terminal page at offset zero.
 | `row_too_large` | The first requested row cannot fit intact. Repeating the offset with fewer rows cannot help. A host can expose a smaller summary or a separate index page under the same snapshot. |
 | `invalid_offset` | The requested position falls outside this snapshot. |
 | `snapshot_changed` | The owner retired the requested snapshot before the handler read its rows. Discard the unfinished assembly. |
-| Verification or delivery fails | The reader withholds this page. No replacement page is fetched. |
+| `unverified_directory` | The verifier could not match the page and its original publication. |
+| `snapshot_expired` | The owner replaced the publication after verification, even if the new object bears the same ID. |
+| `directory_read_withheld` | The owner withdrew `reports.read` before delivery. |
 
 The first three codes are local [host interruptions](application-operations.md#identify-a-host-interruption).
 Do not treat a refusal as an empty result. The complete [directory tests](../consumer/javascript/tests/report-directory.test.mjs)
-include exact 4,096- and 4,097-byte pages and revocation during verification.
-Cancellation during verification preserves the caller's abort reason.
+include exact 4,096- and 4,097-byte pages and replacement after verification.
+The reader checks the live grant, compares the original object with
+`current()` and checks the grant again before returning the page. These are
+local checks. They request no extra page and start no worker. Cancellation
+preserves the caller's abort reason. After `await`, check the visit,
+`reports.read` and the publication again before displaying the rows.
+For a queued update, perform that check when the update runs, as in the
+[report display example](#pass-a-gui-snapshot-to-the-reader).
 For rows from several requests, [check each job against the owner's
 receipts](batch-evidence.md#attribute-each-row-to-a-request) before
 showing totals.

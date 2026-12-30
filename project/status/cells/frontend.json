@@ -92,7 +92,7 @@
         {
           "kind": "unit-test",
           "path": "crates/leselang-syntax/src/lib.rs",
-          "anchor": "fn unicode_after_escape_reports_a_diagnostic_without_breaking_spans()"
+          "anchor": "fn invalid_escape_selects_the_first_bad_pair_on_utf8_boundaries()"
         },
         {
           "kind": "unit-test",
@@ -166,6 +166,36 @@
         {
           "kind": "unit-test",
           "path": "crates/leselang-syntax/src/lib.rs",
+          "anchor": "fn missing_comma_identifies_the_next_named_item_without_changing_its_span()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-syntax/src/lib.rs",
+          "anchor": "fn bare_arguments_explain_the_named_form_at_the_existing_delimiter()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-syntax/src/lib.rs",
+          "anchor": "fn missing_parameter_type_leaves_the_type_domain_to_the_host()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-syntax/src/lib.rs",
+          "anchor": "fn literal_arguments_keep_their_token_without_relabeling_a_stray_comma()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "crates/leselang-vm/tests/cli.rs",
+          "anchor": "fn invalid_escape_in_a_multiline_string_shows_the_offending_line()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-syntax/src/lib.rs",
+          "anchor": "fn unterminated_strings_have_one_diagnostic_even_after_an_escaped_quote()"
+        },
+        {
+          "kind": "unit-test",
+          "path": "crates/leselang-syntax/src/lib.rs",
           "anchor": "fn malformed_source_reports_stable_spanned_diagnostics()"
         }
       ],
@@ -173,7 +203,8 @@
       "validation_command": "sh scripts/check.sh language",
       "expected_artifact": "A parser error sequence with the expected codes and bounded spans.",
       "acceptance_criteria": [
-        "Malformed source reports LSE codes and no span ends beyond the input."
+        "Malformed source reports LSE codes and no span ends beyond the input.",
+        "A bare argument followed by a delimiter explains how to name it. An unsupported escape in a closed multiline string selects the offending pair."
       ]
     },
     {

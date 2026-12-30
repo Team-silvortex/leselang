@@ -104,6 +104,48 @@ test("the owner can withdraw read authority during final verification", async ()
   assert.equal(reads, 2);
 });
 
+for (const nextId of ["review-08", id]) {
+  test(`a directory replaced after verification withholds the old page (next ID ${nextId})`, async () => {
+    const original = Object.freeze({ id, rows });
+    let active = original, checks = 0, replacementReads = 0;
+    const next = { id: nextId, get rows() { replacementReads++; return rows; } };
+    function current() {
+      // The verifier still sees the original. Publication changes before the reader resumes.
+      if (++checks === 2) queueMicrotask(() => { active = next; });
+      return active;
+    }
+    const delivered = [];
+    await assert.rejects(read(current, 0).then(page => delivered.push(page)), /snapshot_expired/);
+    assert.equal(active, next);
+    assert.equal(replacementReads, 0);
+    assert.deepEqual(delivered, []);
+  });
+}
+
+test("a directory owner can retire the grant after verification, before delivery", async () => {
+  const snapshot = { id, rows };
+  let checks = 0, granted = true;
+  function current() {
+    if (++checks === 3) granted = false;
+    return snapshot;
+  }
+  await assert.rejects(read(current, 0, () => granted ? grants() : []), /directory_read_withheld/);
+  assert.equal(checks, 3);
+});
+
+test("cancelling during a directory read preserves the caller's cancellation reason", async () => {
+  const stop = new AbortController();
+  let reads = 0;
+  const current = () => {
+    reads++;
+    stop.abort(new Error("view_closed"));
+    return { id, rows };
+  };
+  await assert.rejects(reports.readDirectoryPage(current, id, 0, stop.signal, { grants }),
+    error => error === stop.signal.reason);
+  assert.equal(reads, 1);
+});
+
 test("cancelling during directory verification preserves the caller's cancellation reason", async () => {
   const snapshot = { id, rows }, stop = new AbortController();
   let reads = 0;

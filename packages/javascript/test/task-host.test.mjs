@@ -179,6 +179,7 @@ test("revoking the live grant during verification withholds a committed result",
   t.after(() => host.close());
   const result = await host.invoke("rename", { label: "one" });
   assert.equal(result.status, "failed");
+  assert.equal(result.error, "task_delivery_withheld");
   assert.equal(result.possiblePartialEffects, true);
   assert.equal(result.result, undefined);
   assert.deepEqual(writes, ["one"]);

@@ -176,17 +176,47 @@ for (const contract of [reuse, v2]) {
     }
   });
 
-  test("the next task rotates a full worker without replaying a reservation " + workerReuse, async t => {
-    const { agent, processes, grant, ledger, compilations } = open(t, undefined, workerReuse);
+  test("the next task rotates a full worker without replaying a reservation " + workerReuse, { timeout: 15_000 }, async t => {
+    let deliverClose;
+    const { agent, processes, grant, ledger, compilations, receipts } = open(t, async (name, run, signal) => {
+      if (deliverClose) {
+        assert.equal(name, "stock.available");
+        assert.deepEqual(await deliverClose(), [0, null]);
+        deliverClose = undefined;
+        assert.equal(signal.aborted, false);
+      }
+      return run();
+    }, workerReuse);
     for (let n = 1; n < contract.max_starts; n++) assert.deepEqual(await agent.invoke("read_stock", {}), outcomes.read);
+    const [full] = processes;
+    // Hold only the notification. The real child and its pipes still close normally.
+    const closed = Promise.withResolvers();
+    const emit = full.emit;
+    const held = t.mock.method(full, "emit", function (event, ...args) {
+      if (event !== "close") return emit.call(this, event, ...args);
+      closed.resolve(args);
+      return true;
+    });
     grant(["stock.read", "stock.write"]);
     assert.deepEqual(await agent.invoke("reserve_stock", intents.reserve.arguments), outcomes.reserved);
     assert.equal(processes.length, 1);
+    assert.equal(full.stdin.writableEnded, true);
+    // Deliver the old notification while request #1 on the new child is active.
+    deliverClose = async () => {
+      const args = await closed.promise;
+      held.mock.restore();
+      full.emit("close", ...args);
+      return args;
+    };
+    grant(["stock.read"]);
     assert.deepEqual(await agent.invoke("read_stock", {}), outcomes.read_after_write);
+    assert.equal(deliverClose, undefined);
     assert.deepEqual(processes.map(p => p.spawnargs.at(-1)), [contract.flag, contract.flag]);
+    assert.deepEqual(receipts.slice(-2), [[[1, ledgers.reserved.reservations[0][0]]], []]);
     if (contract === v2) {
       assert.deepEqual(compilations, ["compiled", ...Array(v2.max_starts - 2).fill("reused"), "compiled", "compiled"]);
     }
+    assert.deepEqual(await agent.invoke("reserve_stock", intents.reserve.arguments), outcomes.denied);
     assert.deepEqual(ledger(), ledgers.reserved);
   });
 }

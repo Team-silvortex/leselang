@@ -1,6 +1,8 @@
 use leselang_registered_host::{
-    Error, ExecutionFailure, ExecutionFailureCode, Scope, Transport, prepare_task,
-    run_prepared_registered_task, run_prepared_registered_task_detailed,
+    Error, ExecutionFailure, ExecutionFailureCode, Scope, Transport,
+    logging::{LogLevel, LogRecord, SessionLog},
+    prepare_task, run_prepared_registered_task, run_prepared_registered_task_detailed,
+    run_registered_v3, run_registered_v3_detailed,
 };
 use serde_json::{Value, json};
 
@@ -41,6 +43,101 @@ fn empty() -> EmptyApplication {
         requests: 0,
         transport_error: None,
     }
+}
+
+fn start(mode: &str, source: &str) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "agent_worker_version": 3, "kind": "start", "input_mode": mode,
+        "scope": {"window":"editor","epoch":"visit","session":"one"},
+        "source": source, "arguments": {}
+    }))
+    .unwrap()
+}
+
+#[test]
+fn first_syntax_diagnostic_comes_from_admission_before_any_exchange() {
+    let mut app = empty();
+    let events = std::cell::Cell::new(0);
+    let count = |_: LogRecord<'_>| events.set(events.get() + 1);
+    let log = SessionLog::new("admission", LogLevel::Debug, &count).unwrap();
+    for mode in ["single_string", "named_strings"] {
+        for (source, code, line, column, end) in [
+            (
+                "fn main() = bind(answer: 42, body: to_string(answer))",
+                "LSE1106",
+                1,
+                52,
+                53,
+            ),
+            ("// 字\r\nfn main() = \"🦀\" Done", "LSE1006", 2, 17, 21),
+            ("fn main() = \"草稿🦀\r\n今天\\q完成\"", "LSE1108", 2, 3, 5),
+            ("fn main() = 42\n已完成", "LSE0002", 2, 1, 2),
+            // Preserve parser order: lexical diagnostics precede earlier syntax faults.
+            ("fn main() = to_string(answer)\n已完成", "LSE0002", 2, 1, 2),
+            ("fn main() =\r\n", "LSE1109", 2, 1, 1),
+        ] {
+            let bytes = start(mode, source);
+            let legacy = run_registered_v3(&mut app, &bytes).unwrap_err();
+            let error = run_registered_v3_detailed(&mut app, &bytes, Some(&log)).unwrap_err();
+            assert_eq!(legacy, "syntax rejected");
+            assert_eq!(error.to_string(), legacy);
+            let (actual, range) = error.first_syntax().expect("first parser diagnostic");
+            assert_eq!(actual, code);
+            assert_eq!((range.start.line, range.start.column), (line, column));
+            assert_eq!((range.end.line, range.end.column), (line, end));
+        }
+    }
+    assert_eq!(events.get(), 0);
+    assert_eq!(app.requests, 0);
+}
+
+#[test]
+fn other_v3_errors_have_no_syntax_location_even_when_the_message_matches() {
+    let mut app = empty();
+    let rejected = start("single_string", "fn main() = 42\nDone");
+    let first = run_registered_v3_detailed(&mut app, &rejected, None).unwrap_err();
+    for invalid in [
+        b"{}".to_vec(),
+        start("wrong_mode", "fn main() = 42\nDone"),
+        start("single_string", "fn main(text: string) = text"),
+        start("named_strings", "fn main() = unknown()"),
+        start("single_string", "fn main() = gui.find(name: \"editor\")"),
+    ] {
+        let error = run_registered_v3_detailed(&mut app, &invalid, None).unwrap_err();
+        assert_eq!(error.first_syntax(), None);
+        assert_eq!(
+            error.to_string(),
+            run_registered_v3(&mut app, &invalid).unwrap_err()
+        );
+    }
+    assert_eq!(app.requests, 0);
+
+    let valid = start("single_string", "fn main() = true");
+    app.transport_error = Some("syntax rejected");
+    let report = run_registered_v3_detailed(&mut app, &valid, None).unwrap();
+    let report: Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["status"], "failed");
+    assert_eq!(report["error"], "syntax rejected");
+    assert_eq!(report["possible_partial_effects"], true);
+    assert_eq!(app.requests, 1);
+
+    struct ClosedOnRead(bool);
+    impl Transport for ClosedOnRead {
+        fn exchange(&mut self, _: Value) -> Result<Value, String> {
+            self.0 = false;
+            Err("syntax rejected".into())
+        }
+        fn is_live(&self) -> bool {
+            self.0
+        }
+    }
+    let mut closed = ClosedOnRead(true);
+    let error = run_registered_v3_detailed(&mut closed, &valid, None).unwrap_err();
+    assert_eq!(error.to_string(), first.to_string());
+    assert_eq!(error.first_syntax(), None);
+    let refused = run_registered_v3_detailed(&mut closed, &rejected, None).unwrap_err();
+    assert_eq!(refused.first_syntax(), None);
+    assert_eq!(first.first_syntax().unwrap().0, "LSE1006");
 }
 
 #[test]

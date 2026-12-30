@@ -107,13 +107,12 @@ export function snapshots(value: unknown): string {
   return sortedSnapshot(checkedInventory(ownEvidence(value)));
 }
 
-/** Return independent plain records in the order the application read them. */
-export function applicationObservationRows(controls: CapturedControl[]): RegisteredApplicationObservation[] {
+/** Validate a fresh read once. Public rows keep declaration order. */
+export function applicationEvidence(controls: CapturedControl[], order: "declared" | "canonical") {
   const rows = checkedInventory(ownEvidence(controls, "captured_controls"));
-  serializeEvidence(rows);
+  const snapshot = order === "canonical" ? sortedSnapshot(rows) : serializeEvidence(rows);
   if (rows.some((row) => !fitsUtf8(row.role, 64))) throw new Error("invalid_application_observation");
-  // JSON represents -0 as 0. Keep the public observation in that same form.
-  return rows.map((row) => ({ ...row, clicks: row.clicks || 0 }));
+  return { rows, snapshot };
 }
 
 export function samePlan(left: WorkflowPlan, right: WorkflowPlan): boolean {

@@ -58,6 +58,8 @@ export async function checkDraftDecisions(transportFor) {
     { id: "needs-confirmation", initial: { ...saved, receipt: "pending" }, step: 2 },
     { id: "agent-requests-save", initial: saved, override: 2, step: 2 },
     { id: "agent-declines", initial: saved, override: null, error: "workflow_decision_declined" },
+    { id: "declines-after-edit", initial: saved, change: "edit", override: null, error: "workflow_decision_declined" },
+    { id: "invalid-after-edit", initial: saved, change: "edit", override: 0, error: "invalid_workflow_selection" },
     { id: "contradictory-readback", initial: saved, mismatch: true, error: "draft_view_model_disagree" },
     { id: "replaced-during-choice", initial: { ...saved, savedTitle: "" }, change: "replace", error: "workflow_observation_changed" },
     { id: "edited-during-choice", initial: { ...saved, title: "旧草稿" }, change: "edit", error: "workflow_observation_changed" },

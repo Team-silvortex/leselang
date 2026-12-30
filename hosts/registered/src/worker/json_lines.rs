@@ -111,15 +111,18 @@ pub(super) fn read_with(
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Correlation {
+pub struct Correlation<S = String> {
     version: u64,
-    window: String,
-    epoch: String,
-    session: String,
+    window: S,
+    epoch: S,
+    session: S,
     serial: u64,
 }
-impl Correlation {
-    pub fn read(value: &Value) -> Option<Self> {
+impl<S> Correlation<S> {
+    pub fn read<'a>(value: &'a Value) -> Option<Self>
+    where
+        S: From<&'a str>,
+    {
         Some(Self {
             version: value["transport_version"].as_u64()?,
             window: value["window"].as_str()?.into(),
@@ -127,6 +130,19 @@ impl Correlation {
             session: value["session"].as_str()?.into(),
             serial: value["request_id"].as_u64()?,
         })
+    }
+}
+
+impl Correlation {
+    // Only the pending request crosses threads. A reply is compared in place.
+    pub fn borrowed(&self) -> Correlation<&str> {
+        Correlation {
+            version: self.version,
+            window: &self.window,
+            epoch: &self.epoch,
+            session: &self.session,
+            serial: self.serial,
+        }
     }
 }
 
@@ -226,6 +242,25 @@ mod tests {
 mod framing_tests {
     use super::read_record;
     use std::io::{self, BufReader, Read};
+
+    #[test]
+    fn reply_correlation_borrows_all_three_decoded_identifiers() {
+        let reply = serde_json::json!({
+            "transport_version": 1, "window": "inventory", "epoch": "visit-2",
+            "session": "read-back", "request_id": 2
+        });
+        let view = super::Correlation::<&str>::read(&reply).unwrap();
+        for (key, actual) in [
+            ("window", view.window.as_ptr()),
+            ("epoch", view.epoch.as_ptr()),
+            ("session", view.session.as_ptr()),
+        ] {
+            assert!(
+                std::ptr::eq(actual, reply[key].as_str().unwrap().as_ptr()),
+                "copied reply {key}"
+            );
+        }
+    }
 
     #[test]
     fn contiguous_frame_is_decoded_in_place_and_consumed_even_on_error() {

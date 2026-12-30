@@ -506,9 +506,20 @@ For 0.5.1, build the [Node Consumer](node-agent-host.md#build-and-run)
 and the [Rust executor](host-delegation.md#compare-rust-and-node-executors)
 using `sh scripts/check.sh node-consumer`. With full Git history, set
 `OLD_BRIDGE` and `OLD_WORKER` to the earlier pair and `NEW_BRIDGE` and
-`NEW_WORKER` to the 0.5.1 pair. The [0.5.0 caller check](acceptance/README.md#2026-12-21--leselang-051-release-candidate)
-uses the archived 0.5.0 application. The helper below accepts the earlier
-0.4.9 and 0.4.0 callers with their own artifacts.
+`NEW_WORKER` to the 0.5.1 pair.
+
+For the full [0.5.0 caller check](acceptance/README.md#2026-12-21--leselang-051-release-candidate),
+keep `consumer/javascript`, `fixtures`, `docs/schemas` and the interface
+generator from `dea5b4e` together. Install each packed SDK in a separate
+test directory. The Rust `node_host` example locates `adapter.mjs` relative
+to the directory it was built from, even if the binary is copied elsewhere.
+Check that both the test suite and that adapter resolve `@leselang/bridge`
+to the same installed file. Compare resolved files to allow for URL
+escaping in package names. Establish a passing original SDK and worker
+pair before swapping either component.
+
+The helper below accepts the earlier 0.4.9 and 0.4.0 callers with their
+own artifacts.
 
 ```sh
 node scripts/qualification/legacy-node.mjs --from 0.4.9 "$OLD_BRIDGE" "$OLD_WORKER" "$NEW_BRIDGE" "$NEW_WORKER"

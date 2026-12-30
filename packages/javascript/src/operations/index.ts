@@ -130,28 +130,29 @@ type CommitOperation = OperationSchema & {
     OperationValue | Promise<OperationValue>;
 };
 type FullOperation = OperationDefinition<OperationParameters, OperationScalarType, OperationHandlerContext>;
-type Entry = { readonly schema: OperationSchema } & (
+type Entry = { readonly schema: OperationSchema; readonly names: readonly string[] } & (
   | { readonly commitOnly: true; readonly handle: CommitOperation["handle"] }
   | { readonly commitOnly: false; readonly handle: FullOperation["handle"] }
 );
 
 function entry(value: unknown, commitOnly: boolean): Entry {
   const def = fields(value, ["name", "parameters", "result", "capability", "handle"]);
-  const params = Object.entries(fields(def.parameters));
-  if (params.length > 8 || params.some(([name]) => !operationIdentifier(name))) fault("invalid_operation_parameters");
+  const params = fields(def.parameters);
+  const names = Object.keys(params);
+  if (names.length > 8 || names.some(name => !operationIdentifier(name))) fault("invalid_operation_parameters");
   const parameters: Record<string, OperationScalarType> = Object.create(null);
-  for (const [name, type] of params) parameters[name] = scalarType(type);
+  for (const name of names) parameters[name] = scalarType(params[name]);
   const schema = Object.freeze({ name: path(def.name), parameters: Object.freeze(parameters),
     result: scalarType(def.result), capability: path(def.capability) });
   if (typeof def.handle !== "function") fault("invalid_operation_handler");
-  return { schema, commitOnly, handle: def.handle.bind(value) };
+  return { schema, names, commitOnly, handle: def.handle.bind(value) };
 }
 
 async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthority): Promise<OperationWireValue> {
   const { parameters, capability, result } = entry.schema;
-  const supplied = fields(raw, Object.keys(parameters));
+  const supplied = fields(raw, entry.names);
   const args: Record<string, OperationValue> = Object.create(null);
-  for (const [name, type] of Object.entries(parameters)) args[name] = readOperationValue(type, supplied[name]);
+  for (const name of entry.names) args[name] = readOperationValue(parameters[name]!, supplied[name]);
 
   const signal = authority?.signal;
   const policy = authority?.allows;

@@ -55,6 +55,14 @@ the same 16 pairs. In v2, the driver also checks the compilation status in
 every report from both processes. The summary identifies both binaries
 and the compiled SDK by SHA-256.
 
+For launch latency, keep the first and second positions separate.
+Calls alternate, but every lifetime has 64 calls, so a single run
+always launches the same arm first for a given task. Compare each
+build in the same position across the two orders. Check the position
+gap with identical binaries too. The first launch can overlap delivery
+of the previous child's close event. A fresh process per call with
+exit awaited measures a different workload.
+
 Each directory labels the first path `before`. To pool the
 [archived handoff trials](../../docs/acceptance/agents.md#2026-12-13--worker-write-confirmation),
 put the original binary back in the denominator for the reversed runs.
@@ -105,6 +113,16 @@ nearest-rank p95 and subtract the baseline from the candidate. The
 reported range spans the 2.5th to 97.5th percentiles of these differences
 with a fixed seed. It describes sensitivity to the observed lifetimes.
 Shared machine conditions can persist across multiple lifetimes.
+
+In each task's `reused` result, `first_reuse` compares call 2 with call 4
+and `rotation` compares call 64 with call 62. Each comparison stays within
+one process and keeps the same arm first. For each build, `paired_delta_p50_ns`
+is the median of the 64 individual differences (call minus reference).
+`slower` counts positive differences. `at_or_above_p95` counts calls at or
+above that build's pooled p95 for all 4,032 reused calls. Neither comparison
+excludes calls from the original distributions or identifies the cause of
+a delay. Call 64 retires the current worker. The next worker's launch
+belongs to call 1 of the next lifetime and only enters the sustained view.
 
 The v1 warm read analysis also reports p95 by first worker. For adjacent
 calls, the tool reconstructs execution order, stops at rotation and counts

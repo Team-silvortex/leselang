@@ -80,8 +80,15 @@ export function captureHandback() {
   const before = save.control.read(), ack = receipt.read().value;
   const write = before.clicks === 0 ? ack === "idle" && before.value === ""
     : ack === "confirmed" && before.value !== goal;
-  const action = { read: save.control.read };
   let spent = false;
+  const action = {
+    read() {
+      const current = save.control.read();
+      // A new save exposes its own result, not the previous manual title
+      // (which can exceed the task's byte limit). Guard the full copy below.
+      return write && !spent ? { ...current, value: "" } : current;
+    },
+  };
   if (write) action.click = context => save.control.click({
     ...context, commit: mutation => context.commit(() => {
       const current = save.control.read();

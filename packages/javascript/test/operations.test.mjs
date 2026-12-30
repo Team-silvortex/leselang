@@ -57,6 +57,25 @@ test("discovery owns public schemas independently of grants and handler identiti
   assert.equal(called, 1);
 });
 
+test("dispatch preserves declared parameter order and takes fresh values on every call", async () => {
+  const seen = [];
+  const parameters = { quantity: "integer", label: "string" };
+  const registry = createOperationRegistry([definition({ parameters, handle(args) {
+    seen.push(args);
+    return args.quantity;
+  } })]);
+  delete parameters.label;
+  const input = { label: "备件", quantity: "3" };
+  assert.equal(await registry.dispatch("batch.reserve", input, grant()), "3");
+  input.quantity = "7";
+  assert.equal(await registry.dispatch("batch.reserve", input, grant()), "7");
+  await assert.rejects(registry.dispatch("batch.reserve", { quantity: "2" }, grant()));
+  assert.deepEqual(seen.map(Object.entries), [
+    [["quantity", 3n], ["label", "备件"]],
+    [["quantity", 7n], ["label", "备件"]],
+  ]);
+});
+
 test("schema admission rejects unreadable declarations, duplicates, reserved names and excessive arity", () => {
   let reads = 0;
   const getter = { get quantity() { reads++; return "integer"; } };

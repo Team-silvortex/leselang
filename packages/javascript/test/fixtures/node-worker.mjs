@@ -1,6 +1,7 @@
 // Hostile/slow child-process fixtures for the Node-owned carrier, never a VM.
 const selected = process.argv[2];
 const mode = selected.startsWith("failure_") ? selected.slice("failure_".length) : selected;
+if (mode === "echo_reply") process.stdin.setEncoding("utf8");
 const command = process.argv.at(-1);
 const report = selected.startsWith("failure_")
   ? '{ "schema_version":1,"profile":"javascript.registered","kind":"javascript_task_run","status":"failed","error":"fixture missing object","possible_partial_effects":true,"execution_failure":{"code":"execution_object_unavailable"} }'
@@ -137,6 +138,8 @@ if (command === "--describe") {
       || reply.reply.window !== start.scope.window || reply.reply.epoch !== start.scope.epoch
       || reply.reply.session !== start.scope.session || reply.reply.request_id !== 1) {
       finish(line(envelope("error", { error: "fixture_bad_reply" })), 1);
+    } else if (mode === "echo_reply") {
+      finish(line(envelope("report", { report_json: JSON.stringify(reply.reply.value) })));
     } else finish(line(terminal));
   }
 }

@@ -258,6 +258,13 @@ The version 1 diagnostic record has these fields:
 | `help` | CLI-specific advice, or `null`. It does not grant permission or authorize retry. |
 | `fuel_remaining` | Remaining original session Fuel when known for a runtime failure; otherwise `null`. |
 
+If a separator is missing before a named argument or parameter, the
+parser points to the following name. Check the preceding item for a
+missing comma. If the requested entry is absent, the highlighted
+declaration can be valid. The CLI's `help` names the selected entry
+(`main` by default). For [this multi-entry file](../examples/entry_points.lese),
+use `leselang check examples/entry_points.lese --entry preview --allow stdio`.
+
 LF separates source lines, with CRLF advancing once at LF. Columns are neither
 UTF-16 offsets nor terminal display widths; an editor using another coordinate
 system must convert them against the original source. Invalid or unavailable
@@ -376,6 +383,11 @@ the declaration and may be written in a different order. Comments start with
 `//`; line breaks and indentation are whitespace, and a trailing comma is
 allowed in a call.
 
+Keep an agent's explanation outside the submitted source, or prefix each
+explanation line with `//`. A bare `Done` after the function body produces
+`LSE1006`. With `已完成` the lexer also reports `LSE0002` for each unknown
+token before the parser reports `LSE1006`. Both inputs stop before execution.
+
 Host operation names may contain multiple dot-separated identifiers, such as
 `gui.window.find`. The full name is one catalog key, matched exactly by the
 host; dots do not import modules, discover objects or grant capabilities.
@@ -386,11 +398,17 @@ fn double(n: integer) = mul(left: n, right: 2)
 fn main() = double(n: 21)
 ```
 
-Helper parameters require one of the scalar type names below. Return types are
-inferred. Helpers have their own local scope, may call other helpers and may
-contain host operations. Recursive or mutually recursive helpers are rejected.
-The compiler checks unused helpers and unchosen branches too: unreachable code
-does not hide unknown operations or type errors.
+The CLI accepts the scalar type names below for helper parameters. A typed
+host can also declare native types for helpers. For example, the
+[registered host](../hosts/registered/src/catalog.rs) supplies `object` and
+`snapshot`. Its [publication task](../consumer/javascript/publish.lese) passes
+a snapshot to `input_ready`. If the type after `:` is missing, `LSE1204`
+points to the next token. Choose a type supported by the target host.
+
+Return types are inferred. Helpers have their own local scope, may call
+other helpers and may contain host operations. Recursive or mutually recursive
+helpers are rejected. The compiler checks unused helpers and unchosen branches
+too. Unreachable code does not hide unknown operations or type errors.
 For generated tasks, compare [sixteen reads with different nesting and
 grouped helpers](scalar-source-shape.md).
 
@@ -404,6 +422,18 @@ fn main() = bind(
     body: to_string(value: answer),
 )
 ```
+
+Here `answer` holds the result, and `value` is the parameter declared by
+`to_string`. Writing `to_string(answer)` gives `LSE1106` at the closing
+parenthesis. Use the parameter name from the function or host signature
+on the left of the colon and the local name on the right.
+
+The same rule applies to literals and nested calls. In
+[`two_effects.lese`](../examples/two_effects.lese), writing
+`std.print("first")` gives `LSE1105` at the string. The signature calls
+for `std.print(message: "first")`. Omitting `body:` before the second
+`std.print` gives `LSE1106` at the dot. Both diagnostics show the
+`name: value` form. The parser leaves the choice of name to the caller.
 
 ## Scalar Values
 
@@ -419,7 +449,9 @@ fn main() = bind(
 There are no signed integer or floating-point values. Arithmetic is checked:
 overflow, subtraction below zero, and division or remainder by zero fail rather
 than wrapping. String literals support `\"`, `\\`, `\n`, `\r` and `\t`
-escapes; Unicode characters may be written directly.
+escapes. Unicode characters may be written directly. In a closed string,
+`LSE1108` selects the first unsupported escape, including its backslash,
+even if the opening quote is on an earlier line.
 
 `strings()` makes an empty list. Its argument labels must be unique, but they
 are not stored as list keys; values retain source order. Lists contain strings

@@ -83,6 +83,116 @@ test("leaving the report cancels a pinned batch without delivering or restarting
   assert.equal(store.summary().id, snapshotId);
 });
 
+for (const method of ["read", "readProfiled"]) {
+  test(`the final snapshot check can withdraw the delivery grant for ${method}`, async t => {
+    const store = createReportStore();
+    store.publish("x".repeat(4097));
+    const snapshotId = await observeSnapshot(store);
+    let checks = 0, allowed = true;
+    const pages = [];
+    const reader = openReportReader({
+      summary() {
+        if (++checks === 2) allowed = false;
+        return store.summary();
+      },
+      page(id, index) { pages.push([id, index]); return store.page(id, index); },
+    }, { grants: () => allowed ? ["reports.read"] : [] });
+    t.after(() => reader.close());
+    await assert.rejects(reader[method](new AbortController().signal, { snapshotId }), /report_read_withheld/);
+    assert.equal(checks, 2);
+    assert.deepEqual(pages, [[snapshotId, 0], [snapshotId, 1]]);
+  });
+}
+
+for (const stage of ["snapshot", "grant"]) {
+  for (const method of ["read", "readProfiled"]) {
+    test(`a throwing final ${stage} preserves the visit outcome for ${method}`, async t => {
+      const store = createReportStore();
+      store.publish("");
+      const original = store.summary();
+      const snapshotId = await observeSnapshot(store);
+      for (const leave of [false, true]) {
+        const visit = new AbortController();
+        const ownerError = new Error("view_unavailable");
+        const closed = new Error("view_closed");
+        let checks = 0, finalGrants = 0;
+        function unavailable() {
+          if (leave) visit.abort(closed);
+          throw ownerError;
+        }
+        const reader = openReportReader({
+          summary() {
+            if (++checks === 2 && stage === "snapshot") unavailable();
+            return store.summary();
+          },
+          page: () => assert.fail("an empty report has no pages"),
+        }, { grants() {
+          if (checks === 2) { finalGrants++; unavailable(); }
+          return ["reports.read"];
+        } });
+        t.after(() => reader.close());
+        await assert.rejects(reader[method](visit.signal, { snapshotId }),
+          error => error === (leave ? closed : ownerError));
+        assert.equal(checks, 2);
+        assert.equal(finalGrants, stage === "snapshot" ? 0 : 1);
+        assert.equal(store.summary(), original);
+      }
+    });
+  }
+
+  test(`leaving the view while retiring the final ${stage} keeps the original reason`, async t => {
+    const store = createReportStore();
+    store.publish("");
+    const snapshotId = await observeSnapshot(store);
+    const visit = new AbortController();
+    let checks = 0;
+    const reader = openReportReader({
+      summary() {
+        if (++checks === 2 && stage === "snapshot") {
+          visit.abort(new Error("view_closed"));
+          return null;
+        }
+        return store.summary();
+      },
+      page: () => assert.fail("an empty report has no pages"),
+    }, { grants() {
+      if (checks === 2) {
+        assert.equal(stage, "grant", "the owner already ended the visit");
+        visit.abort(new Error("view_closed"));
+        return [];
+      }
+      return ["reports.read"];
+    } });
+    t.after(() => reader.close());
+    await assert.rejects(reader.read(visit.signal, { snapshotId }), error => error === visit.signal.reason);
+    assert.equal(checks, 2);
+  });
+}
+
+for (const stage of ["manifest", "page"]) {
+  test(`a visit ending during the ${stage} read preserves the caller's cancellation reason`, async t => {
+    const store = createReportStore();
+    store.publish("中".repeat(3000));
+    const snapshotId = await observeSnapshot(store);
+    for (const method of ["read", "readProfiled"]) {
+      const visit = new AbortController();
+      const calls = [];
+      function capture(phase, value) {
+        calls.push(phase);
+        if (phase === stage) visit.abort(new Error("view_closed"));
+        return value;
+      }
+      const reader = openReportReader({
+        summary: () => capture("manifest", store.summary()),
+        page: (id, index) => capture("page", store.page(id, index)),
+      }, { grants: () => ["reports.read"] });
+      t.after(() => reader.close());
+      await assert.rejects(reader[method](visit.signal, { snapshotId }), error => error === visit.signal.reason);
+      assert.deepEqual(calls, stage === "manifest" ? ["manifest"] : ["manifest", "page"]);
+    }
+  });
+}
+
 for (const phase of ["empty manifest", "last page"]) {
   test(`a GUI snapshot retired at the ${phase} is withheld before delivery`, async t => {
     const store = createReportStore();

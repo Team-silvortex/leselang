@@ -1,7 +1,14 @@
 import { applicationBinder, type Bridge, type ActionContext, type Adapter, type ControlState } from "../bridge.js";
 import { consumePromiseRejection } from "../native-promise.js";
 import type { RegisteredApplicationConnection } from "./registered-host.js";
-import { applicationObservationRows } from "./registered-evidence.js";
+import { applicationEvidence } from "./registered-evidence.js";
+
+// Only the exact frozen SDK connection owns this reader. A wrapper may
+// reconcile a separate application model in observe() and must run as given.
+const snapshotReaders = new WeakMap<RegisteredApplicationConnection, () => string>();
+export function registeredSnapshotReader(application: RegisteredApplicationConnection) {
+  return snapshotReaders.get(application);
+}
 
 export interface RegisteredActionContext extends ActionContext {
   /** Notify dependencies inside this context's synchronous commit callback. */
@@ -78,7 +85,9 @@ function declaration(name: string, control: unknown): Declaration {
 export function createRegisteredApplication(
   controls: Readonly<Record<string, RegisteredControl>>,
 ): RegisteredApplication {
-  return applicationEngine(controls, false).application;
+  const engine = applicationEngine(controls, false);
+  snapshotReaders.set(engine.application, engine.snapshot);
+  return engine.application;
 }
 
 /**
@@ -89,8 +98,10 @@ export function createDynamicRegisteredApplication(
   slots: Readonly<Record<string, RegisteredControl | null>>,
 ): DynamicRegisteredApplication {
   const engine = applicationEngine(slots, true);
-  return Object.freeze({ ...engine.application, mount: engine.mount, replace: engine.replace,
+  const application = Object.freeze({ ...engine.application, mount: engine.mount, replace: engine.replace,
     unmount: engine.unmount, bindingRevision: engine.bindingRevision });
+  snapshotReaders.set(application, engine.snapshot);
+  return application;
 }
 
 function applicationEngine(controls: Readonly<Record<string, RegisteredControl | null>>, dynamic: boolean) {
@@ -216,6 +227,34 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
     } finally { busy = false; }
   }
 
+  function observe(order: "declared" | "canonical") {
+    available();
+    const declarations = mounted(), before = revision;
+    if (dynamic) busy = true;
+    try {
+      const rows = declarations.map((declared) => {
+        const { name } = declared;
+        const value = read(declared);
+        if (!value || typeof value !== "object" || Array.isArray(value)
+          || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+          consumePromiseRejection(value);
+          throw new Error("invalid_application_observation");
+        }
+        const fields = Object.getOwnPropertyDescriptors(value);
+        if (Object.hasOwn(fields, "identifier")) throw new Error("invalid_application_observation");
+        // Capture now so a later reader cannot replace this control's fields.
+        const prototype = Object.getPrototypeOf(value);
+        Object.defineProperty(fields, "identifier", {
+          enumerable: true, value: { enumerable: true, value: name },
+        });
+        return { prototype, fields };
+      });
+      const owned = applicationEvidence(rows, order);
+      if (dynamic && revision !== before) throw new Error("registered_application_bindings_changed");
+      return owned;
+    } finally { if (dynamic) busy = false; }
+  }
+
   const application: RegisteredApplication = Object.freeze({
     attach(bridge: Bridge): void {
       if (active) throw new Error("registered_application_already_attached");
@@ -247,31 +286,12 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
       }
     },
     observe(): RegisteredApplicationObservation[] {
-      available();
-      const declarations = mounted(), before = revision;
-      if (dynamic) busy = true;
-      try {
-        const rows = declarations.map((declared) => {
-          const { name } = declared;
-          const value = read(declared);
-          if (!value || typeof value !== "object" || Array.isArray(value)
-            || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-            consumePromiseRejection(value);
-            throw new Error("invalid_application_observation");
-          }
-          const fields = Object.getOwnPropertyDescriptors(value);
-          if (Object.hasOwn(fields, "identifier")) throw new Error("invalid_application_observation");
-          // Capture now so a later reader cannot replace this control's fields.
-          const prototype = Object.getPrototypeOf(value);
-          Object.defineProperty(fields, "identifier", {
-            enumerable: true, value: { enumerable: true, value: name },
-          });
-          return { prototype, fields };
-        });
-        const owned = applicationObservationRows(rows);
-        if (dynamic && revision !== before) throw new Error("registered_application_bindings_changed");
-        return owned;
-      } finally { if (dynamic) busy = false; }
+      // Copy the validated fields in wire order without enumerating each
+      // null-prototype row again. JSON represents -0 as 0.
+      return observe("declared").rows.map(row => ({
+        clicks: row.clicks || 0, editable: row.editable, enabled: row.enabled,
+        identifier: row.identifier, role: row.role, title: row.title, value: row.value,
+      }));
     },
     changed(...values: string[]): void {
       const selected = checkedNames(values);
@@ -284,6 +304,7 @@ function applicationEngine(controls: Readonly<Record<string, RegisteredControl |
     },
   });
   return { application,
+    snapshot: () => observe("canonical").snapshot,
     mount: (name: string, control: RegisteredControl) => change("mount", name, control),
     replace: (name: string, control: RegisteredControl) => change("replace", name, control),
     unmount: (name: string) => change("unmount", name),

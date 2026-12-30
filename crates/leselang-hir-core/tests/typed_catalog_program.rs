@@ -203,6 +203,7 @@ fn cause(error: &CatalogSourceError<()>) -> String {
     use leselang_hir_core::{
         catalog_program::CatalogProgramError, control_source::ControlSourceError,
         helper_source::HelperSourceError, projection_source::ProjectionSourceError,
+        scalar_source::ScalarSourceError,
     };
     match error {
         CatalogSourceError::Control(error) => match error.as_ref() {
@@ -212,6 +213,10 @@ fn cause(error: &CatalogSourceError<()>) -> String {
         CatalogSourceError::ComputedProjection(error) => match error.as_ref() {
             ProjectionSourceError::Native { error, .. } => cause(error),
             _ => format!("projection: {error}"),
+        },
+        CatalogSourceError::Scalar { error, .. } => match error.as_ref() {
+            ScalarSourceError::Native { error, .. } => cause(error),
+            _ => format!("scalar: {error}"),
         },
         CatalogSourceError::Type(error) => format!("type: {error:?}"),
         CatalogSourceError::Program(error) => match error.as_ref() {
@@ -224,6 +229,21 @@ fn cause(error: &CatalogSourceError<()>) -> String {
             _ => format!("program: {error}"),
         },
         _ => error.to_string(),
+    }
+}
+
+#[test]
+fn a_bound_object_in_a_scalar_operand_is_distinct_from_a_missing_local() {
+    let environment = Environment::new();
+    for (name, expected) in [
+        ("item", "catalog expression operand must be pure and scalar"),
+        ("itm", "catalog expression local is not bound"),
+    ] {
+        let source = format!("fn task() = bind(item: gui.find(), body: to_string(value: {name}))");
+        let error = compile(&source, "task", &environment, &[1], LIMITS, true)
+            .err()
+            .expect("an object and an unbound name are both invalid scalar operands");
+        assert_eq!(cause(&error), expected);
     }
 }
 
@@ -399,6 +419,25 @@ fn host_operand_accepts_a_pure_helper_returning_the_bound_native_type() {
 }
 
 #[test]
+fn helper_diagnostics_distinguish_native_type_mismatches_from_effects() {
+    let environment = Environment::new();
+    let messages = [
+        "fn helper(target: object) = target\nfn task() = bind(value: gui.snapshot(), body: helper(target: value))",
+        "fn helper(value: snapshot) = value\nfn task() = bind(target: gui.find(), body: helper(value: target))",
+        "fn helper(target: object) = target\nfn task() = helper(target: \"fake\")",
+        "fn helper(target: object) = target\nfn task() = helper(target: gui.find())",
+    ].map(|source| {
+        let error = compile(source, "task", &environment, &[1, 2], LIMITS, true)
+            .err()
+            .expect("a mismatched or effectful argument must be rejected");
+        cause(&error)
+    });
+    let mismatch = "arguments: helper argument must match the declared parameter type";
+    let impure = "arguments: helper argument expression must be pure";
+    assert_eq!(messages, [mismatch, mismatch, mismatch, impure]);
+}
+
+#[test]
 fn native_inputs_are_exact_pure_and_never_scalar_or_entry_data() {
     let environment = Environment::new();
     for source in [
@@ -406,10 +445,6 @@ fn native_inputs_are_exact_pure_and_never_scalar_or_entry_data() {
         "fn identity(value: snapshot) = value\nfn task() = bind(found: gui.snapshot(), body: gui.observe(target: identity(value: found)))",
         "fn refresh(target: object) = gui.find()\nfn task() = bind(found: gui.find(), body: gui.observe(target: refresh(target: found)))",
         "fn helper(target: missing_type) = target\nfn task() = 0",
-        "fn helper(target: object) = target\nfn task() = helper(target: \"fake\")",
-        "fn helper(target: object) = target\nfn task() = helper(target: gui.find())",
-        "fn helper(target: object) = target\nfn task() = bind(value: gui.snapshot(), body: helper(target: value))",
-        "fn helper(value: snapshot) = value\nfn task() = bind(target: gui.find(), body: helper(value: target))",
         "fn helper(target: object) = target\nfn task() = bind(value: gui.snapshot(), body: choose(when: true, then: 0, otherwise: bind(wrong: helper(target: value), body: 0)))",
     ] {
         assert!(

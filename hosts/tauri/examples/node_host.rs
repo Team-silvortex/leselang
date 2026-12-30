@@ -46,7 +46,7 @@ struct Pending {
     challenge: String,
 }
 
-fn deliver(pending: &Mutex<Option<Pending>>, value: Value) -> Result<Value, String> {
+fn deliver(pending: &Mutex<Option<Pending>>, mut value: Value) -> Result<Value, String> {
     let fields = value.as_object().ok_or("invalid stdio carrier envelope")?;
     if fields.len() != 3
         || value["stdio_version"] != 1
@@ -58,10 +58,10 @@ fn deliver(pending: &Mutex<Option<Pending>>, value: Value) -> Result<Value, Stri
     let mut current = pending.lock().map_err(|_| "pending request lock failed")?;
     if current.as_ref().is_some_and(|expected| {
         value["challenge"].as_str() == Some(expected.challenge.as_str())
-            && Correlation::read(&value["reply"]).as_ref() == Some(&expected.correlation)
+            && Correlation::read(&value["reply"]) == Some(expected.correlation.borrowed())
     }) {
         current.take();
-        Ok(value["reply"].clone())
+        Ok(value["reply"].take())
     } else {
         Err("unsolicited, duplicate or foreign JavaScript reply".into())
     }
@@ -402,6 +402,26 @@ mod tests {
             json!({"x":[1,true,null]})
         );
     }
+    #[test]
+    fn accepted_reply_transfers_the_decoded_payload_once() {
+        let frame = json!({"stdio_version":1,"challenge":"c","reply":{
+            "transport_version":1,"window":"node-main","epoch":"e","session":"s",
+            "request_id":1,"result":"article text"
+        }});
+        let pending = Mutex::new(Some(Pending {
+            correlation: Correlation::read(&frame["reply"]).unwrap(),
+            challenge: "c".into(),
+        }));
+        let payload = frame["reply"]["result"].as_str().unwrap().as_ptr();
+        let reply = deliver(&pending, frame).unwrap();
+        assert_eq!(reply["result"], "article text");
+        assert!(
+            std::ptr::eq(payload, reply["result"].as_str().unwrap().as_ptr()),
+            "copied accepted payload"
+        );
+        assert!(pending.lock().unwrap().is_none());
+    }
+
     #[test]
     fn reply_gate_rejects_preplay_foreign_and_duplicate_delivery() {
         let reply = json!({"transport_version":1,"window":"node-main","epoch":"e","session":"s","request_id":1});

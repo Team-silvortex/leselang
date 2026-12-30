@@ -8,11 +8,12 @@ mod output;
 mod reuse;
 
 use crate::{
-    ExecutionFailure, ExecutionFailureCode, PreparedTask, Scope, Transport, describe_registered,
+    ExecutionFailure, ExecutionFailureCode, PreparedTask, RegisteredRunError, Scope, Transport,
+    describe_registered,
+    failure::SyntaxCapture,
     log_output::LogLines,
     logging::{LogLevel, SessionLog},
-    prepare_named_task, prepare_task,
-    task::run_registered_task,
+    task::{prepare_inputs, run_registered_task},
     worker_profile::{PhaseTimings, ProfiledTransport},
 };
 use json_lines::{Correlation, challenge, read_record};
@@ -94,6 +95,7 @@ struct Start {
 fn admit_start(
     mut value: Value,
     profile: Option<&PhaseTimings>,
+    syntax: Option<&mut SyntaxCapture>,
 ) -> Result<(Scope, PreparedTask), String> {
     // Version three opts into terminal execution reports without conflating
     // that choice with the independent single/named-input admission rules.
@@ -119,11 +121,7 @@ fn admit_start(
     // Complete syntax, type and argument admission before any Bridge request.
     let arguments = start.arguments.into_iter().collect();
     let _compile_timer = profile.map(PhaseTimings::start_compile);
-    let prepared = if named_inputs {
-        prepare_named_task(&start.source, arguments)
-    } else {
-        prepare_task(&start.source, arguments)
-    }?;
+    let prepared = prepare_inputs(&start.source, arguments, named_inputs, syntax)?;
     Ok((scope, prepared))
 }
 
@@ -150,7 +148,7 @@ fn deliver(pending: &Mutex<Option<Pending>>, mut value: Value) -> Result<Value, 
     if current.as_ref().is_some_and(|expected| {
         value["agent_worker_version"] == expected.version
             && value["challenge"].as_str() == Some(expected.challenge.as_str())
-            && Correlation::read(&value["reply"]).as_ref() == Some(&expected.correlation)
+            && Correlation::read(&value["reply"]) == Some(expected.correlation.borrowed())
     }) {
         current.take();
         Ok(value["reply"].take())
@@ -366,7 +364,7 @@ impl StdioTransport {
         if self.version == operations::WORKER_VERSION {
             return operations::execute(self, initial, log, None);
         }
-        let (scope, prepared) = admit_start(initial, gui_profile)?;
+        let (scope, prepared) = admit_start(initial, gui_profile, None)?;
         if !self.is_live() {
             return Err("worker connection closed before execution".into());
         }
@@ -538,11 +536,32 @@ pub fn run_registered_v3(
     run_registered_v3_logged(transport, start_json, None)
 }
 
+/// Opt into a source location for syntax rejection on the in-process v3 path.
+/// Admitted execution failures retain the same report as [`run_registered_v3`].
+pub fn run_registered_v3_detailed(
+    transport: &mut impl Transport,
+    start_json: &[u8],
+    log: Option<&SessionLog<'_>>,
+) -> Result<String, RegisteredRunError> {
+    let mut syntax = None;
+    run_v3(transport, start_json, log, Some(&mut syntax))
+        .map_err(|message| RegisteredRunError { message, syntax })
+}
+
 /// A subscription covers only this VM. Admission precedes the first event.
 pub fn run_registered_v3_logged(
     transport: &mut impl Transport,
     start_json: &[u8],
     log: Option<&SessionLog<'_>>,
+) -> Result<String, String> {
+    run_v3(transport, start_json, log, None)
+}
+
+fn run_v3(
+    transport: &mut impl Transport,
+    start_json: &[u8],
+    log: Option<&SessionLog<'_>>,
+    syntax: Option<&mut SyntaxCapture>,
 ) -> Result<String, String> {
     if start_json.len() >= START_LIMIT || !transport.is_live() {
         return Err("invalid or closed registered run".into());
@@ -551,7 +570,7 @@ pub fn run_registered_v3_logged(
     if start["agent_worker_version"].as_u64() != Some(3) {
         return Err("unsupported registered start version".into());
     }
-    let (scope, prepared) = admit_start(start, None)?;
+    let (scope, prepared) = admit_start(start, None, syntax)?;
     let report = execute_admitted(transport, scope, prepared, 3, None, log)?;
     if !transport.is_live() {
         return Err("transport closed before report delivery".into());
@@ -723,7 +742,7 @@ mod tests {
     use crate::run_prepared_registered_task;
 
     fn admit(value: Value) -> Result<(Scope, PreparedTask), String> {
-        admit_start(value, None)
+        admit_start(value, None, None)
     }
 
     fn start(source: &str, arguments: Value) -> Value {

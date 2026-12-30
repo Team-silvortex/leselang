@@ -588,6 +588,12 @@ impl<
                     };
                     return Ok((node, Some(ty)));
                 }
+                // Native results can be in scope without being scalar operands.
+                if let Expression::Reference { name, .. } = child
+                    && !extended.iter().any(|(bound, _)| *bound == name)
+                {
+                    return Err(CatalogSourceError::UnknownLocal { span: span(child) });
+                }
                 if !matches!(child, Expression::Call { callee, .. } if matches!(callee.as_str(), "field" | "member")) {
                     return Err(CatalogSourceError::NonScalar { span: span(child) });
                 }

@@ -106,10 +106,19 @@ function executionFailure(report: RecordValue): VerificationResult | undefined {
   } catch { return rejectVerification("invalid_report"); }
 }
 
+const REPORT_LIMIT = 128 * 1024;
+
+/** Retain bounded diagnostic text verbatim, including malformed reports. */
+export function retainReport(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > REPORT_LIMIT) return null;
+  // Even a lone surrogate encodes to at most three bytes per UTF-16 unit.
+  return raw.length * 3 <= REPORT_LIMIT || encoder.encode(raw).length <= REPORT_LIMIT ? raw : null;
+}
+
 /** Decode and bound all fields, including extensions outside the admitted predicates. */
 export function readReport(raw: unknown): RecordValue | null {
   try {
-    return record(decode(raw, 128 * 1024, 4096));
+    return record(decode(raw, REPORT_LIMIT, 4096));
   } catch { return null; }
 }
 

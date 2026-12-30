@@ -26,12 +26,13 @@ pub enum HelperParameterError {
 }
 impl fmt::Display for HelperParameterError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Typed entry points and helpers share this declaration check.
         formatter.write_str(match self {
-            Self::InvalidLimits => "helper parameter limit exceeds the safety ceiling",
-            Self::ParameterLimit => "helper parameter count exceeds its limit",
-            Self::InvalidName { .. } => "helper parameter name is invalid",
-            Self::DuplicateName { .. } => "helper parameter name is duplicated",
-            Self::UnknownType { .. } => "helper parameter type is not a closed scalar type",
+            Self::InvalidLimits => "function parameter limit exceeds the safety ceiling",
+            Self::ParameterLimit => "function parameter count exceeds its limit",
+            Self::InvalidName { .. } => "function parameter name is invalid",
+            Self::DuplicateName { .. } => "function parameter name is duplicated",
+            Self::UnknownType { .. } => "unsupported function parameter type",
         })
     }
 }
@@ -147,7 +148,14 @@ impl<Error> fmt::Display for HelperSourceError<Error> {
             Self::Names(_) => "helper named arguments are invalid",
             Self::Lowering { .. } => "native helper argument lowering failed",
             Self::Output { .. } => "produced helper argument shape is invalid",
-            Self::Argument { .. } => "helper argument must have the exact pure scalar type",
+            Self::Argument { error, .. } => match error {
+                ArgumentTypeError::Impure => "helper argument expression must be pure",
+                // Typed helpers also accept exact native result types.
+                ArgumentTypeError::TypeMismatch => {
+                    "helper argument must match the declared parameter type"
+                }
+                _ => "helper argument must have the exact pure scalar type",
+            },
         })
     }
 }

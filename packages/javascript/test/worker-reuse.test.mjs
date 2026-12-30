@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { syncBuiltinESMExports } from "node:module";
+import timers from "node:timers";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createNodeOperationHost } from "../dist/node/index.js";
@@ -78,6 +80,29 @@ test("only an explicit scalar v4 opt-in may reuse a worker, rotating after 64 re
   const { run } = fixture(t);
   for (let i = 1; i <= 64; i++) assert.equal(await run(), i);
   assert.equal(await run(), 1);
+});
+
+test("one idle callback handles independent deadlines cleared once through rotation", async t => {
+  const { run } = fixture(t);
+  // Observe real timers without changing delivery or waiting for idle expiry.
+  const scheduled = t.mock.method(timers, "setTimeout");
+  const cleared = t.mock.method(timers, "clearTimeout");
+  try {
+    syncBuiltinESMExports();
+    for (let i = 1; i <= 64; i++) assert.equal(await run(), i);
+    const idle = scheduled.mock.calls.filter(call => call.arguments[1] === 1000);
+    assert.equal(idle.length, 63);
+    assert.equal(new Set(idle.map(call => call.result)).size, 63);
+    assert.equal(new Set(idle.map(call => call.arguments[0])).size, 1);
+    const cancellations = cleared.mock.calls.map(call => call.arguments[0]);
+    for (const { result } of idle) {
+      assert.equal(cancellations.filter(handle => handle === result).length, 1);
+    }
+  } finally {
+    scheduled.mock.restore();
+    cleared.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("sequential-v2 requires its own handshake and keeps compilation outside the operation report", async t => {

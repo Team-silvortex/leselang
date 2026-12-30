@@ -62,6 +62,26 @@ test("warm v1 reads retain actual call order and never count neighbors across ro
     other_worker: { prev_slow: 188, both_slow: 81, prev_fast: 3844, only_next_slow: 121 } });
 });
 
+test("first reuse and rotation compare calls in the same lifetime and arm order", async () => {
+  const { analyze } = await import("./tail.mjs");
+  const { reused } = analyze(root, 50).v1.read_stock;
+  assert.deepEqual(reused.first_reuse, {
+    call: 2, reference: 4, lifetimes: 64,
+    before: { p50_ns: 191375, reference_p50_ns: 155791.5, paired_delta_p50_ns: 37478.5, slower: 55, at_or_above_p95: 8 },
+    after: { p50_ns: 186500, reference_p50_ns: 151270.5, paired_delta_p50_ns: 28271, slower: 55, at_or_above_p95: 8 },
+  });
+  assert.deepEqual(reused.rotation, {
+    call: 64, reference: 62, lifetimes: 64,
+    before: { p50_ns: 164937.5, reference_p50_ns: 135750, paired_delta_p50_ns: 25104, slower: 53, at_or_above_p95: 10 },
+    after: { p50_ns: 163416.5, reference_p50_ns: 129042, paired_delta_p50_ns: 31271, slower: 58, at_or_above_p95: 13 },
+  });
+  const sdk = analyze(sdkRoot, 50).v2.reserve_stock.reused;
+  assert.equal(sdk.first_reuse.before.at_or_above_p95, 51);
+  assert.equal(sdk.first_reuse.after.at_or_above_p95, 50);
+  assert.equal(sdk.rotation.before.paired_delta_p50_ns, 15980);
+  assert.equal(sdk.rotation.after.paired_delta_p50_ns, 11667);
+});
+
 test("worker tails reject duplicate samples, mixed identities and incorrect summaries", async () => {
   const { analyze } = await import("./tail.mjs");
   assert.throws(() => analyze(root, 50, path => readFileSync(path.replace("v1-repeat", "v1-trial"))));

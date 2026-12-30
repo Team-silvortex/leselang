@@ -332,6 +332,20 @@ test("observers cannot bypass fences, and observer failures cannot grant success
   assert.equal((await f.session.submit("task")).status, "failed");
 });
 
+test("cancellation on entry to verification retains the report without calling the verifier", async () => {
+  const raw = '{"value":"9007199254740993"}';
+  const f = fixture({
+    execute: () => raw,
+    event(state, session) { if (state.phase === "verifying") session.cancel(); },
+  });
+  const outcome = await f.session.submit("task");
+  assert.equal(outcome.status, "cancelled");
+  assert.equal(outcome.possiblePartialEffects, true);
+  assert.equal(outcome.report, raw);
+  assert.equal(f.calls.execute, 1);
+  assert.equal(f.calls.verify, 0);
+});
+
 test("a terminal observer can submit a new task without old cleanup clearing it", async () => {
   const wait = deferred();
   let second;

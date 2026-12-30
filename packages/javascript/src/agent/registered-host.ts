@@ -1,9 +1,10 @@
 import type { SessionLog } from "./log.js";
 import { Bridge, guardBindings, type Reply, type Scope } from "../bridge.js";
 import { compileSemanticCatalog } from "../semantics/index.js";
-import { readReport } from "../semantics/report.js";
+import { readReport, retainReport } from "../semantics/report.js";
 import { fault, json, proposal } from "./data.js";
 import { observations, samePlan, snapshots } from "./registered-evidence.js";
+import { registeredSnapshotReader } from "./registered-application.js";
 import type { AgentHost, WorkflowPlan } from "./session.js";
 import { VERIFICATION_SUCCESS, rejectVerification, type VerificationResult } from "../verification.js";
 import { consumePromiseRejection } from "../native-promise.js";
@@ -183,7 +184,8 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
     catch { /* Local fences never depend on a transport acknowledgement. */ }
   }
 
-  const observe = () => snapshots(synchronous(application.observe(), "invalid_application_evidence"));
+  const observe = registeredSnapshotReader(application)
+    ?? (() => snapshots(synchronous(application.observe(), "invalid_application_evidence")));
 
   // Sample between tasks under the same exclusivity fence as verification.
   // Readers are application callbacks and may close the endpoint or replace a
@@ -280,7 +282,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       if (!attachmentStarted || attaching || detached) return;
       detached = true;
       try { synchronous(application.detach(bridge)); }
-      catch (error) { cleanupFailed = true; cleanupError = error; throw error; }
+      catch (error) { cleanupFailed = true; cleanupError = error; }
     };
     const current: Slot = {
       stop() {
@@ -289,7 +291,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         if (completed?.run === current) completed = null;
         bridge.close();
         controller.abort();
-        try { detach(); } catch { /* Cleanup failure is retained for final settlement. */ }
+        detach();
         // Even a late delivery failure belongs to this captured scope. A
         // transport may still need to retire its delivery state after execute.
         if (started) quietly(() => transport.cancel(scope));
@@ -385,8 +387,7 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
         throw error;
       }
       if (bindingsChanged) { check(signal); fault("application_bindings_changed"); }
-      const raw = typeof report === "string" && report.length <= 128 * 1024
-        && new TextEncoder().encode(report).length <= 128 * 1024 ? report : null;
+      const raw = retainReport(report);
       // Sample the application's Bridge before normal teardown closes every run.
       const guiFailure = replyFailed || pendingReplies > 0 ? "execution_failed"
         : bridge.closed ? "verification_interrupted" : undefined;
@@ -396,7 +397,9 @@ export function createRegisteredAgentHost(options: RegisteredAgentHostOptions): 
       bridge.close();
       try {
         detach();
-        if (cleanupFailed) throw cleanupError;
+        // A failed detach invalidates a completed run. If execution already
+        // threw, preserve that cause, including an uncertain write.
+        if (cleanupFailed && evidence !== undefined) throw cleanupError;
       } finally {
         release(signal, listener, evidence !== undefined && !cleanupFailed);
       }

@@ -894,4 +894,44 @@ fn an_empty_registry_does_not_hide_cancellation_after_a_pure_task() {
         leselang_tauri_host::run_task(&mut transport, scope(), "fn main() = true", vec![]).is_err()
     );
     assert_eq!(transport.requests, 1);
+
+    let mut legacy = CancelAfterBootstrap {
+        checks: std::cell::Cell::new(0),
+        requests: 0,
+    };
+    let result = leselang_tauri_host::run_registered(
+        &mut legacy,
+        scope(),
+        "fn main(text: string) = eq(left: text, right: text)",
+        "draft",
+    );
+    assert_eq!(legacy.requests, 1);
+    assert_eq!(
+        result.unwrap_err(),
+        "task authority closed before completion"
+    );
+}
+
+#[test]
+fn an_empty_registry_cannot_verify_a_retired_visit_after_reopen() {
+    let (mut transport, model) = Fake::new();
+    model.borrow_mut().names.clear();
+    model.borrow_mut().values.clear();
+    {
+        let gui = RemoteGui::registered(&mut transport, scope()).unwrap();
+        assert!(gui.verify_snapshots().unwrap().is_empty());
+        model.borrow_mut().live = false;
+        assert!(gui.verify_snapshots().is_err());
+        model.borrow_mut().live = true;
+        assert!(!gui.is_open().unwrap());
+        assert!(gui.verify_snapshots().is_err());
+    }
+    assert_eq!(model.borrow().requests.len(), 1);
+    assert_eq!(model.borrow().writes, 0);
+    let mut fresh = scope();
+    fresh.session = "session-2".into();
+    let gui = RemoteGui::registered(&mut transport, fresh).unwrap();
+    assert!(gui.verify_snapshots().unwrap().is_empty());
+    assert_eq!(model.borrow().requests.len(), 2);
+    assert_eq!(model.borrow().writes, 0);
 }

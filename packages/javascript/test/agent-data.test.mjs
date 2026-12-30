@@ -6,6 +6,111 @@ import { readOperationValue } from "../dist/operations/index.js";
 const plan = { summary: "Reserve stock", source: "fn main() {}", inputMode: "named_strings" };
 const full = "xé界🌿".repeat(409) + "界界";
 
+test("short raw reports avoid counting individual UTF-8 bytes", t => {
+  const reports = ['{"effects":1,"fuel_remaining":9999}', '{"label":"雪🌿"}'];
+  const units = t.mock.method(String.prototype, "charCodeAt");
+  const accepted = reports.map(raw => json(raw, "report"));
+  units.mock.restore();
+  assert.deepEqual(accepted, reports);
+  if (typeof String.prototype.isWellFormed === "function") {
+    assert.equal(units.mock.calls.filter(call => reports.includes(call.this)).length, 0);
+  }
+});
+
+test("multilingual raw reports avoid a Unicode regular expression scan", t => {
+  const reports = ['"' + "雪".repeat(1364) + 'aa"', '"' + "🌿".repeat(1023) + 'aa"'];
+  const searches = t.mock.method(RegExp.prototype, "test");
+  const accepted = reports.map(raw => json(raw, "report"));
+  searches.mock.restore();
+  assert.deepEqual(accepted, reports);
+  assert.equal(searches.mock.calls.filter(call => reports.includes(call.arguments[0])).length, 0);
+});
+
+test("ASCII raw reports at the byte limit need no individual byte counts", t => {
+  const raw = '"' + "a".repeat(254) + '"';
+  const units = t.mock.method(String.prototype, "charCodeAt");
+  const accepted = json(raw, "report", raw.length);
+  units.mock.restore();
+  assert.equal(accepted, raw);
+  assert.equal(units.mock.calls.filter(call => call.this === raw).length, 0);
+  assert.throws(() => json(raw, "report", raw.length - 1), /invalid_report/);
+  assert.throws(() => json(raw.slice(0, -1) + "é", "report", raw.length), /invalid_report/);
+});
+
+test("mixed raw reports count the non-ASCII suffix without rescanning the prefix", t => {
+  const suffix = '雪🌿"';
+  const raw = '"' + "a".repeat(248) + suffix;
+  const limit = Buffer.byteLength(raw);
+  const slices = t.mock.method(String.prototype, "slice");
+  const units = t.mock.method(String.prototype, "charCodeAt");
+  const accepted = json(raw, "report", limit);
+  units.mock.restore();
+  slices.mock.restore();
+  assert.equal(accepted, raw);
+  assert.ok(units.mock.calls.filter(call => call.this === raw).length <= suffix.length, "rescanned ASCII prefix");
+  assert.equal(slices.mock.calls.filter(call => call.this === raw).length, 0, "sliced the report");
+  assert.throws(() => json(raw, "report", limit - 1), /invalid_report/);
+  assert.throws(() => json(raw + "\udfff", "report", limit + 4), /invalid_report/);
+});
+
+test("raw reports keep their exact text, paired surrogates and UTF-8 budget", () => {
+  const limit = 128 * 1024;
+  const raw = ' {"value":9007199254740993,"label":"雪🌿"}\n';
+  const atLimit = raw + "界".repeat(Math.floor((limit - Buffer.byteLength(raw)) / 3));
+  const exact = atLimit + " ".repeat(limit - Buffer.byteLength(atLimit));
+  assert.equal(json(raw, "report"), raw);
+  assert.equal(json(exact, "report"), exact);
+  assert.throws(() => json(exact + " ", "report"), /invalid_report/);
+  for (const bad of ["\ud800", "\udfff", "🌿\ud800", "\ud800🌿", "a\udc00b"]) {
+    assert.throws(() => json(bad, "report"), /invalid_report/);
+  }
+});
+
+test("each stock observation owns just one detached record", t => {
+  const stock = { count: 0, available: "9007199254740999", lastTicket: null, lastItem: null };
+  const create = t.mock.method(Object, "create");
+  const before = json(stock, "operation_observation");
+  stock.count++;
+  const after = json(stock, "operation_observation");
+  const copies = create.mock.calls.filter(({ result }) => Object.hasOwn(result, "count")).length;
+  create.mock.restore();
+  assert.equal(copies, 2);
+  assert.equal(before.count, 0);
+  assert.equal(after.count, 1);
+  assert.ok(Object.isFrozen(before) && Object.isFrozen(after));
+});
+
+test("small stock observations need no JSON serialization for the byte limit", t => {
+  const stock = { count: 0, available: "9007199254740999", lastTicket: null, lastItem: null };
+  const encode = t.mock.method(JSON, "stringify");
+  const before = json(stock, "operation_observation");
+  const after = json({ count: 1, available: "9007199254740998",
+    lastTicket: "9007199254740993", lastItem: "Spare parts" }, "operation_observation");
+  assert.equal(encode.mock.callCount(), 0);
+  assert.equal(before.lastItem, null);
+  assert.equal(after.lastItem, "Spare parts");
+});
+
+test("observation records keep detached values and exact escaped JSON limits", () => {
+  const source = { stock: { count: 1, ["\0\"🌿"]: "\0".repeat(40), item: "界" }, amount: -1.0000000000000002e-6 };
+  const limit = Buffer.byteLength(JSON.stringify(source));
+  const owned = json(source, "observation", limit);
+  assert.equal(JSON.stringify(owned), JSON.stringify(source));
+  assert.ok(Object.isFrozen(owned) && Object.isFrozen(owned.stock));
+  assert.equal(Object.getPrototypeOf(owned.stock), null);
+  assert.throws(() => json(source, "observation", limit - 1), /oversized_observation/);
+  source.stock.count = 2;
+  assert.equal(owned.stock.count, 1);
+  const fresh = json(source, "observation");
+  assert.equal(fresh.stock.count, 2);
+  assert.notEqual(fresh.stock, owned.stock);
+  let reads = 0;
+  assert.throws(() => json({ get count() { reads++; return 1; } }, "observation"), /invalid_agent_record/);
+  assert.equal(reads, 0);
+  source.stock.parent = source;
+  assert.throws(() => json(source, "observation"), /invalid_observation/);
+});
+
 test("only plans detached and frozen by the SDK can cross layers without copying", () => {
   const args = { item: "Spare parts" };
   const input = Object.freeze({ ...plan, arguments: args });

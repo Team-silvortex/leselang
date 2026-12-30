@@ -32,6 +32,13 @@ for 0.5.0. The [benchmark guide](../../benchmarks/README.md) explains how to rep
 
 | What was measured | Records |
 | --- | --- |
+| Source ranges | [Argument labels, token spans and v3 calls](#2026-12-29--argument-labels-and-source-positions) |
+| Fresh worker | [Ordinary calls, VM timings and resource counts](javascript.md#fresh-worker-comparison) |
+| Sequential workers | [Worker reply delivery and Node windows](javascript.md#2026-12-30--worker-reply-delivery-and-node-frame-timing) · [Effect handoffs and pipe time](javascript.md#2026-12-30--stock-effect-handoffs-and-pipe-time) · [Node report decoding and verification](javascript.md#2026-12-30--node-report-decoding-and-verification) · [Per-call costs and handoffs](javascript.md#2026-12-30--per-call-stock-costs-and-worker-handoffs) · [Cost on call 64](javascript.md#2026-12-30--worker-retirement-on-call-64) · [First reuse and retirement](javascript.md#first-reuse-and-retirement) · [Inventory p95 and identical-build controls](javascript.md#sequential-worker-comparison) |
+| Inventory and directory | [Installed 0.5.0 comparison, matching locks and trace costs](javascript.md#comparison-with-the-original-050-host) |
+| Registered report retention | [UTF-8 size check and article host timings](javascript.md#bounded-report-retention) |
+| In-process v3 diagnostics | [One parse for the first syntax error](#2026-12-29--registered-v3-syntax-diagnostics) |
+| CLI diagnostics | [Text excerpts and fresh process timing](#2026-12-29--cli-diagnostic-excerpts) |
 | Inventory tasks | [manual and generated bindings](#2026-12-13--inventory-binding-costs) · [sequential workers](#2026-12-13--sequential-scalar-workers) · [program reuse](agents.md#2026-12-13--compiled-program-reuse) · [alternating prepared tasks](agents.md#2026-12-13--prepared-tasks-and-alternating-calls) · [tail latency](agents.md#2026-12-13--inventory-tail-latency) |
 | Effect exchange | [round trips](agents.md#2026-12-13--inventory-effect-round-trips) · [write confirmation](agents.md#2026-12-13--worker-write-confirmation) · [strict JSON decoding](agents.md#2026-12-13--strict-node-json-decoding) · [SDK validation](agents.md#2026-12-13--node-sdk-validation-costs) |
 | Node lifecycle | [cancellation](agents.md#2026-12-13--node-cancellation-costs) · [report processing](agents.md#2026-12-13--node-report-processing) · [Effect retirement](agents.md#2026-12-13--node-effect-retirement) |
@@ -40,6 +47,9 @@ for 0.5.0. The [benchmark guide](../../benchmarks/README.md) explains how to rep
 
 | What was exercised | Records |
 | --- | --- |
+| Report directories and compiler hints | [Replacement before delivery](javascript.md#2026-12-29--directory-delivery-and-named-arguments) · [Delivery cost](javascript.md#directory-delivery-cost) · [Source hints](javascript.md#source-hints-before-execution) · [Earlier callers](javascript.md#older-callers-on-the-same-sources) |
+| Drafts and reports | [Final owner checks and display after cancellation](javascript.md#2026-12-29--final-report-checks-and-source-diagnostics) · [Manual saves, cancelled reads, CLI guidance and inventory costs](javascript.md#2026-12-29--manual-saves-and-report-delivery) |
+| Diagnostics and application lifetime | [Names, native helper arguments, declined edits and readback costs](javascript.md#2026-12-29--draft-decisions-and-independent-readback) · [Helper calls, cancelled visits and late save messages](javascript.md#2026-12-29--diagnostics-and-application-lifetime) |
 | Portable tasks | [source mapping](agents.md#2026-12-13--source-mapping-and-direct-inventory-calls) · [TypeScript binding](agents.md#2026-12-13--shared-interface-cases-and-typescript-binding) · [Rust binding](agents.md#2026-12-13--independent-rust-source-mapping) · [one caller on two hosts](agents.md#2026-12-13--one-offline-caller-on-two-inventory-hosts) · [review across visits](agents.md#2026-12-13--generated-review-tasks-across-visits) · [qualification on 0.4.3](#2026-12-13--portable-task-qualification) |
 | Worker and SDK | [compiler limits](agents.md#2026-12-13--scalar-source-nesting-and-compile-limits) · [SDKs](agents.md#2026-12-07--host-sdk-boundaries) · [Python, C and C++](agents.md#2026-11-27--scalar-hosts-in-python-c-and-c) · [shared failures](agents.md#2026-11-27--shared-operation-failure-vectors) · [admission and cancellation](agents.md#2026-12-07--worker-reply-lifetime-and-request-admission) |
 | Registered hosts | [terminal reports](agents.md#2026-12-07--terminal-reports-and-local-gui-replies) · [session ownership](agents.md#2026-12-07--session-ownership-at-admission-and-verification) · [per-run results](agents.md#2026-12-07--per-run-registered-host-results) · [application identity](agents.md#2026-12-12--application-identity-during-a-write) · [two SDK copies](javascript.md#2026-12-12--registered-applications-with-two-sdk-copies) · [DOM and action lifetimes](javascript.md#2026-12-12--dom-events-and-action-completion) |
@@ -76,6 +86,149 @@ them. Do not replace a failed or partially completed run with a later success.
 
 See [testing requirements](../testing.md) for current verification procedures
 and [provenance](../migration.md) for the earlier repository extraction history.
+
+## 2026-12-29 — Argument labels and source positions
+
+On the local 0.5.1 tree based on `d55370b`, a [multiline string](../../crates/leselang-vm/tests/cli.rs)
+produced `LSE1108` on its opening line. The original byte span was
+`[27,55)`. The unsupported `\q` now selects `[46,48)`, line 3, columns
+3 and 4 (exclusive end at 5) in `check`, `fmt` and `run`. Both in-process
+v3 input modes selected the same pair on line 2 of the shorter
+[registered case](../../hosts/registered/tests/execution_failures.rs).
+The rejected input produced no requests or VM events.
+
+A bare local in `to_string(answer)` gave only `expected ':'`. The parser
+and [independent Rust Consumer](../../consumer/tests/embedding_diagnostics.rs)
+now explain `name: value` at the same delimiter, with the same `LSE1106`.
+In the [guide's binding example](../language.md#expressions-names-and-helpers), removing
+`value:` located the closing parenthesis at line 3, column 27 in `check`,
+`fmt` and `run`. The original returned `"42"` with zero host requests.
+Appending `Done` or `已完成` to [two_effects.lese](../../examples/two_effects.lese)
+gave diagnostics on stderr, empty stdout and no session start. With
+a `//` prefix both runs printed the original two lines and produced the
+[ten expected trace records](../language.md#trace-host-effects).
+No text was stripped or retried automatically.
+
+```sh
+cargo test --locked --offline --profile lean -p leselang-syntax invalid_escape_selects
+cargo test --locked --offline --profile lean -p leselang-vm --test cli invalid_escape_in_a_multiline
+cargo test --locked --offline --profile lean --target-dir target --manifest-path hosts/registered/Cargo.toml --test execution_failures first_syntax_diagnostic
+cargo test --locked --offline --profile lean -p leselang-syntax bare_arguments_explain
+cargo test --locked --offline --profile lean --target-dir target --manifest-path consumer/Cargo.toml --test embedding_diagnostics
+```
+
+The [range resolver](../../crates/leselang-vm/src/embedding/diagnostics.rs)
+advances from the start position to the end. A temporary counter in the
+newline filter measured 94 bytes for the 48-byte prefix before the change
+and 39 afterwards. Both versions agreed with an independent scalar walk on
+all 400 start/end pairs of a 19-byte string including CRLF, consecutive LF,
+a combining mark and a four-byte character.
+
+On macOS arm64 with Rust 1.98.0, two optimized, isolated comparisons
+reversed method and caller order. Each used 64 pairs of batches after
+eight warmups. We checked both endpoints for every token, including trivia
+and EOF. The same 96 files also gave byte-identical formatter output
+against `d55370b` and all passed `fmt --check` after formatting.
+
+| Committed source | Files | Token spans | Paired median change in resolution time |
+| --- | ---: | ---: | ---: |
+| Kyuubiki `502e07a` | 48 | 7,405 | −46.8% / −47.1% |
+| Gewyvern `589b56b` | 3 | 312 | −43.8% / −42.9% |
+| LeseLang `d55370b` | 45 | 17,963 | −54.0% / −54.0% |
+
+Two more comparisons used the full `run_registered_v3_detailed` call on
+prebuilt start records, varying only the resolver. Each compared 128 pairs
+of batch means with the caller order alternated. An 8,192-byte input
+ending in a bare argument (160 calls per batch) went from 9.55 to 8.06 µs
+and 10.09 to 8.55 µs. Paired changes for the five short rejections ranged
+from −1.06% to +1.25%. Two `gui.list` Effects changed by −0.50% and
++0.49% with identical reports. These measurements exclude process startup
+and do not measure downstream application performance.
+
+## 2026-12-29 — Registered v3 syntax diagnostics
+
+The [in-process Rust host](../../hosts/registered/README.md) previously
+returned only `syntax rejected`. A caller that needed the first code, line
+and column parsed the same source again. The [focused test](../../hosts/registered/tests/execution_failures.rs)
+failed at `first parser diagnostic` with the text-only result. It passed for
+both input modes once admission retained the first parser diagnostic.
+
+```sh
+cargo +1.98.0 test --locked --offline --profile lean --target-dir target \
+  --manifest-path hosts/registered/Cargo.toml --test execution_failures \
+  first_syntax_diagnostic_comes_from_admission_before_any_exchange -- --exact
+```
+
+The [independent Consumer](../../hosts/registered/tests/consumer/src/main.rs)
+got `LSE1106` at line 2, column 33 for
+`fn main() =\r\n  gui.find(name: "稿", unexpected)` (CRLF), with zero requests
+and zero VM log events. Two valid `gui.list` Effects still produced three
+requests including the inventory read, and identical reports. The same
+error text from a transport carried no syntax location. A live transport
+returned a failed report with `possible_partial_effects` set. The [stdio test](../../hosts/registered/tests/worker_gui_profile.rs)
+checked the original error frames and exit code 1 for v1 through v3.
+
+We also appended LF and `Done`, or CRLF and `已完成`, in memory to each
+of the 45 tracked `.lese` files. Across both v3 input modes, all 180 pairs
+preserved the old rejection text. Codes matched the parser and both ends
+matched an independent character count. No transport exchange or VM log
+event occurred. This check never ran the applications named by the scripts.
+
+On macOS 27.0.1 arm64, a temporary counter measured two parser calls for
+the original caller pattern and one for `run_registered_v3_detailed` on all
+seven rejected inputs. Both valid controls parsed once. We removed the
+counter for timing and used the same locked, offline Rust 1.98.0 Release
+dependencies. Each pair measured the in-process call from a prebuilt start
+record through the report or the first code and position. Two rounds of 36
+batches rotated all six orders of the three paths after six warmups per round.
+
+| Input | Calls per batch | `d55370b` with caller lookup | Local legacy with caller lookup | Local detailed | Paired change vs `d55370b` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Positional argument | 500 | 2511 / 2740 | 2518 / 2800 | 1894 / 2105 | −24.7% |
+| GUI argument after CRLF | 500 | 2739 / 2939 | 2732 / 2942 | 2123 / 2309 | −22.9% |
+| Trailing `Done` | 500 | 1990 / 2063 | 2010 / 2126 | 1642 / 1703 | −17.6% |
+| Trailing `已完成` | 500 | 2226 / 2372 | 2209 / 2352 | 1754 / 1872 | −21.2% |
+| 24 trailing Chinese characters | 220 | 4758 / 5262 | 4742 / 5637 | 3087 / 3364 | −35.3% |
+| Nested bindings | 180 | 7745 / 8516 | 7798 / 8318 | 4688 / 5257 | −39.9% |
+| 8192-byte input | 130 | 10483 / 11069 | 10385 / 10958 | 8569 / 9161 | −18.0% |
+| Valid boolean | 220 | 4336 / 4705 | 4274 / 4515 | 4265 / 4548 | −1.4% |
+| Two list Effects | 80 | 9316 / 10177 | 9242 / 10461 | 9161 / 10098 | −1.1% |
+
+Times are median / p95 of batch means in ns per call. Changes are medians
+of paired percentages. The old interface varied in both directions, including
+a higher p95 for the two-Effect control. These local results do not measure
+individual-call tails, an installed downstream application or model latency.
+The `registered`, `registered-gui`, `node-consumer`, `tauri-portable`,
+`tauri-desktop` and `browser-wasm` checks passed. Rust, Node and C# agreed
+on observations and retained writes in all 15 shared GUI cases. The
+desktop group passed 80 tests and skipped the opt-in two-WebView run.
+The unchanged Rust Consumer from `d55370b` also built offline against
+both host sources with its original lockfile. Its 15 GUI records and final
+two-Effect report matched byte for byte, including 9995 remaining Fuel.
+The local `language`, `consumer` and `smoke` groups passed, including 2452
+language workspace tests and 1026 independent Rust Consumer tests.
+
+## 2026-12-29 — CLI diagnostic excerpts
+
+On macOS 27.0.1 arm64, we compared `d55370b` with a local change to
+[text rendering](../../crates/leselang-vm/src/bin/leselang/diagnostics.rs).
+Both used the same Rust 1.98.0 Release library. The input
+`fn main() = bind(answer: 42, body: to_string(answer))` reproduced a
+reported positional argument mistake. Both checks exited 1 with
+`LSE1106` at column 52 and zero Effects. The valid `to_string(value: answer)`
+form passed. Across 15,699 span checks, text and JSON output matched byte
+for byte, including clipped lines, tabs, escapes and Unicode.
+
+For this 53-byte input the renderer stopped recounting the growing excerpt.
+Across 64 alternating pairs, the median batch mean fell from 2.72 to 1.54 µs
+for rendering alone (1,800 calls per batch) and from 3.02 to 2.36 µs with
+compilation (750 calls). Short trailing explanations showed little change
+with compilation. Fresh `leselang check -` timings varied. The positional
+case rose from 6.83 to 8.00 ms at p50 in 40 pairs. Repeating in alternating
+ABBA and BAAB order with 128 starts per version gave 6.71 to 6.04 ms at
+p50 and 13.67 to 14.05 ms at p95. No consistent startup gain was observed.
+The local `language`, `consumer` and `smoke` checks passed. The downstream
+application and model were outside this run.
 
 ## 2026-12-21 — LeseLang 0.5.1 release candidate
 

@@ -3,6 +3,7 @@ use crate::catalog::{self, ResultKind};
 pub use crate::catalog::{ArgumentDomain, Field, NativeType};
 use crate::{
     Error,
+    failure::SyntaxCapture,
     gateway::{Backend, MAX_REGISTERED_OBJECTS, WidgetSnapshot, valid_name},
 };
 use std::{
@@ -453,11 +454,25 @@ impl<'s> Host<'_, 's> {
         source: &str,
         entry: &str,
     ) -> Result<CompiledCatalogProgram<Node, NativeType>, String> {
+        self.compile_task_with_syntax(source, entry, None)
+    }
+
+    pub(crate) fn compile_task_with_syntax(
+        &self,
+        source: &str,
+        entry: &str,
+        syntax: Option<&mut SyntaxCapture>,
+    ) -> Result<CompiledCatalogProgram<Node, NativeType>, String> {
         if source.len() > 16 * 1024 {
             return Err("source limit".into());
         }
         let parsed = parse(source);
-        if !parsed.diagnostics.is_empty() {
+        if let Some(first) = parsed.diagnostics.into_iter().next() {
+            if let Some(capture) = syntax {
+                *capture =
+                    leselang_vm::embedding::diagnostics::SourceRange::from_span(source, first.span)
+                        .map(|range| (first.code, range));
+            }
             return Err("syntax rejected".into());
         }
         let declarations: Vec<_> = parsed.function.iter().chain(&parsed.helpers).collect();
