@@ -1,6 +1,6 @@
 # Release lines and downstream upgrades
 
-**`0.5.1` is the candidate for the `0.5.x` line.** Its source pin is [recorded in JSON](../project/version.json). An application can
+**`0.5.2` is the candidate for the `0.5.x` line.** Its source pin is [recorded in JSON](../project/version.json). An application can
 keep a previous pin until its own workflow passes against an upgrade.
 The scope of each compatibility claim is the interface and the Consumer
 tested. Platform qualification and feature maturity have their own
@@ -10,7 +10,8 @@ tested. Platform qualification and feature maturity have their own
 
 | Source to use | Full Git revision | What to expect |
 | --- | --- | --- |
-| 0.5.1 candidate | `8452f423459db66140f47a055ff5073d23055693` | [Qualification](acceptance/README.md#2026-12-21--leselang-051-release-candidate). Corrected directory task descriptions, host session recovery and opt-in tracing. |
+| 0.5.2 candidate | `18e6d83c0eacebb96969839f1cd5e781ce6d22a5` | [Qualification](acceptance/README.md#2026-12-30--leselang-052-release-candidate). Source diagnostics, interrupted calls and handing back an edited draft. |
+| Previous 0.5.1 source baseline | `8452f423459db66140f47a055ff5073d23055693` | [Qualification](acceptance/README.md#2026-12-21--leselang-051-release-candidate). Corrected directory task descriptions, host session recovery and opt-in tracing. |
 | Previous 0.5.0 source baseline | `dea5b4e52addb7aa17a43eb6b439f91d85c13aae` | [Qualification](acceptance/README.md#2026-12-20--leselang-050-release-candidate). Bounded worker output and native recovery diagnostics. |
 | Previous 0.4.9 source baseline | `8481f25ebea45b68ec261421afc49f4488c681f3` | [Source release](acceptance/README.md#2026-12-20--leselang-049-source-release). Rust and Node recovery after a cold restart, login changes and batch evidence. |
 | Previous 0.4.8 source baseline | `ba9a4a4f7caf61782ab362aa76f440c1dcb399fd` | [Source release](acceptance/README.md#2026-12-20--leselang-048-source-release). Native Rust handoff, live discovery and query-only job recovery examples. |
@@ -34,6 +35,29 @@ matching first-party package versions. Pin a full revision for source
 dependencies and keep the digests of the artifacts you run.
 [Rust dependency setup](embedding.md#dependency-setup) ·
 [Build inventory](#identify-the-actual-build) · [Project status](../STATUS.md)
+
+## Upgrade from 0.5.1 to 0.5.2
+
+Pin the [new revision](embedding.md#dependency-setup) and refresh the
+application lockfile. The Rust manifests now allow `serde_json = "1.0.157"`.
+A downstream application can keep a compatible newer patch in its own lock.
+Local package identifiers are `@leselang/bridge@0.5.2`,
+`leselang-operations==0.5.2` and NuGet `LeseLang.Operations` at `[0.5.2]`.
+The [compatibility checks](acceptance/README.md#2026-12-30--leselang-052-release-candidate)
+use locally built packages. Check the bytes installed by your application.
+
+- Existing GUI v3 and scalar v4 frames still work. An in-process Rust caller
+  can opt into [`run_registered_v3_detailed`](../hosts/registered/README.md)
+  for the first syntax diagnostic. Use its code and range for source hints.
+  An error message alone cannot establish whether a write happened.
+- If you copied the [report reader](../consumer/javascript/agent/report-pages.mjs),
+  carry the snapshot and the caller's cancellation signal through final
+  delivery. Withhold the result if the owner replaced the snapshot or
+  withdrew the grant, including when the report has no pages.
+- In the [editor trial](acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft),
+  taking over retires the pending work. Read the edited draft and obtain
+  fresh authority before resuming. Reconcile a missing receipt before
+  considering another save.
 
 ## Upgrade from 0.5.0 to 0.5.1
 
@@ -408,7 +432,7 @@ be reproduced from Git.
 ## Check a coordinated candidate
 
 For a release that advances all first-party packages together, run
-`node scripts/check-version.mjs --candidate 0.5.1` with the intended
+`node scripts/check-version.mjs --candidate 0.5.2` with the intended
 version. It checks Rust and npm manifests and lockfiles, the Tauri app
 configuration, both .NET project versions and Python package metadata.
 It leaves the published source pin in place. Independent SDK builds can
@@ -473,11 +497,11 @@ and delivery set. The output option creates a new file.
 
 In the receiving application, use the standalone verifier, the trusted
 inventory and the exact files being installed. The example uses the
-0.5.1 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
+0.5.2 tarball. Node and system `tar` are sufficient for a packed SDK. Worker-only verification uses Node alone.
 
 ```sh
 node build-manifest.mjs verify --manifest inventory.json \
-  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.5.1.tgz
+  --worker ./leselang-agent-worker --bridge ./leselang-bridge-0.5.2.tgz
 ```
 
 Verification checks the supplied roles, package identity, byte counts and
@@ -502,15 +526,15 @@ LESE_COMPAT_WORKER=/path/to/candidate-worker \
 node --test consumer/javascript/tests/package.test.mjs
 ```
 
-For 0.5.1, build the [Node Consumer](node-agent-host.md#build-and-run)
+For 0.5.2, build the [Node Consumer](node-agent-host.md#build-and-run)
 and the [Rust executor](host-delegation.md#compare-rust-and-node-executors)
 using `sh scripts/check.sh node-consumer`. With full Git history, set
 `OLD_BRIDGE` and `OLD_WORKER` to the earlier pair and `NEW_BRIDGE` and
-`NEW_WORKER` to the 0.5.1 pair.
+`NEW_WORKER` to the 0.5.2 pair.
 
-For the full [0.5.0 caller check](acceptance/README.md#2026-12-21--leselang-051-release-candidate),
+For the full [0.5.1 caller check](acceptance/README.md#2026-12-30--leselang-052-release-candidate),
 keep `consumer/javascript`, `fixtures`, `docs/schemas` and the interface
-generator from `dea5b4e` together. Install each packed SDK in a separate
+generator from `8452f42` together. Install each packed SDK in a separate
 test directory. The Rust `node_host` example locates `adapter.mjs` relative
 to the directory it was built from, even if the binary is copied elsewhere.
 Check that both the test suite and that adapter resolve `@leselang/bridge`

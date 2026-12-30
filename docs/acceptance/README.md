@@ -18,6 +18,7 @@ when reproducing a historical run from its revision.
 
 ### Releases
 
+- [0.5.2 release candidate](#2026-12-30--leselang-052-release-candidate) · [Candidate inventory](0.5.2-candidate-macos-arm64.json) · [Registered inventory](0.5.2-macos-arm64.json)
 - [0.5.1 release candidate](#2026-12-21--leselang-051-release-candidate) · [Candidate inventory](0.5.1-candidate-macos-arm64.json) · [Registered inventory](0.5.1-macos-arm64.json)
 - [0.5.0 release candidate](#2026-12-20--leselang-050-release-candidate) · [Candidate inventory](0.5.0-candidate-macos-arm64.json) · [Registered inventory](0.5.0-macos-arm64.json)
 - Source releases in the 0.4 series — [0.4.9](#2026-12-20--leselang-049-source-release) · [0.4.8](#2026-12-20--leselang-048-source-release) · [0.4.7](#2026-12-13--leselang-047-source-release) · [0.4.6](#2026-12-13--leselang-046-source-release) · [0.4.5](#2026-12-13--leselang-045-source-release) · [0.4.4](#2026-12-13--leselang-044-source-release) · [0.4.3](#2026-12-13--leselang-043-source-release) · [0.4.2](#2026-12-13--leselang-042-source-release) · [0.4.1](#2026-12-13--leselang-041-source-release) · [0.4.0 Developer Preview](#2026-12-13--leselang-040-developer-preview)
@@ -229,6 +230,91 @@ ABBA and BAAB order with 128 starts per version gave 6.71 to 6.04 ms at
 p50 and 13.67 to 14.05 ms at p95. No consistent startup gain was observed.
 The local `language`, `consumer` and `smoke` checks passed. The downstream
 application and model were outside this run.
+
+## 2026-12-30 — LeseLang 0.5.2 release candidate
+
+Use the [0.5.2 upgrade guide](../versioning.md#upgrade-from-051-to-052)
+for the Cargo pin, local packages and host changes. The source is
+`18e6d83c0eacebb96969839f1cd5e781ce6d22a5`. The [candidate inventory](0.5.2-candidate-macos-arm64.json)
+records the previous 0.5.1 baseline. The [registered inventory](0.5.2-macos-arm64.json)
+binds the same clean checkout and the same worker, Bridge and Wasm bytes to
+0.5.2. Only the registered inventory passed `--require-baseline`.
+
+These are local macOS 27.0.1 arm64 checks using Rust 1.98.0 and Node
+24.6.0. Registry publication, installed desktop applications and external
+identity services are outside their scope.
+
+### What changed for callers
+
+- A Rust host can get the [first syntax diagnostic](#2026-12-29--registered-v3-syntax-diagnostics)
+  before dispatch. The [argument and source tests](#2026-12-29--argument-labels-and-source-positions)
+  cover named arguments, missing commas and multiline escape locations.
+- A [report reader](javascript.md#2026-12-29--directory-delivery-and-named-arguments)
+  rechecks the publication and grant at delivery. The [editor](javascript.md#2026-12-29--handing-back-an-edited-draft)
+  allows a fresh delegation after a manual edit. No previous write authority carries over.
+- The [worker and Node timing study](javascript.md#2026-12-30--worker-reply-delivery-and-node-frame-timing)
+  measured development builds before registration. It separates host work,
+  handoff and pipe time. Those samples establish no release-wide p95 guarantee.
+
+### Interruption check
+
+The first 0.5.2 build (`4e0a8f1`) exposed a race in the
+[.NET Consumer](../../consumer/dotnet/InterruptionChecks.cs). The relay
+could observe the exit signal and close before the check observed handler
+entry. With `DOTNET_PROCESSOR_COUNT=1`, `exit-before-commit` recorded the
+cut but the Consumer threw before checking its witness. Moving the signal
+after the wait for handler entry passed ten consecutive runs of all four
+interruption cases with the same 0.5.2 SDK and worker and the 0.5.1 relay.
+Each run checked retained writes, balances and late replies. The only
+source change after `4e0a8f1` was this test ordering.
+
+### Compatibility checks
+
+The clean `4e0a8f1` checkout completed all 98 commands in
+`sh scripts/check.sh all`. The language workspace passed 2,461 tests and
+the independent Rust Consumer passed 1,032. The two-WebView desktop test
+requires an unlocked session and was left unrun. Three opt-in stdio tests
+ran in the Node group. We ran the frame and inventory probes separately.
+
+We rebuilt from clean `18e6d83` at the original path. The worker, SDK,
+Wasm module and job executor matched the first build byte for byte.
+A separate build in another directory produced different Rust artifact
+digests. Use the inventory for the actual files installed.
+The final source passed these groups with their original assertions.
+
+| `sh scripts/check.sh` group | Result |
+| --- | --- |
+| `dotnet-consumer`, `registered-gui`, `operation-evidence` | Rust, Node and C# agreed on 15 GUI cases and six operation records. |
+| `portable-tasks` | 15 and 47 checks passed. Both mappers detected the changed reservation argument. |
+| `browser-consumer`, `browser-wasm` | Chrome 159 ran the native and offline editor checks. The mixed directory passed 29 cases, including a manual edit and a late save reply. |
+
+Both worker descriptions matched 0.5.1. With the installed SDK and
+worker varied independently, fresh processes and sequential v1 and v2
+produced the same inventory frame shapes and counts across 48 calls and
+72 Effects. This covers a read and a two-Effect reservation.
+
+### Earlier applications
+
+- The 0.5.1 Rust counter resolved five 0.5.2 crates at the new revision
+  through a local Git dependency. It returned 42 after two calls with
+  977 Fuel left. The old Consumer passed 1,025 behavior checks using the
+  same Rust sources as the final build. Its separate repository version
+  check rejected mixed versions as designed. The old catalog example
+  initially missed a child process's output within one second (58/59).
+  Both versions then passed 59/59 and three focused repeats each.
+  The first timeout remains unexplained.
+- The 0.5.1 Node caller passed 838 tests in each of four SDK and worker
+  combinations. The newly installed 0.5.2 caller passed 855. All five
+  runs had zero skips and matched four interruption and six operation records.
+- The Python 3.14.3 wheel checks used the same four upgrade orders and a
+  new caller. Each passed the seven scalar examples, five meter cases
+  and 21 unit tests.
+- The installed .NET SDK retained assembly version `1.0.0.0` and file
+  version `0.5.2.0`. Both Consumer versions passed GUI, operation,
+  logging and interruption checks across all eight caller, SDK and worker
+  combinations in the final run. An earlier run of the unmodified 0.5.1
+  binary with the new SDK and old worker hit the same exit-signal race.
+  The fix applies to the 0.5.2 Consumer only.
 
 ## 2026-12-21 — LeseLang 0.5.1 release candidate
 

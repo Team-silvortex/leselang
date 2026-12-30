@@ -1,11 +1,12 @@
 # LeseLang development status
 
-The [0.5.1 project revision](README.md#leselang) fixes how the Consumer
-directory derives task inputs and effects. Rust applications can opt into
-[logging on a mapped task](packages/rust/README.md#observe-a-single-mapped-task).
-The worker protocols and default execution paths are unchanged. See the
-[upgrade guide](docs/versioning.md#upgrade-from-050-to-051) and
-[candidate checks](docs/acceptance/README.md#2026-12-21--leselang-051-release-candidate).
+The [0.5.2 project revision](README.md#leselang) adds source ranges to
+[registered Rust diagnostics](hosts/registered/README.md) and rechecks
+the reader's access before delivering a report in the JavaScript Consumer.
+The [editor trial](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)
+resumes from a manual edit under fresh authority. The worker protocols are unchanged. See the
+[upgrade guide](docs/versioning.md#upgrade-from-051-to-052) and
+[candidate checks](docs/acceptance/README.md#2026-12-30--leselang-052-release-candidate).
 
 ## Planning 0.6.0
 
