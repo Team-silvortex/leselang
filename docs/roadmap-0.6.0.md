@@ -4,9 +4,9 @@
 remaining work under fresh authority.** Start
 with the [existing protocols](protocol-map.md). Aim for zero new language
 syntax, zero new required frame fields and no extra round trip on the
-single-host path. These are design targets. [0.5.2](../project/version.json)
-records the current source baseline. Its [checks](acceptance/README.md#2026-12-30--leselang-052-release-candidate)
-include the local handback trial. The 0.6.0 comparisons below retain the 0.5.0 control
+single-host path. These are design targets. [0.5.3](../project/version.json)
+records the current source baseline. Its [checks](acceptance/README.md#2027-01-01--leselang-053-release-candidate)
+cover mixed versions and interrupted calls. The 0.6.0 comparisons below retain the 0.5.0 control
 and still require separate qualification.
 
 **Real application feedback guides new capabilities.** Start with the

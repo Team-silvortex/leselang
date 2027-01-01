@@ -18,6 +18,7 @@ when reproducing a historical run from its revision.
 
 ### Releases
 
+- [0.5.3 release candidate](#2027-01-01--leselang-053-release-candidate) · [Candidate inventory](0.5.3-candidate-macos-arm64.json) · [Registered inventory](0.5.3-macos-arm64.json)
 - [0.5.2 release candidate](#2026-12-30--leselang-052-release-candidate) · [Candidate inventory](0.5.2-candidate-macos-arm64.json) · [Registered inventory](0.5.2-macos-arm64.json)
 - [0.5.1 release candidate](#2026-12-21--leselang-051-release-candidate) · [Candidate inventory](0.5.1-candidate-macos-arm64.json) · [Registered inventory](0.5.1-macos-arm64.json)
 - [0.5.0 release candidate](#2026-12-20--leselang-050-release-candidate) · [Candidate inventory](0.5.0-candidate-macos-arm64.json) · [Registered inventory](0.5.0-macos-arm64.json)
@@ -232,6 +233,78 @@ ABBA and BAAB order with 128 starts per version gave 6.71 to 6.04 ms at
 p50 and 13.67 to 14.05 ms at p95. No consistent startup gain was observed.
 The local `language`, `consumer` and `smoke` checks passed. The downstream
 application and model were outside this run.
+
+## 2027-01-01 — LeseLang 0.5.3 release candidate
+
+Use the [upgrade guide](../versioning.md#upgrade-from-052-to-053) for
+the Cargo pin and local SDK versions. We built the worker, Bridge, Wasm
+module and Rust job executor from clean
+[`4bf946f`](https://github.com/Team-silvortex/leselang/commit/4bf946f7304e55247e1cd7b174502834cfd5a697)
+on macOS 27.0.1 arm64 with Rust 1.98.0 and Node 24.6.0.
+The [candidate inventory](0.5.3-candidate-macos-arm64.json) retains the
+0.5.2 baseline and fails `--require-baseline` as expected.
+The [registered inventory](0.5.3-macos-arm64.json) passes that check
+for the same worker, Bridge and Wasm bytes.
+
+### What changed in 0.5.3
+
+- [Sequential workers](javascript.md#2026-12-30--direct-input-for-sequential-workers)
+  can read on the VM thread for connected local streams. One-shot calls
+  and the queued fallback retain the previous framing and deadlines.
+- The Node host reduces [snapshot copying](javascript.md#2027-01-01--node-snapshot-isolation)
+  and [signal allocation](javascript.md#2027-01-01--node-verification-signal-allocation).
+  Review verification still requires a fresh observation. An old visit
+  cannot receive a late reply. The measurements came from development
+  builds and establish no release-wide latency bound.
+- The [catalog deadline tests](agents.md#2026-12-30--rust-catalog-child-deadlines)
+  distinguish a silent child from one that has already written a prefix.
+
+### Dependency boundary and build identity
+
+The first candidate (`3559f7c`) failed the independent Consumer's
+[Tauri dependency check](../../consumer/tests/repository_boundary.rs).
+The Node example included shared framing code and added a direct
+macOS development dependency on `libc`. The shared module now declares
+Darwin's `getentropy` locally. The original boundary test passed without
+changes. The four rebuilt artifacts matched the first build byte for byte.
+
+Both worker descriptions matched 0.5.2. Varying the two installed SDKs
+and workers independently produced the same frame shapes and counts in
+fresh processes and sequential v1 and v2. The inventory read and
+reservation covered 48 calls and 72 Effects. The five public Bridge
+entry points and their entry declaration files matched.
+
+### Installed applications and coverage
+
+On the clean source, `sh scripts/check.sh all` completed all 98 commands.
+The language workspace passed 2,461 tests and the independent Rust
+Consumer passed 1,032. The catalog agent example passed 60. The Tauri desktop group passed 81.
+We ran the three opt-in stdio tests, the outgoing frame probe and the inventory
+expansion probe. We left the two-WebView desktop test unrun because it
+requires an unlocked graphical session.
+
+| Caller or check | Observed result |
+| --- | --- |
+| Rust | The unchanged 0.5.2 embedded counter resolved five crates at the new Git revision. Two Effects produced 42 with 977 Fuel left. |
+| Node | The 0.5.2 caller passed 855 tests for each of four combinations of installed SDK and worker. The 0.5.3 caller passed 861 with both updated. All five runs had zero skips and checked four interruptions and six operation records each. |
+| Python | The same five combinations passed the application probe, five meter cases and 21 unit tests each. |
+| .NET | All eight caller, SDK and worker combinations passed. Each checked 15 GUI cases, six operation records, four interruptions and the same final state with logging off and on. |
+| Shared fixtures | Rust, Node and C# agreed on the 15 GUI cases and six operation records. Python, C and C++ matched all five scalar cases. The portable task groups passed 15 and 50 checks. Both mappers detected a changed reservation argument. |
+
+An earlier .NET matrix run stopped when a concurrent build replaced the
+test relay. We pinned a copy of the relay for the comparison and reran
+all eight combinations with the final worker.
+
+Chrome 159.0.8154.113 ran the native and Wasm browser checks. The native
+relay passed five tests. The draft saved once in both ten-Effect runs.
+A missing acknowledgement kept verification from succeeding. After
+reopening a failed job, the page showed no earlier result. The Wasm
+groups passed 3, 60 and 29 tests. Reloading during the call left zero
+saves. Revocation after a save kept that one write and cancelled delivery.
+
+These checks use local fixtures, offline packages and test identities.
+They do not establish registry publication, desktop application
+installation or qualification on other platforms.
 
 ## 2026-12-30 — LeseLang 0.5.2 release candidate
 

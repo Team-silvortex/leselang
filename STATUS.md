@@ -1,12 +1,10 @@
 # LeseLang development status
 
-The [0.5.2 project revision](README.md#leselang) adds source ranges to
-[registered Rust diagnostics](hosts/registered/README.md) and rechecks
-the reader's access before delivering a report in the JavaScript Consumer.
-The [editor trial](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)
-resumes from a manual edit under fresh authority. The worker protocols are unchanged. See the
-[upgrade guide](docs/versioning.md#upgrade-from-051-to-052) and
-[candidate checks](docs/acceptance/README.md#2026-12-30--leselang-052-release-candidate).
+The [0.5.3 project revision](README.md#leselang) reduces work in sequential
+workers and in the Node host. The [review measurements](docs/acceptance/javascript.md#2027-01-01--node-verification-signal-allocation)
+cover development builds. The [candidate checks](docs/acceptance/README.md#2027-01-01--leselang-053-release-candidate)
+cover the pinned build, interrupted calls and mixed SDK and worker versions.
+See the [upgrade guide](docs/versioning.md#upgrade-from-052-to-053).
 
 ## Planning 0.6.0
 

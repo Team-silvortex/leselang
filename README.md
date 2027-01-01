@@ -4,7 +4,7 @@
 
 # LeseLang
 
-**Project version 0.5.2** · [Source revision `18e6d83`](https://github.com/Team-silvortex/leselang/commit/18e6d83c0eacebb96969839f1cd5e781ce6d22a5) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
+**Project version 0.5.3** · [Source revision `4bf946f`](https://github.com/Team-silvortex/leselang/commit/4bf946f7304e55247e1cd7b174502834cfd5a697) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
 [**Playground ↗**](https://team-silvortex.github.io/leselang/#playground) · [CLI](#try-it) · [Guide](docs/using-lese.md) · [SDKs](packages/README.md) · [Docs](docs/README.md) · [中文](README.zh-CN.md)
 
@@ -153,9 +153,11 @@ the target between observation and action. [Tested layouts](docs/acceptance/READ
 
 ## Scope and status
 
-[Upgrade to 0.5.2](docs/versioning.md#upgrade-from-051-to-052) · [Registered releases](docs/versioning.md) · [Protocol map](docs/protocol-map.md) · [0.6.0 roadmap](docs/roadmap-0.6.0.md)
+[Upgrade to 0.5.3](docs/versioning.md#upgrade-from-052-to-053) · [Registered releases](docs/versioning.md) · [Protocol map](docs/protocol-map.md) · [0.6.0 roadmap](docs/roadmap-0.6.0.md)
 
-The [0.5.2 candidate](docs/acceptance/README.md#2026-12-30--leselang-052-release-candidate) gives Rust hosts the first syntax error and its source range before dispatch.
+The [0.5.3 candidate](docs/acceptance/README.md#2027-01-01--leselang-053-release-candidate)
+reduces allocations during Node task verification and lets sequential workers
+read directly from supported local streams. The worker protocols stay the same.
 In the [browser editor](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft),
 a person can interrupt a save, edit the draft and hand back the remaining work.
 The agent needs a fresh grant and must use the edited text.
@@ -173,7 +175,7 @@ also shows how to keep a late result from reaching a new visit to the same item.
 
 For reproducible builds, use the [registered source pin](project/version.json).
 The Rust crates use `publish = false`. See [dependency setup](docs/embedding.md#dependency-setup)
-and the [upgrade checklist](docs/versioning.md#upgrade-from-051-to-052).
+and the [upgrade checklist](docs/versioning.md#upgrade-from-052-to-053).
 The independent Rust Consumer exercises [lost replies](docs/architecture.md#reconciling-an-independently-committed-operation)
 and [interrupted cancellation](docs/architecture.md#interrupted-cancellation-intent).
 

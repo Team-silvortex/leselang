@@ -4,7 +4,7 @@
 
 # LeseLang
 
-**项目版本 0.5.2** · [源码提交 `18e6d83`](https://github.com/Team-silvortex/leselang/commit/18e6d83c0eacebb96969839f1cd5e781ce6d22a5) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
+**项目版本 0.5.3** · [源码提交 `4bf946f`](https://github.com/Team-silvortex/leselang/commit/4bf946f7304e55247e1cd7b174502834cfd5a697) [![CI](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Team-silvortex/leselang/actions/workflows/ci.yml)
 
 [**在线试用 ↗**](https://team-silvortex.github.io/leselang/zh.html#playground) · [CLI](#快速上手) · [指南](docs/using-lese.zh-CN.md) · [SDK](packages/README.md) · [文档](docs/README.md) · [English](README.md)
 
@@ -101,12 +101,12 @@ Agent 决定请求哪个操作、何时停止。每次请求宿主执行操作�
 
 ## 版本与开发
 
-[升级至 0.5.2](docs/versioning.md#upgrade-from-051-to-052) · [已登记的源码版本](docs/versioning.md) · [协议对照](docs/protocol-map.md) · [0.6.0 路线图](docs/roadmap-0.6.0.md)
+[升级至 0.5.3](docs/versioning.md#upgrade-from-052-to-053) · [已登记的源码版本](docs/versioning.md) · [协议对照](docs/protocol-map.md) · [0.6.0 路线图](docs/roadmap-0.6.0.md)
 
-[0.5.2 候选版](docs/acceptance/README.md#2026-12-30--leselang-052-release-candidate)让 Rust 宿主在派发前拿到首个语法错误及其源码位置。在[浏览器编辑器](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)里，人可以中途接手、修改草稿，再把剩余工作交还给 Agent。Agent 要重新获得授权，按修改后的内容继续。
+[0.5.3 候选版](docs/acceptance/README.md#2027-01-01--leselang-053-release-candidate)减少了 Node 任务验证时的内存分配。顺序复用的 worker 在支持的本地连接上可以直接读取回复。现有程序和授权方式保持不变。在[浏览器编辑器](docs/acceptance/javascript.md#2026-12-29--handing-back-an-edited-draft)里，人可以中途接手、修改草稿，再把剩余工作交还给 Agent。Agent 要重新获得授权，按修改后的内容继续。
 
 [恢复示例](docs/account-pairing.md)演示了用户切换账号又切回来时，旧请求的迟到回执如何被丢弃。新会话需要重新获得只读授权才能核对结果。[可选日志](docs/host-directory.md#trace-calls-and-grants)能区分未收到回复和收到后丢弃，核对期间不会重放写入。
 
 [同一个离线 Agent](docs/operation-interface.md#compare-two-inventory-hosts) 分别调用 TypeScript 和 Rust 应用的库存任务，14 组对照中，两端的返回值和实际写入一致。[自动生成的审核任务](docs/operation-interface.md#bind-a-review-task-to-one-visit)还演示了用户离开又回来时，怎样防止旧请求写入或误收迟到回执。
 
-接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.5.1 升级的说明](docs/versioning.md#upgrade-from-051-to-052)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
+接入时请按[登记的源码版本](project/version.json)固定提交，并核对[从 0.5.2 升级的说明](docs/versioning.md#upgrade-from-052-to-053)。目前参考编译器和 VM 由 Rust 实现，Nuis 是目前规划中唯一的原生宿主。[项目进度](STATUS.md) · [架构](docs/architecture.md) · [性能基准](benchmarks/README.md) · [仓库结构](README.md#repository-map) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

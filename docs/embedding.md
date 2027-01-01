@@ -6,8 +6,8 @@ selected by importing the module; it requires no Cargo feature, background
 worker, async executor, or product repository. It adapts the existing HIR compiler
 and `LocalVm`, keeping their evaluation, fuel and lifetime rules.
 
-The registration and two-Effect loop below work on 0.3.0, 0.3.6 through 0.3.8 and 0.4.0 through 0.5.2.
-Use [the 0.5.2 Cargo pin](#dependency-setup) for the scoped compiler,
+The registration and two-Effect loop below work on 0.3.0, 0.3.6 through 0.3.8 and 0.4.0 through 0.5.3.
+Use [the 0.5.3 Cargo pin](#dependency-setup) for the scoped compiler,
 operation diagnostics and opt-in verification receipts.
 
 The complete [embedded counter](../crates/leselang-vm/examples/embedded_counter.rs)
@@ -37,7 +37,7 @@ the production requirement through those crates. A Consumer requiring
 `serde = "^1.0.229"` has no version in common with that requirement.
 The language crates use `serde_json` for development. The registered host
 uses it in production for its wire format. The original 0.5.1 source pin
-requires `=1.0.150`. The 0.5.2 manifests specify `serde_json = "1.0.157"`,
+requires `=1.0.150`. The 0.5.2 and 0.5.3 manifests specify `serde_json = "1.0.157"`,
 so applications can select a compatible 1.x version from 1.0.157 onward.
 Update the Git revision before updating an application's lockfile.
 Running the worker as a separate executable lets each project keep its own
@@ -365,7 +365,7 @@ values it already consumed. [Cleanup tests](acceptance/README.md#2026-12-12--unp
 
 ### Select verification receipts
 
-In leselang-vm 0.5.2, call
+In leselang-vm 0.5.3, call
 `session.enable_receipts(&["documents.save", "jobs.submit"])` before the
 first poll. Drive the same explicit loop. After `Poll::Value`,
 `session.take_receipts()` transfers the selected results to the verifier
@@ -410,7 +410,7 @@ compiler and runtime errors:
 
 - `compile(&CompileError) -> Vec<Diagnostic>` preserves all syntax diagnostics
   in parser order, or reports the compiler's single admission failure.
-- In 0.4.1 through 0.5.2, `compile_limit(&CompileError) -> Option<CompileLimit>`
+- In 0.4.1 through 0.5.3, `compile_limit(&CompileError) -> Option<CompileLimit>`
   identifies selected bounds without the source or a catalog. Match
   `SyntaxCallDepth`, `CallSites`, `ControlNodes` or `ControlDepth` and allow
   for future variants. `None` leaves the cause unclassified.
@@ -656,14 +656,14 @@ leselang-vm = { path = "../leselang/crates/leselang-vm" }
 Adjust the path to your checkout. No product feature must be disabled in this
 repository: all supported feature combinations remain native.
 
-For a separate Rust application, this dependency pins the LeseLang 0.5.2 source revision.
+For a separate Rust application, this dependency pins the LeseLang 0.5.3 source revision.
 
 ```toml
 [dependencies]
-leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "18e6d83c0eacebb96969839f1cd5e781ce6d22a5" }
+leselang-vm = { git = "https://github.com/Team-silvortex/leselang.git", rev = "4bf946f7304e55247e1cd7b174502834cfd5a697" }
 ```
 
 Cargo selects the project revision through `rev` and reports the crate's
-manifest version as `0.5.2` in the consuming application's lockfile.
+manifest version as `0.5.3` in the consuming application's lockfile.
 For earlier pins and compatibility checks, see the
 [source revision table](versioning.md#development-snapshots).
