@@ -5,6 +5,10 @@ use std::{
     process::{Child, ChildStdout, Command, Stdio},
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[path = "worker_reuse/local.rs"]
+mod local;
+
 const WORKER: &str = env!("CARGO_BIN_EXE_leselang-agent-worker");
 const CONTRACT: &str =
     include_str!("../../../fixtures/application-operations/worker-reuse-v1.json");
@@ -33,12 +37,16 @@ impl Worker {
 
     fn launch(contract: &str, command: &mut Command) -> Self {
         let contract: Value = serde_json::from_str(contract).unwrap();
-        let mut child = command
+        let child = command
             .arg(contract["flag"].as_str().unwrap())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        Self::ready(contract, child)
+    }
+
+    fn ready(contract: Value, mut child: Child) -> Self {
         let output = BufReader::new(child.stdout.take().unwrap());
         let mut worker = Worker {
             child,
@@ -87,8 +95,8 @@ impl Worker {
             "missing sequential worker frame"
         );
         let frame: Value = serde_json::from_str(&line).unwrap();
-        if frame["kind"] == "report" {
-            // Preserve the compact, sorted Value envelope byte for byte.
+        if frame["kind"] == "report" || frame["kind"] == "operations_ready" {
+            // Preserve the compact, sorted Value envelopes byte for byte.
             assert_eq!(line, format!("{frame}\n"));
         }
         frame

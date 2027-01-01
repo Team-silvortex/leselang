@@ -33,6 +33,36 @@ test("host clocks bracket both stock observations and keep loop idle inside the 
   assert.equal(durations.length, 0);
 });
 
+test("delivery timing reuses the last chunk and reply write without reading thread CPU", async t => {
+  const { measureInvocations } = await import("./measure.mjs");
+  const { effectTail, summarize } = await import("./stats.mjs");
+  const cpu = t.mock.method(process, "threadCpuUsage", () => assert.fail("unexpected CPU counter"));
+  const probes = splitFrames(t);
+  const config = { ...configuration, invocations: true, nodePhases: true, reportPhases: true,
+    hostPhases: true, deliveryPhases: true };
+  const data = await measureInvocations(worker, config);
+  for (const [version, tasks] of Object.entries(data)) {
+    for (const [task, rows] of Object.entries(tasks)) {
+      const { writes, lines } = probes[version][task === "read_stock" ? 0 : 1];
+      for (const [index, row] of rows.entries()) {
+        assert.ok(!row.loop);
+        assert.equal(row.request_ns?.length, row.effects.length);
+        for (const [i, effect] of row.effects.entries()) {
+          const reply = index * (row.effects.length + 1) + i + 1;
+          assert.ok(row.request_ns[i] >= effect.node_ns && row.request_ns[i] <= effect.transit_ns);
+          assert.ok(row.request_ns[i] <= Number(writes[reply] - lines[reply]));
+        }
+      }
+      for (const { tail } of Object.values(effectTail(task, rows))) {
+        assert.ok(Math.abs(tail.pipe_ns - tail.node_gap_ns - tail.delivery_ns) < 1e-6);
+      }
+    }
+  }
+  summarize(data, config);
+  await assert.rejects(measureInvocations(worker, { ...config, loopPhases: true }));
+  assert.equal(cpu.mock.callCount(), 0);
+});
+
 test("only call 64 partitions park around the worker's synchronous stdin end", async t => {
   const { measureInvocations } = await import("./measure.mjs");
   const children = channel("child_process");
@@ -65,8 +95,7 @@ test("only call 64 partitions park around the worker's synchronous stdin end", a
   }
 });
 
-test("invocation timing covers the start through the final report chunk for all 64 calls", async t => {
-  const { measureInvocations } = await import("./measure.mjs");
+function splitFrames(t) {
   const children = channel("child_process");
   const probes = { v1: [], v2: [] };
   const capture = ({ process: child }) => child.once("spawn", () => {
@@ -91,6 +120,12 @@ test("invocation timing covers the start through the final report chunk for all 
   });
   children.subscribe(capture);
   t.after(() => children.unsubscribe(capture));
+  return probes;
+}
+
+test("invocation timing covers the start through the final report chunk for all 64 calls", async t => {
+  const { measureInvocations } = await import("./measure.mjs");
+  const probes = splitFrames(t);
   const result = await measureInvocations(worker, { ...configuration, hostPhases: true, loopPhases: true });
   for (const [v, version] of ["v1", "v2"].entries()) {
     assert.equal(probes[version].length, 2);

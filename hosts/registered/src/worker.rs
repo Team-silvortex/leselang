@@ -2,6 +2,7 @@
 //! stdout is a carrier only; no Tauri runtime, child application or evaluator.
 #[cfg(feature = "bench-exchange")]
 mod exchange_bench;
+mod input;
 mod json_lines;
 mod operations;
 mod output;
@@ -21,14 +22,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    io::{BufReader, Write},
+    io::Write,
     process::ExitCode,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, sync_channel},
     },
-    thread,
     time::{Duration, Instant},
 };
 
@@ -188,14 +187,13 @@ fn encode_frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String>
 
 type Incoming = Result<Option<Value>, String>;
 
-/// A reader and bounded output keep stalled I/O inside the main thread's
-/// deadline. Writable local streams can skip the writer thread. Returning
-/// from main ends the process even if a background OS call is blocked.
+/// Local sequential exchanges can complete on the VM thread. Blocking
+/// transports keep their bounded channels. Returning from main ends the
+/// process even if a background OS call is blocked.
 struct StdioTransport {
     version: u32,
     outgoing: output::Output,
-    // Only a reusable idle process admits clean EOF between frames.
-    incoming: Receiver<Incoming>,
+    incoming: input::Input,
     live: Arc<AtomicBool>,
     pending: Arc<Mutex<Option<Pending>>>,
     #[cfg(feature = "bench-exchange")]
@@ -207,63 +205,17 @@ impl StdioTransport {
         restart: Option<Arc<AtomicBool>>,
         #[cfg(feature = "bench-exchange")] measure: Option<exchange_bench::Mode>,
     ) -> Self {
-        let (replies, incoming) = sync_channel(1);
-        let replies = Arc::new(replies);
         let live = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(Mutex::new(None));
         #[cfg(feature = "bench-exchange")]
         let probe = measure.map(exchange_bench::Probe::new);
-        let outgoing = output::stdout(
-            Arc::downgrade(&replies),
+        let (incoming, outgoing) = input::open(
+            restart,
+            live.clone(),
+            pending.clone(),
             #[cfg(feature = "bench-exchange")]
             probe.as_ref().map(|p| p.clock.clone()),
         );
-        let reader_live = live.clone();
-        let reader_pending = pending.clone();
-        #[cfg(feature = "bench-exchange")]
-        let reader_clock = probe.as_ref().map(|p| p.clock.clone());
-        thread::spawn(move || {
-            let mut reader = BufReader::new(std::io::stdin());
-            let mut first = true;
-            while reader_live.load(Ordering::Acquire) {
-                let record = if first {
-                    first = false;
-                    reuse::read_start(
-                        &mut reader,
-                        #[cfg(feature = "bench-exchange")]
-                        reader_clock.as_deref(),
-                    )
-                    .map(Some)
-                } else if let Some(restart) = &restart {
-                    reuse::read_next(
-                        &mut reader,
-                        restart,
-                        &reader_pending,
-                        #[cfg(feature = "bench-exchange")]
-                        reader_clock.as_deref(),
-                    )
-                } else {
-                    read_record(&mut reader, WIRE_LIMIT)
-                        .and_then(|value| deliver(&reader_pending, value))
-                        .map(Some)
-                };
-                let last = !matches!(record, Ok(Some(_)));
-                if record.is_err() {
-                    reader_live.store(false, Ordering::Release);
-                }
-                #[cfg(feature = "bench-exchange")]
-                if let Some(clock) = &reader_clock {
-                    clock.sending();
-                }
-                if replies.try_send(record).is_err() {
-                    reader_live.store(false, Ordering::Release);
-                    break;
-                }
-                if last {
-                    break;
-                }
-            }
-        });
         Self {
             version: 1,
             outgoing,
@@ -291,11 +243,11 @@ impl StdioTransport {
     }
 
     fn initial(&self) -> Result<Option<Value>, String> {
-        let value = self
-            .incoming
-            .recv_timeout(TIMEOUT)
-            .map_err(|_| "worker start deadline exceeded")??;
-        if !self.is_live() {
+        let value =
+            self.incoming
+                .receive(&self.outgoing, TIMEOUT, "worker start deadline exceeded")?;
+        // Only read_next between complete executions can return a clean EOF.
+        if value.is_some() && !self.is_live() {
             return Err("worker connection closed before admission".into());
         }
         Ok(value)
@@ -379,7 +331,7 @@ impl Transport for StdioTransport {
     }
 
     fn is_live(&self) -> bool {
-        self.live.load(Ordering::Acquire)
+        self.live.load(Ordering::Acquire) && self.incoming.is_quiet()
     }
 }
 
@@ -413,8 +365,11 @@ impl Transport for &StdioTransport {
                 self.encode_request(RequestFrame::new(self.version, &challenge, &request))?;
             let reply = self.outgoing.request(bytes, began, TIMEOUT, |remaining| {
                 self.incoming
-                    .recv_timeout(remaining)
-                    .map_err(|_| "worker reply deadline exceeded; outcome may be partial")??
+                    .receive(
+                        &self.outgoing,
+                        remaining,
+                        "worker reply deadline exceeded; outcome may be partial",
+                    )?
                     .ok_or_else(|| "worker connection closed before reply".into())
             })?;
             #[cfg(feature = "bench-exchange")]
@@ -435,7 +390,7 @@ impl Transport for &StdioTransport {
     }
 
     fn is_live(&self) -> bool {
-        self.live.load(Ordering::Acquire)
+        (**self).is_live()
     }
 }
 

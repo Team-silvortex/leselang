@@ -57,16 +57,93 @@ function exchanges(task, rows) {
   });
 }
 
+// The last request chunk and the reply write surround Node's decode-to-write
+// interval. This entire window is inside worker transit, even on split frames.
+// Use elapsed times only. Neither residual is a kernel scheduling measurement.
+function deliveryParts(effect, wall) {
+  assert.ok(Number.isSafeInteger(wall) && effect.node_ns <= wall && wall <= effect.transit_ns,
+    "Node request window must fit inside worker transit");
+  return { node_gap_ns: wall - effect.node_ns, delivery_ns: effect.transit_ns - wall };
+}
+
+const returnFields = ["to_result_grant_ns", "grant_to_stream_ns", "stream_to_grant_ns", "grant_to_encode_ns"];
+
+const resumeFields = ["record_ns", "stream_exit_ns", "tick_ns", "between_ns", "job_to_grant_ns"];
+
+function partition(row, fields, total) {
+  assert.ok(row && Object.keys(row).length === fields.length &&
+    fields.every(k => Object.hasOwn(row, k) && Number.isSafeInteger(row[k]) && row[k] >= 0)
+    && fields.reduce((s, k) => s + row[k], 0) === total, "invalid return interval");
+}
+
+function dispatchParts(sample, before, intervals, i, resume) {
+  const after = sample.handler_ns - sample.application_ns - before;
+  assert.ok(Number.isSafeInteger(before) && before >= 0 && after >= 0, "invalid callback interval");
+  const parts = { before_callback_ns: before, after_callback_ns: after };
+  if (intervals !== undefined) {
+    const row = intervals[i];
+    partition(row, returnFields, after);
+    Object.assign(parts, row);
+    if (resume !== undefined) {
+      const detail = resume[i];
+      partition(detail, resumeFields, row.stream_to_grant_ns);
+      Object.assign(parts, detail, { exit_to_job_ns: detail.tick_ns + detail.between_ns });
+    }
+  }
+  return parts;
+}
+
 // Keep old archives intact. Rank each operation independently, even when
 // two requests belong to the same invocation.
 export function effectTail(task, rows) {
-  const matrix = exchanges(task, rows).filter((_, i) => ordinaryStart(rows[i].effects[0].start));
+  const dispatch = rows[0]?.before_callback_ns !== undefined;
+  const returns = rows[0]?.return_ns !== undefined;
+  const resume = rows[0]?.resume_ns !== undefined;
+  assert.ok((!resume || returns) && (!returns || dispatch));
+  const counters = rows[0]?.loop !== undefined;
+  const passive = rows[0]?.request_ns !== undefined;
+  assert.ok(!(counters && passive));
+  const matrix = exchanges(task, rows);
+  for (const [i, effects] of matrix.entries()) {
+    const { loop, request_ns, before_callback_ns, effects: samples } = rows[i];
+    assert.equal(before_callback_ns !== undefined, dispatch, "mixed dispatch timing modes");
+    const intervals = rows[i].return_ns;
+    assert.equal(intervals !== undefined, returns, "mixed return timing modes");
+    if (returns) assert.ok(Array.isArray(intervals) && intervals.length === effects.length);
+    assert.equal(rows[i].resume_ns !== undefined, resume, "mixed resume timing modes");
+    if (resume) assert.ok(Array.isArray(rows[i].resume_ns) && rows[i].resume_ns.length === effects.length);
+    if (dispatch) {
+      assert.ok(Array.isArray(before_callback_ns) && before_callback_ns.length === effects.length);
+      for (const [j, phase] of effects.entries()) Object.assign(phase, dispatchParts(samples[j], before_callback_ns[j], intervals, j, rows[i].resume_ns));
+    }
+    assert.equal(loop !== undefined, counters, "mixed loop timing modes");
+    assert.equal(request_ns !== undefined, passive, "mixed delivery timing modes");
+    if (counters) assert.ok(Array.isArray(loop) && loop.length === 2 * effects.length + 1);
+    if (passive) assert.ok(Array.isArray(request_ns) && request_ns.length === effects.length);
+    if (counters || passive) {
+      for (const [j, phase] of effects.entries()) {
+        const wall = counters ? loop[2 * j + 1].wall_ns : request_ns[j];
+        Object.assign(phase, deliveryParts(samples[j], wall));
+      }
+    }
+  }
+  const ordinary = matrix.filter((_, i) => ordinaryStart(rows[i].effects[0].start));
   return Object.fromEntries(tasks[task].map((name, i) => {
-    const calls = matrix.map(row => {
+    const calls = ordinary.map(row => {
       const { exchange_ns, outbound_ns, inbound_ns, pipe_ns, json_ns, handler_ns, other_ns } = row[i];
       const handoff_ns = outbound_ns + inbound_ns;
       assert.equal(handoff_ns + pipe_ns + json_ns + handler_ns + other_ns, exchange_ns);
-      return { exchange_ns, handoff_ns, outbound_ns, inbound_ns, pipe_ns, json_ns, handler_ns, other_ns };
+      const { application_ns, dispatch_ns, before_callback_ns, after_callback_ns } = row[i];
+      const parts = { exchange_ns, handoff_ns, outbound_ns, inbound_ns, pipe_ns, json_ns, handler_ns, other_ns,
+        application_ns, dispatch_ns, ...(dispatch && { before_callback_ns, after_callback_ns }) };
+      if (returns) for (const k of returnFields) parts[k] = row[i][k];
+      if (resume) for (const k of [...resumeFields, "exit_to_job_ns"]) parts[k] = row[i][k];
+      if (counters || passive) {
+        const { node_gap_ns, delivery_ns } = row[i];
+        assert.equal(node_gap_ns + delivery_ns, pipe_ns);
+        return { ...parts, node_gap_ns, delivery_ns };
+      }
+      return parts;
     });
     return [name, rankedBands(calls, "exchange_ns")];
   }));
@@ -107,15 +184,20 @@ export function rotationStats(rows) {
 }
 
 export function summarize(raw, { pairs, warmup, reverse, invocations = false, nodePhases = false,
-  reportPhases = false, rotationPhases = false, hostPhases = false, loopPhases = false }) {
+  reportPhases = false, rotationPhases = false, hostPhases = false, loopPhases = false, deliveryPhases = false,
+  dispatchPhases = false, returnPhases = false, resumePhases = false }) {
+  assert.ok(typeof resumePhases === "boolean" && (!resumePhases || returnPhases));
+  assert.ok(typeof returnPhases === "boolean" && (!returnPhases || (dispatchPhases && !invocations)));
+  assert.equal(typeof dispatchPhases, "boolean");
   assert.equal(typeof invocations, "boolean");
   assert.ok(typeof nodePhases === "boolean" && (!nodePhases || invocations));
   assert.ok(typeof reportPhases === "boolean" && (!reportPhases || nodePhases));
   assert.ok(typeof rotationPhases === "boolean" && (!rotationPhases || reportPhases));
   assert.ok(typeof hostPhases === "boolean" && (!hostPhases || reportPhases));
   assert.ok(typeof loopPhases === "boolean" && (!loopPhases || hostPhases));
+  assert.ok(typeof deliveryPhases === "boolean" && (!deliveryPhases || (hostPhases && !loopPhases)));
   const fieldCount = (invocations ? 8 : 6) + Number(nodePhases) + Number(reportPhases) + Number(hostPhases)
-    + Number(loopPhases);
+    + Number(loopPhases) + Number(deliveryPhases) + Number(dispatchPhases) + Number(returnPhases) + Number(resumePhases);
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
   assert.equal(typeof reverse, "boolean");
   const results = { v1: {}, v2: {} };
@@ -133,6 +215,16 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
         assert.equal(row.report !== undefined, reportPhases);
         assert.equal(Object.hasOwn(row, "host"), hostPhases);
         assert.equal(Object.hasOwn(row, "loop"), loopPhases);
+        assert.equal(Object.hasOwn(row, "request_ns"), deliveryPhases);
+        assert.equal(Object.hasOwn(row, "before_callback_ns"), dispatchPhases);
+        assert.equal(Object.hasOwn(row, "return_ns"), returnPhases);
+        assert.equal(Object.hasOwn(row, "resume_ns"), resumePhases);
+        if (resumePhases) assert.ok(Array.isArray(row.resume_ns) && row.resume_ns.length === row.effects.length);
+        if (returnPhases) assert.ok(Array.isArray(row.return_ns) && row.return_ns.length === row.effects.length);
+        if (dispatchPhases) {
+          assert.ok(Array.isArray(row.before_callback_ns) && row.before_callback_ns.length === row.effects.length);
+        }
+        if (deliveryPhases) assert.ok(Array.isArray(row.request_ns) && row.request_ns.length === row.effects.length);
         assert.equal(row.first, (i + v + t + Number(reverse)) % 2 ? "probe" : "plain");
         assert.equal(row.spawn, i % 64 === 0);
         assert.equal(row.compilation, v ? row.spawn ? "compiled" : "reused" : null);
@@ -140,6 +232,8 @@ export function summarize(raw, { pairs, warmup, reverse, invocations = false, no
         for (const [j, sample] of row.effects.entries()) {
           assert.equal(sample.start, i % 64 + 1);
           assert.equal(sample.request, j + 1);
+          if (deliveryPhases) deliveryParts(sample, row.request_ns[j]);
+          if (dispatchPhases) dispatchParts(sample, row.before_callback_ns[j], row.return_ns, j, row.resume_ns);
         }
       }
       results[version][task] = summarizeTask(task, rows);
@@ -269,7 +363,7 @@ export function loopTail(task, rows) {
       assert.equal(Object.keys(point).length, 3);
       assert.ok([wall_ns, idle_ns, cpu_us].every(n => Number.isSafeInteger(n) && n >= 0));
       assert.ok(idle_ns <= wall_ns && Number.isSafeInteger(cpu_us * 1000));
-      if (i % 2) assert.ok(wall_ns >= effects[(i - 1) / 2].node_ns);
+      if (i % 2) deliveryParts(effects[(i - 1) / 2], wall_ns);
       // CPU has microsecond granularity. Retain negative differences.
       const cpu_ns = cpu_us * 1000;
       const residual_ns = wall_ns - idle_ns - cpu_ns;

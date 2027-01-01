@@ -25,6 +25,18 @@ test("frozen application inventory and permuted wire fields yield the same order
   assert.deepEqual(report.latest.map(row => [row.identifier, row.clicks]), [["z", 0n], ["a", 0xffff_ffffn]]);
 });
 
+test("single-control snapshots need no identifier index and larger lists still reject duplicates", t => {
+  const row = control("review", "pending");
+  const adds = t.mock.method(Set.prototype, "add");
+  const single = snapshots([row]);
+  adds.mock.restore();
+  assert.deepEqual(JSON.parse(single), [row]);
+  assert.throws(() => snapshots([{ ...row }, control("other"), control("review", "done")]),
+    /invalid_application_observation/);
+  assert.throws(() => snapshots([control("")]), /invalid_application_observation/);
+  assert.equal(adds.mock.calls.filter(call => call.arguments[0] === row.identifier).length, 0);
+});
+
 test("standard application rows produce canonical snapshots without sorting their field names", () => {
   const first = Object.freeze(control("z", "last"));
   const second = Object.freeze(Object.assign(Object.create(null),
@@ -110,6 +122,8 @@ test("an application row with a replacement field fails the observation check", 
 test("application evidence rejects non-data properties and holes before diagnosing row contents", () => {
   const invalid = { ...control("a"), clicks: -1 };
   assert.throws(() => snapshots([invalid]), /invalid_application_observation/);
+  const extra = { ...control("a"), annotation: true };
+  assert.throws(() => snapshots([extra, control("b")]), /invalid_application_observation/);
   const hidden = Object.defineProperty(control("b"), "title", { enumerable: false });
   const symbol = { ...control("b"), [Symbol("note")]: "annotation" };
   let reads = 0;
@@ -118,7 +132,7 @@ test("application evidence rejects non-data properties and holes before diagnosi
   const arrayAccessor = Object.defineProperty([invalid, control("b")], 1, accessor);
   const hole = [invalid];
   hole.length = 2;
-  for (const rows of [[invalid, hidden], [invalid, symbol], [invalid, rowAccessor], arrayAccessor, hole]) {
+  for (const rows of [[invalid, hidden], [invalid, symbol], [invalid, rowAccessor], [extra, rowAccessor], arrayAccessor, hole]) {
     assert.throws(() => snapshots(rows), /invalid_application_evidence/);
   }
   assert.equal(reads, 0);

@@ -142,7 +142,8 @@ application owns discovery and verification. See the
 | `src/gateway.rs` | Bounded registered-object transport, observations and lifecycle checks |
 | `src/host.rs` | Local object authority, metering, dispatch and reply acceptance |
 | `src/task.rs` | Prepared scalar task admission and fixed registered report identity |
-| `src/worker.rs`, `src/worker/json_lines.rs` | One-task stdio process and bounded JSON Lines framing |
+| `src/worker.rs`, `src/worker/json_lines.rs` | Stdio worker, reply correlation and bounded JSON Lines framing |
+| `src/worker/input.rs`, `src/worker/output.rs` | [Direct local streams and bounded background I/O](../../docs/operations-host-protocol.md#delivering-frames-under-pressure) |
 | `src/worker/operations.rs` | Worker v4 declaration admission, scalar encoding and explicit VM driving |
 | `src/bin/leselang-agent-worker.rs` | Standalone CLI entry |
 | `tests/boundary.rs`, `tests/consumer/` | Resolved dependency isolation and independent Rust usage |

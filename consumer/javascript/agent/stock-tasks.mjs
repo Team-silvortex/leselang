@@ -12,10 +12,10 @@ export function verifyStockTask({ before, after, plan, report, receipts }) {
     && verifyReservation(before, after, report, plan.arguments.item);
 }
 
-export function createStockTasks({ stock = new Stock(), grants = () => [],
+export function createStockTasks({ stock = new Stock(), grants = () => [], workerReuse,
   executable = process.platform === "win32" ? worker + ".exe" : worker } = {}) {
   const agent = createNodeTaskHost({
-    descriptor, executable, registry: bindOperations(stock), grants,
+    descriptor, executable, workerReuse, registry: bindOperations(stock), grants,
     observe: () => stock.observe(),
     receiptOperations: ["stock.reserve"],
     verify: verifyStockTask,

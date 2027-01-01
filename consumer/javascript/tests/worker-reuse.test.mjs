@@ -9,7 +9,7 @@ import { createSessionLog } from "@leselang/bridge";
 import { createNodeOperationHost, createNodeTaskHost } from "@leselang/bridge/node";
 import { createCommitOnlyRegistry } from "@leselang/bridge/operations";
 import { bindOperations, descriptor } from "../agent/generated/bindings.mjs";
-import { verifyStockTask } from "../agent/stock-tasks.mjs";
+import { createStockTasks, verifyStockTask } from "../agent/stock-tasks.mjs";
 import { Stock } from "../agent/stock.mts";
 import { worker } from "../agent/worker.mjs";
 
@@ -43,6 +43,10 @@ function stockRegistry(stock, dispatch, kind) {
   return createCommitOnlyRegistry(operations);
 }
 
+function ledgerOf({ available, reservations }) {
+  return { available: String(available), reservations: reservations.map(([id, item]) => [String(id), item]) };
+}
+
 function open(t, dispatch, workerReuse = "sequential-v1", kind = "custom") {
   const stock = new Stock(), processes = [], receipts = [], compilations = [];
   captureChildren(t, processes, workerReuse === "sequential-v2" ? compilations : undefined);
@@ -59,11 +63,8 @@ function open(t, dispatch, workerReuse = "sequential-v1", kind = "custom") {
     },
   });
   t.after(() => agent.close());
-  function ledger() {
-    const { available, reservations } = stock.snapshot();
-    return { available: available.toString(), reservations: reservations.map(([id, item]) => [id.toString(), item]) };
-  }
-  return { agent, ledger, processes, receipts, compilations, grant: allowed => { grants = allowed; } };
+  return { agent, ledger: () => ledgerOf(stock.snapshot()), processes, receipts, compilations,
+    grant: allowed => { grants = allowed; } };
 }
 
 function captureChildren(t, processes, compilations) {
@@ -81,6 +82,26 @@ function captureChildren(t, processes, compilations) {
   });
   children.subscribe(capture);
   t.after(() => children.unsubscribe(capture));
+}
+
+for (const contract of [undefined, reuse, v2]) {
+  const workerReuse = contract && "sequential-v" + contract.reuse_version;
+  test("stock entry preserves the caller's worker choice and rechecks grants " + (workerReuse ?? "default"), async t => {
+    const processes = [];
+    captureChildren(t, processes);
+    let grants = [];
+    const { agent, snapshot } = createStockTasks({
+      executable, grants: () => grants, ...(workerReuse && { workerReuse }),
+    });
+    t.after(() => agent.close());
+    // Reserve, read back with read-only authority, then refuse a second reservation.
+    for (const step of reuse.sequence.slice(1)) {
+      grants = step.grants;
+      assert.deepEqual(await agent.invoke(step.task, step.arguments), outcomes[step.outcome]);
+      assert.deepEqual(ledgerOf(snapshot()), ledgers[step.ledger]);
+    }
+    assert.deepEqual(processes.map(child => child.spawnargs.at(-1)), contract ? [contract.flag] : ["--serve", "--serve"]);
+  });
 }
 
 for (const contract of [reuse, v2]) {

@@ -923,28 +923,64 @@ exit "$(cat "$0.exit")"
     }
 
     #[test]
+    fn direct_child_capture_retains_both_prefixes_at_the_deadline() {
+        let fixture = Fixture::new();
+        fixture.script("#!/bin/sh\nprintf prefix\nprintf trace >&2\nexec sleep 5\n");
+        let before = std::time::Instant::now();
+        // Startup can consume the whole wall-clock budget. Trigger expiry only
+        // after both readers have delivered bytes, with a guard for a stuck host.
+        let captured =
+            process::capture_until(&fixture.0.join("host"), &[], 32, |output, elapsed| {
+                (output.stdout.len() >= b"prefix".len() && output.stderr.len() >= b"trace".len())
+                    || elapsed >= Duration::from_secs(3)
+            })
+            .unwrap();
+        assert_eq!(
+            captured.require_success().unwrap_err(),
+            "host deadline exceeded; outcome may be partial"
+        );
+        assert!(before.elapsed() < Duration::from_secs(3));
+        assert_eq!(captured.stdout, b"prefix");
+        assert_eq!(captured.stderr, b"trace");
+    }
+
+    #[test]
     fn direct_child_capture_bounds_both_pipes_and_stops_at_a_deadline() {
-        for case in 0..3 {
+        let silent = Fixture::new();
+        silent.script("#!/bin/sh\nexec sleep 5\n");
+        let timeout = Duration::from_secs(1);
+        let started = std::time::Instant::now();
+        let captured = process::capture(&silent.0.join("host"), &[], 32, timeout).unwrap();
+        assert!((timeout..Duration::from_secs(3)).contains(&started.elapsed()));
+        assert_eq!(
+            captured.require_success().unwrap_err(),
+            "host deadline exceeded; outcome may be partial"
+        );
+        assert!(captured.stdout.is_empty());
+        assert!(captured.stderr.is_empty());
+
+        // Exercise the byte limits independently of the short deadline above.
+        for (script, stdout, stderr) in [
+            ("#!/bin/sh\nexec cat \"$0.catalog\"\n", 33, 0),
+            (
+                "#!/bin/sh\nexec cat \"$0.catalog\" >&2\n",
+                0,
+                128 * 1024 + 1,
+            ),
+        ] {
             let fixture = Fixture::new();
-            fixture.script(match case {
-                0 => "#!/bin/sh\nprintf prefix\nprintf trace >&2\nexec sleep 5\n",
-                1 => "#!/bin/sh\ncat \"$0.catalog\"\n",
-                _ => "#!/bin/sh\ncat \"$0.catalog\" >&2\n",
-            });
-            if case == 2 {
-                fixture.write("host.catalog", &vec![b'x'; 128 * 1024 + 1]);
-            }
-            let before = std::time::Instant::now();
+            fixture.script(script);
+            fixture.write("host.catalog", &vec![b'x'; stdout + stderr + 1]);
+            let started = std::time::Instant::now();
             let captured =
-                process::capture(&fixture.0.join("host"), &[], 32, Duration::from_secs(1)).unwrap();
-            assert!(captured.require_success().is_err());
-            assert!(before.elapsed() < Duration::from_secs(3));
-            assert!(captured.stdout.len() <= 33);
-            assert!(captured.stderr.len() <= 128 * 1024 + 1);
-            if case == 0 {
-                assert_eq!(captured.stdout, b"prefix");
-                assert_eq!(captured.stderr, b"trace");
-            }
+                process::capture(&fixture.0.join("host"), &[], 32, HOST_TIMEOUT).unwrap();
+            assert!(started.elapsed() < Duration::from_secs(3));
+            assert_eq!(
+                captured.require_success().unwrap_err(),
+                "host output exceeds its byte limit; outcome may be partial"
+            );
+            assert_eq!(captured.stdout.len(), stdout);
+            assert_eq!(captured.stderr.len(), stderr);
         }
     }
 

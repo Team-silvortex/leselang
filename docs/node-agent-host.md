@@ -241,6 +241,13 @@ Configure the Node transport with the resulting absolute
 download or install a runtime implicitly. Source dependencies are repository
 local; this is a local build/install flow, not a published binary distribution.
 
+Keep the selected worker at its installed path across calls. Copying the
+same executable into a new temporary file for each task can incur a large
+[first-launch delay on macOS](acceptance/javascript.md#2026-12-30--worker-launch-to-the-first-effect).
+Using the installed file still lets each task start a fresh process.
+Measure the first launch after installing or updating separately from
+later starts of that file.
+
 ## Compose An Application Entry
 
 An independent application imports both entries from the installed package:

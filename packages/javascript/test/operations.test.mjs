@@ -57,6 +57,29 @@ test("discovery owns public schemas independently of grants and handler identiti
   assert.equal(called, 1);
 });
 
+test("zero and single parameter Effects each own one fresh argument record", async t => {
+  const seen = [];
+  const operation = parameters => definition({ parameters, handle(args) {
+    seen.push(args);
+    return args.quantity ?? 0n;
+  } });
+  const registry = createOperationRegistry([operation({ quantity: "integer" })]);
+  const empty = createCommitOnlyRegistry([operation({})]);
+  const authority = grant();
+  const input = Object.freeze({ quantity: "9007199254740999" });
+  const create = t.mock.method(Object, "create");
+  const calls = [empty, registry, empty, registry].map(current =>
+    current.dispatch("batch.reserve", current === empty ? {} : input, authority));
+  const records = create.mock.calls.filter(call => call.arguments[0] === null).map(call => call.result);
+  create.mock.restore();
+  assert.deepEqual(await Promise.all(calls), ["0", input.quantity, "0", input.quantity]);
+  assert.equal(input.quantity, "9007199254740999");
+  assert.equal(new Set(seen).size, 4);
+  assert.ok(seen.every(args => Object.isFrozen(args) && Object.getPrototypeOf(args) === null));
+  assert.equal(records.length, 4);
+  seen.forEach((args, i) => assert.equal(args, records[i]));
+});
+
 test("dispatch preserves declared parameter order and takes fresh values on every call", async () => {
   const seen = [];
   const parameters = { quantity: "integer", label: "string" };

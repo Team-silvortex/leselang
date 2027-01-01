@@ -136,8 +136,9 @@ For repeated calls on one endpoint, workers 0.4.3 through 0.5.2 also offer
 
 ### Delivering frames under pressure
 
-Give the worker exclusive use of its stdout endpoint. Read from the other
-end. Keep application messages and logs off the protocol stream.
+Give the worker exclusive use of its stdin and stdout endpoints. Write and
+read from the other ends. Keep application messages and logs off the protocol
+streams.
 
 The [worker output code](../hosts/registered/src/worker/output.rs) can send
 one frame directly on a connected local Unix stream on macOS and Linux.
@@ -146,6 +147,18 @@ restores the mode before handing off. Duplicates of that endpoint share its
 flags. A full buffer, interrupted send or partial write moves the unsent
 bytes and all later frames to one bounded writer. Pipes, files and other
 platforms start with that writer.
+
+For [sequential workers](#sequential-workers) with two connected local
+streams on macOS or Linux, the [input reader](../hosts/registered/src/worker/input.rs)
+can read the next frame on the VM thread. Each fragment uses the time left
+on the same deadline. While a task is active, a disconnect or unsolicited
+input at a liveness check retires the connection. Closing stdin between
+completed tasks still ends the worker cleanly.
+
+If output switches to the bounded writer, the next receive hands the input
+buffer to a background reader. A failed write can then wake the VM even
+when the host sends nothing. One-shot workers, ordinary pipes and other
+platforms use the background reader from the start.
 
 The request deadline includes delivery and the reply. A response that
 arrives early still needs the complete frame to have been written. A late

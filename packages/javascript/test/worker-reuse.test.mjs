@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import { syncBuiltinESMExports } from "node:module";
 import timers from "node:timers";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,7 @@ function fixture(t, mode = "ok", overrides = {}) {
     assert.equal(await host.verify(raw, plan, signal), true);
     return Number(JSON.parse(raw).result.value);
   };
-  return { run, writes: () => writes };
+  return { host, run, writes: () => writes };
 }
 
 test("the exchange benchmark marks only request decoding, dispatch and reply submission", async t => {
@@ -74,6 +75,19 @@ test("a quiet sequential worker allocates no per-task diagnostic decoder", async
   assert.equal(decoder.mock.callCount(), 0);
 });
 
+test("a resumed worker needs no empty frame buffer for each new task", async t => {
+  const { run } = fixture(t);
+  assert.equal(await run(), 1);
+  const alloc = t.mock.method(Buffer, "alloc");
+  try {
+    assert.equal(await run(), 2);
+    assert.equal(await run(), 3);
+  } finally {
+    alloc.mock.restore();
+  }
+  assert.equal(alloc.mock.calls.filter(call => call.arguments[0] === 0).length, 0);
+});
+
 test("only an explicit scalar v4 opt-in may reuse a worker, rotating after 64 reports", async t => {
   const fresh = fixture(t, "ok", { workerReuse: undefined });
   assert.deepEqual([await fresh.run(), await fresh.run()], [1, 1]);
@@ -103,6 +117,39 @@ test("one idle callback handles independent deadlines cleared once through rotat
     cleared.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+test("a reused start goes to stdin as one UTF-8 line with the new scope and challenge", async t => {
+  const { host } = fixture(t, "v2", { workerReuse: "sequential-v2" });
+  const children = channel("child_process");
+  let write;
+  const watch = ({ process: child }) => child.once("spawn", () => { write = t.mock.method(child.stdin, "write"); });
+  children.subscribe(watch);
+  try {
+    const plan = { source: "雪🌿", summary: "Test", inputMode: "named_strings", arguments: { label: "first" } };
+    const first = new AbortController().signal, second = new AbortController().signal;
+    const raw = await host.execute(plan, first);
+    assert.equal(await host.verify(raw, plan, first), true);
+    plan.arguments.label = "改写";
+    const pending = host.execute(plan, second);
+    plan.arguments.label = "later";
+    // The wire owns the submitted value. The edited plan cannot verify it.
+    assert.equal(await host.verify(await pending, plan, second), false);
+  } finally {
+    children.unsubscribe(watch);
+    write?.mock.restore();
+  }
+  assert.equal(write.mock.callCount(), 2);
+  const starts = write.mock.calls.map(({ arguments: [line, encoding] }) => {
+    assert.equal(typeof line, "string");
+    assert.equal(encoding, "utf8");
+    assert.equal(line.indexOf("\n"), line.length - 1);
+    return JSON.parse(line);
+  });
+  assert.deepEqual(starts.map(start => start.source), ["雪🌿", "雪🌿"]);
+  assert.deepEqual(starts.map(start => start.arguments), [{ label: "first" }, { label: "改写" }]);
+  assert.notEqual(starts[0].scope.session, starts[1].scope.session);
+  assert.notEqual(starts[0].start_challenge, starts[1].start_challenge);
 });
 
 test("sequential-v2 requires its own handshake and keeps compilation outside the operation report", async t => {

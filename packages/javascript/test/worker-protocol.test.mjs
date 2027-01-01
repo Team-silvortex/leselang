@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import test from "node:test";
-import { admitWorkerChallenge, checkWorkerRequestSize, decodeWorkerJson, FRAME_LIMIT, parseWorkerJsonText, validText } from "../dist/node/worker-protocol.js";
+import { admitWorkerChallenge, checkWorkerRequestSize, decodeWorkerJson, exact, FRAME_LIMIT, parseWorkerJsonText, validText } from "../dist/node/worker-protocol.js";
 
 const read = (source, version) => decodeWorkerJson(Buffer.from(source), version);
+
+test("worker shape checks require every expected own key regardless of wire order", () => {
+  const keys = Object.freeze(["type", "value"]);
+  exact(read('{"value":"done","type":"string"}', 4), keys);
+  exact({}, []);
+  for (const record of [null, [], "ok", { type: "string" }, { type: "string", extra: 0 },
+    { type: "string", value: "done", extra: 0 }, { __proto__: { value: "done" }, type: "string", extra: 0 }]) {
+    assert.throws(() => exact(record, keys), /node_worker_invalid_frame/);
+  }
+});
+
+test("checking a worker result needs no new field iterator", t => {
+  const keys = ["type", "value"];
+  const iterator = t.mock.fn(keys[Symbol.iterator]);
+  keys[Symbol.iterator] = iterator;
+  exact(read('{"type":"string","value":"done"}', 4), keys);
+  assert.equal(iterator.mock.callCount(), 0);
+});
 
 test("short worker text needs no byte count and rejects only unpaired surrogates", t => {
   const bytes = t.mock.method(Buffer, "byteLength");
@@ -77,6 +95,23 @@ test("a worker challenge remains consumed for the full run and starts fresh in a
   assert.equal(admitWorkerChallenge(next, challenges), next);
   assert.throws(() => admitWorkerChallenge(first, challenges), /node_worker_invalid_request/);
   assert.equal(admitWorkerChallenge(first, new Set()), first);
+});
+
+test("challenge admission uses one set operation per well-formed value and leaves duplicates consumed", t => {
+  const first = "01".repeat(32), next = "fe".repeat(32);
+  const seen = new Set([first]);
+  const lookups = t.mock.method(seen, "has");
+  const inserts = t.mock.method(seen, "add");
+  for (const malformed of [null, [next], next.slice(2), next.toUpperCase()]) {
+    assert.throws(() => admitWorkerChallenge(malformed, seen), /node_worker_invalid_request/);
+  }
+  assert.equal(lookups.mock.callCount() + inserts.mock.callCount(), 0);
+  assert.equal(admitWorkerChallenge(next, seen), next);
+  for (const value of [first, next]) {
+    assert.throws(() => admitWorkerChallenge(value, seen), /node_worker_invalid_request/);
+  }
+  assert.deepEqual([...seen], [first, next]);
+  assert.equal(lookups.mock.callCount() + inserts.mock.callCount(), 3);
 });
 
 test("plain and escaped worker strings retain their contents and key identity", () => {

@@ -1,7 +1,7 @@
 //! Only the standalone worker owns this end of the local stream.
 use std::{io, mem::size_of, os::fd::AsRawFd};
 
-pub(super) fn is_local_stream(socket: &impl AsRawFd) -> bool {
+pub(in crate::worker) fn is_local_stream(socket: &impl AsRawFd) -> bool {
     let fd = socket.as_raw_fd();
     let mut kind: libc::c_int = 0;
     let mut len = size_of::<libc::c_int>() as libc::socklen_t;

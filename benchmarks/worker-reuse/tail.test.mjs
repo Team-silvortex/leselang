@@ -3,6 +3,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants } from "node:zlib";
+import { sha } from "./archive.mjs";
+import { verify } from "./run.mjs";
 
 const root = fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/worker-handoff/", import.meta.url));
 const sdkRoot = fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/strict-json/", import.meta.url));
@@ -16,6 +19,81 @@ function changeSummary(run, mutate) {
     return JSON.stringify(summary);
   };
 }
+
+// Exercise the reader with known timings. Only these test fixtures are
+// relabelled. An actual change of order requires new measurements.
+function balancedFixtures(directory) {
+  const files = new Map();
+  for (const version of ["v1", "v2"]) for (const trial of ["trial", "repeat", "reverse", "reverse-repeat"]) {
+    const prefix = directory + version + "-" + trial + "/";
+    const meta = JSON.parse(readFileSync(prefix + "summary.json"));
+    const raw = verify(meta, readFileSync(prefix + "samples.json.br"));
+    meta.configuration.order = "lifetime-abba";
+    for (const rows of Object.values(raw)) for (const row of rows) {
+      if ([1, 2].includes(Math.floor(row.pair / 64) % 4)) {
+        row.first = row.first === "before" ? "after" : "before";
+      }
+    }
+    // Timing statistics don't change with the order labels. Keep the old
+    // expectations and use fast compression for these in-memory fixtures.
+    const bytes = Buffer.from(JSON.stringify(raw));
+    const compressed = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 1 } });
+    files.set(prefix + "summary.json", JSON.stringify({ ...meta, samples_sha256: sha(bytes), archive_sha256: sha(compressed) }));
+    files.set(prefix + "samples.json.br", compressed);
+  }
+  return path => files.get(path);
+}
+
+test("balanced lifetimes retain both launch positions and cannot be pooled with the old order", async () => {
+  const { analyze } = await import("./tail.mjs");
+  for (const dir of [root, sdkRoot]) {
+    const load = balancedFixtures(dir);
+    const result = analyze(dir, 50, load);
+    assert.equal(result.identity.order, "lifetime-abba");
+    for (const version of ["v1", "v2"]) for (const task of ["read_stock", "reserve_stock"]) {
+      const { sustained, lifecycle } = result[version][task];
+      assert.deepEqual(Object.values(lifecycle).map(group => group.pairs), [64, 64, 3904, 64]);
+      assert.equal(Object.values(lifecycle).reduce((sum, group) => sum + group.pairs, 0), sustained.pairs);
+      for (const phase of [lifecycle.launch, lifecycle.retirement]) {
+        assert.equal(phase.order.before_first.pairs, 32);
+        assert.equal(phase.order.after_first.pairs, 32);
+        assert.equal(phase.p95_delta_ns, phase.after_ns.p95 - phase.before_ns.p95);
+      }
+    }
+    assert.throws(() => analyze(dir, 50, path => path.includes("v2-reverse-repeat") ? readFileSync(path) : load(path)));
+  }
+});
+
+test("whole lifetime p95 keeps the phases of the same 64 calls when the SDK order reverses", async () => {
+  const { analyze } = await import("./tail.mjs");
+  const load = balancedFixtures(sdkRoot);
+  const { lifetime_sums: totals } = analyze(sdkRoot, 50, load).v2.reserve_stock;
+  assert.ok(totals, "missing distribution of 64-call sums");
+  assert.equal(totals.pairs, 64);
+  assert.equal(totals.order.before_first.pairs, 32);
+  assert.equal(totals.order.after_first.pairs, 32);
+  const trials = ["trial", "reverse", "repeat", "reverse-repeat"].map(name => {
+    const prefix = sdkRoot + "v2-" + name + "/";
+    return verify(JSON.parse(load(prefix + "summary.json")), load(prefix + "samples.json.br")).reserve_stock;
+  });
+  for (const arm of ["before", "after"]) {
+    const blocks = trials.flatMap((rows, trial) => {
+      const field = (trial % 2 ? (arm === "before" ? "after" : "before") : arm) + "_ns";
+      return Array.from({ length: 16 }, (_, i) => {
+        const calls = rows.slice(i * 64, i * 64 + 64).map(row => row[field]);
+        return { calls, total: calls.reduce((sum, ns) => sum + ns) };
+      });
+    });
+    const { calls, total } = blocks.toSorted((a, b) => a.total - b.total)[60];
+    assert.equal(totals[arm + "_ns"].p95, total);
+    assert.deepEqual(totals.p95_phases_ns[arm], {
+      launch: calls[0], first_reuse: calls[1], steady: calls.slice(2, 63).reduce((sum, ns) => sum + ns),
+      retirement: calls[63],
+    });
+  }
+  assert.equal(totals.p95_delta_ns, totals.after_ns.p95 - totals.before_ns.p95);
+  assert.ok(totals.p95_delta_ci95_ns[0] <= totals.p95_delta_ci95_ns[1]);
+});
 
 test("installed SDK tails normalize package order and require one untimed worker across both modes", async () => {
   const { analyze } = await import("./tail.mjs");
@@ -93,9 +171,41 @@ test("worker tails reject duplicate samples, mixed identities and incorrect summ
   }
 });
 
+const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("./tail.mjs", import.meta.url)),
+  ...args], { encoding: "utf8" });
+
+test("steady p95 splits by argument order using one strict baseline threshold across all trials", () => {
+  const { status, stdout, stderr } = run("--split-order", sdkRoot);
+  assert.equal(status, 0, stderr);
+  const result = JSON.parse(stdout);
+  const { pooled, forward, reverse, sets } = result.v2.reserve_stock;
+  // Two baseline timings equal the pooled threshold. Neither is above it.
+  assert.deepEqual(pooled, { pairs: 3904, before_p95_ns: 234792, after_p95_ns: 229917,
+    p95_delta_ns: -4875, before_only: 107, after_only: 78, both: 87 });
+  assert.deepEqual(forward, { pairs: 1952, before_p95_ns: 226125, after_p95_ns: 221000,
+    p95_delta_ns: -5125, before_only: 33, after_only: 25, both: 28 });
+  assert.deepEqual(reverse, { pairs: 1952, before_p95_ns: 244500, after_p95_ns: 237958,
+    p95_delta_ns: -6542, before_only: 74, after_only: 53, both: 59 });
+  assert.deepEqual(sets.map(s => s.after_only - s.before_only), [-20, -9]);
+  assert.equal(result.v1.read_stock.pooled.pairs, pooled.pairs);
+});
+
+test("order split pools matching roots once and refuses duplicate or mixed trials", () => {
+  const dir = name => fileURLToPath(new URL("../baselines/2026-12-13-macos-arm64/node-retirement/" + name, import.meta.url));
+  const a = dir("installed"), b = dir("repeat");
+  const { status, stdout, stderr } = run("--split-order", a, b);
+  assert.equal(status, 0, stderr);
+  const { pooled, sets } = JSON.parse(stdout).v2.reserve_stock;
+  assert.deepEqual(pooled, { pairs: 7808, before_p95_ns: 249875, after_p95_ns: 244542,
+    p95_delta_ns: -5333, before_only: 187, after_only: 154, both: 203 });
+  assert.deepEqual(sets.map(s => s.after_only - s.before_only), [-8, -11, -1, -13]);
+  assert.match(run("--split-order", a, a).stderr, /duplicate sample set/);
+  const mixed = run("--split-order", a, root);
+  assert.notEqual(mixed.status, 0);
+  assert.equal(mixed.stdout, "");
+});
+
 test("worker tail CLI prints one deterministic JSON record per root and rejects invalid counts", () => {
-  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("./tail.mjs", import.meta.url)),
-    ...args], { encoding: "utf8" });
   const { status, stdout, stderr } = run("--resamples", "50", root, root);
   assert.equal(status, 0, stderr);
   const records = stdout.trim().split("\n");

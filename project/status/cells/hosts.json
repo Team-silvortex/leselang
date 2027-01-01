@@ -187,6 +187,41 @@
           "anchor": "fences a late action crossing SDK copies after reattachment"
         },
         {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "fresh control lists skip array descriptor reads while nested arrays remain checked"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "a captured row reuses its field check in both public and canonical reads"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "a public read publishes the captured controls without discarded private rows"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "large public observations check the exact size without rebuilding private rows"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-evidence.test.mjs",
+          "anchor": "single-control snapshots need no identifier index and larger lists still reject duplicates"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "control names come from the binding without writing into the reader's descriptors"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/dynamic-application.test.mjs",
+          "anchor": "observation visits current slots in order without a filtered declaration list"
+        },
+        {
           "kind": "native-acceptance",
           "path": "docs/acceptance/javascript.md",
           "anchor": "Registered applications with two SDK copies",
@@ -281,9 +316,137 @@
           "anchor": "sequential-v2 reuses generated programs with fresh arguments, grants, Fuel and receipts"
         },
         {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/worker-reuse.test.mjs",
+          "anchor": "stock entry preserves the caller's worker choice and rechecks grants"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
+          "anchor": "a reused review worker cannot deliver a committed click to a replacement visit"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "a resumed worker needs no empty frame buffer for each new task"
+        },
+        {
           "kind": "unit-test",
           "path": "packages/javascript/test/worker-reuse.test.mjs",
           "anchor": "sequential-v2 retires malformed reports and cannot claim reuse on a fresh worker"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/tail.test.mjs",
+          "anchor": "whole lifetime p95 keeps the phases of the same 64 calls when the SDK order reverses"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "record checks reject a wrong shape before reading descriptors and preserve wire order"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "worker shape checks require every expected own key regardless of wire order"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "checking a worker result needs no new field iterator"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operations.test.mjs",
+          "anchor": "zero and single parameter Effects each own one fresh argument record"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
+          "anchor": "closed review attempts release their Effect signals after the request budget"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "review snapshots walk captured field names without per-record iterators"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "plain observations avoid mixed key lists and enumerate each Proxy only once per read"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "a changing observation layout falls back without reusing a key or value"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "matching field names cannot admit an accessor on the independent read"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "task verification only joins signals on first use, even after returning"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "task verification keeps cancellation ahead of close on a delayed first read"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "task verification ignores a signal first read on superseded evidence"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Node verification signal allocation",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, offline SDKs 40fdc2f63107 and c9821347db94 with Release worker 7787c763a074",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Node 24.6.0, sequential v2 inventory and review tasks"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Node snapshot isolation",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, offline SDKs 51e737aaf6ed and 40fdc2f63107 with Release worker 7787c763a074",
+          "platform": "macOS 27.0.1 arm64, Apple M2, Node 24.6.0, sequential v2 inventory and review tasks"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Review snapshot allocation",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, offline SDKs e9c3850f8eed and 51e737aaf6ed with the same Release worker",
+          "platform": "macOS 27.0.1 arm64, Apple M2 and Node 24.6.0, sequential v2 inventory and review tasks"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Node allocation per call",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, two offline SDK installs and the same sequential v2 Release worker",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Review lifetime tails",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, installed SDKs and the same sequential v2 Release worker",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2027-01-01 — Worker entry and sequential calls",
+          "date": "2027-01-01",
+          "version": "0.5.2 working tree on a39eaab, worker v4 with explicit sequential v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "native-acceptance",
@@ -345,6 +508,194 @@
           "kind": "benchmark",
           "path": "benchmarks/effect-exchange/stats.test.mjs",
           "anchor": "Node windows partition the wire and retain signed CPU rounding on each stage's own ranks"
+        },
+        {
+          "kind": "source",
+          "path": "hosts/registered/src/worker/input/local.rs",
+          "anchor": "pub(super) fn is_quiet(&self) -> bool"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse/local.rs",
+          "anchor": "fn inventory_refreshes_grants_and_never_accepts_a_previous_reply()"
+        },
+        {
+          "kind": "integration-test",
+          "path": "hosts/registered/tests/worker_reuse/local.rs",
+          "anchor": "fn partial_reply_without_eof_hits_the_request_deadline()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/invocation.test.mjs",
+          "anchor": "delivery timing reuses the last chunk and reply write without reading thread CPU"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "reject missing or impossible request intervals before pooling delivery samples"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "dispatch before and after a stock callback uses the same Effect ranks, including on replay"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/measure.test.mjs",
+          "anchor": "resume marks split every stream interval on a real worker through slot 64"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "resume marks use each Effect's ranks and reject broken subintervals before filtering"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-protocol.test.mjs",
+          "anchor": "challenge admission uses one set operation per well-formed value and leaves duplicates consumed"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "a two-step task checks the full live list once before execution and once at delivery"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/tail.test.mjs",
+          "anchor": "balanced lifetimes retain both launch positions and cannot be pooled with the old order"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/run.test.mjs",
+          "anchor": "short task bursts separate warm switches, hits and a restart inside a burst"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/tail.test.mjs",
+          "anchor": "steady p95 splits by argument order using one strict baseline threshold across all trials"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/worker-reuse.test.mjs",
+          "anchor": "a reused start goes to stdin as one UTF-8 line with the new scope and challenge"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/registered-application.test.mjs",
+          "anchor": "small public observations return independent plain rows without a JSON round trip"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/agent-data.test.mjs",
+          "anchor": "bounded observation paths distinguish shared children from cycles without hashing each record"
+        },
+        {
+          "kind": "unit-test",
+          "path": "hosts/registered/src/worker/json_lines.rs",
+          "anchor": "fn macos_challenges_leave_the_first_free_descriptor_available()"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/worker-reuse/run.test.mjs",
+          "anchor": "first use of another worker file can outlast the idle lease during warmup"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Worker launch to the first Effect",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 Release workers d3bf26082fce and 7787c763a074, same installed package d9ed65f04acf on a39eaab",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Review observations and signal retirement",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 packages 8a2bbd38d060 and d9ed65f04acf, same Release worker d3bf26082fce on a39eaab",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Node CPU per inventory and review task",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 packages c74c55aef73e and 8a2bbd38d060, same Release worker d3bf26082fce on a39eaab",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Reservation tails and review tasks",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 packages e9ec4049bcc5 and c74c55aef73e, same Release worker d3bf26082fce on a39eaab",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Task grants and balanced worker lifetimes",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 packages on a39eaab and the same Release worker across v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Stock task switches and program reuse",
+          "date": "2026-12-30",
+          "version": "Installed local 0.5.2 package c74c55aef73e and Release worker d3bf26082fce on a39eaab",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Node stream exit and first promise",
+          "date": "2026-12-30",
+          "version": "Local 0.5.2 builds on a39eaab with the same v1 and v2 workers",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/measure.test.mjs",
+          "anchor": "return clocks partition every stock reply up to encoding, including slot 64"
+        },
+        {
+          "kind": "benchmark",
+          "path": "benchmarks/effect-exchange/stats.test.mjs",
+          "anchor": "return clocks stay on the same Effect ranks and close exactly on every archived reply"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Node stock return path",
+          "date": "2026-12-30",
+          "version": "Two local 0.5.2 SDKs on a39eaab with identical v1 and v2 workers across installations",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Node stock dispatch",
+          "date": "2026-12-30",
+          "version": "Two local 0.5.2 SDKs on a39eaab with the same sequential worker on v1 and v2",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Where stock Effects wait",
+          "date": "2026-12-30",
+          "version": "Local sequential reader on a39eaab and a private wait comparison with the 0.5.2 SDK",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
+        },
+        {
+          "kind": "native-acceptance",
+          "path": "docs/acceptance/javascript.md",
+          "anchor": "## 2026-12-30 — Direct input for sequential workers",
+          "date": "2026-12-30",
+          "version": "Local worker changes on a39eaab against the 0.5.2 worker with the same installed 0.5.2 SDK",
+          "platform": "macOS arm64, Apple M2, Rust 1.98.0 and Node 24.6.0"
         },
         {
           "kind": "native-acceptance",
@@ -551,7 +902,7 @@
         {
           "kind": "source",
           "path": "packages/javascript/src/node/operation-host.ts",
-          "anchor": "function retireEffects("
+          "anchor": "function retire(): void"
         },
         {
           "kind": "unit-test",
@@ -687,7 +1038,7 @@
           "platform": "macOS headless Node and real Rust workers"
         }
       ],
-      "next_action": "Measure short runs of two or more identical tasks between switches to find when v2 recovers its compilation cost. Keep process rotation and program hits separate. Recheck retirement on Linux and Windows.",
+      "next_action": "Compare complete 64-call groups under matched load in downstream feedback. Keep application time and post-return child closure separate. Compare stream and pipe retirement on Linux and recheck the queued path on Windows.",
       "validation_command": "sh scripts/check.sh javascript && sh scripts/check.sh node-consumer",
       "expected_artifact": "packages/javascript/test/node-transport.test.mjs",
       "acceptance_criteria": [
@@ -695,13 +1046,21 @@
         "Explicit reuse rotates after 64 executions or one idle second. Revocation, cancellation and lost replies retain exactly the observed commits. The next task cannot accept an old receipt or replay a write.",
         "A detached plan and fixed operation catalog can be reused without reusing verification authority. Custom declarations are checked on each submission.",
         "Validate static task plans once and detach fresh input data on every call. Alternating reads and reservations on one endpoint must retain independent grants and report every v2 compilation across process rotations.",
+        "Check the complete live list at task entry and delivery, including trailing unknown or repeated grants. Only execution admission needs a detached grant snapshot for the worker.",
+        "Balance both first callers in each of the 64 positions for SDK and worker comparisons. Replay earlier archives separately. On task switches distinguish launch, warm compilation and reuse, including restarts within a sequence.",
         "Explicit sequential-v2 checks its own ready version and compilation status. On a repeated reservation, a delayed callback cannot commit after retirement or provide evidence for the next invocation.",
+        "Split dispatch around the stock callback on each ranked round trip. Keep archived handler totals reproducible without inferring missing intervals.",
+        "Separate Node stream completion, existing ticks and promise entry on the same Effect ranks. Require thread-state evidence to attribute time off CPU. Preserve the reply check and the original cancellation scope.",
+        "Account for the full return interval on every stock Effect. Read live grants through the final continuation, reject duplicate or unknown entries and validate both the active and pending reply scopes.",
+        "Separate callback gaps from delivery on the same ranked Effect. Check all 64 slots including retirement, replay earlier clocks and reject pooling with a different probe mode. Attribute scheduling only with independent thread evidence.",
         "Optional Effect timing accounts for each request once across all 64 starts. Verify frame, transport, host and remaining durations against the measured total and check the same outcomes and ledger with timing disabled.",
         "Writable local streams on macOS and Linux can send without a queue. A partial send hands only the remaining bytes to the bounded writer, which reuses its confirmation channel. Require complete delivery and a reply within one request budget. A late flush cannot acknowledge an error frame or permit another request after a write timeout.",
+        "A sequential worker on connected local streams can read on the VM thread. Keep one deadline per record, a single input owner after output pressure and clean EOF only between completed tasks. Neither path may publish a late reply.",
         "Compare repeated process lifetimes with matched bootstrap draws. Account for each verified call once across handoffs, transport and local work. Contiguous and split records enforce the same UTF-8 limits, duplicate-key checks and report bytes.",
         "Count Node work on both sides of the worker exchange at the observation boundaries. Retire each Effect controller once on success, handler failure and worker loss. Verify the retained write and refuse late commits.",
         "Account for report processing from the final stdout chunk to the second observation, including split frames. Keep the 128 KiB UTF-8 limit and reject lone surrogates and truncated diagnostic streams. Drop timing data from failed reports.",
         "Keep per-Effect signals observable to ordinary and custom dispatchers. Verify both registry paths against the same cancellation, revocation and lost reply cases, including a late completion while the next read is in flight.",
+        "The task host checks cancellation before and after verification even when the verifier never reads its signal. Delayed reads preserve the first abort reason. Repeated and alternating tasks must never share signals, grants or receipts.",
         "Short JSON tokens retain UTF-8, key uniqueness, number spelling, depth and node limits. Compare two installed SDKs in each sequential mode with request clocks enabled and complete call timing measured separately.",
         "When worker exit is observed with an Effect pending, retire the scalar and registered GUI commit gates even if a descendant still holds output pipes. A late GUI reply cannot satisfy a fresh worker."
       ]
@@ -982,6 +1341,51 @@
         {
           "kind": "unit-test",
           "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "a task reuses its SDK parameter names and detaches worker arguments once"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "a rejected reply cancels on the existing turn and leaves the committed value alone"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "a late reply write error cannot cancel the next task on the same host"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "normal dispatch does not attach an extra catch between a synchronous commit and the first job"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "the host checks the fourth microtask before replying"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "without rebuilding a snapshot on return"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/operation-host.test.mjs",
+          "anchor": "custom registries with more than 32 capabilities keep the first and last grants distinct"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/node-transport.test.mjs",
+          "anchor": "reply routing checks each scope shape once per boundary and preserves the field checks"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
+          "anchor": "after a synchronous commit still withholds the reply"
+        },
+        {
+          "kind": "unit-test",
+          "path": "packages/javascript/test/task-host.test.mjs",
           "anchor": "revoking the live grant during verification withholds a committed result"
         },
         {
@@ -1022,6 +1426,7 @@
       "acceptance_criteria": [
         "Regeneration is deterministic and rejects unknown or incompatible steps before invoking a handler.",
         "Generated methods use the commit-only factory when present. The same binding runs with an earlier full-context SDK and preserves the catalog and ledger.",
+        "Reuse parameter names only from immutable SDK declarations. Validate every request against the active task and withhold the result if cancellation or revocation follows a synchronous commit.",
         "The direct task invokes two authorized Effects, verifies a single reservation and withholds an incorrect balance without replay.",
         "The mapped inventory matches the independent interface and catalog fixtures. A packed SDK install can invoke the generated tasks without the source mapper at runtime."
       ]
@@ -2557,6 +2962,16 @@
           "kind": "consumer-test",
           "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
           "anchor": "a new visit requires fresh grants and can read a committed change before the old reply drains"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
+          "anchor": "review verification takes independent snapshots even when the host reuses a frozen envelope"
+        },
+        {
+          "kind": "consumer-test",
+          "path": "consumer/javascript/tests/context-bound-tasks.test.mjs",
+          "anchor": "revoking read at the second observation prevents verification of a committed review"
         },
         {
           "kind": "native-acceptance",

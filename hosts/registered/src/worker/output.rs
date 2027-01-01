@@ -10,7 +10,7 @@ use std::{
 };
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-mod socket;
+pub(super) mod socket;
 #[cfg(test)]
 mod tests;
 #[cfg(not(test))]
@@ -79,6 +79,11 @@ fn make_queue(wake: Weak<SyncSender<super::Incoming>>) -> (Queue, Writer) {
 }
 
 impl Output {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn uses_queue(&self) -> bool {
+        self.queue.get().is_some()
+    }
+
     fn writer(&self) -> &Queue {
         self.queue.get_or_init(|| {
             let (queue, writer) = make_queue(self.wake.clone());

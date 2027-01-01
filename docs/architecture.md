@@ -892,12 +892,14 @@ to the new worker entry. The Node entry uses only built-in modules,
 adds no runtime npm dependency and is excluded from the WebView assets. It
 adds no process scheduler to the language runtime.
 
-The registered host's [local socket adapter](../hosts/registered/src/worker/output/socket.rs)
-uses `libc` on macOS and Linux. It is outside the language crates, the
-JavaScript SDK and the Wasm target. [Output ownership](operations-host-protocol.md#delivering-frames-under-pressure)
-stays with one sender even if a short write requires a permanent switch to
-the bounded writer. The input reader and the VM's acceptance checks remain
-independent of that switch.
+The registered host uses `libc` for [local writes](../hosts/registered/src/worker/output/socket.rs)
+and [sequential reads](../hosts/registered/src/worker/input/local.rs) on
+macOS and Linux. This dependency stays outside the language crates, the
+JavaScript SDK and the Wasm target. With connected local streams, a sequential
+worker can receive replies on the VM thread. Under [output pressure](operations-host-protocol.md#delivering-frames-under-pressure)
+one writer takes over the unsent suffix and a reader takes over the input
+buffer at the next receive. Both paths share frame limits, reply matching,
+request deadlines and VM acceptance checks.
 
 Within `hosts/macos-ax`, new profiles fit these existing responsibilities:
 

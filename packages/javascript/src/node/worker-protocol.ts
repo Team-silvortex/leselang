@@ -15,10 +15,13 @@ export function checkWorkerRequestSize(version: WorkerVersion, frameBytes: numbe
 }
 
 export function admitWorkerChallenge(value: unknown, used: Set<string>): string {
-  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value) || used.has(value)) {
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
     throw new Error("node_worker_invalid_request");
   }
+  // A duplicate leaves the worker's private set unchanged.
+  const count = used.size;
   used.add(value);
+  if (used.size === count) throw new Error("node_worker_invalid_request");
   return value;
 }
 
@@ -168,7 +171,10 @@ export function parseWorkerJsonText(source: string, version: WorkerVersion, scal
 
 export function exact(record: unknown, keys: readonly string[]): asserts record is Record<string, unknown> {
   if (!record || typeof record !== "object" || Array.isArray(record)
-    || Object.keys(record).length !== keys.length || keys.some((key) => !Object.hasOwn(record, key))) {
+    || Object.keys(record).length !== keys.length) {
     throw new Error("node_worker_invalid_frame");
+  }
+  for (let i = 0; i < keys.length; i++) {
+    if (!Object.hasOwn(record, keys[i]!)) throw new Error("node_worker_invalid_frame");
   }
 }

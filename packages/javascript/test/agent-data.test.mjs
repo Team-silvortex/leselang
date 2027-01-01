@@ -1,10 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boundedText, json, proposal } from "../dist/agent/data.js";
+import { boundedText, fields, json, proposal } from "../dist/agent/data.js";
 import { readOperationValue } from "../dist/operations/index.js";
 
 const plan = { summary: "Reserve stock", source: "fn main() {}", inputMode: "named_strings" };
 const full = "xé界🌿".repeat(409) + "界界";
+
+test("record checks reject a wrong shape before reading descriptors and preserve wire order", () => {
+  const keys = ["id", "title"];
+  const row = { __proto__: null, title: "审阅", id: "a" };
+  const reads = [];
+  const watch = value => new Proxy(value, { getOwnPropertyDescriptor(target, key) {
+    reads.push(key);
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  for (const malformed of [{ id: "a" }, { ...row, extra: 1 }, { id: "a", name: "" },
+    { ...row, [Symbol()]: 1 }, Object.assign(Object.create({}), row)]) {
+    assert.throws(() => fields(watch(malformed), keys), /invalid_agent_record/);
+  }
+  assert.throws(() => fields(watch({ [Symbol()]: 1 })), /invalid_agent_record/);
+  assert.deepEqual(reads, []);
+  const owned = fields(watch(row), keys);
+  assert.deepEqual(reads, ["title", "id"]);
+  assert.deepEqual(Object.keys(owned), reads);
+  assert.notEqual(owned, row);
+  assert.deepEqual(owned, row);
+});
 
 test("short raw reports avoid counting individual UTF-8 bytes", t => {
   const reports = ['{"effects":1,"fuel_remaining":9999}', '{"label":"雪🌿"}'];
@@ -89,6 +110,75 @@ test("small stock observations need no JSON serialization for the byte limit", t
   assert.equal(encode.mock.callCount(), 0);
   assert.equal(before.lastItem, null);
   assert.equal(after.lastItem, "Spare parts");
+});
+
+test("detaching observations does not materialize another key list for each owned row", t => {
+  const control = { value: "草稿", clicks: 0 };
+  const model = { control, ["__proto__"]: "literal", record: { status: "pending" } };
+  const keys = t.mock.method(Object, "keys");
+  const before = json(model, "operation_observation");
+  keys.mock.restore();
+  const records = [before, before.control, before.record];
+  control.value = "edited";
+  assert.equal(before.control.value, "草稿");
+  assert.equal(before.__proto__, "literal");
+  assert.ok(records.every(row => Object.getPrototypeOf(row) === null && Object.isFrozen(row)));
+  assert.equal(keys.mock.calls.filter(c => records.includes(c.arguments[0])).length, 0);
+});
+
+test("review snapshots walk captured field names without per-record iterators", t => {
+  const source = { control: { clicks: 0, value: "pending" }, record: { completions: 0 } };
+  const inputs = [source, source.control, source.record];
+  const ownKeys = Reflect.ownKeys;
+  let iterators = 0;
+  const keys = t.mock.method(Reflect, "ownKeys", value => {
+    const names = ownKeys(value);
+    if (inputs.includes(value)) {
+      names[Symbol.iterator] = function () {
+        iterators++;
+        return Array.prototype[Symbol.iterator].call(this);
+      };
+    }
+    return names;
+  });
+  const snapshot = json(source, "operation_observation");
+  keys.mock.restore();
+  assert.deepEqual(keys.mock.calls.map(call => call.arguments[0]), inputs);
+  source.control.clicks++;
+  assert.equal(snapshot.control.clicks, 0);
+  assert.ok(Object.isFrozen(snapshot.record));
+  assert.equal(iterators, 0);
+});
+
+test("nested observations keep detached property order even with reordered index keys", () => {
+  const visits = [];
+  const child = id => new Proxy({ id }, { ownKeys(value) {
+    visits.push(id);
+    return Reflect.ownKeys(value);
+  } });
+  const source = new Proxy({ 2: child(2), 7: child(7), last: child(8) },
+    { ownKeys: () => ["last", "7", "2"] });
+  const snapshot = json(source, "operation_observation");
+  assert.deepEqual(visits, [2, 7, 8]);
+  assert.deepEqual(Object.keys(snapshot), ["2", "7", "last"]);
+});
+
+test("bounded observation paths distinguish shared children from cycles without hashing each record", t => {
+  const shared = { status: "pending" };
+  const record = { control: shared, history: [shared] };
+  const adds = t.mock.method(Set.prototype, "add");
+  const snapshot = json(record, "observation");
+  adds.mock.restore();
+  assert.notEqual(snapshot.control, snapshot.history[0]);
+  assert.deepEqual(snapshot.control, snapshot.history[0]);
+  assert.ok(Object.isFrozen(snapshot.history[0]));
+  record.history.push(record);
+  assert.throws(() => json(record, "observation"), /invalid_observation/);
+  let deep = 0;
+  for (let i = 0; i < 32; i++) deep = [deep];
+  assert.deepEqual(json(deep, "observation"), deep);
+  assert.throws(() => json([deep], "observation"), /oversized_observation/);
+  assert.equal(adds.mock.calls.filter(call => call.arguments[0] === record || call.arguments[0] === shared).length, 0);
 });
 
 test("observation records keep detached values and exact escaped JSON limits", () => {

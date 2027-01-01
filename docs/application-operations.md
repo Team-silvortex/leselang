@@ -190,6 +190,17 @@ report includes the typed result, accepted Effect count and remaining Fuel.
 verification to publish `verified`. By default the execution requires clean
 worker exit.
 
+In a `createNodeTaskHost` verifier, read `evidence.signal` if you need to
+interrupt your own work. It is a read-only, enumerable property and may
+be a getter. Repeated reads return the same native `AbortSignal` for that
+verification. A later task gets its own signal. You can omit the property
+when checking synchronous evidence. The host still checks cancellation
+after the second observation and after the verifier settles. It also
+rechecks the task's grants before handing back the result. With
+`createNodeOperationHost`, the caller controls its own signal. The host
+joins it to the host lifetime before the second observation so the first
+abort reason survives a later close or caller cancellation.
+
 A missing required grant prevents the first callback. A handler exception,
 invalid reply, cancellation or timeout stops the run. Already committed effects
 remain visible and the host does not replay them. An application-verification
@@ -218,6 +229,11 @@ try {
 
 Here `options` supplies the generated descriptor, bound registry, executable,
 grants and verifier from the [inventory example](../consumer/javascript/agent/stock-tasks.mjs).
+The example also accepts `createStockTasks({ grants, workerReuse: "sequential-v1" })`.
+Keep the returned `agent` for the next call on that inventory and call
+`agent.close()` when finished. Omitting `workerReuse` still starts a fresh
+process for each execution.
+
 `createNodeOperationHost` accepts the same option with
 `profile: "lese.operations"`. Both entries allow one active task at a time.
 In `sequential-v1` the worker compiles the program on every call.
@@ -229,7 +245,12 @@ application and observes the current balance. Consecutive reservations can
 pass different `item` values to the same program. Each submission can
 commit a new write, so reconcile a missing receipt before submitting again.
 Changing source, declarations or the set of grants triggers compilation.
-For example, alternating `read_stock` and `reserve_stock` on one host
+For a [reservation followed by a read](acceptance/javascript.md#same-endpoint-fresh-authority),
+keep the same host and have `grants()`
+return only `["stock.read"]` for the second call. The read sees the reservation
+even though a second write is now denied.
+
+Alternating `read_stock` and `reserve_stock` on one host
 keeps the worker alive but replaces the program on every call. In the
 [inventory comparison](acceptance/agents.md#2026-12-13--prepared-tasks-and-alternating-calls),
 v2 saved time on repeated tasks and had no consistent advantage when switching.

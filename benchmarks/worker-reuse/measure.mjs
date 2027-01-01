@@ -3,6 +3,7 @@ import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { hrtime } from "node:process";
+import { pairedTurn, taskAt, validBurst } from "./order.mjs";
 import { createNodeTaskHost } from "../../packages/javascript/dist/node/index.js";
 import { Stock } from "../../consumer/javascript/agent/stock.mts";
 import { verifyStockTask } from "../../consumer/javascript/agent/stock-tasks.mjs";
@@ -85,10 +86,12 @@ async function series(executables, fixed, index, count, cold, sdks) {
   }
   children.subscribe(capture);
   try {
+    let previous;
     for (let pair = 0; pair < count; pair++) {
-      // Alternate the first mode within each task, not just across tasks.
-      const spec = fixed ?? tasks[(pair + index) % 2];
-      const turn = fixed ? pair + index : Math.floor(pair / 2) + tasks.indexOf(spec);
+      const spec = fixed ?? tasks[taskAt(pair, count, index, sdks.burst)];
+      const turn = sdks?.burst ? pairedTurn(pair, 0)
+        : !fixed ? Math.floor(pair / 2) + tasks.indexOf(spec)
+        : sdks && !compilation ? pairedTurn(pair, index) : pair + index;
       const order = turn % 2 ? [b, a] : [a, b];
       const row = { pair, first: order[0] };
       for (const mode of order) {
@@ -115,11 +118,12 @@ async function series(executables, fixed, index, count, cold, sdks) {
           chunks.length = 0;
           assert.equal(frame.kind, "report");
           if (version === "v2") {
-            assert.equal(frame.compilation, fixed && pair % 64 ? "reused" : "compiled");
+            assert.equal(frame.compilation, spec === previous && pair % 64 ? "reused" : "compiled");
             row[compilation ? "compilation" : mode + "_compilation"] = frame.compilation;
           } else assert.equal(frame.compilation, undefined);
         }
       }
+      previous = spec;
       rows.push(row);
       if (cold && pair + 1 < count) await close();
     }
@@ -136,18 +140,24 @@ export function measureWorkers(workers, pairs, warmup, sequentialV2) {
 
 export async function measure(executable, pairs, warmup, sdks, reverse = false) {
   const samples = {};
+  if (sdks?.burst !== undefined) assert.ok(sdks.alternating && validBurst(sdks.burst));
   if (sdks?.alternating) {
     const index = Number(reverse);
     await series(executable, undefined, index, warmup * 2, false, sdks);
     const rows = await series(executable, undefined, index, pairs * 2, false, sdks);
     for (const [offset, spec] of tasks.entries()) {
-      samples[spec.expected.task] = rows.filter(row => (row.pair + index) % 2 === offset);
+      samples[spec.expected.task] = rows.filter(row => taskAt(row.pair, rows.length, reverse, sdks.burst) === offset);
     }
     return samples;
   }
   for (const [offset, spec] of tasks.entries()) {
     const index = offset + Number(reverse);
-    await series(executable, spec, index, warmup, false, sdks);
+    // First use of another executable can outlast the parked worker's idle
+    // deadline. Close that one warmup pair before checking sustained reuse.
+    const isolated = offset === 0 && warmup > 1 && typeof executable !== "string"
+      && executable.before !== executable.after ? 1 : 0;
+    if (isolated) await series(executable, spec, index, isolated, false, sdks);
+    await series(executable, spec, index + isolated, warmup - isolated, false, sdks);
     samples[spec.expected.task] = sdks ? await series(executable, spec, index, pairs, false, sdks) : {
       cold: await series(executable, spec, index, pairs, true),
       sustained: await series(executable, spec, index, pairs, false),

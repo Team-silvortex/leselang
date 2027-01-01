@@ -41,6 +41,136 @@ function fixture() {
 }
 
 const configuration = { pairs: 64, warmup: 0, reverse: false };
+test("dispatch before and after a stock callback uses the same Effect ranks, including on replay", async () => {
+  const { effectTail, summarize } = await import("./stats.mjs");
+  const raw = fixture();
+  for (const tasks of Object.values(raw)) {
+    for (const rows of Object.values(tasks)) {
+      for (const [i, row] of rows.entries()) {
+        row.before_callback_ns = row.effects.map((effect, j) => {
+          effect.exchange_ns += j ? 63 - i : i;
+          return 10 + i + 50 * j;
+        });
+      }
+    }
+  }
+  const rows = raw.v1.reserve_stock;
+  const result = effectTail("reserve_stock", rows);
+  const first = result["stock.reserve"], second = result["stock.remaining"];
+  assert.equal(first.tail.before_callback_ns, 69);
+  assert.equal(second.tail.before_callback_ns, 65);
+  for (const { middle, tail } of [first, second]) {
+    for (const band of [middle, tail]) {
+      assert.equal(band.before_callback_ns + band.after_callback_ns, band.dispatch_ns);
+      assert.equal(band.dispatch_ns + band.application_ns, band.handler_ns);
+    }
+  }
+  const config = { ...configuration, dispatchPhases: true };
+  summarize(raw, config);
+  assert.throws(() => summarize(raw, configuration));
+  assert.throws(() => summarize(fixture(), config));
+  for (const bad of [undefined, [1], [1, 2, 3], [0, -1], [0, 1.5], [231, 0]]) {
+    rows[63].before_callback_ns = bad;
+    assert.throws(() => summarize(raw, config));
+    assert.throws(() => effectTail("reserve_stock", rows));
+  }
+});
+
+function addReturnClocks(raw) {
+  for (const rows of Object.values(raw).flatMap(tasks => Object.values(tasks))) {
+    for (const [i, row] of rows.entries()) {
+      row.before_callback_ns = row.effects.map(() => 20);
+      row.return_ns = row.effects.map((sample, j) => {
+        sample.exchange_ns += j ? 63 - i : i;
+        return { to_result_grant_ns: 10, grant_to_stream_ns: 60 - j, stream_to_grant_ns: i, grant_to_encode_ns: 140 + j - i };
+      });
+    }
+  }
+}
+
+function addResumeClocks(raw) {
+  for (const rows of Object.values(raw).flatMap(t => Object.values(t))) {
+    for (const row of rows) {
+      row.resume_ns = row.return_ns.map(p => {
+        const between_ns = p.stream_to_grant_ns;
+        p.stream_to_grant_ns += 10;
+        p.grant_to_encode_ns -= 10;
+        return { record_ns: 1, stream_exit_ns: 2, tick_ns: 3, between_ns, job_to_grant_ns: 4 };
+      });
+    }
+  }
+}
+
+test("resume marks use each Effect's ranks and reject broken subintervals before filtering", async () => {
+  const { effectTail, summarize } = await import("./stats.mjs");
+  const { archive, verify } = await import("./run.mjs");
+  const config = { ...configuration, dispatchPhases: true, returnPhases: true, resumePhases: true };
+  const raw = fixture();
+  addReturnClocks(raw);
+  addResumeClocks(raw);
+  const bands = effectTail("reserve_stock", raw.v2.reserve_stock);
+  assert.equal(bands["stock.reserve"].tail.exit_to_job_ns, 62);
+  assert.equal(bands["stock.remaining"].tail.exit_to_job_ns, 8);
+  for (const { middle, tail } of Object.values(bands)) {
+    for (const b of [middle, tail]) {
+      assert.equal(b.tick_ns + b.between_ns, b.exit_to_job_ns);
+      assert.equal(b.record_ns + b.stream_exit_ns + b.exit_to_job_ns + b.job_to_grant_ns, b.stream_to_grant_ns);
+    }
+  }
+  const { summary, compressed } = archive(raw, { configuration: config });
+  assert.deepEqual(verify(summary, compressed), raw);
+  for (const bad of [{ resumePhases: 1 }, { resumePhases: false }, { returnPhases: false }, { invocations: true }]) {
+    assert.throws(() => summarize(raw, { ...config, ...bad }));
+  }
+  for (const change of [
+    r => delete r.resume_ns, r => r.resume_ns.pop(), r => r.resume_ns.push(r.resume_ns[0]),
+    r => r.resume_ns[1].record_ns++, r => r.resume_ns[0].extra = 0,
+    r => { r.resume_ns[0].tick_ns = -1; r.resume_ns[0].stream_exit_ns += 4; },
+    r => { r.resume_ns[0].between_ns -= 0.5; r.resume_ns[0].record_ns += 0.5; },
+    r => { delete r.resume_ns[1].job_to_grant_ns; r.resume_ns[1].other = 4; },
+  ]) {
+    const copy = structuredClone(raw);
+    change(copy.v2.reserve_stock[63]);
+    assert.throws(() => summarize(copy, config));
+    assert.throws(() => effectTail("reserve_stock", copy.v2.reserve_stock));
+  }
+});
+
+test("return clocks stay on the same Effect ranks and close exactly on every archived reply", async () => {
+  const { effectTail, summarize } = await import("./stats.mjs");
+  const { archive, verify } = await import("./run.mjs");
+  const config = { ...configuration, dispatchPhases: true, returnPhases: true };
+  const raw = fixture();
+  addReturnClocks(raw);
+  const rows = raw.v1.reserve_stock;
+  const bands = effectTail("reserve_stock", rows);
+  assert.equal(bands["stock.reserve"].tail.stream_to_grant_ns, 59);
+  assert.equal(bands["stock.remaining"].tail.stream_to_grant_ns, 5);
+  for (const result of Object.values(bands)) {
+    for (const part of [result.middle, result.tail]) {
+      assert.equal(part.to_result_grant_ns + part.grant_to_stream_ns + part.stream_to_grant_ns
+        + part.grant_to_encode_ns, part.after_callback_ns);
+    }
+  }
+  const { summary, compressed } = archive(raw, { configuration: config });
+  assert.deepEqual(verify(summary, compressed), raw);
+  for (const bad of [{ dispatchPhases: false }, { returnPhases: 1 }, { returnPhases: false }, { invocations: true }]) {
+    assert.throws(() => summarize(raw, { ...config, ...bad }));
+  }
+  for (const change of [
+    r => delete r.return_ns, r => r.return_ns.pop(), r => r.return_ns.push(r.return_ns[0]),
+    r => r.return_ns[1].grant_to_encode_ns++, r => r.return_ns[0].extra = 0,
+    r => { r.return_ns[0].to_result_grant_ns = -1; r.return_ns[0].grant_to_stream_ns += 11; },
+    r => { r.return_ns[0].to_result_grant_ns -= 0.5; r.return_ns[0].grant_to_stream_ns += 0.5; },
+    r => { delete r.return_ns[1].grant_to_stream_ns; r.return_ns[1].unknown = 59; },
+  ]) {
+    const copy = structuredClone(raw);
+    change(copy.v1.reserve_stock[63]);
+    assert.throws(() => summarize(copy, config));
+    assert.throws(() => effectTail("reserve_stock", copy.v1.reserve_stock));
+  }
+});
+
 test("rank each Effect by its own round trip and separate handoffs from pipe time", async () => {
   const { effectTail } = await import("./stats.mjs");
   const rows = fixture().v1.reserve_stock;
@@ -71,6 +201,10 @@ test("rank each Effect by its own round trip and separate handoffs from pipe tim
     assert.deepEqual(durations.exchange_ns, { p50: 1030, p95: 1057 });
     for (const band of [middle, tail]) {
       assert.equal(band.handoff_ns, band.outbound_ns + band.inbound_ns);
+      assert.equal(band.dispatch_ns, 230);
+      assert.equal(band.application_ns, 20);
+      assert.equal(band.before_callback_ns, undefined);
+      assert.equal(band.after_callback_ns, undefined);
       assert.equal(band.exchange_ns, band.handoff_ns + band.pipe_ns + band.json_ns + band.handler_ns + band.other_ns);
     }
   }
@@ -271,6 +405,63 @@ function addLoopClocks(raw) {
   }
 }
 
+test("split pipe time at Node callback boundaries on the same ranked Effect", async () => {
+  const { effectTail } = await import("./stats.mjs");
+  const raw = reportFixture();
+  addHostClocks(raw);
+  const rows = raw.v2.reserve_stock;
+  assert.equal(effectTail("reserve_stock", rows)["stock.reserve"].tail.delivery_ns, undefined);
+  addLoopClocks(raw);
+  for (const { effects: [first, second], loop } of rows) {
+    const i = first.start - 1;
+    // The individual windows and the two round trips have different ranks.
+    first.exchange_ns += i;
+    first.transit_ns += i;
+    second.exchange_ns += 63 - i;
+    second.transit_ns += 63 - i;
+    loop[1].wall_ns -= i;
+    loop[3].wall_ns += i;
+  }
+  const result = effectTail("reserve_stock", rows);
+  for (const [op, gap] of [["stock.reserve", 41], ["stock.remaining", 105]]) {
+    const { calls, tail } = result[op];
+    assert.equal(calls, 61);
+    assert.equal(tail.node_gap_ns, gap);
+    assert.equal(tail.pipe_ns, tail.node_gap_ns + tail.delivery_ns);
+  }
+  for (const change of [
+    row => delete row.loop,
+    row => { row.request_ns = row.effects.map(e => e.node_ns); delete row.loop; },
+    row => row.loop.pop(),
+    row => row.loop[1].wall_ns = 399,
+    row => row.loop[3].wall_ns = row.effects[1].transit_ns + 1,
+  ]) {
+    const invalid = structuredClone(rows);
+    change(invalid.at(-1)); // Validate even the retirement slot.
+    assert.throws(() => effectTail("reserve_stock", invalid));
+  }
+});
+
+test("reject missing or impossible request intervals before pooling delivery samples", async () => {
+  const { summarize } = await import("./stats.mjs");
+  const config = { ...configuration, invocations: true, nodePhases: true, reportPhases: true,
+    hostPhases: true, deliveryPhases: true };
+  const raw = reportFixture();
+  addHostClocks(raw);
+  assert.throws(() => summarize(raw, config));
+  for (const tasks of Object.values(raw)) {
+    for (const rows of Object.values(tasks)) {
+      for (const row of rows) row.request_ns = row.effects.map(e => e.node_ns);
+    }
+  }
+  summarize(raw, config);
+  for (const bad of [null, [], [400], [399, 400], [400, 701], [400, 400.5], [400, 400, 400]]) {
+    const changed = structuredClone(raw);
+    changed.v1.reserve_stock[63].request_ns = bad;
+    assert.throws(() => summarize(changed, config));
+  }
+});
+
 test("Node windows partition the wire and retain signed CPU rounding on each stage's own ranks", async () => {
   const { summarize } = await import("./stats.mjs");
   const raw = reportFixture();
@@ -296,6 +487,7 @@ test("Node windows partition the wire and retain signed CPU rounding on each sta
     row => delete row.loop, row => row.loop.pop(), row => ++row.loop[0].wall_ns,
     row => ++row.loop[0].idle_ns, row => row.loop[0].cpu_us = -1, row => row.loop[0].cpu_us = 0.5,
     row => row.loop[0].cpu_us = Number.MAX_SAFE_INTEGER, row => row.loop[0].text = "unexpected",
+    row => { row.loop[1].wall_ns += 201; row.loop[2].wall_ns -= 201; },
     row => { row.loop[1].wall_ns -= 101; row.loop[0].wall_ns += 101; },
     row => { row.loop[0].idle_ns += 400; row.loop[2].idle_ns -= 400; },
   ]) {
@@ -461,9 +653,10 @@ test("offline replay prints ordinary calls separately and rejects mixed host clo
   const root = mkdtempSync(join(tmpdir(), "lese-host-clocks-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const raw = reportFixture();
-  function save(name, hostPhases, loopPhases) {
+  function save(name, hostPhases, loopPhases, deliveryPhases, dispatchPhases) {
     const dir = join(root, name);
-    const config = { ...configuration, invocations: true, nodePhases: true, reportPhases: true, hostPhases, loopPhases };
+    const config = { ...configuration, invocations: true, nodePhases: true, reportPhases: true,
+      hostPhases, loopPhases, deliveryPhases, dispatchPhases };
     const { summary, compressed } = archive(raw, { configuration: config });
     mkdirSync(dir);
     writeFileSync(join(dir, "summary.json"), JSON.stringify(summary));
@@ -491,7 +684,7 @@ test("offline replay prints ordinary calls separately and rejects mixed host clo
     for (const op of ["stock.available", "stock.reserve", "stock.remaining"]) {
       assert.ok(output.includes(op), "missing per-Effect timing for " + op);
     }
-    for (const interval of ["outbound_ns", "inbound_ns", "handoff_ns", "pipe_ns"]) {
+    for (const interval of ["outbound_ns", "inbound_ns", "handoff_ns", "pipe_ns", "dispatch_ns", "application_ns"]) {
       assert.ok(output.includes(interval), "missing exchange interval " + interval);
     }
   }
@@ -501,7 +694,63 @@ test("offline replay prints ordinary calls separately and rejects mixed host clo
   const extra = replay(loop);
   assert.equal(extra.status, 0, extra.stderr);
   assert.match(extra.stdout, /stock.reserve → stock.remaining/, "missing inter-Effect window");
+  for (const part of ["node_gap_ns", "delivery_ns"]) {
+    assert.ok(extra.stdout.includes(part));
+    assert.ok(!result.stdout.includes(part));
+  }
   assert.match(extra.stdout, /residual_ns/);
   assert.ok(!result.stdout.includes("residual_ns"));
   assert.match(replay(current, loop).stderr, /mixed loop timing modes/);
+  for (const tasks of Object.values(raw)) {
+    for (const rows of Object.values(tasks)) {
+      for (const row of rows) {
+        row.request_ns = row.effects.map((_, j) => row.loop[2 * j + 1].wall_ns);
+        delete row.loop;
+      }
+    }
+  }
+  const passive = save("passive", true, false, true);
+  const detail = replay(passive);
+  assert.equal(detail.status, 0, detail.stderr);
+  assert.match(detail.stdout, /delivery_ns/);
+  assert.ok(!detail.stdout.includes("residual_ns"));
+  assert.match(replay(current, passive).stderr, /mixed delivery timing modes/);
+  for (const rows of Object.values(raw).flatMap(tasks => Object.values(tasks))) {
+    for (const row of rows) row.before_callback_ns = row.effects.map(() => 1);
+  }
+  const split = save("split", true, false, true, true);
+  const output = replay(split);
+  assert.equal(output.status, 0, output.stderr);
+  for (const key of ["before_callback_ns", "after_callback_ns"]) {
+    assert.ok(output.stdout.includes(key));
+    assert.ok(!detail.stdout.includes(key));
+  }
+  assert.match(replay(passive, split).stderr, /mixed dispatch timing modes/);
+  const saveReturns = (name, returnPhases, resumePhases = false) => {
+    const data = fixture();
+    addReturnClocks(data);
+    if (resumePhases) addResumeClocks(data);
+    if (!returnPhases) {
+      for (const rows of Object.values(data).flatMap(tasks => Object.values(tasks))) {
+        for (const row of rows) delete row.return_ns;
+      }
+    }
+    const dir = join(root, name);
+    const built = archive(data, { configuration: { ...configuration, dispatchPhases: true, returnPhases,
+      ...(resumePhases && { resumePhases }) } });
+    mkdirSync(dir);
+    writeFileSync(join(dir, "summary.json"), JSON.stringify(built.summary));
+    writeFileSync(join(dir, "samples.json.br"), built.compressed);
+    return dir;
+  };
+  const detailed = saveReturns("return", true), ordinary = saveReturns("ordinary", false);
+  assert.match(replay(detailed).stdout, /stream_to_grant_ns/);
+  assert.doesNotMatch(replay(ordinary).stdout, /stream_to_grant_ns/);
+  assert.match(replay(ordinary, detailed).stderr, /mixed return timing modes/);
+  const resumed = saveReturns("resume", true, true);
+  const seen = replay(resumed);
+  assert.equal(seen.status, 0, seen.stderr);
+  assert.match(seen.stdout, /exit_to_job_ns/);
+  assert.doesNotMatch(replay(detailed).stdout, /exit_to_job_ns/);
+  assert.match(replay(detailed, resumed).stderr, /mixed resume timing modes/);
 });

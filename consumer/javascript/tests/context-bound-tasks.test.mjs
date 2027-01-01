@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { setImmediate as turn, setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createNodeTaskHost } from "@leselang/bridge/node";
 import { runGuardedProgram } from "../agent/guarded-submit-worker.mjs";
@@ -25,6 +27,7 @@ test("review tasks are generated from source without the current record, visit o
 });
 
 const guiSource = action => readFileSync(path("../../../fixtures/host-semantics/tauri-board-" + action + "-review.lese"), "utf8");
+const { outcomes } = JSON.parse(readFileSync(path("../../../fixtures/application-operations/direct-task-outcomes.json")));
 const allow = () => ["review.read", "review.click"];
 const read = () => ["review.read"];
 
@@ -56,6 +59,104 @@ test("a fresh generated review verifies the selected control and record once", a
   assert.deepEqual(probe.objects_after, board.readOnly.observe());
 });
 
+test("review verification takes independent snapshots even when the host reuses a frozen envelope", async t => {
+  const { board, open } = setup(t);
+  const source = Object.freeze({ control: {}, record: {}, editing: false });
+  const snapshots = [];
+  let grants = allow(), reads = 0;
+  const host = open(() => grants, options => ({
+    ...options, workerReuse: "sequential-v2",
+    observe() {
+      reads++;
+      const current = options.observe();
+      Object.assign(source.control, current.control);
+      Object.assign(source.record, current.record);
+      return source;
+    },
+    verify(evidence) {
+      snapshots.push(evidence.before, evidence.after);
+      return options.verify(evidence);
+    },
+  }));
+  assert.equal((await host.invoke("read_review", {})).status, "verified");
+  assert.equal((await host.invoke("complete_review", {})).status, "verified");
+  grants = [];
+  assert.deepEqual(await host.invoke("read_review", {}), outcomes.denied);
+  assert.equal(reads, 4, "two fresh reads per authorized invocation and none after revocation");
+  source.control.value = source.record.status = "changed after verification";
+  assert.deepEqual(snapshots.map(({ control, record }) => [control.value, record.status, record.completions]), [
+    ["pending", "pending", 0], ["pending", "pending", 0],
+    ["pending", "pending", 0], ["done", "done", 1],
+  ]);
+  for (const rows of [snapshots, snapshots.map(s => s.control), snapshots.map(s => s.record)]) {
+    assert.equal(new Set(rows).size, 4);
+    assert.ok(rows.every(row => Object.isFrozen(row) && Object.getPrototypeOf(row) === null));
+  }
+  assert.deepEqual(board.record(), { status: "done", completions: 1 });
+  assert.equal(board.readOnly.observe()[0].clicks, 1);
+});
+
+test("revoking read at the second observation prevents verification of a committed review", async t => {
+  const { board, open } = setup(t);
+  let grants = allow(), reads = 0, checks = 0;
+  const host = open(() => grants, options => ({
+    ...options, workerReuse: "sequential-v2",
+    observe() {
+      if (++reads === 2) grants = ["review.click"];
+      return options.observe();
+    },
+    verify(evidence) {
+      checks++;
+      return options.verify(evidence);
+    },
+  }));
+  assert.deepEqual(await host.invoke("complete_review", {}), outcomes.unverified);
+  assert.deepEqual(await host.invoke("read_review", {}), outcomes.denied);
+  assert.equal(reads, 2);
+  assert.equal(checks, 0, "no verification with an earlier observation");
+  assert.deepEqual(board.record(), { status: "done", completions: 1 });
+  const fresh = await open(read).invoke("read_review", {});
+  assert.equal(fresh.status, "verified");
+  assert.deepEqual(fresh.result, { type: "string", value: "done" });
+  assert.equal(board.readOnly.observe()[0].clicks, 1);
+});
+
+// Run explicitly with node --expose-gc. Do not force collections in ordinary
+// Consumer runs or use heap size as a proxy for live application objects.
+if (typeof globalThis.gc === "function") {
+  test("closed review attempts release their Effect signals after the request budget", async t => {
+    const { board, open } = setup(t);
+    const signals = [];
+    const host = open(allow, options => ({
+      ...options, workerReuse: "sequential-v2",
+      registry: {
+        describe: options.registry.describe,
+        dispatch(name, args, authority) {
+          signals.push(new WeakRef(authority.signal));
+          return options.registry.dispatch(name, args, authority);
+        },
+      },
+    }));
+    for (let i = 0; i < 63; i++) {
+      const reply = await host.invoke("read_review", {});
+      assert.equal(reply.status, "verified");
+      assert.equal(reply.result.value, "pending");
+    }
+    assert.equal((await host.invoke("complete_review", {})).status, "verified");
+    host.close();
+    assert.equal(signals.length, 66);
+    assert.deepEqual(board.record(), { status: "done", completions: 1 });
+    // The real worker grants each request 5,000 ms. Allow timer expiry and
+    // several turns for weak references and their cleanup jobs to settle.
+    await delay(5100);
+    for (let i = 0; i < 8; i++) {
+      await turn();
+      globalThis.gc();
+    }
+    assert.equal(signals.filter(ref => ref.deref()).length, 0);
+  });
+}
+
 test("a previously completed review can be verified with read authority and no click", async t => {
   const { board, open } = setup(t);
   const click = await runGuardedProgram(board.controls, guiSource("complete"));
@@ -72,7 +173,7 @@ test("a previously completed review can be verified with read authority and no c
 
 // Pause the real generated registry outside its synchronous commit. A blocked
 // handler reply has not yet reached the worker. A blocked verification has.
-async function pauseReview(t, open, stage, grants = allow, task = "complete_review") {
+async function pauseReview(t, open, stage, grants = allow, { task = "complete_review", reuseAfterRead } = {}) {
   const paused = Promise.withResolvers(), resume = Promise.withResolvers();
   t.after(() => resume.resolve());
   const calls = [];
@@ -85,6 +186,7 @@ async function pauseReview(t, open, stage, grants = allow, task = "complete_revi
   }
   const agent = open(grants, options => ({
     ...options,
+    workerReuse: reuseAfterRead,
     registry: {
       describe: options.registry.describe,
       async dispatch(name, args, authority) {
@@ -98,6 +200,7 @@ async function pauseReview(t, open, stage, grants = allow, task = "complete_revi
       return hold("verified", await options.verify(evidence));
     },
   }));
+  if (reuseAfterRead) assert.equal((await agent.invoke("read_review", {})).status, "verified");
   const result = agent.invoke(task, {});
   const event = await Promise.race([paused.promise, result]);
   assert.equal(event.at, stage, JSON.stringify(event));
@@ -221,9 +324,35 @@ test("a new visit requires fresh grants and can read a committed change before t
   assert.deepEqual(board.record(), { status: "done", completions: 1 });
 });
 
+test("a reused review worker cannot deliver a committed click to a replacement visit", async t => {
+  const { page, board, open } = setup(t);
+  const children = channel("child_process"), launched = [];
+  const capture = ({ process }) => process.once("spawn", () => launched.push(process.spawnargs.at(-1)));
+  children.subscribe(capture);
+  t.after(() => children.unsubscribe(capture));
+
+  const workerReuse = "sequential-v2";
+  const pending = await pauseReview(t, open, "review.complete reply", allow, { reuseAfterRead: workerReuse });
+  assert.equal(pending.held, board.id);
+  assert.deepEqual(launched, ["--serve-operations=v2"]);
+  roundTrip(page, board);
+  assert.deepEqual(await pending.release(), outcomes.failed);
+  assert.deepEqual(await pending.agent.invoke("read_review", {}), outcomes.denied);
+  assert.deepEqual(pending.calls, [...inspect, ...commit]);
+
+  const fresh = open(read, options => ({ ...options, workerReuse }));
+  assert.deepEqual(await fresh.invoke("complete_review", {}), outcomes.denied);
+  const result = await fresh.invoke("read_review", {});
+  assert.equal(result.status, "verified");
+  assert.deepEqual(result.result, { type: "string", value: "done" });
+  assert.deepEqual(launched, ["--serve-operations=v2", "--serve-operations=v2"]);
+  assert.deepEqual(board.record(), { status: "done", completions: 1 });
+  assert.equal(board.readOnly.observe()[0].clicks, 1);
+});
+
 test("a read-only verification started in a previous visit cannot update the new view", async t => {
   const { page, board, open } = setup(t);
-  const pending = await pauseReview(t, open, "verified", read, "read_review");
+  const pending = await pauseReview(t, open, "verified", read, { task: "read_review" });
   assert.equal(pending.held, true);
   roundTrip(page, board);
   board.editDraft("input on the return visit");

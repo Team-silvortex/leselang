@@ -52,7 +52,12 @@ async function measure(worker, { calls, warmup, reverse }) {
   const now = hrtime.bigint;
   let active;
   function timed(...args) {
-    if (!active || args.length) return native.apply(this, args);
+    // Recreate the historical retirement variants on the real signal graph.
+    // The ordinary SDK now prepares a fresh AbortError before dispatch.
+    if (!active || (args.length && !(args.length === 1 && args[0] instanceof DOMException
+      && args[0].name === "AbortError" && args[0].message === "This operation was aborted"))) {
+      return native.apply(this, args);
+    }
     const sample = active;
     const start = now();
     let created;

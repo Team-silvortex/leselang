@@ -82,6 +82,15 @@ pub fn capture(
     stdout_limit: usize,
     timeout: Duration,
 ) -> Result<Captured, String> {
+    capture_until(host, args, stdout_limit, |_, elapsed| elapsed >= timeout)
+}
+
+pub(super) fn capture_until(
+    host: &Path,
+    args: &[OsString],
+    stdout_limit: usize,
+    expired: impl Fn(&Captured, Duration) -> bool,
+) -> Result<Captured, String> {
     let mut child = Command::new(host)
         .args(args)
         .stdin(Stdio::null())
@@ -145,7 +154,7 @@ pub fn capture(
         if streams == 2 && captured.status.is_some() {
             break;
         }
-        if started.elapsed() >= timeout {
+        if expired(&captured, started.elapsed()) {
             captured.problem = Some("host deadline exceeded; outcome may be partial");
         }
         if captured.problem.is_some() {

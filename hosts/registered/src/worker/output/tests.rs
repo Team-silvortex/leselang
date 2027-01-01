@@ -34,6 +34,10 @@ fn local_stream_frames_do_not_start_a_writer_queue() {
         os::fd::OwnedFd,
         os::unix::net::UnixStream,
         process::{Command, Stdio},
+        sync::{
+            Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
     };
 
     const CHILD: &str = "LESE_TEST_LOCAL_STDOUT_CHILD";
@@ -46,11 +50,21 @@ fn local_stream_frames_do_not_start_a_writer_queue() {
     large.push(b'\n');
     if std::env::var_os(CHILD).is_some() {
         let before = CHANNELS.get();
-        let out = stdout(
-            Weak::new(),
+        let restart = Arc::new(AtomicBool::new(false));
+        let (input, out) = super::super::input::open(
+            Some(restart.clone()),
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(Mutex::new(None)),
             #[cfg(feature = "bench-exchange")]
             None,
         );
+        assert!(input.reads_directly());
+        // Exercise read-ahead at the framing layer, without admitting tasks.
+        assert_eq!(
+            input.receive(&out, LIMIT, "missing first record").unwrap(),
+            Some(1.into())
+        );
+        restart.store(true, Ordering::Release);
         out.write(b"ready\n".to_vec(), LIMIT).unwrap();
         out.request(b"request\n".to_vec(), Instant::now(), LIMIT, |_| Ok(()))
             .unwrap();
@@ -82,6 +96,11 @@ fn local_stream_frames_do_not_start_a_writer_queue() {
                 remaining > LIMIT - Duration::from_secs(1),
                 "send waited for socket timeout"
             );
+            assert_eq!(
+                input.receive(&out, remaining, "lost buffered record")?,
+                Some(2.into())
+            );
+            assert!(!input.reads_directly());
             Ok(())
         })
         .unwrap();
@@ -95,6 +114,8 @@ fn local_stream_frames_do_not_start_a_writer_queue() {
     }
 
     let (mut peer, sink) = UnixStream::pair().unwrap();
+    let (mut source, stdin) = UnixStream::pair().unwrap();
+    source.write_all(b"1\n2\n").unwrap();
     sink.set_write_timeout(Some(Duration::from_secs(2)))
         .unwrap();
     peer.set_read_timeout(Some(LIMIT)).unwrap();
@@ -105,6 +126,7 @@ fn local_stream_frames_do_not_start_a_writer_queue() {
             "--nocapture",
         ])
         .env(CHILD, "1")
+        .stdin(OwnedFd::from(stdin))
         .stdout(OwnedFd::from(sink))
         .stderr(Stdio::piped())
         .spawn()

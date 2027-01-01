@@ -67,6 +67,27 @@ test("only successful explicit structural changes increment binding revision", (
   app.mount("first", control("again")); expectRevision(4);
 });
 
+test("observation visits current slots in order without a filtered declaration list", () => {
+  const app = createDynamicRegisteredApplication({ early: null, later: control("old") });
+  const filter = Array.prototype.filter;
+  let before, both, after, lists = 0;
+  Array.prototype.filter = function (...args) {
+    if (this.some(slot => slot?.name === "early" || slot?.name === "later")) lists++;
+    return filter.apply(this, args);
+  };
+  try {
+    before = app.observe();
+    app.mount("early", control("new"));
+    both = app.observe();
+    app.unmount("later");
+    after = app.observe();
+  } finally { Array.prototype.filter = filter; }
+  assert.deepEqual(before.map(row => row.value), ["old"]);
+  assert.deepEqual(both.map(row => row.value), ["new", "old"]);
+  assert.deepEqual(after.map(row => row.value), ["new"]);
+  assert.equal(lists, 0);
+});
+
 test("same-value replacement and unmount/remount invalidate old handles while preserving other slots", async () => {
   const app = createDynamicRegisteredApplication({ item: control(), other: control("other"), late: null });
   const { bridge, call } = connection(); app.attach(bridge);

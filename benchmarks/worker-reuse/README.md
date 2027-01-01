@@ -50,18 +50,26 @@ node benchmarks/worker-reuse/run.mjs --compare-workers "$AFTER" "$BEFORE" --sequ
 
 Each pair uses the same generated binding and local SDK with a separate
 host per executable. After 128 warmup pairs per task, the driver retains
-1,024 pairs, alternating which worker goes first. Both workers launch on
+1,024 pairs, alternating the first worker within each lifetime. Both workers launch on
 the same 16 pairs. In v2, the driver also checks the compilation status in
 every report from both processes. The summary identifies both binaries
 and the compiled SDK by SHA-256.
 
-For launch latency, keep the first and second positions separate.
-Calls alternate, but every lifetime has 64 calls, so a single run
-always launches the same arm first for a given task. Compare each
-build in the same position across the two orders. Check the position
-gap with identical binaries too. The first launch can overlap delivery
-of the previous child's close event. A fresh process per call with
-exit awaited measures a different workload.
+When comparing distinct worker paths, the first read warmup pair closes
+both children before the remaining 127 pairs. On macOS, the
+[first launch of a copied executable](../../docs/acceptance/javascript.md#2026-12-30--worker-launch-to-the-first-effect)
+can take longer than the other worker's one-second idle lease. Timed
+samples still require a launch on exactly the same 16 pairs. Track first
+use after installation separately from a restart of an installed file.
+
+With simple alternation, 64 calls always put the same worker first at
+launch. New SDK and worker comparisons use `order: "lifetime-abba"`.
+For reads, the first worker at launch follows A, B, B, A across four
+lifetimes. Reservations start with B, A, A, B. Each worker goes first
+eight times in every slot of the 16 lifetimes. Compare both launch
+positions with identical builds too. The first launch can overlap the
+previous child's close event. A fresh process per call with exit awaited
+measures a different workload.
 
 Each directory labels the first path `before`. To pool the
 [archived handoff trials](../../docs/acceptance/agents.md#2026-12-13--worker-write-confirmation),
@@ -90,6 +98,20 @@ under one root. Name each directory `v1-` or `v2-` followed by `trial`,
 `reverse`, `repeat` or `reverse-repeat`. Both reversed runs take the
 candidate executable first. The tool checks the ordered calls, worker
 digests, SDK, fixtures, machine and driver identity before pooling.
+Older runs without `order` still replay on their own. The tool refuses
+to mix orders. With balanced lifetimes, each task's `lifecycle` shows
+launch (call 1), first reuse (2), steady calls (3–63) and retirement
+(64) separately. Each group includes p95 by first caller. The main
+`reused` group continues to cover calls 2–64.
+
+For a balanced run, `lifetime_sums` ranks the 64 invocation sums per
+arm (16 workers in each of four trials). Its `p95_phases_ns` shows how
+the **same worker** spent those 64 calls at that arm's p95. In a tie it
+uses the first matching worker in trial order. The two arms can reach
+p95 in different pairs. Adding separate phase percentiles would mix
+workers. The sum includes starting the process and the work done before
+call 64 returns. It excludes gaps between calls and the subsequent
+wait for child exit and pipe closure.
 
 For an installed SDK comparison, keep one Release worker and use
 [`--compare-sdk`](#compare-two-installed-sdk-builds) with the same directory
@@ -113,6 +135,33 @@ nearest-rank p95 and subtract the baseline from the candidate. The
 reported range spans the 2.5th to 97.5th percentiles of these differences
 with a fixed seed. It describes sensitivity to the observed lifetimes.
 Shared machine conditions can persist across multiple lifetimes.
+
+### Trace a shift in the pooled p95
+
+Use `--split-order` to combine **matching** roots into one diagnostic.
+It checks the same identities and rejects duplicated trials across roots.
+
+```sh
+base=benchmarks/baselines/2026-12-13-macos-arm64/node-retirement
+node benchmarks/worker-reuse/tail.mjs --split-order "$base/installed" "$base/repeat"
+```
+
+For each task and mode, `pooled` covers calls 3–63. `forward` and
+`reverse` split by the order of paths on the command line. Both put the
+baseline in `before`. The first caller within each pair is a separate
+variable, reported in the regular balanced analysis under `lifecycle`.
+Each group recomputes its own p95. Averaging group p95s can give a
+different answer from pooling the calls.
+
+All counts use **one** threshold per task and mode, the pooled baseline
+p95. `before_only`, `after_only` and `both` count pairs strictly above
+it on the named sides. In input directory order, `sets` gives two rows
+per directory, first `trial` with `reverse`, then `repeat` with
+`reverse-repeat`. Compare `after_only - before_only` across rows to see
+whether the excess is concentrated in one period. These counts alone
+cannot identify a scheduling delay.
+
+### Check worker rotation
 
 In each task's `reused` result, `first_reuse` compares call 2 with call 4
 and `rotation` compares call 64 with call 62. Each comparison stays within
@@ -156,15 +205,32 @@ the exact stock ledger and verified result, a single retirement and the
 identity of the reason delivered to every signal. It excludes the first
 call of each 64-call lifetime from the timing summary.
 
-The command temporarily wraps `AbortController.prototype.abort` in that
-process and restores it on exit from measurement. One arm times the
-native default call. Two arms explicitly construct a fresh DOMException
+The SDK prepares a fresh AbortError for each ordinary execution before
+dispatch. The diagnostic temporarily wraps `AbortController.prototype.abort`
+in its own process and restores it after measurement. To keep the historical
+comparison, it replaces the prepared reason only for the measured retirement.
+One arm times the native default call. Two arms construct a fresh DOMException
 with the same name and message, then time `abort(reason)` separately.
 One of those arms adds a one-shot counting listener to each Effect.
 `listener_delta_ns` compares the two propagation intervals within each
 triple and includes event delivery and listener removal. The split is an
-estimate with a different stack and an extra clock read. No exception,
-signal, stack, argument or result is archived.
+estimate with a different stack and an extra clock read. It excludes the
+SDK's earlier reason preparation. Use uninstrumented installed packages
+to compare whole tasks. No exception, signal, stack, argument or result
+is archived.
+
+To check signal lifetime separately, build the SDK and the normal lean
+worker for the Node Consumer, then run this opt-in diagnostic from the root.
+
+```sh
+node --expose-gc --test --test-name-pattern='closed review attempts release' consumer/javascript/tests/context-bound-tasks.test.mjs
+```
+
+The test runs 63 review reads and one completion, checks the board, closes
+the host and waits out the worker's five-second request budget. Only then
+does it request collections and inspect weak references to the 66 Effect
+signals. This check depends on V8's garbage collector. Ordinary Consumer
+tests and timed calls do not request collections.
 
 The `gate` runs use the [invocation clocks](../effect-exchange/README.md#trace-the-whole-invocation)
 on generated bindings without a custom dispatcher. The installed SDK
@@ -228,6 +294,32 @@ every 64 calls. The `reused` group excludes launches and can still have
 zero program hits. Check `compilation` for the worker's actual decision.
 An alternating v2 call must report `compiled` even when its worker is warm.
 
+### Repeat a task before switching
+
+Use `--burst N` to compare runs of 1–32 identical tasks on the same
+endpoint. The two modes still receive independent calls. No requests
+are batched on the wire. Both orders keep 1,024 calls per task, with
+an equally short final run for each task when N does not divide 1,024.
+
+```sh
+for n in 1 2 3 4 5 8 16 32; do
+  node benchmarks/worker-reuse/run.mjs --compare-alternating "$pack_dir/$archive" --burst "$n"
+  node benchmarks/worker-reuse/run.mjs --compare-alternating "$pack_dir/$archive" --burst "$n" --reverse
+done
+```
+
+Explicit bursts balance v1 and v2 first calls across 64-call lifetimes
+in ABBA order. `--reverse` changes which task starts. For the switching
+control, use `--burst 1` to keep this order. Omitting the option preserves
+the earlier within-task alternation.
+
+In `summary.json`, each task's `by_compilation` splits all pairs into
+`launch`, `warm_compile` and `warm_hit` using the observed v2 report.
+An empty group is `null`. A switch requires compilation. A restart in
+the middle of a run also requires compilation, even for an unchanged
+task. Try three calls to expose this boundary. Every invocation still
+checks the selected grants, outcome, Fuel and independent stock ledger.
+
 ## Compare two installed SDK builds
 
 Use two trusted local npm archives with `sequential-v1` support and the same
@@ -242,7 +334,8 @@ node benchmarks/worker-reuse/run.mjs --compare-sdk "$AFTER_TGZ" "$BEFORE_TGZ"
 ```
 
 For each task the driver discards 128 warmup pairs, creates two fresh hosts
-and alternates the first caller for 1,024 pairs. Both arms start a worker on
+and [balances call order](#compare-two-worker-builds) for 1,024 pairs.
+Both arms start a worker on
 the same 16 pairs. The `sustained` numbers include these starts. The `reused`
 numbers cover the other 1,008 pairs. The reported change is the median of
 `100 * (after_ns - before_ns) / before_ns` across pairs. The command line

@@ -188,8 +188,16 @@ test("alternating compilation pairs switch tasks and grants on one endpoint per 
   const combine = t.mock.method(AbortSignal, "any");
   for (const reverse of [false, true]) {
     const endpoints = [];
+    const signals = new Set();
     const sdk = { ...generated, createNodeTaskHost(options) {
-      const host = createNodeTaskHost(options);
+      const host = createNodeTaskHost({ ...options, verify(evidence) {
+        // The previous task's signal use must not pre-join this task's signal.
+        assert.equal(combine.mock.callCount(), signals.size);
+        const signal = evidence.signal;
+        assert.equal(signal.aborted, false);
+        signals.add(signal);
+        return options.verify(evidence);
+      } });
       const calls = [];
       endpoints.push(calls);
       return { ...host, invoke(id, args) {
@@ -201,9 +209,11 @@ test("alternating compilation pairs switch tasks and grants on one endpoint per 
     const raw = await measure(runtimePaths().worker, 34, 1, { v1: sdk, v2: sdk, alternating: true }, reverse);
     const sequence = Array.from({ length: 68 }, (_, i) => tasks[(i + Number(reverse)) % 2]);
     assert.deepEqual(endpoints.map(row => row.length), [2, 2, 68, 68]);
-    // No per-Effect timer or composite. Only verification combines signals.
+    // Only the verifiers that read the signal should combine sources.
     assert.equal(timer.mock.callCount(), 0);
     assert.equal(combine.mock.callCount(), endpoints.flat().length);
+    assert.equal(signals.size, endpoints.flat().length);
+    assert.ok([...signals].every(signal => signal.aborted));
     combine.mock.resetCalls();
     assert.deepEqual(endpoints.slice(2), [sequence, sequence]);
     for (const [position, id] of sequence.entries()) {
@@ -240,6 +250,77 @@ test("alternating compilation accepts one installed SDK and optional reverse ord
   assert.match(run("missing.tgz", "--reverse").stderr, /ENOENT.*missing\.tgz/);
 });
 
+test("short task bursts separate warm switches, hits and a restart inside a burst", async () => {
+  const { measure } = await import("./measure.mjs");
+  const { archive, verify } = await import("./run.mjs");
+  const { createNodeTaskHost } = await import("../../packages/javascript/dist/node/index.js");
+  const generated = await import("../../consumer/javascript/agent/generated/bindings.mjs");
+  const sdk = { ...generated, createNodeTaskHost };
+  for (const reverse of [false, true]) {
+    const raw = await measure(runtimePaths().worker, 128, 4, { v1: sdk, v2: sdk, alternating: true, burst: 3 }, reverse);
+    const [a, b] = reverse ? [...tasks].reverse() : tasks;
+    assert.deepEqual(raw[a].slice(0, 5).map(row => row.pair), [0, 1, 2, 6, 7]);
+    assert.deepEqual(raw[b].slice(-3).map(row => row.pair), [251, 254, 255]);
+    const rows = [...raw[a], ...raw[b]].sort((x, y) => x.pair - y.pair);
+    assert.deepEqual(rows.slice(62, 68).map(r => [r.v2_spawns, r.compilation]), [
+      [0, "reused"], [0, "compiled"], [1, "compiled"], [0, "reused"], [0, "compiled"], [0, "reused"],
+    ]);
+    assert.deepEqual(rows.filter(r => r.v1_spawns).map(r => r.first), ["v1", "v2", "v2", "v1"]);
+    const configuration = { pairs: 128, comparison: "alternating", burst: 3, reverse, order: "lifetime-abba" };
+    const { summary, compressed } = archive(raw, { configuration });
+    assert.deepEqual(verify(summary, compressed), raw);
+    assert.equal(summary.results[a].sustained.compilation.compiled, 44);
+    assert.equal(summary.results[b].sustained.compilation.compiled, 44);
+    for (const change of [{ burst: undefined }, { burst: 2 }, { order: undefined }, { reverse: !reverse }]) {
+      assert.throws(() => archive(raw, { configuration: { ...configuration, ...change } }));
+    }
+    for (const i of [63, 64, 65]) {
+      const saved = rows[i].compilation;
+      rows[i].compilation = saved === "compiled" ? "reused" : "compiled";
+      assert.throws(() => archive(raw, { configuration }));
+      rows[i].compilation = saved;
+    }
+  }
+});
+
+test("only alternating comparisons accept an explicit burst of 1 to 32 calls", () => {
+  const run = (flag, ...args) => spawnSync(process.execPath, ["benchmarks/worker-reuse/run.mjs",
+    flag, "missing.tgz", "--burst", ...args], { encoding: "utf8" }).stderr;
+  for (const args of [["1"], ["3", "--reverse"], ["32"]]) {
+    assert.match(run("--compare-alternating", ...args), /ENOENT.*missing\.tgz/);
+  }
+  for (const args of [[], ["0"], ["1.5"], ["33"], ["02"], ["2", "--other"]]) {
+    assert.match(run("--compare-alternating", ...args), /Usage:/);
+  }
+  assert.match(run("--compare-compilation", "2"), /Usage:/);
+});
+
+test("burst costs cover each stored pair once and never report a time for an empty group", async () => {
+  const { archive, verify } = await import("./run.mjs");
+  for (const burst of [1, 2, 32]) {
+    const raw = { read_stock: [], reserve_stock: [] };
+    for (let pair = 0; pair < 128; pair++) {
+      const spawn = Number(pair % 64 === 0);
+      const task = tasks[Math.floor(pair / burst) % 2];
+      raw[task].push({ pair, first: (pair + Number(pair >= 64)) % 2 ? "v2" : "v1",
+        v1_ns: 100, v2_ns: spawn ? 500 : pair % burst ? 60 : 120, v1_spawns: spawn, v2_spawns: spawn,
+        compilation: pair % burst ? "reused" : "compiled" });
+    }
+    const configuration = { pairs: 64, comparison: "alternating", burst, order: "lifetime-abba" };
+    const { summary, compressed } = archive(raw, { configuration });
+    for (const [index, id] of tasks.entries()) {
+      const { launch, warm_compile, warm_hit } = summary.results[id].by_compilation;
+      const groups = [launch, warm_compile, warm_hit];
+      assert.deepEqual(groups.map(g => g?.pairs ?? 0), [index ? 0 : 2, 64 / burst - (index ? 0 : 2), 64 - 64 / burst]);
+      for (const [i, group] of groups.entries()) {
+        if (group !== null) assert.equal(group.v2_ns.p50, [500, 120, 60][i]);
+      }
+    }
+    summary.results.read_stock.by_compilation.launch.pairs++;
+    assert.throws(() => verify(summary, compressed));
+  }
+});
+
 test("SDK comparisons accept sequential-v2 only as an explicit option after both packages", () => {
   const run = (...args) => spawnSync(process.execPath, ["benchmarks/worker-reuse/run.mjs",
     "--compare-sdk", "missing.tgz", "other.tgz", ...args], { encoding: "utf8" });
@@ -254,6 +335,40 @@ test("worker comparisons take two binaries and only the optional sequential-v2 f
   assert.match(run("other-worker", "--time-decode").stderr, /Usage:/);
   assert.match(run("other-worker").stderr, /ENOENT.*missing-worker/);
   assert.match(run("other-worker", "--sequential-v2").stderr, /ENOENT.*missing-worker/);
+});
+
+test("first use of another worker file can outlast the idle lease during warmup", async t => {
+  const { measureWorkers } = await import("./measure.mjs");
+  const { worker: before } = runtimePaths();
+  const dir = mkdtempSync(join(tmpdir(), "lese-worker-warmup-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const after = join(dir, basename(before));
+  copyFileSync(before, after);
+
+  // Let the first child park, then advance past its deadline during the
+  // other binary's first launch. Neither a sleep nor a slow machine is required.
+  let time = 0;
+  t.mock.method(performance, "now", () => time);
+  const children = channel("child_process");
+  const advance = ({ process }) => {
+    process.once("spawn", () => {
+      if (process.spawnargs[0] === after && time === 0) time += 1001;
+    });
+  };
+  children.subscribe(advance);
+  t.after(() => children.unsubscribe(advance));
+  const samples = await measureWorkers({ before, after }, 2, 2, true);
+  assert.equal(time, 1001);
+  for (const task of tasks) {
+    for (const arm of ["before", "after"]) {
+      assert.deepEqual(samples[task].map(row => row[arm + "_spawns"]), [1, 0]);
+      assert.deepEqual(samples[task].map(row => row[arm + "_compilation"]), ["compiled", "reused"]);
+    }
+  }
+  // The same extra launch inside a measured series must still invalidate it.
+  time = 0;
+  await assert.rejects(measureWorkers({ before, after }, 2, 0, true),
+    { code: "ERR_ASSERTION", actual: 1, expected: 0 });
 });
 
 test("worker comparisons launch each binary on the same SDK and verify both rotations", async t => {
@@ -279,8 +394,9 @@ test("worker comparisons launch each binary on the same SDK and verify both rota
     assert.match(summary.sha256.sdk_js, /^[a-f0-9]{64}$/);
     const version = sequentialV2 ? "v2" : "v1";
     assert.deepEqual(launches.map(p => p.spawnargs),
-      [before, after, before, after, before, after, after, before, after, before, after, before]
+      [before, after, before, after, after, before, after, before, after, before, before, after]
         .map(path => [path, "--serve-operations=" + version]));
+    assert.equal(summary.configuration.order, "lifetime-abba");
     for (const task of tasks) {
       const { sustained, reused } = summary.results[task];
       assert.equal(reused.pairs, 64);
@@ -307,16 +423,31 @@ test("SDK comparisons in sequential-v2 record and verify both real compilation s
     assert.equal(options.workerReuse, "sequential-v2");
     return createNodeTaskHost(options);
   } };
-  const raw = await measure(runtimePaths().worker, 66, 1, { before: sdk, after: sdk, sequentialV2: true });
-  const metadata = { configuration: { pairs: 66, comparison: "sdk-v2" } };
+  const raw = await measure(runtimePaths().worker, 256, 1, { before: sdk, after: sdk, sequentialV2: true });
+  for (const [task, launches] of [
+    ["read_stock", ["before", "after", "after", "before"]],
+    ["reserve_stock", ["after", "before", "before", "after"]],
+  ]) {
+    const opposite = launches.map(arm => arm === "before" ? "after" : "before");
+    for (const slot of [0, 1, 2, 61, 63]) {
+      assert.deepEqual(raw[task].filter(row => row.pair % 64 === slot).map(row => row.first),
+        slot % 2 ? opposite : launches, task + " call " + (slot + 1));
+    }
+  }
+  const metadata = { configuration: { pairs: 256, comparison: "sdk-v2", order: "lifetime-abba" } };
   const { summary, compressed } = archive(raw, metadata);
   assert.deepEqual(verify(summary, compressed), raw);
+  for (const order of [undefined, null, "alternating", "abba"]) {
+    const changed = structuredClone(summary);
+    changed.configuration.order = order;
+    assert.throws(() => verify(changed, compressed));
+  }
   for (const task of tasks) {
     for (const arm of ["before", "after"]) {
       const key = arm + "_compilation";
-      assert.deepEqual(summary.results[task].sustained[key], { compiled: 2, reused: 64 });
-      assert.deepEqual(summary.results[task].reused[key], { compiled: 0, reused: 64 });
-      assert.deepEqual(raw[task].slice(63).map(row => row[key]), ["reused", "compiled", "reused"]);
+      assert.deepEqual(summary.results[task].sustained[key], { compiled: 4, reused: 252 });
+      assert.deepEqual(summary.results[task].reused[key], { compiled: 0, reused: 252 });
+      assert.deepEqual(raw[task].slice(63, 66).map(row => row[key]), ["reused", "compiled", "reused"]);
       const changed = structuredClone(raw);
       changed[task][64][key] = "reused";
       assert.throws(() => archive(changed, metadata));

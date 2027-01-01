@@ -162,7 +162,19 @@ fn encode_challenge(bytes: &[u8; 32]) -> String {
     text
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "macos")]
+fn fill_challenge(bytes: &mut [u8; 32]) -> Result<(), &'static str> {
+    // SAFETY: getentropy fills the entire writable buffer synchronously on
+    // success. The fixed 32-byte request is within Darwin's 256-byte limit.
+    let status = unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err("cannot obtain operating-system request randomness")
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn fill_challenge(bytes: &mut [u8; 32]) -> Result<(), &'static str> {
     use std::{fs::File, io::Read, sync::OnceLock};
 
@@ -213,6 +225,34 @@ fn fill_challenge(_: &mut [u8; 32]) -> Result<(), &'static str> {
 
 #[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_challenges_leave_the_first_free_descriptor_available() {
+        use std::{fs::File, os::fd::AsRawFd, process::Command};
+
+        // Isolate the first request from earlier challenges and concurrent file opens.
+        const CHILD: &str = "LESELANG_TEST_FIRST_CHALLENGE";
+        if std::env::var_os(CHILD).is_none() {
+            let run = Command::new(std::env::current_exe().unwrap())
+                .arg("macos_challenges_leave_the_first_free_descriptor_available")
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let log = String::from_utf8_lossy(&run.stdout);
+            assert!(
+                run.status.success() && log.contains("1 passed"),
+                "{log}\n{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            return;
+        }
+
+        let next_fd = || File::open("/dev/null").unwrap().as_raw_fd();
+        let before = next_fd();
+        super::challenge().unwrap();
+        assert_eq!(next_fd(), before);
+    }
+
     #[test]
     fn challenge_encoding_preserves_each_nibble_including_leading_zeroes() {
         let bytes = std::array::from_fn(|index| (index as u8).wrapping_mul(17));

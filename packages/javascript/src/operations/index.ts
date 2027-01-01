@@ -151,7 +151,9 @@ function entry(value: unknown, commitOnly: boolean): Entry {
 async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthority): Promise<OperationWireValue> {
   const { parameters, capability, result } = entry.schema;
   const supplied = fields(raw, entry.names);
-  const args: Record<string, OperationValue> = Object.create(null);
+  // fields() already owns a fresh record. Only multiple parameters can
+  // require reordering from wire order into declaration order.
+  const args: Record<string, unknown> = entry.names.length < 2 ? supplied : Object.create(null);
   for (const name of entry.names) args[name] = readOperationValue(parameters[name]!, supplied[name]);
 
   const signal = authority?.signal;
@@ -194,7 +196,7 @@ async function dispatch(entry: Entry, raw: unknown, authority: OperationAuthorit
   }
   try {
     check();
-    const inputs = Object.freeze(args);
+    const inputs = Object.freeze(args) as Arguments<OperationParameters>;
     const invocation = entry.commitOnly
       ? entry.handle(inputs, Object.freeze({ commit }))
       : entry.handle(inputs, Object.freeze({ signal, interrupt, commit }));

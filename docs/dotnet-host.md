@@ -173,8 +173,9 @@ the application state even when execution ends without a successful report.
 [Shared failure vectors](../fixtures/application-operations/failure-vectors.json)
 
 The worker generates a fresh 32-byte challenge for each request. Windows uses
-the system-preferred random generator through `BCryptGenRandom`. macOS and
-Linux read from `/dev/urandom`. All three encode the challenge as 64 lowercase
+the system-preferred random generator through `BCryptGenRandom`. macOS calls
+[`getentropy`](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/getentropy.2)
+and Linux reads from `/dev/urandom`. All three encode the challenge as 64 lowercase
 hexadecimal characters. An OS randomness failure stops that exchange before
 the request is sent. The .NET host flushes each startup and reply frame before
 waiting for the next worker message.

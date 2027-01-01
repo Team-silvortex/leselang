@@ -6,11 +6,45 @@ import { hrtime } from "node:process";
 import { exchangeProbe } from "../../packages/javascript/dist/node/transport.js";
 import { inventoryHost } from "../worker-reuse/measure.mjs";
 import { reportFields } from "./stats.mjs";
+import { resumeClock } from "./resume.mjs";
 
 const children = channel("child_process");
 const now = hrtime.bigint;
 
-function instrument(sdk, marks, callbacks, flag, observations, host) {
+// For the generated stock binding, grants() runs once on the synchronous
+// result and again when the operation host resumes. Ignore admission,
+// commit and final verification outside [method return, reply encoding).
+function returnClock(marks, callbacks) {
+  function pending() {
+    const i = callbacks.length - 1;
+    return i >= 0 && marks[i].encode === 0n ? callbacks[i] : undefined;
+  }
+  return {
+    grant() {
+      const c = pending();
+      if (!c) return;
+      if (c.resultGrant === undefined) c.resultGrant = now();
+      else if (c.replyGrant === undefined) c.replyGrant = now();
+      else throw new Error("unexpected extra grant check during stock return");
+    },
+    data() {
+      const c = pending();
+      if (c) c.stream = now();
+      return c;
+    },
+    parts() {
+      return callbacks.map(({ end, resultGrant, stream, replyGrant }, i) => {
+        const { encode } = marks[i];
+        assert.ok(end <= resultGrant && resultGrant <= stream && stream <= replyGrant && replyGrant <= encode,
+          "expected two live grant checks around the end of the request listener");
+        return { to_result_grant_ns: Number(resultGrant - end), grant_to_stream_ns: Number(stream - resultGrant),
+          stream_to_grant_ns: Number(replyGrant - stream), grant_to_encode_ns: Number(encode - replyGrant) };
+      });
+    },
+  };
+}
+
+function instrument(sdk, marks, callbacks, flag, observations, host, returns) {
   return {
     ...sdk,
     createNodeTaskHost: options => sdk.createNodeTaskHost({
@@ -24,6 +58,7 @@ function instrument(sdk, marks, callbacks, flag, observations, host) {
         }
         return value;
       } }),
+      ...(returns && { grants() { returns.grant(); return options.grants(); } }),
       ...(host && {
         grants() {
           // Observe the existing admission call without requesting extra grants.
@@ -79,10 +114,13 @@ function wireClock(child, rotationPhases, host) {
   const writes = [];
   const ends = [];
   const points = host?.loopPhases ? [] : undefined;
+  const arrivals = host?.deliveryPhases ? [] : undefined;
   let received;
   const write = child.stdin.write;
   child.stdin.write = function (...args) {
     writes.push(now());
+    // The current reply follows the chunk that completed its request.
+    if (arrivals && writes.length > 1) arrivals.push(received);
     if (host && writes.length === 1) host.idleStart = performance.nodeTiming.idleTime;
     if (points) points[2 * writes.length - 2] = counters(writes.at(-1), writes.length === 1 ? host.idleStart : undefined);
     return write.apply(this, args);
@@ -108,7 +146,8 @@ function wireClock(child, rotationPhases, host) {
     assert.equal(writes.length, marks.length + 1, "expected one start and one reply per Effect");
     for (const [i, mark] of marks.entries()) {
       assert.ok(writes[i] <= mark.decode && mark.write <= writes[i + 1], "misordered worker writes");
-      if (points) assert.ok(points[2 * i + 1].at <= mark.decode, "request must precede decode");
+      const at = points ? points[2 * i + 1].at : arrivals?.[i];
+      if (points || arrivals) assert.ok(writes[i] <= at && at <= mark.decode, "request must precede decode");
     }
     assert.ok(writes.at(-1) <= received, "report must follow the final reply");
     assert.equal(observations.length, 2);
@@ -136,6 +175,11 @@ function wireClock(child, rotationPhases, host) {
         loop_idle_ns: points ? points.at(-1).idle - points[0].idle : Math.round((idleEnd - idleStart) * 1e6),
       };
       host.admit = undefined;
+    }
+    if (arrivals) {
+      assert.equal(arrivals.length, marks.length);
+      timing.request_ns = arrivals.map((at, i) => Number(writes[i + 1] - at));
+      arrivals.length = 0;
     }
     if (points) {
       assert.equal(points.length, 2 * writes.length);
@@ -166,31 +210,41 @@ function wireClock(child, rotationPhases, host) {
 // Capture both arms' output. Wait for child close even when the SDK has
 // already retired the process at its 64th report. The Rust sample array is
 // emitted only after the final report.
-function observe(child, rotationPhases, host) {
+function observe(child, rotationPhases, host, returns, resume) {
   const stdout = [], stderr = [];
   const peer = { child, stdout, stderr, closed: once(child, "close") };
   child.once("spawn", () => {
     if (child.spawnargs.includes("--bench-invocation")) peer.wire = wireClock(child, rotationPhases, host);
-    child.stdout.on("data", chunk => stdout.push(chunk));
+    // Observe the same chunk just after the worker's listener returns.
+    const record = chunk => stdout.push(chunk);
+    if (returns && child.spawnargs.includes("--bench-exchange")) {
+      child.stdout.on("data", chunk => {
+        const callback = returns.data();
+        record(chunk);
+        if (resume && callback) resume.record(callback);
+      });
+    } else child.stdout.on("data", record);
     child.stderr.on("data", chunk => stderr.push(chunk));
   });
   return peer;
 }
 
-async function batch(executable, id, version, reverse, invocations, rotationPhases, hostPhases, loopPhases) {
+async function batch(executable, id, version, reverse, clocks) {
+  const { invocations, rotationPhases, hostPhases, loopPhases, deliveryPhases } = clocks;
   const flag = invocations ? "--bench-invocation" : "--bench-exchange";
   const methods = id === "read" ? ["available"] : ["reserve", "remaining"];
   const rows = [], marks = [], callbacks = [], peers = {};
   if (invocations) marks.report = [];
   const observations = invocations ? [] : undefined;
-  const host = hostPhases ? { loopPhases } : undefined;
+  const host = hostPhases ? { loopPhases, deliveryPhases } : undefined;
   const bounds = invocations ? {} : undefined;
+  const returns = clocks.returnPhases ? returnClock(marks, callbacks) : undefined;
   const hosts = {
     plain: inventoryHost(executable, id, version),
-    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks, flag, observations, host)),
+    probe: inventoryHost(executable, id, version, sdk => instrument(sdk, marks, callbacks, flag, observations, host, returns)),
   };
   const spawned = [];
-  const capture = ({ process }) => spawned.push(observe(process, rotationPhases, host));
+  const capture = ({ process }) => spawned.push(observe(process, rotationPhases, host, returns, clocks.resume));
   children.subscribe(capture);
   try {
     for (let i = 0; i < 64; i++) {
@@ -213,6 +267,12 @@ async function batch(executable, id, version, reverse, invocations, rotationPhas
           assert.equal(marks.length, methods.length);
           assert.equal(callbacks.length, methods.length);
           row.effects = methods.map((method, j) => nodeTimes(marks[j], callbacks[j], method));
+          if (clocks.dispatchPhases) {
+            // Reuse the ordered stamps. No extra clock or hook on the dispatch path.
+            row.before_callback_ns = callbacks.map(({ begin }, j) => Number(begin - marks[j].dispatch));
+          }
+          if (returns) row.return_ns = returns.parts();
+          if (clocks.resume) row.resume_ns = callbacks.map(clocks.resume.parts);
           if (invocations) {
             Object.assign(row, peers.probe.wire(marks, bounds, observations, i === 63));
             assert.ok(row.wire_ns > 0 && row.wire_ns <= row.probe_ns, "wire time outside invocation");
@@ -249,21 +309,33 @@ async function batch(executable, id, version, reverse, invocations, rotationPhas
   return rows;
 }
 
-async function collect(executable, { pairs, warmup, reverse, rotationPhases = false, hostPhases = false,
-  loopPhases = false }, invocations) {
+async function collect(executable, configuration, invocations) {
+  const { resumePhases = false, returnPhases = false } = configuration;
+  assert.ok(typeof resumePhases === "boolean" && (!resumePhases || (returnPhases && !invocations)));
+  const resume = resumePhases ? resumeClock() : undefined;
+  try { return await trials(executable, configuration, invocations, resume); }
+  finally { resume?.close(); }
+}
+
+async function trials(executable, { pairs, warmup, reverse, rotationPhases = false, hostPhases = false,
+  loopPhases = false, deliveryPhases = false, dispatchPhases = false, returnPhases = false }, invocations, resume) {
+  assert.ok(typeof returnPhases === "boolean" && (!returnPhases || (dispatchPhases && !invocations)));
+  assert.equal(typeof dispatchPhases, "boolean");
   assert.ok(typeof rotationPhases === "boolean" && (!rotationPhases || invocations));
   assert.ok(typeof hostPhases === "boolean" && (!hostPhases || invocations));
   assert.ok(typeof loopPhases === "boolean" && (!loopPhases || hostPhases));
+  assert.ok(typeof deliveryPhases === "boolean" && (!deliveryPhases || (hostPhases && !loopPhases)));
   if (loopPhases) process.threadCpuUsage(); // Check support before launching either arm.
   assert.ok([pairs, warmup].every(n => Number.isSafeInteger(n) && n >= 0 && n % 64 === 0) && pairs > 0);
+  const clocks = { invocations, rotationPhases, hostPhases, loopPhases, deliveryPhases, dispatchPhases, returnPhases, resume };
   const result = { v1: {}, v2: {} };
   // Interleave full child lifetimes so both versions see the same workload.
   for (const [index, id] of ["read", "reserve"].entries()) {
     for (let n = -warmup; n < pairs; n += 64) {
       const order = (n / 64 + index + Number(reverse)) % 2 ? ["v2", "v1"] : ["v1", "v2"];
       for (const version of order) {
-        const rows = await batch(executable, id, version, index + Number(reverse) + Number(version === "v2"),
-          invocations, rotationPhases, hostPhases, loopPhases);
+        const initialOrder = index + Number(reverse) + Number(version === "v2");
+        const rows = await batch(executable, id, version, initialOrder, clocks);
         if (n >= 0) (result[version][id + "_stock"] ??= []).push(...rows);
       }
     }

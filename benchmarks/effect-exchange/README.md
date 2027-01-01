@@ -54,15 +54,103 @@ down the table. It compares mean durations on the same samples in the
 
 | Part | Interpretation |
 | --- | --- |
-| `handoff_ns` | Sum of `outbound_ns` and `inbound_ns`. On a direct write the outbound interval includes preparation without a writer-thread wakeup. |
+| `handoff_ns` | Sum of `outbound_ns` and `inbound_ns`. Direct writes include preparation. Direct reads include returning the checked reply to the VM. Neither requires waking another worker thread. |
 | `pipe_ns` | Elapsed transport interval after subtracting Node's work between decoding and reply write. Includes framing, stream I/O and scheduling. |
 | `json_ns`, `handler_ns`, `other_ns` | Remaining parts of the same exchange, defined [below](#pairing-and-timing). |
+| `application_ns` | Time inside the synchronous stock method, including its clock wrapper. |
+| `dispatch_ns` | The rest of `handler_ns`, including live checks, binding and reply validation. |
+| `before_callback_ns` | Dispatch to stock method entry. Includes the task step, argument checks, handler admission and the write's commit check. |
+| `after_callback_ns` | Stock method return to reply encoding entry. Includes result checks, promise continuations, permission checks and receipt handling. |
+
+New runs keep the time to callback entry using the existing timestamps.
+The other side is the remainder of `dispatch_ns`. These two intervals
+include time off CPU. Read their deltas on the same exchanges as the
+parent row. For example, a shorter time to callback entry can coincide
+with a slower full round trip if delivery takes longer. See the
+[Node dispatch comparison](../../docs/acceptance/javascript.md#2026-12-30--node-stock-dispatch)
+for the installed SDK comparison and separate, more intrusive measurements.
+
+Older archives still yield `application_ns` and `dispatch_ns`. They do
+not record which side of the method took the time. Replay them separately
+from archives with `dispatchPhases`. The verifier checks every interval,
+including starts excluded from the ranked table.
 
 Count the two handoff details only once. Adding individual phase p95s
 would combine unrelated observations. The clocks cannot identify pure
 kernel time or absolute one-way delays. See the [stock measurements](../../docs/acceptance/javascript.md#2026-12-30--stock-effect-handoffs-and-pipe-time)
 for two series with different system loads and a separate comparison
 of verified tasks without phase clocks.
+
+## Follow a stock method back to the worker
+
+After the build above, run these separately to split `after_callback_ns`.
+Use `--verify` with just the two printed directories to replay the pair.
+
+```sh
+node benchmarks/effect-exchange/run.mjs --returns
+node benchmarks/effect-exchange/run.mjs --returns --reverse
+```
+
+The stock fixture checks permission after it has a result and again
+before the host sends a reply. The driver timestamps entry to both
+existing grant callbacks and observes the same stdout chunk just
+after the SDK's request listener. It never requests extra grants.
+
+| Interval | Start and end |
+| --- | --- |
+| `to_result_grant_ns` | Synchronous method return to the first check, including wrapper and scalar result work |
+| `grant_to_stream_ns` | First check through return from the SDK's request listener |
+| `stream_to_grant_ns` | Driver's stream mark through task and host resumption to the final check |
+| `grant_to_encode_ns` | Final check through receipt and reply validation to encoding entry |
+
+These four intervals sum to the recorded return time on each Effect,
+including slot 64. The stream interval includes Node stream work, queued
+callbacks, promise continuations and possible time off CPU. The clocks
+cannot separate those costs. Rank by the same complete exchanges as
+[above](#read-the-tail-of-one-effect). Extra marks can change the ranks.
+Use the regular exchange run and a separate uninstrumented task comparison
+to assess an optimization, as in the [return measurements](../../docs/acceptance/javascript.md#2026-12-30--node-stock-return-path).
+
+Only `--returns` captures `return_ns`. These archives require dispatch
+timing and replay separately from older archives and invocation clocks.
+The SDK and the worker need no new timing interfaces.
+
+### Locate the first promise job
+
+For the synchronous inventory binding, add `--resume` to `--returns`.
+Replay these archives together, separately from the four-interval runs.
+
+```sh
+node benchmarks/effect-exchange/run.mjs --returns --resume
+node benchmarks/effect-exchange/run.mjs --returns --resume --reverse
+node benchmarks/effect-exchange/run.mjs --verify DIR_A DIR_B
+```
+
+The [probe](resume.mjs) watches existing events with Node async hooks.
+It queues no work between the stream callback and the first promise
+job. Run it in an isolated benchmark process. Only this mode enables
+the hooks, which cover the whole process, including its paired control.
+They add overhead and can change the ranks.
+
+| Interval inside `stream_to_grant_ns` | Boundaries |
+| --- | --- |
+| `record_ns` | Mark after the SDK listener to the driver's chunk capture |
+| `stream_exit_ns` | Capture to the `after` hook of the owning callback |
+| `tick_ns` | Sum of the `before` to `after` intervals for intervening Node ticks |
+| `between_ns` | Remaining time between callback exit and entry to the first promise job |
+| `job_to_grant_ns` | First promise `before` hook to the host's final grant callback |
+
+The five intervals must sum exactly on every Effect. The derived
+`exit_to_job_ns` is `tick_ns + between_ns`. Count that interval once.
+The first promise is the first observed after this callback in the
+controlled fixture. The probe rejects unexpected intervening callback
+types. A general application can have unrelated jobs in flight.
+
+Both the ticks and the gaps can contain time off CPU. To distinguish
+them, intersect the same timestamped intervals with main-thread states.
+The [macOS measurements](../../docs/acceptance/javascript.md#2026-12-30--node-stream-exit-and-first-promise)
+report active time, preemption and interrupts separately. Use a run
+without async hooks for a performance comparison.
 
 ## Trace the whole invocation
 
@@ -94,9 +182,9 @@ for that band. The individual phase p95s need not add to the call p95.
 
 | Aggregate | What the clock includes |
 | --- | --- |
-| `handoff_ns` | Reader to VM on start, VM to writer for each request, reader to VM for each reply, and VM to writer for the report. Includes queue operations, wakeups and any remaining wait for request flush. |
+| `handoff_ns` | Delivery of starts and replies to the VM and delivery of requests and reports to the writer. Includes queue operations and wakeups when present, plus any remaining wait for request flush. |
 | `pipe_ns` | `envelope_pipe_ns` for start and report plus `effect_pipe_ns` for all Effects. Includes I/O, frame assembly, scheduling across processes and Node event-loop delay. |
-| `start_decode_ns` | From a complete start record to its delivery to the VM queue. |
+| `start_decode_ns` | From a complete start record until the reader has decoded it and is ready to deliver it to the VM. |
 | `local_work_ns` | From VM receipt of start through report encoding, excluding all Effect exchanges. Includes admission, compilation or reuse and VM work. |
 | `effect_work_ns` | Exchange time after subtracting handoffs and transport. Includes codec, validation and host work. |
 | `pre_start_ns` | From entry to the task call until the start write. Includes process startup and the ready handshake on launches. |
@@ -190,6 +278,35 @@ the first stdin write and the final stdout chunk. It can overlap both
 worker computation and transport. Never add it to elapsed time or treat it
 as a measurement of OS scheduling alone. Compare the middle and tail
 columns within the same ranked calls. Independent percentiles do not add.
+
+### Separate callback work from delivery
+
+With `--invocations`, the probe keeps the timestamp of the last stdout
+chunk of each request. A later chunk of a split frame replaces the
+earlier timestamp. The matching reply's stdin write gives the other end
+of the window (`request_ns`). These timestamps already exist in the
+invocation clock. The default mode adds no thread CPU reads. With
+`--loop`, replay derives the same interval from the odd-indexed windows.
+
+Read the two rows **under each Effect**, ranked by its own round trip.
+
+| Part of `pipe_ns` | Includes |
+| --- | --- |
+| `node_gap_ns` | Last chunk to decode entry, plus the end of the SDK interval to entry to the reply write. Includes framing and the observation cost inside the callback. |
+| `delivery_ns` | Worker transit minus the whole callback window. Includes delivery to Node before the callback and the return trip until the worker has assembled the reply. |
+
+For each request the SDK interval must fit the callback window, which
+must fit worker transit. The two rows sum to `pipe_ns` on that request.
+Use their `delta` columns to explain the tail. The arrival of a callback
+cannot tell when the bytes became available or how long a runnable thread
+waited. See the [macOS thread and I/O measurements](../../docs/acceptance/javascript.md#2026-12-30--where-stock-effects-wait)
+for a separate breakdown and its limits.
+
+Pool forward and reverse trials from the same mode with
+`node benchmarks/effect-exchange/run.mjs --verify <forward-dir> <reverse-dir>`.
+Earlier archives without either clock still show the combined
+`pipe_ns` only. Replay rejects mixed modes and checks all 64 calls
+before filtering for ordinary slots.
 
 ### Where Node waits between frames
 
@@ -309,11 +426,12 @@ the start of request decoding to immediately before the reply write.
 The remainder (`pipe_ns`) includes stream I/O in both directions, buffering,
 line assembly, event loop delay and scheduling. It cannot isolate kernel
 time or one-way latency. The outbound interval starts after encoding and
-ends at the output timestamp. The inbound interval starts just before
-the reader queues the validated reply and ends after the VM has received
-it and checked any pending write completion. These intervals include
-queueing and wakeups. The clocks have independent origins. Only
-durations are subtracted.
+ends at the output timestamp. The inbound interval starts when the reader
+has checked the reply envelope and correlation. It ends after the VM has
+received the reply and checked any pending write completion. Direct input
+returns on the VM thread. Background input also includes queueing and
+waking the VM. The clocks have independent origins. Only durations are
+subtracted.
 
 Older SDKs encoded the reply into a buffer before calling `write`.
 The current SDK checks the size of the serialized line including its

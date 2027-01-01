@@ -75,6 +75,21 @@ test("reply byte budget includes escapes, multibyte text and the final line feed
   }
 });
 
+test("start frames enforce the UTF-8 limit including escapes and the newline", async t => {
+  const f = fixture(t);
+  const run = { ...f.run(), source: "雪🌿", inputMode: "named_strings",
+    arguments: { first: "\x01".repeat(4096), second: "\x02".repeat(4096) } };
+  const bytes = () => Buffer.byteLength(JSON.stringify({ agent_worker_version: 2, kind: "start",
+    scope: run.scope, source: run.source, arguments: run.arguments }) + "\n");
+  const remaining = 128 * 1024 - bytes();
+  run.source += "\x03".repeat(Math.floor(remaining / 6)) + "a".repeat(remaining % 6);
+  assert.equal(bytes(), 128 * 1024);
+  await assert.rejects(f.carrier.execute({ ...run, source: run.source + "a" }, signal()), /node_worker_start_limit/);
+  assert.equal(f.received.length, 0);
+  assert.equal(await f.carrier.execute(run, signal()), expected);
+  assert.equal(f.received.length, 1);
+});
+
 test("short Effect replies go to stdin without an intermediate UTF-8 buffer", async t => {
   const f = fixture(t, "echo_reply"), ready = deferred();
   const children = channel("child_process");
@@ -377,6 +392,34 @@ test("cancellation retains the slot until a SIGTERM-resistant child is killed an
   await assert.rejects(f.carrier.execute(f.run("run_2"), signal()), /busy/);
   await rejected;
   assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
+test("reply routing checks each scope shape once per boundary and preserves the field checks", async t => {
+  const f = fixture(t), ready = deferred();
+  const pending = f.carrier.execute(f.run("run_1", ready.resolve), signal());
+  // Field order is not part of the reply contract.
+  const reply = Object.fromEntries(Object.entries(f.reply(await ready.promise)).reverse());
+  const arrays = t.mock.method(Array, "isArray");
+  const own = t.mock.method(Object, "hasOwn");
+  const delivery = f.carrier.reply(reply);
+  own.mock.restore();
+  arrays.mock.restore();
+  await delivery;
+  assert.equal(await pending, expected);
+  const inspected = method => method.mock.calls.filter(call => call.arguments[0] === reply);
+  assert.deepEqual(inspected(own).map(call => call.arguments[1]).sort(), Object.keys(reply).sort());
+  // Outer routing, the exact envelope and the pending request each check
+  // their input. Endpoint matching within a scope needs no second type test.
+  assert.equal(inspected(arrays).length, 3);
+});
+
+test("a renamed reply field fails before the pending request is accepted", async t => {
+  const f = fixture(t), ready = deferred();
+  const pending = f.carrier.execute(f.run("run_1", ready.resolve), signal());
+  const failed = assert.rejects(pending, /node_worker_invalid_frame/);
+  const { value, ...rest } = f.reply(await ready.promise);
+  await assert.rejects(f.carrier.reply({ ...rest, result: value }), /node_worker_invalid_frame/);
+  await failed;
 });
 
 test("a stale scope cannot cancel a new child or deliver its reply", async (t) => {

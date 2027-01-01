@@ -7,6 +7,49 @@ Follow the linked source guides for current setup and contracts; see the
 local ignored evidence and are not distributed artifacts. References within a
 record to “this guide” or “above” retain the context of its linked source guide.
 
+## 2026-12-30 — Rust catalog child deadlines
+
+The 0.5.2 compatibility run had one failure in the old Rust caller. The
+example expected `prefix` on stdout and saw no bytes. The log did not
+record which error it received or whether the child had written anything.
+The example tree was identical at `8452f42`, `18e6d83` and `a39eaab`.
+
+On macOS arm64 we ran the same [capture loop](../../consumer/examples/catalog_agent/process.rs)
+with a one-second budget. A local child blocked before writing returned
+empty buffers after 1.005 s. Blocking after both writes retained `prefix`
+and `trace` after 1.006 s. Delaying the first write reproduced the failed
+assertion. This demonstrates a dependency on startup order. The cause of
+the earlier failure remains unknown.
+
+The [Unix tests](../../consumer/examples/catalog_agent/tests.rs) separate
+the three observations.
+
+- A silent child must reach the real one-second deadline and stop within
+  three seconds. Both buffers must remain empty.
+- The test can trigger the same expiry branch after both pipe readers
+  deliver their bytes. It checks the exact prefixes and the partial-outcome
+  error. Expiry does not wait for future output in production.
+- Delaying an oversized stream also made the old one-second check report
+  a timeout before the limit was reached. The two limit cases use the
+  normal host budget and still require a return within three seconds.
+  They check the limit error and exactly 33 or 131,073 retained bytes,
+  including one excess byte on the affected pipe.
+
+Twelve runs of the two focused tests alternated between one and two test
+threads. All 24 passed. The full catalog example passed 60 tests on the
+same worktree. These checks cover the current caller on macOS arm64.
+They do not turn the historical failure into a pass.
+
+The example still uses a 30-second wall-clock limit and stops only the
+direct child. The tests make no guarantee about when a busy machine
+will schedule a child. They do not replay a failed operation.
+
+```sh
+cargo test --locked --offline --profile lean --target-dir target --jobs 1 \
+  --manifest-path consumer/Cargo.toml --example catalog_agent -- \
+  tests::subprocess::direct_child_capture --test-threads=1
+```
+
 ## 2026-12-20 — 0.5.0 candidate inventory
 
 **Repeated calls took less time at the paired median. Cold starts and
