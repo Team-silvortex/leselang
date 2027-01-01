@@ -164,9 +164,15 @@ fn encode_challenge(bytes: &[u8; 32]) -> String {
 
 #[cfg(target_os = "macos")]
 fn fill_challenge(bytes: &mut [u8; 32]) -> Result<(), &'static str> {
+    // The standalone worker and Tauri's node_host example include this
+    // module separately. Keep the Darwin declaration local to both.
+    unsafe extern "C" {
+        fn getentropy(buffer: *mut std::ffi::c_void, size: usize) -> std::ffi::c_int;
+    }
+
     // SAFETY: getentropy fills the entire writable buffer synchronously on
     // success. The fixed 32-byte request is within Darwin's 256-byte limit.
-    let status = unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
+    let status = unsafe { getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
     if status == 0 {
         Ok(())
     } else {
